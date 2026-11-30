@@ -57,7 +57,7 @@ fn clip_source(
     Some(
         shapes
             .clip_coverage
-            .as_deref_mut()
+            .as_mut()
             .expect("clip cache was initialized")
             .shape(coverage, viewport),
     )

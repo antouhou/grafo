@@ -105,7 +105,7 @@ pub(super) fn prepare_draw(
     }
     let cache = shapes
         .clip_coverage
-        .as_deref_mut()
+        .as_mut()
         .expect("clip coverage is initialized before drawing children");
     if !parent.bounds.intersects(&bounds) {
         let empty = cache.rectangle([0.0; 4], UnsignedPhysicalRect::zero());

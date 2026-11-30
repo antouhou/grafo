@@ -72,7 +72,7 @@ impl ShapeDrawResources {
 
 /// Reusable execution storage, separate from draw descriptions and their tree.
 pub(crate) struct ShapeExecutionResources {
-    pub(in crate::wgpu_backend) clip_coverage: Option<Box<ClipCoverageCache>>,
+    pub(in crate::wgpu_backend) clip_coverage: Option<ClipCoverageCache>,
     pub(in crate::wgpu_backend) coverage_cache: CoverageCache,
     pub(in crate::wgpu_backend) composites: CompositeExecutionResources,
     pub(in crate::wgpu_backend) texture_materials: TextureMaterialPool,
@@ -91,7 +91,7 @@ pub(crate) struct ShapeExecutionResources {
 impl ShapeExecutionResources {
     pub(in crate::wgpu_backend) fn clip_coverage(&mut self) -> &mut ClipCoverageCache {
         self.clip_coverage
-            .get_or_insert_with(|| Box::new(ClipCoverageCache::new()))
+            .get_or_insert_with(|| ClipCoverageCache::new())
     }
 
     pub(in crate::wgpu_backend) fn clear_caches(&mut self) {
