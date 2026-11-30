@@ -249,8 +249,8 @@ impl DrawPlanner {
                 output.push_command(RenderCommand {
                     operation: RenderOperation::DecrementStencil(ClipDraw {
                         geometry: clip_draw,
-                        requires_destination: false,
-                        requires_layer: false,
+                        descendants_need_destination_color: false,
+                        descendants_need_clip_layer: false,
                     }),
                     clip: self.current.clip,
                 });
@@ -333,12 +333,12 @@ impl DrawPlanner {
         Some(RenderCommand {
             operation: RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
                 geometry: draw,
-                requires_destination: input
+                descendants_need_destination_color: input
                     .tree
                     .children(node_id)
                     .iter()
                     .any(|child| self.destination_dependent_subtrees.contains(child)),
-                requires_layer: input
+                descendants_need_clip_layer: input
                     .tree
                     .children(node_id)
                     .iter()

@@ -334,7 +334,7 @@ fn update_direct_clip(
 ) -> bool {
     match command.operation {
         RenderOperation::DrawShapeAndIncrementStencil(draw)
-            if !draw.requires_destination && !draw.requires_layer =>
+            if !draw.descendants_need_destination_color && !draw.descendants_need_clip_layer =>
         {
             if matches!(draw.geometry, ClipGeometry::Shape(shape) if shape.material.under_fill_texture.is_some())
             {

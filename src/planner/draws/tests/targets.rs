@@ -47,7 +47,7 @@ fn nested_targets_reset_clips_and_restore_each_parent_before_compositing() {
             command.operation,
             RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
                 geometry: ClipGeometry::Shape(draw),
-                requires_layer: true,
+                descendants_need_clip_layer: true,
                 ..
             }) if draw.id == ShapeDrawId(root)
         )));

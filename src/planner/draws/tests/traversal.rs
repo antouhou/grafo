@@ -24,8 +24,8 @@ fn nested_clips_use_direct_coverage_unless_descendants_need_perspective_rasteriz
         let mut clips = 0;
         for command in &output.instructions {
             if let RenderOperation::DrawShapeAndIncrementStencil(draw) = command.operation {
-                assert!(!draw.requires_destination);
-                assert_eq!(draw.requires_layer, crosses_projection_plane);
+                assert!(!draw.descendants_need_destination_color);
+                assert_eq!(draw.descendants_need_clip_layer, crosses_projection_plane);
                 clips += 1;
             }
         }
@@ -230,7 +230,7 @@ fn transparent_wrappers_do_not_expand_visible_children_but_backdrops_do() {
     assert!(output.instructions.iter().any(|command| matches!(
         command.operation,
         RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
-            requires_destination: true,
+            descendants_need_destination_color: true,
             ..
         })
     )));

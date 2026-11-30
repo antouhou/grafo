@@ -39,9 +39,9 @@ pub enum ClipGeometry {
 pub struct ClipDraw {
     pub geometry: ClipGeometry,
     /// Descendant draws read or modify the existing destination color.
-    pub requires_destination: bool,
+    pub descendants_need_destination_color: bool,
     /// Descendants require a shared clip layer for effects or perspective rasterization.
-    pub requires_layer: bool,
+    pub descendants_need_clip_layer: bool,
 }
 
 #[derive(Clone, Copy, Debug)]

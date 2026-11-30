@@ -65,6 +65,7 @@ impl DrawPlanner {
         Some(bounds)
     }
 
+    /// Runs once a frame as a preparation step
     pub(super) fn resolve_subtree_bounds(&mut self, input: &DrawPlanningInput<'_, '_>) {
         self.subtree_bounds.clear();
         self.destination_dependent_subtrees.clear();

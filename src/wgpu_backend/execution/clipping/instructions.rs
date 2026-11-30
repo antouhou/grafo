@@ -177,8 +177,8 @@ impl ExecutionResources<'_> {
             });
             return false;
         };
-        let can_clip_draws_directly = !draw.requires_destination
-            && !draw.requires_layer
+        let can_clip_draws_directly = !draw.descendants_need_destination_color
+            && !draw.descendants_need_clip_layer
             && target.active_layer.is_none()
             && target.inherited_coverage.is_none();
         if can_clip_draws_directly
@@ -209,7 +209,7 @@ impl ExecutionResources<'_> {
             &self.context.pipelines.shapes,
         );
         let parent_bounds = target.bounds(surface);
-        let visible_prefix = if draw.requires_destination {
+        let visible_prefix = if draw.descendants_need_destination_color {
             self.capture_clips(encoder, surface)
         } else {
             None
@@ -239,7 +239,7 @@ impl ExecutionResources<'_> {
             &closing,
             parameters,
         );
-        let backdrop = if draw.requires_destination {
+        let backdrop = if draw.descendants_need_destination_color {
             let background = self.textures.pool.acquire_color_only(
                 self.context.device,
                 size.width,

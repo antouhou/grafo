@@ -265,7 +265,7 @@ fn shape_mask_composites_preserve_geometry_and_clips() {
         command.operation,
         RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
             geometry: ClipGeometry::Shape(draw),
-            requires_layer: true,
+            descendants_need_clip_layer: true,
             ..
         }) if draw.id == ShapeDrawId(root)
     )));
