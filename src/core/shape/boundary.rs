@@ -10,8 +10,8 @@ pub(crate) struct PathBoundaryEdge {
     pub winding: i32,
 }
 
-/// Conservatively accepts rectangles inside a filled path without crossing any boundary.
-pub(crate) fn path_contains_rect(edges: &[PathBoundaryEdge], bounds: MathRect) -> bool {
+/// Conservatively checks whether the rectangle fits entirely inside a filled path.
+pub(crate) fn path_can_fully_fit_rect(edges: &[PathBoundaryEdge], bounds: MathRect) -> bool {
     let mut winding = 0_i64;
     for edge in edges {
         if !edge.start.into_iter().chain(edge.end).all(f32::is_finite) {
@@ -82,7 +82,7 @@ pub(crate) struct RoundedRectBoundary {
 }
 
 impl RoundedRectBoundary {
-    pub(crate) fn contains_rect(&self, edges: &[PathBoundaryEdge], bounds: MathRect) -> bool {
+    pub(crate) fn can_fully_fit_rect(&self, edges: &[PathBoundaryEdge], bounds: MathRect) -> bool {
         for (chain, x, is_left) in [
             (&edges[self.left.clone()], bounds.min.x, true),
             (&edges[self.right.clone()], bounds.max.x, false),

@@ -43,9 +43,9 @@ fn clip_contains_bounds(node: &DrawTreeNode, bounds: MathRect, scale_factor: f64
                 return true;
             }
             if let Some(boundary) = &geometry.rounded_rect_boundary {
-                boundary.contains_rect(&geometry.boundary_edges, local)
+                boundary.can_fully_fit_rect(&geometry.boundary_edges, local)
             } else {
-                boundary::path_contains_rect(&geometry.boundary_edges, local)
+                boundary::path_can_fully_fit_rect(&geometry.boundary_edges, local)
             }
         }
         DrawTreeNode::Group(_) => false,
