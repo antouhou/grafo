@@ -39,7 +39,7 @@ fn clip_source(
 ) -> Option<Arc<ClipCoverage>> {
     let viewport = context.viewport;
     if let ClipGeometry::Rectangle(bounds) = draw {
-        return Some(shapes.clip_coverage().rectangle(
+        return Some(shapes.clip_coverage.rectangle(
             [
                 f64::from(bounds.min.x) * viewport.scale_factor,
                 f64::from(bounds.min.y) * viewport.scale_factor,
@@ -52,15 +52,8 @@ fn clip_source(
     let ClipGeometry::Shape(draw) = draw else {
         unreachable!("rectangle clips were prepared above")
     };
-    shapes.clip_coverage();
     let coverage = shapes.draws[&draw.id.0].path_coverage.as_ref()?;
-    Some(
-        shapes
-            .clip_coverage
-            .as_mut()
-            .expect("clip cache was initialized")
-            .shape(coverage, viewport),
-    )
+    Some(shapes.clip_coverage.shape(coverage, viewport))
 }
 
 pub(in crate::wgpu_backend::execution) fn prepare_clip(
@@ -71,7 +64,7 @@ pub(in crate::wgpu_backend::execution) fn prepare_clip(
     parent: Option<&Arc<ClipCoverage>>,
 ) -> Option<Arc<ClipCoverage>> {
     let source = clip_source(shapes, context, geometry)?;
-    let scissor = shapes.clip_coverage().rectangle(
+    let scissor = shapes.clip_coverage.rectangle(
         [
             f64::from(scissor.min.x),
             f64::from(scissor.min.y),
@@ -80,9 +73,9 @@ pub(in crate::wgpu_backend::execution) fn prepare_clip(
         ],
         UnsignedPhysicalRect::from_size(context.viewport.physical_size.into()),
     );
-    let source = shapes.clip_coverage().intersection(&source, &scissor);
+    let source = shapes.clip_coverage.intersection(&source, &scissor);
     Some(match parent {
-        Some(parent) => shapes.clip_coverage().intersection(parent, &source),
+        Some(parent) => shapes.clip_coverage.intersection(parent, &source),
         None => source,
     })
 }
@@ -200,7 +193,7 @@ impl ExecutionResources<'_> {
             });
             return true;
         }
-        let closing = self.shapes.clip_coverage().prepare(
+        let closing = self.shapes.clip_coverage.prepare(
             &combined,
             parent.as_ref(),
             None,
@@ -308,7 +301,7 @@ impl ExecutionResources<'_> {
                 pass.set_bind_group(1, &initial_images, &[]);
                 pass.draw(0..3, 0..1);
             }
-            let capture_coverage = self.shapes.clip_coverage().prepare(
+            let capture_coverage = self.shapes.clip_coverage.prepare(
                 &combined,
                 inherited_coverage.as_ref(),
                 None,

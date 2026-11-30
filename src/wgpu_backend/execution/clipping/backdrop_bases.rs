@@ -78,7 +78,7 @@ impl ExecutionResources<'_> {
             self.effects,
             &mut self.textures.pool,
         );
-        let allocation = self.shapes.clip_coverage().prepare(
+        let allocation = self.shapes.clip_coverage.prepare(
             &inherited.coverage,
             None,
             None,
@@ -111,7 +111,7 @@ impl ExecutionResources<'_> {
         let coverage = match (&sources.inherited, &sources.coverage) {
             (Some(base), Some(coverage)) => self
                 .shapes
-                .clip_coverage()
+                .clip_coverage
                 .intersection(&base.coverage, coverage),
             (Some(base), None) => Arc::clone(&base.coverage),
             (None, Some(coverage)) => Arc::clone(coverage),
@@ -172,7 +172,7 @@ impl ExecutionResources<'_> {
                 } else {
                     conditional
                 };
-                let allocation = self.shapes.clip_coverage().prepare(
+                let allocation = self.shapes.clip_coverage.prepare(
                     filter_coverage,
                     None,
                     None,

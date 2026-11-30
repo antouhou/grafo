@@ -72,7 +72,7 @@ impl ShapeDrawResources {
 
 /// Reusable execution storage, separate from draw descriptions and their tree.
 pub(crate) struct ShapeExecutionResources {
-    pub(in crate::wgpu_backend) clip_coverage: Option<ClipCoverageCache>,
+    pub(in crate::wgpu_backend) clip_coverage: ClipCoverageCache,
     pub(in crate::wgpu_backend) coverage_cache: CoverageCache,
     pub(in crate::wgpu_backend) composites: CompositeExecutionResources,
     pub(in crate::wgpu_backend) texture_materials: TextureMaterialPool,
@@ -89,11 +89,6 @@ pub(crate) struct ShapeExecutionResources {
 }
 
 impl ShapeExecutionResources {
-    pub(in crate::wgpu_backend) fn clip_coverage(&mut self) -> &mut ClipCoverageCache {
-        self.clip_coverage
-            .get_or_insert_with(|| ClipCoverageCache::new())
-    }
-
     pub(in crate::wgpu_backend) fn clear_caches(&mut self) {
         self.compact_draw_buffers();
         self.compaction = DrawBufferCompactionStorage::default();
@@ -111,7 +106,7 @@ impl ShapeExecutionResources {
         self.instance_colors.shrink_to_fit();
         self.instance_metadata.shrink_to_fit();
         self.coverage_cache.clear_caches();
-        self.clip_coverage = None;
+        self.clip_coverage.clear();
         self.gradient_cache.clear_caches();
         self.texture_materials.clear_caches();
         self.composites.clear_caches();
@@ -147,7 +142,7 @@ impl ShapeExecutionResources {
 
     pub(crate) fn new() -> Self {
         Self {
-            clip_coverage: None,
+            clip_coverage: ClipCoverageCache::new(),
             coverage_cache: CoverageCache::new(),
             texture_materials: TextureMaterialPool::default(),
             composites: CompositeExecutionResources::default(),

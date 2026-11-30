@@ -314,12 +314,8 @@ impl ClipCoverageCache {
             .retain(|coverage| Arc::strong_count(coverage) == 1);
     }
 
+    /// Releases all cached resources and scratch capacity.
     pub fn clear(&mut self) {
-        self.offscreen.clear();
-        self.sources.clear();
-        self.intersections.clear();
-        self.prepared.clear();
-        self.allocation_storage.clear();
-        self.storage.clear();
+        *self = Self::new();
     }
 }

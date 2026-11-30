@@ -103,10 +103,7 @@ pub(super) fn prepare_draw(
     if parent.covers_rect(bounds) {
         return None;
     }
-    let cache = shapes
-        .clip_coverage
-        .as_mut()
-        .expect("clip coverage is initialized before drawing children");
+    let cache = &mut shapes.clip_coverage;
     if !parent.bounds.intersects(&bounds) {
         let empty = cache.rectangle([0.0; 4], UnsignedPhysicalRect::zero());
         return Some(cache.prepare(
@@ -154,7 +151,7 @@ impl ExecutionResources<'_> {
             .last()?
             .current_coverage()?
             .clone();
-        Some(self.shapes.clip_coverage().for_offscreen_target(
+        Some(self.shapes.clip_coverage.for_offscreen_target(
             &parent,
             UnsignedPhysicalRect::from_size(self.context.viewport.physical_size.into()),
         ))

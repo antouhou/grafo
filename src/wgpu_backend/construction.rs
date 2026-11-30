@@ -117,9 +117,7 @@ impl WgpuBackend {
         self.pipeline_resources.composite_resources =
             compile_composite_pipeline(&self.device, self.render_format, self.msaa_sample_count);
         self.pipeline_resources.clipping = OnceLock::new();
-        if let Some(cache) = &mut self.resources.shape_execution.clip_coverage {
-            cache.clear();
-        }
+        self.resources.shape_execution.clip_coverage.clear();
         self.pipeline_resources.blending = BlendPipelineResources::new(
             &self.device,
             self.render_format,
