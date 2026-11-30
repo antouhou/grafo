@@ -1,11 +1,8 @@
 use super::{DrawPlanner, DrawPlanningInput};
-use crate::commands::ShapeDrawMaterial;
 use crate::core::geometry;
 use crate::core::shape::boundary;
 use crate::core::{BlendMode, MathRect, Size, UnsignedPhysicalRect};
-use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::types::DrawTreeNode;
-use ahash::HashMap;
 
 fn clip_contains_bounds(node: &DrawTreeNode, bounds: MathRect, scale_factor: f64) -> bool {
     if !bounds.is_finite() || !scale_factor.is_finite() || scale_factor <= 0.0 {
@@ -147,41 +144,6 @@ impl DrawPlanner {
         self.child_bounds(node_id, input)
             .is_some_and(|bounds| clip_contains_bounds(node, bounds, input.scale_factor))
     }
-}
-
-pub(super) fn should_skip_visible_draw(
-    node_id: usize,
-    draw_tree_node: &DrawTreeNode,
-    material: Option<ShapeDrawMaterial>,
-    content_groups: &HashMap<usize, ContentGroup>,
-) -> bool {
-    if matches!(draw_tree_node, DrawTreeNode::CachedShape(shape) if shape.blend_mode != BlendMode::SourceOver)
-    {
-        return false;
-    }
-    if content_groups.contains_key(&node_id) {
-        return false;
-    }
-
-    if material.is_some_and(|material| {
-        material.has_gradient_fill
-            || material.under_fill_texture.is_some()
-            || material
-                .texture_bindings
-                .iter()
-                .any(|texture| texture.is_present())
-    }) {
-        return false;
-    }
-
-    if draw_tree_node
-        .solid_fill_color()
-        .is_some_and(|color| color.to_srgba_f32()[3] != 0.0)
-    {
-        return false;
-    }
-
-    true
 }
 
 /// Returns a scissor rect when the draw tree node's transform preserves axis alignment.

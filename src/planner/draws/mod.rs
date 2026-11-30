@@ -31,6 +31,41 @@ fn shape_material(instance: &ShapeInstance) -> ShapeDrawMaterial {
     }
 }
 
+fn should_skip_visible_draw(
+    node_id: usize,
+    draw_tree_node: &DrawTreeNode,
+    material: Option<ShapeDrawMaterial>,
+    content_groups: &HashMap<usize, ContentGroup>,
+) -> bool {
+    if matches!(draw_tree_node, DrawTreeNode::CachedShape(shape) if shape.blend_mode != BlendMode::SourceOver)
+    {
+        return false;
+    }
+    if content_groups.contains_key(&node_id) {
+        return false;
+    }
+
+    if material.is_some_and(|material| {
+        material.has_gradient_fill
+            || material.under_fill_texture.is_some()
+            || material
+                .texture_bindings
+                .iter()
+                .any(|texture| texture.is_present())
+    }) {
+        return false;
+    }
+
+    if draw_tree_node
+        .solid_fill_color()
+        .is_some_and(|color| color.to_srgba_f32()[3] != 0.0)
+    {
+        return false;
+    }
+
+    true
+}
+
 #[derive(Clone, Copy)]
 struct DrawTargetState {
     clip: DrawClip,
@@ -290,7 +325,7 @@ impl DrawPlanner {
         draw: Option<ShapeDraw>,
         input: &DrawPlanningInput<'scene, '_>,
     ) -> Option<RenderCommand<'scene>> {
-        let should_draw = !rectangles::should_skip_visible_draw(
+        let should_draw = !should_skip_visible_draw(
             node_id,
             node,
             draw.map(|draw| draw.material),

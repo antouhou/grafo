@@ -349,6 +349,7 @@ mod backdrops;
 mod groups;
 mod targets;
 mod traversal;
+mod visibility;
 
 fn operations<'commands, 'scene>(
     plan: &'commands RecordedCommands<'scene>,
