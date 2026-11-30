@@ -1926,6 +1926,66 @@ fn tile_10_rounded_rect_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
+fn tile_11_path_parent_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let (ox, oy) = tile_origin(11);
+    // Triangle parent
+    let parent = Shape::builder()
+        .begin((ox + 40.0, oy + 5.0))
+        .line_to((ox + 75.0, oy + 70.0))
+        .line_to((ox + 5.0, oy + 70.0))
+        .close()
+        .build();
+    let parent_id = scene
+        .add_shape(
+            parent,
+            None,
+            None,
+            ShapeDrawOptions::new().color(Color::rgb(180, 180, 220)),
+        )
+        .unwrap();
+
+    // Child rect offset to the right so left part of triangle shows parent color
+    let child = Shape::rect([(ox + 35.0, oy + 15.0), (ox + 75.0, oy + 75.0)]);
+    scene
+        .add_shape(
+            child,
+            Some(parent_id),
+            None,
+            ShapeDrawOptions::new().color(Color::rgb(220, 150, 50)),
+        )
+        .unwrap();
+
+    vec![
+        // The orange child remains visible inside the triangle.
+        PixelExpectation::opaque(
+            ox as u32 + 55,
+            oy as u32 + 55,
+            220,
+            150,
+            50,
+            "t11_child_in_tri",
+        ),
+        // The child leaves this part of the blue parent uncovered.
+        PixelExpectation::opaque(
+            ox as u32 + 25,
+            oy as u32 + 55,
+            180,
+            180,
+            220,
+            "t11_parent_in_tri",
+        ),
+        // The canvas shows outside the triangle.
+        PixelExpectation::opaque(
+            ox as u32 + 10,
+            oy as u32 + 10,
+            255,
+            255,
+            255,
+            "t11_outside_is_bg",
+        ),
+    ]
+}
+
 fn tile_12_stencil_nested_3_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(12);
 
@@ -8144,6 +8204,7 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(tile_08_rect_nested_3_levels(scene));
     expectations.extend(tile_09_rect_siblings_overlap(scene));
     expectations.extend(tile_10_rounded_rect_clip(scene));
+    expectations.extend(tile_11_path_parent_clip(scene));
     expectations.extend(tile_12_stencil_nested_3_levels(scene));
     expectations.extend(tile_13_rotated_rect_clip(scene));
     expectations.extend(tile_14_scissor_then_stencil(scene));
