@@ -758,19 +758,13 @@ fn main_scene_pixel_expectations() {
             let expectations = build_main_scene(&mut scene);
             render_bgra(&mut scene, &mut pixel_buffer).unwrap();
             assert_pixels_match(&pixel_buffer, &expectations);
-            let edge_channel = if sample_count == 4 { 225 } else { 255 };
-            assert_pixels_match(
-                &pixel_buffer,
-                &[PixelExpectation::opaque(
-                    6,
-                    86,
-                    255,
-                    edge_channel,
-                    edge_channel,
-                    "t11_empty_clip_keeps_perspective_edge_samples",
-                )
-                .with_tolerance(2)],
-            );
+            for (reference_y, blended_y) in [(108, 127), (109, 128), (110, 129)] {
+                assert_eq!(
+                    read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 5, reference_y),
+                    read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 5, blended_y),
+                    "opaque DestinationIn changed the triangle edge at {sample_count}x MSAA"
+                );
+            }
             if should_remove_root {
                 assert_scene_restored_after_overlay_removal(
                     &mut scene,

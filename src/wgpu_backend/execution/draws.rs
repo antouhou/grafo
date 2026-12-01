@@ -1,5 +1,5 @@
 use super::render_pass::RenderPass;
-use super::shapes::coverage::{clipping::ClipCoverage, CoverageAllocation};
+use super::shapes::coverage::{clipping::ClipCoverage, CoverageBuffers};
 use super::shapes::{ShapeDrawResources, ShapeGeometryType, ShapeShaderType, StencilAction};
 use super::textures::IntermediateTextureResources;
 use crate::commands::{IntermediateTextureId, ShapeDrawMaterial};
@@ -8,7 +8,7 @@ use crate::core::{geometry, PhysicalRect, UnsignedPhysicalRect};
 use crate::wgpu_backend::resources::{Buffers, RendererPipelineResources, ShapePipelines};
 use crate::wgpu_backend::vertex::{GeometryBufferRange, InstanceColor, InstanceMetadata};
 use std::sync::Arc;
-use wgpu::{BindGroup, IndexFormat, RenderPipeline};
+use wgpu::{BindGroup, Buffer, Device, IndexFormat, RenderPipeline};
 
 fn bind_instance_buffers(
     render_pass: &mut RenderPass<'_>,
@@ -61,25 +61,46 @@ fn bind_decrement_pipeline(render_pass: &mut RenderPass<'_>, pipelines: &ShapePi
         ShapeGeometryType::Tessellated,
         ShapeShaderType::Solid,
         StencilAction::Decrement,
+        false,
     ));
     render_pass.set_bind_group(0, &pipelines.decrementing_bind_group, &[]);
 }
 
 pub(super) struct DrawPass<'pass, 'encoder> {
-    pub(super) paints_isolated_clip: bool,
-    pub(super) clips_draws_directly: bool,
+    pub(super) multisample_blend_destination: Option<BindGroup>,
     pub(super) clip_coverage: Option<Arc<ClipCoverage>>,
-    pub(super) prepared_coverage: Option<Arc<CoverageAllocation>>,
+    pub(super) prepared_clip_mask: Option<Buffer>,
     pub(super) stencil_reference: u32,
+    pub(super) device: &'pass Device,
     pub(super) root_scissor: Option<UnsignedPhysicalRect>,
     pub(super) target_clip: Option<(PhysicalRect, UnsignedPhysicalRect)>,
     pub(super) render_pass: &'pass mut RenderPass<'encoder>,
     pub(super) pipelines: &'pass RendererPipelineResources,
     pub(super) buffers: &'pass Buffers,
-    pub(super) textures: &'pass IntermediateTextureResources,
+    pub(super) textures: &'pass mut IntermediateTextureResources,
 }
 
 impl DrawPass<'_, '_> {
+    pub(super) fn bind_shape_uniforms(
+        &mut self,
+        coverage: Option<&CoverageBuffers>,
+        mask: Option<&Buffer>,
+    ) {
+        let binding = match mask {
+            Some(mask) => self.textures.clip_bindings.shape(
+                self.device,
+                &self.pipelines.shapes,
+                mask,
+                coverage,
+            ),
+            None => coverage.map_or_else(
+                || self.pipelines.shapes.and_bind_group.clone(),
+                |coverage| coverage.bind_group.clone(),
+            ),
+        };
+        self.render_pass.set_bind_group(0, &binding, &[]);
+    }
+
     pub(super) fn set_scissor(&mut self, scissor: UnsignedPhysicalRect) {
         let scissor = self.root_scissor.map_or(scissor, |root| {
             root.intersection(&scissor)
@@ -106,7 +127,7 @@ impl DrawPass<'_, '_> {
         );
     }
 
-    fn draw_material<const APPLIES_COVERAGE: bool>(
+    fn draw_material(
         &mut self,
         stencil_reference: u32,
         material: ShapeDrawMaterial,
@@ -119,14 +140,10 @@ impl DrawPass<'_, '_> {
             return;
         };
         if let Some(coverage) = &resources.path_coverage {
-            let prepared = if APPLIES_COVERAGE {
-                self.prepared_coverage.clone()
-            } else {
-                None
-            };
-            let allocation = prepared.as_ref().unwrap_or(&coverage.allocation);
+            let allocation = &coverage.allocation;
             let buffers = allocation.buffers();
-            self.render_pass.set_bind_group(0, &buffers.bind_group, &[]);
+            let mask = self.prepared_clip_mask.clone();
+            self.bind_shape_uniforms(Some(buffers), mask.as_ref());
             self.bind_material_textures(material);
             if let Some(binding) = resources.material_bind_group(material) {
                 self.render_pass.set_bind_group(3, binding, &[]);
@@ -144,9 +161,10 @@ impl DrawPass<'_, '_> {
                 self.render_pass,
                 |boundary| {
                     pipelines.get(
-                        ShapeGeometryType::coverage(boundary && APPLIES_COVERAGE),
+                        ShapeGeometryType::coverage(boundary),
                         shader,
                         stencil,
+                        self.prepared_clip_mask.is_some(),
                     )
                 },
                 0..1,
@@ -157,9 +175,10 @@ impl DrawPass<'_, '_> {
             ShapeGeometryType::Tessellated,
             shader,
             stencil,
+            self.prepared_clip_mask.is_some(),
         ));
-        self.render_pass
-            .set_bind_group(0, &pipelines.and_bind_group, &[]);
+        let mask = self.prepared_clip_mask.clone();
+        self.bind_shape_uniforms(None, mask.as_ref());
         bind_aggregated_geometry_buffers(self.render_pass, self.buffers);
         self.bind_material_textures(material);
         if let Some(binding) = resources.material_bind_group(material) {
@@ -184,7 +203,7 @@ impl DrawPass<'_, '_> {
         material: ShapeDrawMaterial,
         resources: &ShapeDrawResources,
     ) {
-        self.draw_material::<true>(
+        self.draw_material(
             stencil_reference,
             material,
             resources,
@@ -222,6 +241,7 @@ impl DrawPass<'_, '_> {
                         ShapeGeometryType::coverage(boundary),
                         ShapeShaderType::Solid,
                         StencilAction::Decrement,
+                        false,
                     )
                 },
                 0..1,
@@ -249,17 +269,7 @@ impl DrawPass<'_, '_> {
         material: ShapeDrawMaterial,
         resources: &ShapeDrawResources,
     ) {
-        self.draw_material::<true>(stencil_reference, material, resources, StencilAction::Keep);
-    }
-
-    /// Paints the opening shape; the isolated layer applies its coverage when closing.
-    pub(super) fn draw_isolated_clip_paint(
-        &mut self,
-        stencil_reference: u32,
-        material: ShapeDrawMaterial,
-        resources: &ShapeDrawResources,
-    ) {
-        self.draw_material::<false>(stencil_reference, material, resources, StencilAction::Keep);
+        self.draw_material(stencil_reference, material, resources, StencilAction::Keep);
     }
 
     /// Composites an intermediate texture under the active scissor and stencil reference.

@@ -59,19 +59,6 @@ pub(in crate::wgpu_backend) struct CoverageAllocation {
 }
 
 impl CoverageAllocation {
-    pub(in crate::wgpu_backend) fn draw_with_pipeline(
-        &self,
-        pass: &mut RenderPass<'_>,
-        pipeline: &RenderPipeline,
-        instances: Range<u32>,
-    ) {
-        if self.range.tile_count != 0 {
-            pass.set_pipeline(pipeline);
-            let start = self.range.tile_start;
-            pass.draw_indexed(start * 6..(start + self.range.tile_count) * 6, 0, instances);
-        }
-    }
-
     pub(in crate::wgpu_backend) fn buffers(&self) -> &CoverageBuffers {
         self.storage
             .buffers

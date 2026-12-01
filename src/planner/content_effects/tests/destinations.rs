@@ -1,5 +1,5 @@
 use super::*;
-use crate::commands::BlendDestination;
+use crate::commands::{BlendDestination, DrawClip};
 use crate::core::PhysicalRect;
 use crate::planner::content_effects::ContentCapture;
 
@@ -51,11 +51,29 @@ fn content_composites_capture_destination_pixels_only_when_needed() {
         (BlendMode::Color, true),
         (BlendMode::Luminosity, true),
     ] {
-        for has_effect in [false, true] {
+        for (has_effect, has_clip) in [(false, false), (true, false), (false, true), (true, true)] {
+            let captures_destination = captures_destination
+                || has_clip
+                    && matches!(
+                        blend_mode,
+                        BlendMode::Clear
+                            | BlendMode::Source
+                            | BlendMode::SourceIn
+                            | BlendMode::DestinationIn
+                            | BlendMode::SourceOut
+                            | BlendMode::DestinationAtop
+                            | BlendMode::Plus
+                    );
+            let parent_clip = DrawClip {
+                scissor: UnsignedPhysicalRect::from_size(viewport.physical_size.into()),
+                stencil_reference: u32::from(has_clip),
+            };
+
             let group =
                 ContentGroup::new(has_effect.then_some(effect), &node, None, viewport, 4096);
             let mut texture_ids = TextureIdAllocator::default();
-            let capture = ContentCapture::new(group, 1.0, None, &mut texture_ids).unwrap();
+            let capture =
+                ContentCapture::new(group, 1.0, None, parent_clip, &mut texture_ids).unwrap();
             let mut commands = TraversalCommands::default();
             commands.push(RenderOperation::BeginTarget(Target::Surface));
             capture.append_begin(&mut commands);
@@ -156,7 +174,8 @@ fn destination_captures_keep_full_resolution_padded_output_bounds() {
         assert_eq!(group.output_bounds, Some(output_bounds));
         assert_eq!(group.input_bounds, source_rect);
         let mut texture_ids = TextureIdAllocator::default();
-        let capture = ContentCapture::new(group, 1.0, None, &mut texture_ids).unwrap();
+        let capture =
+            ContentCapture::new(group, 1.0, None, DrawClip::default(), &mut texture_ids).unwrap();
         let mut commands = TraversalCommands::default();
         commands.push(RenderOperation::BeginTarget(Target::Surface));
         capture.append_begin(&mut commands);

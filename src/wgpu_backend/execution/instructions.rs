@@ -10,15 +10,16 @@ use super::target_uniforms;
 use super::targets::{ActiveTarget, SurfaceTarget};
 use super::textures::{IntermediateTextureResources, PlannedTexture};
 use crate::commands::{
-    ClipDraw, ClipGeometry, DrawClip, IntermediateTextureId, RenderCommand, RenderOperation,
-    Target, TexturePlacement,
+    BlendDestination, ClipGeometry, DrawClip, IntermediateTextureId, RenderCommand,
+    RenderOperation, ShapeDraw, Target, TexturePlacement,
 };
-use crate::core::{BlendMode, Viewport};
+use crate::core::vertex::{InstanceTransform, TextureUvTransform};
+use crate::core::{BlendMode, UnsignedPhysicalRect, Viewport};
 #[cfg(feature = "render_metrics")]
 use crate::wgpu_backend::metrics::{PipelineSwitchCounts, ShapeMaskEffectCacheMetrics};
 use crate::wgpu_backend::resources::{Buffers, RendererPipelineResources};
 use crate::wgpu_backend::types::BackdropContext;
-use std::{cell::Cell, mem};
+use std::mem;
 use wgpu::{CommandEncoder, Device, Queue, TextureFormat};
 
 pub(in crate::wgpu_backend) struct ExecutionContext<'a> {
@@ -83,7 +84,6 @@ impl ExecutionResources<'_> {
         target: Target,
         surface: &SurfaceTarget<'_>,
     ) {
-        let inherited_coverage = self.inherited_clip_coverage(target);
         let texture = match target {
             Target::Surface => {
                 assert!(
@@ -140,19 +140,8 @@ impl ExecutionResources<'_> {
         };
         let clips = self.textures.clip_scopes.pop().unwrap_or_default();
         self.textures.active_targets.push(ActiveTarget {
-            uses_physical_effect_input: matches!(
-                target,
-                Target::Texture {
-                    is_content_effect_input: true,
-                    ..
-                }
-            ),
-            stencil_mask: None,
-            inherited_coverage,
-            clip_backdrop: None,
-            backdrop_needs_base: Cell::new(true),
             clips,
-            active_layer: None,
+            coverage: None,
             stencil_reference: 0,
             target,
             texture,
@@ -171,32 +160,26 @@ impl ExecutionResources<'_> {
             .active_targets
             .pop()
             .expect("EndTarget requires an open target");
+        assert!(target.clips.is_empty(), "target must close its clip scopes");
         if matches!(target.target, Target::Mask(_)) {
             assert!(!target.needs_clear, "mask target must produce its coverage");
             self.textures.clip_scopes.push(target.clips);
             return;
         }
         target.attachments(surface).clear_if_needed(encoder);
-        assert!(target.clips.is_empty(), "target must close its clip scopes");
         self.textures.clip_scopes.push(target.clips);
-        if let Some(preview) = target.clip_backdrop {
-            self.textures.work_textures.push(preview);
-        }
         if let Target::Texture { texture, .. } = target.target {
             let mut output = target.texture.expect("target owns its texture");
             let context = &self.context.effects;
             output.composite_bind_group(context.device, context.composite_layout, context.sampler);
             self.textures.insert_planned(texture, output);
         }
-        let uniform_index = match self.textures.active_targets.last() {
-            Some(target) if target.active_layer.is_some() => target.current_uniform_index(),
-            _ => self
-                .textures
-                .active_targets
-                .last()
-                .and_then(|target| target.uniform_index),
-        };
-        if let Some(index) = uniform_index {
+        if let Some(index) = self
+            .textures
+            .active_targets
+            .last()
+            .and_then(|target| target.uniform_index)
+        {
             target_uniforms::activate(
                 encoder,
                 self.textures.target_uniforms.buffer(index),
@@ -206,12 +189,44 @@ impl ExecutionResources<'_> {
     }
 }
 
-fn should_end_draw_pass(command: &RenderCommand) -> bool {
+fn should_end_draw_pass(command: &RenderCommand, sample_count: u32) -> bool {
     match command.operation {
         RenderOperation::DrawShape(draw) => draw.material.under_fill_texture.is_some(),
-        RenderOperation::CompositeTexture(_) => false,
+        RenderOperation::DrawShapeAndIncrementStencil(draw) => matches!(draw.geometry,
+            ClipGeometry::Shape(shape) if shape.material.under_fill_texture.is_some()),
+        RenderOperation::CompositeTexture(composite) => {
+            sample_count > 1 && matches!(composite.destination, BlendDestination::Texture(_))
+        }
+        RenderOperation::DecrementStencil(_) => false,
         _ => true,
     }
+}
+
+fn prepare_shape_clip(
+    pass: &mut DrawPass<'_, '_>,
+    draw: ShapeDraw,
+    shapes: &mut ShapeExecutionResources,
+    context: &ExecutionContext<'_>,
+) {
+    pass.prepared_clip_mask = pass.clip_coverage.as_ref().and_then(|clip| {
+        let is_fully_inside =
+            shapes.draws[&draw.id.0]
+                .path_coverage
+                .as_ref()
+                .is_some_and(|source| {
+                    let bounds = source
+                        .allocation
+                        .bounds
+                        .to_i32()
+                        .translate(source.translation.map(|value| value as i32).into());
+                    clip.covers_rect(bounds)
+                });
+        (!is_fully_inside).then(|| {
+            shapes
+                .clip_coverage
+                .mask(clip, context.device, context.queue)
+        })
+    });
 }
 
 fn execute_draw_command(
@@ -220,197 +235,128 @@ fn execute_draw_command(
     shapes: &mut ShapeExecutionResources,
     context: &ExecutionContext<'_>,
     pending_batch: &mut Option<LeafBatch>,
+    scopes: &mut Vec<ClipScope>,
 ) {
-    pass.prepared_coverage = None;
-    if pass.paints_isolated_clip {
-        if let RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
-            geometry: ClipGeometry::Shape(draw),
-            ..
-        }) = command.operation
-        {
-            let resources = shapes.draw_resources(draw.id);
-            if resources.path_coverage.is_some() {
-                pass.flush_leaf_batch(pending_batch);
-                pass.set_scissor(command.clip.scissor);
-                pass.draw_isolated_clip_paint(pass.stencil_reference, draw.material, resources);
-                return;
-            }
-        }
-    }
-    if let Some(parent) = &pass.clip_coverage {
-        if let RenderOperation::DrawShape(draw)
-        | RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
-            geometry: ClipGeometry::Shape(draw),
-            ..
-        }) = command.operation
-        {
-            pass.prepared_coverage = clipping::prepare_draw(
-                shapes,
-                context,
-                draw.id,
-                parent,
-                command.clip.scissor,
-                pass.clips_draws_directly,
-            );
-        }
-    }
     let effective_clip = DrawClip {
         scissor: command.clip.scissor,
         stencil_reference: pass.stencil_reference,
     };
-    if let RenderOperation::DrawShape(draw) = command.operation {
-        pass.queue_leaf_draw(draw, effective_clip, shapes, pending_batch);
-        return;
-    }
-    if let RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
-        geometry: ClipGeometry::Shape(draw),
-        ..
-    }) = command.operation
-    {
-        if shapes.draw_resources(draw.id).path_coverage.is_some() {
-            pass.queue_leaf_draw(draw, effective_clip, shapes, pending_batch);
-            return;
-        }
-    }
-    pass.flush_leaf_batch(pending_batch);
     match command.operation {
-        RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
-            geometry: ClipGeometry::Shape(draw),
-            ..
-        }) => {
-            pass.set_scissor(effective_clip.scissor);
-            pass.draw_shape_and_increment_stencil(
-                effective_clip.stencil_reference - 1,
-                draw.material,
-                shapes.draw_resources(draw.id),
-            );
+        RenderOperation::DrawShape(draw) => {
+            prepare_shape_clip(pass, draw, shapes, context);
+            pass.queue_leaf_draw(draw, effective_clip, shapes, pending_batch);
         }
-        RenderOperation::DecrementStencil(ClipDraw {
-            geometry: ClipGeometry::Shape(draw),
-            ..
-        }) => {
-            pass.set_scissor(effective_clip.scissor);
-            pass.decrement_stencil(
-                effective_clip.stencil_reference + 1,
-                shapes.draw_resources(draw.id),
+        RenderOperation::DrawShapeAndIncrementStencil(draw) => {
+            pass.flush_leaf_batch(pending_batch);
+            let combined = clipping::prepare_clip(
+                shapes,
+                context,
+                draw.geometry,
+                command.clip.scissor,
+                pass.clip_coverage.as_ref(),
             );
-        }
-        RenderOperation::CompositeTexture(composite)
-            if composite.blend_mode != BlendMode::SourceOver =>
-        {
-            pass.composite_blended_texture(
-                composite,
-                effective_clip,
-                &mut shapes.composites,
-                context.device,
-                context.queue,
-            );
-        }
-        RenderOperation::CompositeTexture(composite) => match composite.placement {
-            TexturePlacement::Target => {
-                pass.set_scissor(effective_clip.scissor);
-                pass.composite_texture(effective_clip.stencil_reference, composite.source);
+            let previous_stencil = pass.stencil_reference;
+            if let ClipGeometry::Shape(shape) = draw.geometry {
+                prepare_shape_clip(pass, shape, shapes, context);
+                if combined.is_some() {
+                    if !clipping::is_empty_clip_paint(shapes, shape) {
+                        pass.set_scissor(effective_clip.scissor);
+                        pass.draw_shape(
+                            previous_stencil,
+                            shape.material,
+                            shapes.draw_resources(shape.id),
+                        );
+                    }
+                } else {
+                    pass.set_scissor(effective_clip.scissor);
+                    pass.draw_shape_and_increment_stencil(
+                        previous_stencil,
+                        shape.material,
+                        shapes.draw_resources(shape.id),
+                    );
+                    pass.stencil_reference += 1;
+                }
             }
-            TexturePlacement::Local { .. } => {
-                pass.composite_local_texture(
+            scopes.push(ClipScope {
+                previous_coverage: pass.clip_coverage.take(),
+                previous_stencil,
+            });
+            pass.clip_coverage = combined.or_else(|| {
+                scopes
+                    .last()
+                    .and_then(|scope| scope.previous_coverage.clone())
+            });
+        }
+        RenderOperation::DecrementStencil(draw) => {
+            pass.flush_leaf_batch(pending_batch);
+            let scope = scopes.pop().expect("clip scopes are balanced");
+            if pass.stencil_reference != scope.previous_stencil {
+                let ClipGeometry::Shape(shape) = draw.geometry else {
+                    unreachable!("rectangle clips use coverage")
+                };
+                pass.prepared_clip_mask = None;
+                pass.set_scissor(effective_clip.scissor);
+                pass.decrement_stencil(pass.stencil_reference, shapes.draw_resources(shape.id));
+            }
+            pass.stencil_reference = scope.previous_stencil;
+            pass.clip_coverage = scope.previous_coverage;
+        }
+        RenderOperation::CompositeTexture(mut composite) => {
+            pass.flush_leaf_batch(pending_batch);
+            pass.prepared_clip_mask = pass.clip_coverage.as_ref().map(|clip| {
+                shapes
+                    .clip_coverage
+                    .mask(clip, context.device, context.queue)
+            });
+            if matches!(composite.placement, TexturePlacement::Target)
+                && pass.prepared_clip_mask.is_some()
+            {
+                let bounds = pass
+                    .target_clip
+                    .map(|(bounds, _)| bounds)
+                    .unwrap_or_else(|| {
+                        UnsignedPhysicalRect::from_size(context.viewport.physical_size.into())
+                            .to_i32()
+                    });
+                let scale = context.viewport.scale_factor as f32;
+                composite.placement = TexturePlacement::Local {
+                    transform: InstanceTransform::affine_2d(
+                        bounds.width() as f32 / scale,
+                        0.0,
+                        0.0,
+                        bounds.height() as f32 / scale,
+                        bounds.min.x as f32 / scale,
+                        bounds.min.y as f32 / scale,
+                    ),
+                    sampling: TextureUvTransform::IDENTITY,
+                };
+            }
+            if composite.blend_mode != BlendMode::SourceOver {
+                pass.composite_blended_texture(
                     composite,
                     effective_clip,
                     &mut shapes.composites,
                     context.device,
                     context.queue,
                 );
+            } else {
+                match composite.placement {
+                    TexturePlacement::Target => {
+                        pass.set_scissor(effective_clip.scissor);
+                        pass.composite_texture(effective_clip.stencil_reference, composite.source);
+                    }
+                    TexturePlacement::Local { .. } => pass.composite_local_texture(
+                        composite,
+                        effective_clip,
+                        &mut shapes.composites,
+                        context.device,
+                        context.queue,
+                    ),
+                }
             }
-        },
+        }
         _ => unreachable!("draw passes execute only draw commands"),
     }
-}
-
-fn update_direct_clip(
-    command: &RenderCommand<'_>,
-    pass: &mut DrawPass<'_, '_>,
-    shapes: &mut ShapeExecutionResources,
-    context: &ExecutionContext<'_>,
-    scopes: &mut Vec<ClipScope>,
-) -> bool {
-    match command.operation {
-        RenderOperation::DrawShapeAndIncrementStencil(draw)
-            if !draw.descendants_need_destination_color && !draw.descendants_need_clip_layer =>
-        {
-            if matches!(draw.geometry, ClipGeometry::Shape(shape) if shape.material.under_fill_texture.is_some())
-            {
-                return false;
-            }
-            let Some(coverage) = clipping::prepare_clip(
-                shapes,
-                context,
-                draw.geometry,
-                command.clip.scissor,
-                pass.clip_coverage.as_ref(),
-            ) else {
-                return false;
-            };
-            scopes.push(ClipScope {
-                uses_coverage: true,
-                coverage: Some(coverage.clone()),
-                layer: None,
-                previous_stencil: pass.stencil_reference,
-                previous_layer: None,
-            });
-            pass.clip_coverage = Some(coverage);
-            true
-        }
-        RenderOperation::DecrementStencil(_)
-            if scopes.last().is_some_and(|scope| scope.uses_coverage) =>
-        {
-            scopes.pop();
-            pass.clip_coverage = scopes.last().and_then(|scope| scope.coverage.clone());
-            true
-        }
-        _ => false,
-    }
-}
-
-fn execute_pass_commands<'scene>(
-    pending_command: RenderCommand<'scene>,
-    commands: &mut impl Iterator<Item = RenderCommand<'scene>>,
-    pass: &mut DrawPass<'_, '_>,
-    shapes: &mut ShapeExecutionResources,
-    context: &ExecutionContext<'_>,
-    direct_scopes: &mut Vec<ClipScope>,
-) -> Option<RenderCommand<'scene>> {
-    let mut pending_batch = None;
-    execute_draw_command(pass, pending_command, shapes, context, &mut pending_batch);
-    let mut next_command = None;
-    for command in commands {
-        if pass.clips_draws_directly
-            && matches!(
-                command.operation,
-                RenderOperation::DrawShapeAndIncrementStencil(_)
-                    | RenderOperation::DecrementStencil(_)
-            )
-        {
-            pass.flush_leaf_batch(&mut pending_batch);
-            if update_direct_clip(&command, pass, shapes, context, direct_scopes) {
-                if matches!(
-                    command.operation,
-                    RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
-                        geometry: ClipGeometry::Shape(draw),
-                        ..
-                    }) if !clipping::is_empty_clip_paint(shapes, draw)
-                ) {
-                    execute_draw_command(pass, command, shapes, context, &mut pending_batch);
-                }
-                continue;
-            }
-        }
-        if should_end_draw_pass(&command) {
-            next_command = Some(command);
-            break;
-        }
-        execute_draw_command(pass, command, shapes, context, &mut pending_batch);
-    }
-    pass.flush_leaf_batch(&mut pending_batch);
-    next_command
 }
 
 /// Returns a consumed command that still needs execution after this pass closes.
@@ -422,15 +368,18 @@ fn execute_draw_pass<'scene>(
     resources: &mut ExecutionResources<'_>,
     metrics: &mut ExecutionMetrics,
 ) -> Option<RenderCommand<'scene>> {
-    if let RenderOperation::DrawShape(draw)
-    | RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
-        geometry: ClipGeometry::Shape(draw),
-        ..
-    }) = &pending_command.operation
-    {
+    let material_draw = match pending_command.operation {
+        RenderOperation::DrawShape(draw) => Some(draw),
+        RenderOperation::DrawShapeAndIncrementStencil(draw) => match draw.geometry {
+            ClipGeometry::Shape(shape) => Some(shape),
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(draw) = material_draw {
         resources.shapes.prepare_texture_material(
             encoder,
-            *draw,
+            draw,
             resources.context.device,
             resources.context.queue,
             &resources.context.pipelines.shapes,
@@ -442,52 +391,51 @@ fn execute_draw_pass<'scene>(
         .active_targets
         .last_mut()
         .expect("draw requires an open target");
-    let clip_coverage = target.current_coverage().cloned();
-    let clips_draws_directly = target.active_layer.is_none() && target.inherited_coverage.is_none();
-    let mut direct_scopes = if clips_draws_directly {
-        mem::take(&mut target.clips)
-    } else {
-        Vec::new()
-    };
-    let paints_isolated_clip = matches!(
-        pending_command.operation,
-        RenderOperation::DrawShapeAndIncrementStencil(_)
-    ) && target
-        .clips
-        .last()
-        .and_then(|scope| scope.layer.as_ref())
-        .is_some_and(|layer| layer.backdrop.is_none());
+    let coverage = target.coverage.take();
     let stencil_reference = target.stencil_reference;
-    if target.active_layer.is_some() || target.clip_backdrop.is_some() {
-        target.invalidate_clip_capture();
-    }
+    let mut scopes = mem::take(&mut target.clips);
     let mut attachments = target.attachments(surface);
-    let root_scissor = (matches!(target.target, Target::Surface) && target.active_layer.is_none())
-        .then_some(surface.root_scissor);
-    let target_clip = if target.active_layer.is_some() {
-        let draw_scissor = match target.target {
-            Target::Texture { draw_scissor, .. } => draw_scissor,
-            _ => surface.root_scissor,
-        };
-        Some((target.bounds(surface), draw_scissor))
-    } else {
-        match target.target {
-            Target::Texture {
-                bounds,
-                draw_scissor,
-                ..
-            } => Some((bounds, draw_scissor)),
-            _ => None,
+    let multisample_blend_destination = match pending_command.operation {
+        RenderOperation::CompositeTexture(composite)
+            if resources
+                .context
+                .pipelines
+                .blending
+                .requires_multisample_destination(composite, coverage.is_some()) =>
+        {
+            attachments.clear_if_needed(encoder);
+            Some(
+                resources.shapes.composites.destination_snapshots.prepare(
+                    resources.context.device,
+                    encoder,
+                    attachments.color_texture(),
+                    &resources
+                        .context
+                        .pipelines
+                        .blending
+                        .multisample_destination_layout,
+                ),
+            )
         }
+        _ => None,
+    };
+    let root_scissor = matches!(target.target, Target::Surface).then_some(surface.root_scissor);
+    let target_clip = match target.target {
+        Target::Texture {
+            bounds,
+            draw_scissor,
+            ..
+        } => Some((bounds, draw_scissor)),
+        _ => None,
     };
     let mut render_pass = RenderPass::new(attachments.begin_pass(encoder, "command_draws"));
-    target.mark_initialized();
+    target.needs_clear = false;
     let mut pass = DrawPass {
-        paints_isolated_clip,
-        clips_draws_directly,
-        clip_coverage,
-        prepared_coverage: None,
+        multisample_blend_destination,
+        clip_coverage: coverage,
+        prepared_clip_mask: None,
         stencil_reference,
+        device: resources.context.device,
         root_scissor,
         target_clip,
         render_pass: &mut render_pass,
@@ -495,25 +443,44 @@ fn execute_draw_pass<'scene>(
         buffers: resources.buffers,
         textures: resources.textures,
     };
-    let next = execute_pass_commands(
-        pending_command,
-        commands,
+    let mut pending_batch = None;
+    execute_draw_command(
         &mut pass,
+        pending_command,
         resources.shapes,
         resources.context,
-        &mut direct_scopes,
+        &mut pending_batch,
+        &mut scopes,
     );
-    metrics.accumulate(pass.render_pass);
-    drop(render_pass);
-    if clips_draws_directly {
-        resources
-            .textures
-            .active_targets
-            .last_mut()
-            .expect("draw requires an open target")
-            .clips = direct_scopes;
+    let mut next_command = None;
+    for command in commands {
+        if should_end_draw_pass(&command, resources.context.sample_count) {
+            next_command = Some(command);
+            break;
+        }
+        execute_draw_command(
+            &mut pass,
+            command,
+            resources.shapes,
+            resources.context,
+            &mut pending_batch,
+            &mut scopes,
+        );
     }
-    next
+    pass.flush_leaf_batch(&mut pending_batch);
+    metrics.accumulate(pass.render_pass);
+    let coverage = pass.clip_coverage.take();
+    let stencil_reference = pass.stencil_reference;
+    drop(pass);
+    let target = resources
+        .textures
+        .active_targets
+        .last_mut()
+        .expect("draw requires a target");
+    target.coverage = coverage;
+    target.stencil_reference = stencil_reference;
+    target.clips = scopes;
+    next_command
 }
 
 pub(in crate::wgpu_backend) fn execute_commands<'scene>(
@@ -528,14 +495,6 @@ pub(in crate::wgpu_backend) fn execute_commands<'scene>(
     resources.textures.clip_bindings.begin_render();
     let mut pending_command = commands.next();
     while let Some(command) = pending_command {
-        if matches!(
-            &command.operation,
-            RenderOperation::DrawShapeAndIncrementStencil(_) | RenderOperation::DecrementStencil(_)
-        ) && resources.execute_clip_operation(encoder, &command, &surface)
-        {
-            pending_command = commands.next();
-            continue;
-        }
         match &command.operation {
             RenderOperation::BeginTarget(target) => {
                 resources.begin_target(encoder, *target, &surface)
@@ -554,7 +513,7 @@ pub(in crate::wgpu_backend) fn execute_commands<'scene>(
                     target.needs_clear,
                     "a mask command produces the whole coverage texture"
                 );
-                target.mark_initialized();
+                target.needs_clear = false;
                 let mask = resources.mask_resources().draw_mask(encoder, mask, *draw);
                 resources.textures.insert_mask(mask);
             }
@@ -582,15 +541,9 @@ pub(in crate::wgpu_backend) fn execute_commands<'scene>(
                         resources.effects,
                         resources.textures,
                     );
-                    resources.finish_clip_backdrop_filter(encoder, effect);
                 }
             }
-            RenderOperation::Capture(capture) => {
-                let next_command = commands.next();
-                resources.capture_before(encoder, *capture, &surface, next_command.as_ref());
-                pending_command = next_command;
-                continue;
-            }
+            RenderOperation::Capture(capture) => resources.capture(encoder, *capture, &surface),
             RenderOperation::DrawShape(_)
             | RenderOperation::DrawShapeAndIncrementStencil(_)
             | RenderOperation::DecrementStencil(_)
@@ -613,5 +566,10 @@ pub(in crate::wgpu_backend) fn execute_commands<'scene>(
         "command stream must close every target"
     );
     resources.textures.finish_plan();
+    resources
+        .shapes
+        .composites
+        .destination_snapshots
+        .finish_render();
     metrics
 }

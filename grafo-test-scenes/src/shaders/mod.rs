@@ -116,3 +116,9 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     return vec4<f32>(color.b, color.r, color.g, color.a);
 }
 "#;
+pub const CONSTANT_GRAY_WGSL: &str = r#"
+@fragment
+fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+    return vec4<f32>(0.4, 0.4, 0.4, 1.0);
+}
+"#;

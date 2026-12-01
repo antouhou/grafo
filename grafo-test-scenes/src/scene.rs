@@ -3,9 +3,10 @@
 use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{
-    BlurParams, DropShadowParams, HORIZONTAL_BLUR_WGSL, LEFT_CAPTURE_MARGIN_WGSL,
-    PADDED_BACKDROP_SAMPLING_WGSL, PASSTHROUGH_WGSL, ROTATE_COLOR_CHANNELS_WGSL, SHADOW_TINT_WGSL,
-    SHAPE_DROP_WGSL, VERTICAL_BLUR_WGSL, WAVE_DISTORTION_WGSL,
+    BlurParams, DropShadowParams, CONSTANT_GRAY_WGSL, HORIZONTAL_BLUR_WGSL,
+    LEFT_CAPTURE_MARGIN_WGSL, PADDED_BACKDROP_SAMPLING_WGSL, PASSTHROUGH_WGSL,
+    ROTATE_COLOR_CHANNELS_WGSL, SHADOW_TINT_WGSL, SHAPE_DROP_WGSL, VERTICAL_BLUR_WGSL,
+    WAVE_DISTORTION_WGSL,
 };
 use futures::executor::block_on;
 use futures::stream;
@@ -14,12 +15,12 @@ use grafo::core::color;
 use grafo::lyon::math::Box2D;
 use grafo::lyon::path::{Path, PathEvent, Winding};
 use grafo::{
-    AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BorderRadii, Color, ColorInterpolation,
-    ConicGradientDesc, ContentEffectConfig, DrawMode, Fill, GlyphContent, Gradient,
-    GradientCommonDesc, GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits,
-    HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine, PositionedGlyph,
-    RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SpreadMode,
+    AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
+    ColorInterpolation, ConicGradientDesc, ContentEffectConfig, DrawMode, Fill, GlyphContent,
+    Gradient, GradientCommonDesc, GradientStop, GradientStopOffset, GradientStopPositions,
+    GradientUnits, HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine,
+    PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene, Shape,
+    ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SpreadMode,
     StrokeGeometryOptions, TextSource, TextureManager, TexturePixelFormat, TexturePixelLayout,
     TextureStorageFormat, TextureStreamError, TransformInstance,
 };
@@ -1928,6 +1929,86 @@ fn tile_10_rounded_rect_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 fn tile_11_path_parent_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(11);
+    scene.load_effect(90_011, &[CONSTANT_GRAY_WGSL]).unwrap();
+    scene
+        .texture_manager()
+        .allocate_texture_with_data(90_011, (1, 1), &[170, 170, 170, 255])
+        .unwrap();
+    for (left, uses_backdrop) in [(8.5, true), (43.5, false)] {
+        let clip = scene
+            .add_shape(
+                Shape::rect([(ox + left, oy + 73.0), (ox + left + 20.0, oy + 79.0)]),
+                None,
+                None,
+                ShapeDrawOptions::new().color(Color::BLACK),
+            )
+            .unwrap();
+        let paint = if uses_backdrop {
+            ShapeDrawOptions::new()
+        } else {
+            ShapeDrawOptions::new().background_texture_id(90_011)
+        };
+        let child = scene
+            .add_shape(
+                Shape::rect([(ox + left - 2.0, oy + 72.0), (ox + left + 22.0, oy + 80.0)]),
+                Some(clip),
+                None,
+                paint,
+            )
+            .unwrap();
+        if uses_backdrop {
+            scene
+                .set_backdrop_effect(child, 90_011, &[], BackdropEffectConfig::default())
+                .unwrap();
+        }
+    }
+    for (top, blend_mode) in [(73.0, BlendMode::Source), (77.0, BlendMode::Clear)] {
+        let clip = scene
+            .add_shape(
+                Shape::rect([(ox + 68.5, oy + top), (ox + 73.5, oy + top + 2.0)]),
+                None,
+                None,
+                ShapeDrawOptions::new().color(Color::BLACK),
+            )
+            .unwrap();
+        scene
+            .add_shape(
+                Shape::rect([(ox + 66.0, oy + top), (ox + 76.0, oy + top + 2.0)]),
+                Some(clip),
+                None,
+                ShapeDrawOptions::new()
+                    .color(Color::rgba(255, 0, 0, 128))
+                    .blend_mode(blend_mode),
+            )
+            .unwrap();
+    }
+    scene
+        .add_shape(
+            Shape::rect([(ox + 75.0, oy + 73.0), (ox + 80.0, oy + 79.0)]),
+            None,
+            None,
+            ShapeDrawOptions::new().color(Color::rgb(225, 225, 225)),
+        )
+        .unwrap();
+    let plus_clip = scene
+        .add_clipping_rect(
+            [(ox + 75.5, oy + 73.0), (ox + 79.5, oy + 79.0)],
+            None,
+            Some(TransformInstance::identity()),
+            true,
+        )
+        .unwrap();
+    scene
+        .add_shape(
+            Shape::rect([(ox + 75.0, oy + 73.0), (ox + 80.0, oy + 79.0)]),
+            Some(plus_clip),
+            None,
+            ShapeDrawOptions::new()
+                .color(Color::rgb(225, 225, 225))
+                .blend_mode(BlendMode::Plus),
+        )
+        .unwrap();
+
     // Triangle parent
     let parent = Shape::builder()
         .begin((ox + 40.0, oy + 5.0))
@@ -1954,6 +2035,56 @@ fn tile_11_path_parent_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
             ShapeDrawOptions::new().color(Color::rgb(220, 150, 50)),
         )
         .unwrap();
+
+    // Opaque DestinationIn must preserve the same MSAA samples as the plain triangle.
+    for (top, has_blended_child) in [(28.25_f32, false), (47.25, true)] {
+        scene
+            .add_shape(
+                Shape::rect([(ox + 4.0, oy + top.floor()), (ox + 24.0, oy + top + 18.0)]),
+                None,
+                None,
+                ShapeDrawOptions::new().color(Color::WHITE),
+            )
+            .unwrap();
+        let mut transform = TransformInstance::affine_2d(0.85, 0.0, 0.0, 0.85, ox + 5.25, oy + top);
+        transform.col0[3] = -0.1;
+        let clip = scene
+            .add_clipping_rect(
+                [(ox + 5.5, oy + top.floor()), (ox + 24.0, oy + top + 18.0)],
+                None,
+                Some(TransformInstance::identity()),
+                true,
+            )
+            .unwrap();
+        let triangle = Shape::builder()
+            .begin((0.0, 0.0))
+            .line_to((20.0, 0.0))
+            .line_to((0.0, 20.0))
+            .close()
+            .build();
+        let parent = scene
+            .add_shape(
+                triangle,
+                Some(clip),
+                None,
+                ShapeDrawOptions::new()
+                    .color(Color::rgb(255, 0, 0))
+                    .transform(transform),
+            )
+            .unwrap();
+        if has_blended_child {
+            scene
+                .add_shape(
+                    Shape::rect([(ox + 4.0, oy + top.floor()), (ox + 24.0, oy + top + 18.0)]),
+                    Some(parent),
+                    None,
+                    ShapeDrawOptions::new()
+                        .color(Color::WHITE)
+                        .blend_mode(BlendMode::DestinationIn),
+                )
+                .unwrap();
+        }
+    }
 
     vec![
         // The orange child remains visible inside the triangle.
@@ -1983,6 +2114,53 @@ fn tile_11_path_parent_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
             255,
             "t11_outside_is_bg",
         ),
+        PixelExpectation::opaque(
+            ox as u32 + 8,
+            oy as u32 + 76,
+            179,
+            179,
+            179,
+            "t11_constant_backdrop_uses_ordinary_clip_coverage",
+        )
+        .with_tolerance(2),
+        PixelExpectation::opaque(
+            ox as u32 + 43,
+            oy as u32 + 76,
+            179,
+            179,
+            179,
+            "t11_constant_texture_uses_ordinary_clip_coverage",
+        )
+        .with_tolerance(2),
+        PixelExpectation::new(
+            ox as u32 + 68,
+            oy as u32 + 74,
+            188,
+            137,
+            137,
+            192,
+            "t11_source_preserves_destination_outside_partial_clip",
+        )
+        .with_tolerance(2),
+        PixelExpectation::new(
+            ox as u32 + 68,
+            oy as u32 + 78,
+            137,
+            137,
+            137,
+            128,
+            "t11_clear_preserves_destination_outside_partial_clip",
+        )
+        .with_tolerance(2),
+        PixelExpectation::opaque(
+            ox as u32 + 75,
+            oy as u32 + 76,
+            241,
+            241,
+            241,
+            "t11_plus_saturates_before_clip_coverage",
+        )
+        .with_tolerance(2),
     ]
 }
 

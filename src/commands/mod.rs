@@ -38,10 +38,6 @@ pub enum ClipGeometry {
 #[derive(Clone, Copy, Debug)]
 pub struct ClipDraw {
     pub geometry: ClipGeometry,
-    /// Descendant draws read or modify the existing destination color.
-    pub descendants_need_destination_color: bool,
-    /// Descendants require a shared clip layer for effects or perspective rasterization.
-    pub descendants_need_clip_layer: bool,
 }
 
 /// Note: Do NOT add any new RenderOperation variants
@@ -126,7 +122,21 @@ pub struct TextureComposite {
 }
 
 impl TextureComposite {
-    pub fn requires_destination_texture(&self) -> bool {
+    pub fn requires_destination_texture(&self, has_clip: bool) -> bool {
+        if has_clip
+            && matches!(
+                self.blend_mode,
+                BlendMode::Clear
+                    | BlendMode::Source
+                    | BlendMode::SourceIn
+                    | BlendMode::DestinationIn
+                    | BlendMode::SourceOut
+                    | BlendMode::DestinationAtop
+                    | BlendMode::Plus
+            )
+        {
+            return true;
+        }
         match self.blend_mode {
             BlendMode::Overlay
             | BlendMode::Darken
@@ -178,8 +188,6 @@ pub enum Target {
         bounds: PhysicalRect,
         /// Permitted drawing area in physical screen coordinates. Padding stays transparent.
         draw_scissor: UnsignedPhysicalRect,
-        /// Content filters receive the source image before ancestor clipping.
-        is_content_effect_input: bool,
     },
     Mask(MaskTarget),
 }

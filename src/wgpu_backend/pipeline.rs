@@ -12,6 +12,8 @@ use wgpu::{
 pub(crate) const SHAPE_SHADER: &str = concat!(
     include_str!("../shaders/vertex_transform.wgsl"),
     "\n",
+    include_str!("../shaders/clip_coverage.wgsl"),
+    "\n",
     include_str!("../shaders/path_coverage.wgsl"),
     "\n",
     include_str!("../shaders/path_coverage_tiles.wgsl"),
@@ -109,6 +111,7 @@ pub fn create_uniform_bind_group_layout(device: &Device) -> BindGroupLayout {
             storage_binding(1, ShaderStages::FRAGMENT),
             storage_binding(2, ShaderStages::VERTEX),
             storage_binding(3, ShaderStages::VERTEX),
+            storage_binding(4, ShaderStages::FRAGMENT),
         ],
     })
 }
@@ -519,7 +522,9 @@ pub fn create_msaa_color_texture(
         sample_count,
         dimension: wgpu::TextureDimension::D2,
         format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     })
 }

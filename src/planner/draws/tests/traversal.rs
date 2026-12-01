@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn nested_clips_use_direct_coverage_unless_descendants_need_perspective_rasterization() {
+fn nested_clip_commands_are_preserved_for_perspective_descendants() {
     for crosses_projection_plane in [false, true] {
         let mut scene = Scene::new();
         let root = scene.add(None, shape(true));
@@ -23,9 +23,7 @@ fn nested_clips_use_direct_coverage_unless_descendants_need_perspective_rasteriz
         scene.plan(&mut DrawPlanner::default(), &mut output);
         let mut clips = 0;
         for command in &output.instructions {
-            if let RenderOperation::DrawShapeAndIncrementStencil(draw) = command.operation {
-                assert!(!draw.descendants_need_destination_color);
-                assert_eq!(draw.descendants_need_clip_layer, crosses_projection_plane);
+            if let RenderOperation::DrawShapeAndIncrementStencil(_) = command.operation {
                 clips += 1;
             }
         }
@@ -229,9 +227,6 @@ fn transparent_wrappers_do_not_expand_visible_children_but_backdrops_do() {
     scene.plan(&mut DrawPlanner::default(), &mut output);
     assert!(output.instructions.iter().any(|command| matches!(
         command.operation,
-        RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
-            descendants_need_destination_color: true,
-            ..
-        })
+        RenderOperation::DrawShapeAndIncrementStencil(ClipDraw { .. })
     )));
 }

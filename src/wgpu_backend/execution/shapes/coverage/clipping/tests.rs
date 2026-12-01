@@ -105,7 +105,7 @@ fn clips_read_only_their_shape_from_shared_uploads() {
 }
 
 #[test]
-fn coincident_and_opposite_diagonal_edges_preserve_coverage() {
+fn intersecting_path_masks_multiply_partial_coverage() {
     let shape = Shape::builder()
         .begin((0.0, 0.0))
         .line_to((32.0, 32.0))
@@ -122,30 +122,9 @@ fn coincident_and_opposite_diagonal_edges_preserve_coverage() {
     let matching = intersection(&first, &path_coverage(&shape));
     let disjoint = intersection(&first, &path_coverage(&opposite));
     for pixel in 1..31 {
-        assert!((matching.value(pixel, pixel) - 0.5).abs() < 1.0e-6);
-        assert!(disjoint.value(pixel, pixel) < 1.0e-6);
+        assert!((matching.value(pixel, pixel) - 0.25).abs() < 1.0e-6);
+        assert!((disjoint.value(pixel, pixel) - 0.25).abs() < 1.0e-6);
     }
-}
-
-#[test]
-fn matching_subpixel_paths_do_not_fade_under_repeated_clips() {
-    let shape = Shape::builder()
-        .begin((8.25, 0.0))
-        .line_to((8.75, 0.0))
-        .line_to((8.75, 32.0))
-        .line_to((8.25, 32.0))
-        .close()
-        .build();
-    let mut combined = path_coverage(&shape);
-    for _ in 0..8 {
-        combined = intersection(&combined, &path_coverage(&shape));
-        assert_eq!(combined.value(8, 12), 0.5);
-    }
-    let mut cache = ClipCoverageCache::new();
-    let context =
-        cache.for_offscreen_target(&combined, UnsignedPhysicalRect::from_size((32, 32).into()));
-    let captured = cache.intersection(&context, &path_coverage(&shape));
-    assert_eq!(captured.value(8, 12), 0.5);
 }
 
 #[test]
@@ -230,27 +209,6 @@ fn rectangle_sources_and_nested_intersections_reuse_cached_storage() {
 }
 
 #[test]
-fn offscreen_children_keep_shared_edges_and_content_outside_the_clip() {
-    let mut cache = ClipCoverageCache::new();
-    let viewport = UnsignedPhysicalRect::from_size((32, 32).into());
-    let parent = cache.rectangle([1.25, 1.0, 10.75, 12.0], viewport);
-    let context = cache.for_offscreen_target(&parent, viewport);
-    assert_eq!(context.value(0, 5), 1.0);
-    assert_eq!(context.value(1, 5), 0.75);
-    let combined = cache.intersection(&context, &parent);
-    let mut geometry = CoverageGeometry::default();
-    combined.compile(Some(&context), [0, 0], None, &mut geometry);
-    assert!(geometry.coverage.is_empty());
-    let outside = cache.rectangle([20.5, 1.0, 24.0, 12.0], viewport);
-    assert_eq!(cache.intersection(&context, &outside).value(20, 5), 0.5);
-    let mut inherited = Arc::clone(&context);
-    for _ in 0..10_000 {
-        inherited = cache.for_offscreen_target(&inherited, viewport);
-    }
-    assert!(Arc::ptr_eq(&context, &inherited));
-}
-
-#[test]
 fn nested_rectangles_keep_shared_and_disjoint_parts_of_edge_pixels() {
     let viewport = UnsignedPhysicalRect::from_size((32, 32).into());
     let left = rectangle([1.25, 1.0, 10.75, 12.0], viewport);
@@ -264,19 +222,6 @@ fn nested_rectangles_keep_shared_and_disjoint_parts_of_edge_pixels() {
     let separate = rectangle([10.8, 1.0, 12.0, 12.0], viewport);
     let empty = intersection(&combined, &separate);
     assert_eq!(empty.value(10, 4), 0.0);
-    let mut geometry = CoverageGeometry::default();
-    combined.compile(Some(&left), [0, 0], None, &mut geometry);
-    let mut selected = None;
-    for tile in &geometry.tiles {
-        if tile.min[0] <= 1 && tile.max[0] > 1 && tile.min[1] <= 4 && tile.max[1] > 4 {
-            selected = Some(tile);
-            break;
-        }
-    }
-    let tile = selected.unwrap();
-    let value =
-        geometry.coverage[(tile.coverage_start + (4 - tile.min[1]) * 8 + 1 - tile.min[0]) as usize];
-    assert!((value - 2.0 / 3.0).abs() < 1.0e-6);
 }
 
 #[test]

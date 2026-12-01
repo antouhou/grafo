@@ -7,7 +7,7 @@ use super::resources::{BackdropPipelineResources, RendererPipelineResources, Sha
 use super::{WgpuBackend, WgpuContext};
 use crate::core::util::to_logical;
 use crate::wgpu_backend::pipeline::Uniforms;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{
     AddressMode, BindGroupLayout, BufferUsages, Device, FilterMode, MipmapFilterMode,
@@ -106,12 +106,14 @@ impl ShapePipelines {
             &layouts.uniform,
             &and_uniform_buffer,
             [&empty_coverage; 3],
+            Some(&empty_coverage),
         );
         let decrementing_bind_group = coverage::create_bind_group(
             device,
             &layouts.uniform,
             &decrementing_uniform_buffer,
             [&empty_coverage; 3],
+            Some(&empty_coverage),
         );
         let linear_clamp_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("linear_clamp_sampler"),
@@ -139,6 +141,7 @@ impl ShapePipelines {
         Self {
             variants: ShapePipelineVariants::new(device, format, msaa_sample_count),
             layouts,
+            empty_coverage,
             and_bind_group,
             decrementing_bind_group,
             default_shape_texture_bind_groups: [
@@ -203,7 +206,6 @@ impl RendererPipelineResources {
         let backdrops =
             BackdropPipelineResources::new(device, format, &composite_resources.bind_group_layout);
         Self {
-            clipping: OnceLock::new(),
             shapes,
             blending,
             shape_mask_effects: ShapeMaskEffectRendererResources::new(device, format),

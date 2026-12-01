@@ -1,3 +1,4 @@
+use super::blending::snapshots::BlendDestinationSnapshots;
 use super::draws::DrawPass;
 use super::shapes::{ShapeGeometryType, ShapeShaderType, StencilAction};
 use crate::commands::{
@@ -27,6 +28,7 @@ struct QuadBuffers {
 /// Shared quad geometry and reusable instance slots, independent of queue nodes.
 #[derive(Default)]
 pub(in crate::wgpu_backend) struct CompositeExecutionResources {
+    pub(super) destination_snapshots: BlendDestinationSnapshots,
     quad: Option<QuadBuffers>,
     instances: SlotPool<Option<Buffer>>,
 }
@@ -116,21 +118,22 @@ impl DrawPass<'_, '_> {
             return;
         }
         self.set_scissor(clip.scissor);
-        self.render_pass.set_pipeline(
-            self.pipelines
-                .blending
-                .get(command.blend_mode, command.placement),
-        );
-        self.render_pass
-            .set_bind_group(0, &self.pipelines.shapes.and_bind_group, &[]);
+        self.render_pass.set_pipeline(self.pipelines.blending.get(
+            command.blend_mode,
+            command.placement,
+            matches!(command.destination, BlendDestination::Texture(_)),
+            self.prepared_clip_mask.is_some(),
+        ));
+        let mask = self.prepared_clip_mask.clone();
+        self.bind_shape_uniforms(None, mask.as_ref());
         self.render_pass
             .set_bind_group(1, self.textures.bind_group(command.source), &[]);
-        if command.requires_destination_texture() {
-            let BlendDestination::Texture(destination) = command.destination else {
-                unreachable!("sampled blending requires destination pixels");
-            };
+        if let BlendDestination::Texture(destination) = command.destination {
             self.render_pass
                 .set_bind_group(2, self.textures.bind_group(destination), &[]);
+        }
+        if let Some(destination) = &self.multisample_blend_destination {
+            self.render_pass.set_bind_group(3, destination, &[]);
         }
         self.render_pass
             .set_stencil_reference(clip.stencil_reference);
@@ -168,9 +171,10 @@ impl DrawPass<'_, '_> {
             ShapeGeometryType::Tessellated,
             ShapeShaderType::Textured,
             StencilAction::Keep,
+            self.prepared_clip_mask.is_some(),
         ));
-        self.render_pass
-            .set_bind_group(0, &pipelines.and_bind_group, &[]);
+        let mask = self.prepared_clip_mask.clone();
+        self.bind_shape_uniforms(None, mask.as_ref());
         self.render_pass.set_texture_bind_group(
             1,
             ShapeTextureBinding::None,

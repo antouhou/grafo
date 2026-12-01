@@ -1,7 +1,17 @@
-use super::fixed_blend_state;
+use super::{fixed_blend_state, BLEND_SHADER};
 use crate::core::BlendMode;
+use naga::front::wgsl;
+use naga::valid::{Capabilities, ValidationFlags, Validator};
 use std::array;
 use wgpu::{BlendComponent, BlendFactor, BlendOperation};
+
+#[test]
+fn blend_shader_entry_points_validate() {
+    let module = wgsl::parse_str(BLEND_SHADER).unwrap();
+    Validator::new(ValidationFlags::all(), Capabilities::all())
+        .validate(&module)
+        .unwrap();
+}
 
 fn factor_value(
     factor: BlendFactor,

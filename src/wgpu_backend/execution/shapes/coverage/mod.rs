@@ -54,42 +54,43 @@ pub(in crate::wgpu_backend) struct CoverageBuffers {
     range: CoverageDrawRange,
 }
 
-impl CoverageBuffers {
-    pub(in crate::wgpu_backend) fn shares_storage_with(&self, other: &Self) -> bool {
-        self.tiles == other.tiles
-            && self.projections == other.projections
-            && self.coverage == other.coverage
-    }
-}
-
 pub(in crate::wgpu_backend) fn create_bind_group(
     device: &Device,
     layout: &BindGroupLayout,
     uniform: &Buffer,
     storage: [&Buffer; 3],
+    clip_mask: Option<&Buffer>,
 ) -> BindGroup {
     let [coverage, tiles, projections] = storage;
+    let mut entries = [
+        BindGroupEntry {
+            binding: 0,
+            resource: uniform.as_entire_binding(),
+        },
+        BindGroupEntry {
+            binding: 1,
+            resource: coverage.as_entire_binding(),
+        },
+        BindGroupEntry {
+            binding: 2,
+            resource: tiles.as_entire_binding(),
+        },
+        BindGroupEntry {
+            binding: 3,
+            resource: projections.as_entire_binding(),
+        },
+        BindGroupEntry {
+            binding: 4,
+            resource: coverage.as_entire_binding(),
+        },
+    ];
+    if let Some(mask) = clip_mask {
+        entries[4].resource = mask.as_entire_binding();
+    }
     device.create_bind_group(&BindGroupDescriptor {
         label: Some("path_coverage"),
         layout,
-        entries: &[
-            BindGroupEntry {
-                binding: 0,
-                resource: uniform.as_entire_binding(),
-            },
-            BindGroupEntry {
-                binding: 1,
-                resource: coverage.as_entire_binding(),
-            },
-            BindGroupEntry {
-                binding: 2,
-                resource: tiles.as_entire_binding(),
-            },
-            BindGroupEntry {
-                binding: 3,
-                resource: projections.as_entire_binding(),
-            },
-        ],
+        entries: &entries[..if clip_mask.is_some() { 5 } else { 4 }],
     })
 }
 
@@ -164,7 +165,7 @@ fn prepare_indices(
 }
 
 impl CoverageBuffers {
-    fn storage(&self) -> [&Buffer; 3] {
+    pub(in crate::wgpu_backend) fn storage(&self) -> [&Buffer; 3] {
         [&self.coverage, &self.tiles, &self.projections]
             .map(|buffer| buffer.as_ref().expect("coverage buffers were uploaded"))
     }
@@ -195,7 +196,13 @@ impl CoverageBuffers {
         layout: &BindGroupLayout,
         uniform: &Buffer,
     ) -> BindGroup {
-        create_bind_group(device, layout, uniform, self.storage())
+        create_bind_group(
+            device,
+            layout,
+            uniform,
+            self.storage(),
+            Some(self.storage()[0]),
+        )
     }
 
     pub(in crate::wgpu_backend) fn new(
@@ -229,12 +236,14 @@ impl CoverageBuffers {
             &pipelines.layouts.uniform,
             &pipelines.and_uniform_buffer,
             storage,
+            Some(&pipelines.empty_coverage),
         );
         let decrement_bind_group = create_bind_group(
             device,
             &pipelines.layouts.uniform,
             &pipelines.decrementing_uniform_buffer,
             storage,
+            Some(&pipelines.empty_coverage),
         );
         Self {
             tiles,
@@ -284,12 +293,14 @@ impl CoverageBuffers {
             &pipelines.layouts.uniform,
             &pipelines.and_uniform_buffer,
             self.storage(),
+            Some(&pipelines.empty_coverage),
         );
         self.decrement_bind_group = create_bind_group(
             device,
             &pipelines.layouts.uniform,
             &pipelines.decrementing_uniform_buffer,
             self.storage(),
+            Some(&pipelines.empty_coverage),
         );
     }
 }

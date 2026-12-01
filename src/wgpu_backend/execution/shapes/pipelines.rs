@@ -186,6 +186,7 @@ impl ShapePipelineCompiler {
         geometry_type: ShapeGeometryType,
         shader: ShapeShaderType,
         stencil: StencilAction,
+        uses_clip_mask: bool,
     ) -> RenderPipeline {
         let is_solid = shader == ShapeShaderType::Solid;
         let layout = layouts.create_pipeline_layout(&self.device, shader, is_solid);
@@ -206,10 +207,13 @@ impl ShapePipelineCompiler {
                     module: &self.shader,
                     entry_point: Some(fragment_entry_point),
                     compilation_options: PipelineCompilationOptions {
-                        constants: &[(
-                            "evaluates_path_coverage",
-                            f64::from(geometry_type == ShapeGeometryType::CoverageBoundary),
-                        )],
+                        constants: &[
+                            (
+                                "evaluates_path_coverage",
+                                f64::from(geometry_type == ShapeGeometryType::CoverageBoundary),
+                            ),
+                            ("uses_clip_mask", f64::from(uses_clip_mask)),
+                        ],
                         ..Default::default()
                     },
                     targets: &[Some(ColorTargetState {
@@ -246,7 +250,7 @@ struct GeometryPipelines {
 
 pub(in crate::wgpu_backend) struct ShapePipelineVariants {
     compiler: ShapePipelineCompiler,
-    geometry: [GeometryPipelines; 3],
+    geometry: [[GeometryPipelines; 3]; 2],
 }
 
 impl ShapePipelineVariants {
@@ -274,8 +278,9 @@ impl ShapePipelines {
         geometry_type: ShapeGeometryType,
         shader: ShapeShaderType,
         stencil: StencilAction,
+        uses_clip_mask: bool,
     ) -> &RenderPipeline {
-        let pipelines = &self.variants.geometry[geometry_type as usize];
+        let pipelines = &self.variants.geometry[uses_clip_mask as usize][geometry_type as usize];
         let (slot, shader) = match stencil {
             StencilAction::Decrement => (&pipelines.decrement, ShapeShaderType::Solid),
             _ => (
@@ -284,9 +289,13 @@ impl ShapePipelines {
             ),
         };
         slot.get_or_init(|| {
-            self.variants
-                .compiler
-                .create(&self.layouts, geometry_type, shader, stencil)
+            self.variants.compiler.create(
+                &self.layouts,
+                geometry_type,
+                shader,
+                stencil,
+                uses_clip_mask,
+            )
         })
     }
 }

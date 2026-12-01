@@ -25,8 +25,14 @@ fn captures_without_effects_composite_full_resolution_content_after_any_crop() {
     let parameters = EffectParameterStorage::default();
     for backdrop_region in [None, Some(expanded_region)] {
         let mut texture_ids = TextureIdAllocator::default();
-        let capture = ContentCapture::new(group, 2.0, backdrop_region, &mut texture_ids)
-            .expect("content capture does not require an effect");
+        let capture = ContentCapture::new(
+            group,
+            2.0,
+            backdrop_region,
+            Default::default(),
+            &mut texture_ids,
+        )
+        .expect("content capture does not require an effect");
         let mut commands = TraversalCommands::default();
         commands.push(RenderOperation::BeginTarget(Target::Surface));
         capture.append_begin(&mut commands);

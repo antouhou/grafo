@@ -1,7 +1,7 @@
 use super::{DrawPlanner, DrawPlanningInput};
 use crate::core::geometry;
 use crate::core::shape::boundary;
-use crate::core::{BlendMode, MathRect, Size, UnsignedPhysicalRect};
+use crate::core::{MathRect, Size, UnsignedPhysicalRect};
 use crate::scene_state::types::DrawTreeNode;
 
 fn clip_contains_bounds(node: &DrawTreeNode, bounds: MathRect, scale_factor: f64) -> bool {
@@ -65,8 +65,6 @@ impl DrawPlanner {
     /// Runs once a frame as a preparation step
     pub(super) fn resolve_subtree_bounds(&mut self, input: &DrawPlanningInput<'_, '_>) {
         self.subtree_bounds.clear();
-        self.destination_dependent_subtrees.clear();
-        self.layered_subtrees.clear();
         for &node_id in self.node_order.iter().rev() {
             let node = input
                 .tree
@@ -111,27 +109,6 @@ impl DrawPlanner {
                 })
             };
             self.subtree_bounds.insert(node_id, bounds);
-            if input.backdrop_effects.contains_key(&node_id)
-                || matches!(node, DrawTreeNode::CachedShape(shape) if shape.blend_mode != BlendMode::SourceOver)
-                || input
-                    .tree
-                    .children(node_id)
-                    .iter()
-                    .any(|child| self.destination_dependent_subtrees.contains(child))
-            {
-                self.destination_dependent_subtrees.insert(node_id);
-            }
-            if input.shape_mask_effects.contains_key(&node_id)
-                || input.content_groups.contains_key(&node_id)
-                || !node.logical_screen_bounds().is_finite()
-                || input
-                    .tree
-                    .children(node_id)
-                    .iter()
-                    .any(|child| self.layered_subtrees.contains(child))
-            {
-                self.layered_subtrees.insert(node_id);
-            }
         }
     }
 

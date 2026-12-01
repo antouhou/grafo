@@ -12,7 +12,7 @@ use crate::scene_state::effects::parameters::EffectParameterStorage;
 use crate::scene_state::effects::BackdropEffectInstance;
 use crate::scene_state::types::DrawTreeNode;
 use crate::{Size, UnsignedPhysicalRect};
-use ahash::{HashMap, HashSet};
+use ahash::HashMap;
 use easy_tree::Tree;
 
 mod backdrops;
@@ -126,8 +126,6 @@ pub(crate) struct DrawPlanner {
     pub(super) subtree_backdrop_regions: HashMap<usize, UnsignedPhysicalRect>,
     pub(super) node_order: Vec<usize>,
     subtree_bounds: HashMap<usize, Option<MathRect>>,
-    destination_dependent_subtrees: HashSet<usize>,
-    layered_subtrees: HashSet<usize>,
     parents: Vec<ParentDrawState>,
     current: DrawTargetState,
     next_node: Option<usize>,
@@ -284,8 +282,6 @@ impl DrawPlanner {
                 output.push_command(RenderCommand {
                     operation: RenderOperation::DecrementStencil(ClipDraw {
                         geometry: clip_draw,
-                        descendants_need_destination_color: false,
-                        descendants_need_clip_layer: false,
                     }),
                     clip: self.current.clip,
                 });
@@ -366,19 +362,7 @@ impl DrawPlanner {
         self.current.decrements_stencil = true;
         self.current.clip.stencil_reference += 1;
         Some(RenderCommand {
-            operation: RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
-                geometry: draw,
-                descendants_need_destination_color: input
-                    .tree
-                    .children(node_id)
-                    .iter()
-                    .any(|child| self.destination_dependent_subtrees.contains(child)),
-                descendants_need_clip_layer: input
-                    .tree
-                    .children(node_id)
-                    .iter()
-                    .any(|child| self.layered_subtrees.contains(child)),
-            }),
+            operation: RenderOperation::DrawShapeAndIncrementStencil(ClipDraw { geometry: draw }),
             clip,
         })
     }

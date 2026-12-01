@@ -1,10 +1,14 @@
 use super::geometry::SOLID_COVERAGE;
 use super::tiles::CoverageTile;
 use crate::core::{PhysicalRect, UnsignedPhysicalRect};
-use std::{array, sync::Arc};
+use std::{
+    array,
+    sync::{Arc, OnceLock},
+};
+use wgpu::util::{BufferInitDescriptor, DeviceExt};
+use wgpu::{Buffer, BufferUsages, Device, Queue};
 
 pub(in crate::wgpu_backend) mod cache;
-mod compiled;
 
 const EMPTY_BLOCK: u32 = 0;
 const FULL_BLOCK: u32 = 1;
@@ -17,7 +21,8 @@ struct BorderBlock {
 
 #[derive(Debug, Default)]
 pub(in crate::wgpu_backend) struct ClipCoverage {
-    offscreen_parent: Option<Arc<Self>>,
+    gpu_mask: OnceLock<Buffer>,
+    reusable_buffer: Option<Buffer>,
     rectangle: Option<[f64; 4]>,
     is_convex: bool,
     pub bounds: PhysicalRect,
@@ -28,47 +33,49 @@ pub(in crate::wgpu_backend) struct ClipCoverage {
 }
 
 impl ClipCoverage {
-    /// Shares fractional edges while keeping outside content available to effects.
-    pub(super) fn for_offscreen_target(
-        parent: &Arc<Self>,
-        viewport: UnsignedPhysicalRect,
-        storage: &mut Vec<Arc<Self>>,
-    ) -> Arc<Self> {
-        if parent.offscreen_parent.is_some() {
-            return Arc::clone(parent);
-        }
-        let mut output = Self::new(viewport.to_i32(), storage);
-        let result = Arc::get_mut(&mut output).expect("recycled coverage has one owner");
-        result.offscreen_parent = Some(Arc::clone(parent));
-        result.cells.fill(FULL_BLOCK);
-        for block in &parent.borders {
-            let mut values = block.values;
-            for value in &mut values {
-                if *value == 0.0 {
-                    *value = 1.0;
+    pub fn gpu_mask(&self, device: &Device, queue: &Queue, storage: &mut Vec<u32>) -> Buffer {
+        self.gpu_mask
+            .get_or_init(|| {
+                storage.clear();
+                storage.extend_from_slice(&[
+                    self.bounds.min.x as u32,
+                    self.bounds.min.y as u32,
+                    self.bounds.max.x as u32,
+                    self.bounds.max.y as u32,
+                    self.origin[0] as u32,
+                    self.origin[1] as u32,
+                    self.columns as u32,
+                    8 + self.cells.len() as u32,
+                ]);
+                storage.extend_from_slice(&self.cells);
+                for block in &self.borders {
+                    storage.extend(block.values.map(f32::to_bits));
                 }
-            }
-            if values == [1.0; 64] {
-                continue;
-            }
-            let Some(cell) = result.cell_index(block.origin[0], block.origin[1]) else {
-                continue;
-            };
-            result.set_border(
-                cell,
-                BorderBlock {
-                    origin: block.origin,
-                    values,
-                },
-            );
-        }
-        output
+                let contents = bytemuck::cast_slice(storage);
+                if let Some(buffer) = self
+                    .reusable_buffer
+                    .as_ref()
+                    .filter(|buffer| buffer.size() >= contents.len() as u64)
+                {
+                    queue.write_buffer(buffer, 0, contents);
+                    buffer.clone()
+                } else {
+                    device.create_buffer_init(&BufferInitDescriptor {
+                        label: Some("clip_coverage"),
+                        contents,
+                        usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
+                    })
+                }
+            })
+            .clone()
     }
 
     fn new(bounds: PhysicalRect, storage: &mut Vec<Arc<Self>>) -> Arc<Self> {
         let mut output = storage.pop().unwrap_or_default();
         let result = Arc::get_mut(&mut output).expect("recycled coverage has one owner");
-        result.offscreen_parent = None;
+        if let Some(buffer) = result.gpu_mask.take() {
+            result.reusable_buffer = Some(buffer);
+        }
         result.rectangle = None;
         result.is_convex = false;
         result.bounds = bounds;
@@ -345,79 +352,12 @@ impl ClipCoverage {
         });
     }
 
-    fn edge_direction(&self, x: i32, y: i32) -> [f32; 2] {
-        let source = self.offscreen_parent.as_deref().unwrap_or(self);
-        [
-            source.value(x + 1, y) - source.value(x - 1, y),
-            source.value(x, y + 1) - source.value(x, y - 1),
-        ]
-    }
-
-    fn matching_border(&self, other: &Self, first: &BorderBlock, second: &BorderBlock) -> bool {
-        if first.values != second.values {
-            return false;
-        }
-        let [left, top] = first.origin;
-        for offset in 0..8 {
-            for (x, y) in [
-                (left - 1, top + offset),
-                (left + 8, top + offset),
-                (left + offset, top - 1),
-                (left + offset, top + 8),
-            ] {
-                if self.value(x, y) != other.value(x, y) {
-                    return false;
-                }
-            }
-        }
-        true
-    }
-
     fn intersect_border(&self, other: &Self, left: u32, right: u32) -> BorderBlock {
         let first = &self.borders[(left - 2) as usize];
         let second = &other.borders[(right - 2) as usize];
-        if self.matching_border(other, first, second) {
-            return *first;
-        }
-        let mut values = [0.0; 64];
-        for (index, value) in values.iter_mut().enumerate() {
-            let left = first.values[index];
-            let right = second.values[index];
-            if left == 0.0 || right == 0.0 || left == 1.0 || right == 1.0 {
-                *value = left * right;
-                continue;
-            }
-            let x = first.origin[0] + (index % 8) as i32;
-            let y = first.origin[1] + (index / 8) as i32;
-            let first_direction = self.edge_direction(x, y);
-            let second_direction = other.edge_direction(x, y);
-            let length_product = ((first_direction[0] * first_direction[0]
-                + first_direction[1] * first_direction[1])
-                * (second_direction[0] * second_direction[0]
-                    + second_direction[1] * second_direction[1]))
-                .sqrt();
-            let correlation = if length_product > 0.0 {
-                ((first_direction[0] * second_direction[0]
-                    + first_direction[1] * second_direction[1])
-                    / length_product)
-                    .clamp(-1.0, 1.0)
-            } else {
-                // Retain thin features when neighboring pixels cannot resolve an edge direction.
-                1.0
-            };
-            // Parallel edges share coverage; opposite edges cover disjoint parts.
-            // Interpolate through independent coverage for crossing boundaries.
-            let independent = left * right;
-            let correlated = if correlation >= 0.0 {
-                left.min(right)
-            } else {
-                (left + right - 1.0).max(0.0)
-            };
-            *value = independent + correlation.abs() * (correlated - independent);
-        }
         BorderBlock {
             origin: first.origin,
-            values,
+            values: array::from_fn(|index| first.values[index] * second.values[index]),
         }
     }
 

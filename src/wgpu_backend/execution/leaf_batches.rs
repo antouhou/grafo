@@ -7,6 +7,7 @@ use crate::commands::{DrawClip, ShapeDraw, ShapeDrawMaterial, ShapeTextureBindin
 use crate::core::UnsignedPhysicalRect;
 use crate::wgpu_backend::vertex::GeometryBufferRange;
 use std::sync::Arc;
+use wgpu::Buffer;
 
 struct CoverageBatch {
     allocation: Arc<CoverageAllocation>,
@@ -24,6 +25,7 @@ fn extend_disjoint_bounds(bounds: &mut UnsignedPhysicalRect, next: UnsignedPhysi
 
 pub(super) struct LeafBatch {
     coverage: Option<CoverageBatch>,
+    clip_mask: Option<Buffer>,
     clip: DrawClip,
     geometry_range: GeometryBufferRange,
     texture_bindings: [ShapeTextureBinding; 2],
@@ -38,6 +40,7 @@ impl LeafBatch {
         }
         Some(Self {
             coverage: None,
+            clip_mask: None,
             clip,
             geometry_range: location.geometry_range,
             texture_bindings: draw.material.texture_bindings,
@@ -47,7 +50,8 @@ impl LeafBatch {
     }
 
     fn try_append(&mut self, next: &Self) -> bool {
-        if next.clip != self.clip
+        if next.clip_mask != self.clip_mask
+            || next.clip != self.clip
             || next.texture_bindings != self.texture_bindings
             || next.geometry_range != self.geometry_range
             || next.first_instance_index != self.first_instance_index + self.instance_count
@@ -83,15 +87,15 @@ impl DrawPass<'_, '_> {
         if let Some(coverage) = &batch.coverage {
             let buffers = coverage.allocation.buffers();
             buffers.bind(self.render_pass);
-            self.render_pass.set_bind_group(0, &buffers.bind_group, &[]);
+            self.bind_shape_uniforms(Some(buffers), batch.clip_mask.as_ref());
         } else {
             self.render_pass.set_pipeline(pipelines.get(
                 ShapeGeometryType::Tessellated,
                 shader,
                 StencilAction::Keep,
+                batch.clip_mask.is_some(),
             ));
-            self.render_pass
-                .set_bind_group(0, &pipelines.and_bind_group, &[]);
+            self.bind_shape_uniforms(None, batch.clip_mask.as_ref());
             draws::bind_aggregated_geometry_buffers(self.render_pass, self.buffers);
         }
         self.bind_material_textures(material);
@@ -123,6 +127,7 @@ impl DrawPass<'_, '_> {
                         ShapeGeometryType::coverage(boundary),
                         shader,
                         StencilAction::Keep,
+                        batch.clip_mask.is_some(),
                     )
                 },
                 instances,
@@ -158,15 +163,12 @@ impl DrawPass<'_, '_> {
             self.draw_shape(clip.stencil_reference, draw.material, resources);
             return;
         };
+        batch.clip_mask = self.prepared_clip_mask.clone();
         if let Some(coverage) = &resources.path_coverage {
             let bounds = coverage.allocation.bounds;
             let [x, y] = coverage.translation.map(|value| value as u32);
             batch.coverage = Some(CoverageBatch {
-                allocation: Arc::clone(
-                    self.prepared_coverage
-                        .as_ref()
-                        .unwrap_or(&coverage.allocation),
-                ),
+                allocation: Arc::clone(&coverage.allocation),
                 bounds: UnsignedPhysicalRect::new(
                     (bounds.min.x + x, bounds.min.y + y).into(),
                     (bounds.max.x + x, bounds.max.y + y).into(),
