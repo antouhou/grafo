@@ -758,11 +758,12 @@ fn main_scene_pixel_expectations() {
             let expectations = build_main_scene(&mut scene);
             render_bgra(&mut scene, &mut pixel_buffer).unwrap();
             assert_pixels_match(&pixel_buffer, &expectations);
-            for (reference_y, blended_y) in [(108, 127), (109, 128), (110, 129)] {
+            // The labeled reference and DestinationIn panels are tiles 106 and 107.
+            for offset in 0..3 {
                 assert_eq!(
-                    read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 5, reference_y),
-                    read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 5, blended_y),
-                    "opaque DestinationIn changed the triangle edge at {sample_count}x MSAA"
+                    read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 412, 818 + offset),
+                    read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 492, 818 + offset),
+                    "tiles 106/107: opaque DestinationIn changed the edge at {sample_count}x MSAA"
                 );
             }
             if should_remove_root {
