@@ -24,7 +24,7 @@ impl ClipBindings {
         self.bindings.truncate_unused();
     }
 
-    pub fn shape(
+    pub fn prepare_shape_binding(
         &mut self,
         device: &Device,
         pipelines: &ShapePipelines,

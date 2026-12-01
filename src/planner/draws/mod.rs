@@ -16,6 +16,7 @@ use ahash::HashMap;
 use easy_tree::Tree;
 
 mod backdrops;
+mod bounds;
 mod content_effects;
 mod rectangles;
 
@@ -348,7 +349,7 @@ impl DrawPlanner {
                 .unwrap_or_else(UnsignedPhysicalRect::zero);
             return visible_draw.map(|draw| self.draw_shape(draw));
         }
-        if self.children_fit_inside_clip(node_id, node, input) {
+        if self.parent_path_fully_fits_children(node_id, node, input) {
             return visible_draw.map(|draw| self.draw_shape(draw));
         }
         let draw = match (draw, node) {

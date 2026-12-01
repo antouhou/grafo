@@ -1,7 +1,7 @@
 use super::instructions::ExecutionContext;
 use super::shapes::coverage::clipping::ClipCoverage;
 use super::shapes::ShapeExecutionResources;
-use crate::commands::{ClipGeometry, ShapeDraw};
+use crate::commands::ClipGeometry;
 use crate::core::UnsignedPhysicalRect;
 use std::sync::Arc;
 
@@ -12,7 +12,7 @@ pub(super) struct ClipScope {
     pub previous_stencil: u32,
 }
 
-pub(super) fn prepare_clip(
+pub(super) fn resolve_clip_coverage(
     shapes: &mut ShapeExecutionResources,
     context: &ExecutionContext<'_>,
     geometry: ClipGeometry,
@@ -40,20 +40,4 @@ pub(super) fn prepare_clip(
         Some(parent) => shapes.clip_coverage.intersection(parent, &source),
         None => source,
     })
-}
-
-pub(super) fn is_empty_clip_paint(shapes: &ShapeExecutionResources, draw: ShapeDraw) -> bool {
-    let material = draw.material;
-    if material.has_gradient_fill
-        || material.under_fill_texture.is_some()
-        || material
-            .texture_bindings
-            .iter()
-            .any(|binding| binding.is_present())
-    {
-        return false;
-    }
-    shapes.draws[&draw.id.0]
-        .geometry_buffer_location
-        .is_some_and(|location| shapes.instance_colors[location.instance_index].color[3] == 0.0)
 }

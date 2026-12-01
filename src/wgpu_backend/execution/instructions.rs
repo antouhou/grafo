@@ -224,7 +224,7 @@ fn prepare_shape_clip(
         (!is_fully_inside).then(|| {
             shapes
                 .clip_coverage
-                .mask(clip, context.device, context.queue)
+                .prepare_mask_buffer(clip, context.device, context.queue)
         })
     });
 }
@@ -248,7 +248,7 @@ fn execute_draw_command(
         }
         RenderOperation::DrawShapeAndIncrementStencil(draw) => {
             pass.flush_leaf_batch(pending_batch);
-            let combined = clipping::prepare_clip(
+            let combined = clipping::resolve_clip_coverage(
                 shapes,
                 context,
                 draw.geometry,
@@ -259,7 +259,7 @@ fn execute_draw_command(
             if let ClipGeometry::Shape(shape) = draw.geometry {
                 prepare_shape_clip(pass, shape, shapes, context);
                 if combined.is_some() {
-                    if !clipping::is_empty_clip_paint(shapes, shape) {
+                    if !shapes.has_transparent_paint(shape) {
                         pass.set_scissor(effective_clip.scissor);
                         pass.draw_shape(
                             previous_stencil,
@@ -306,7 +306,7 @@ fn execute_draw_command(
             pass.prepared_clip_mask = pass.clip_coverage.as_ref().map(|clip| {
                 shapes
                     .clip_coverage
-                    .mask(clip, context.device, context.queue)
+                    .prepare_mask_buffer(clip, context.device, context.queue)
             });
             if matches!(composite.placement, TexturePlacement::Target)
                 && pass.prepared_clip_mask.is_some()

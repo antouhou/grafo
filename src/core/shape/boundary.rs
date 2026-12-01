@@ -1,3 +1,4 @@
+use crate::core::cache::CachedTessellation;
 use crate::core::vertex::CustomVertex;
 use crate::core::MathRect;
 use ahash::HashMap;
@@ -10,8 +11,7 @@ pub(crate) struct PathBoundaryEdge {
     pub winding: i32,
 }
 
-/// Conservatively checks whether the rectangle fits entirely inside a filled path.
-pub(crate) fn path_can_fully_fit_rect(edges: &[PathBoundaryEdge], bounds: MathRect) -> bool {
+fn boundary_fully_fits_rect(edges: &[PathBoundaryEdge], bounds: MathRect) -> bool {
     let mut winding = 0_i64;
     for edge in edges {
         if !edge.start.into_iter().chain(edge.end).all(f32::is_finite) {
@@ -82,7 +82,7 @@ pub(crate) struct RoundedRectBoundary {
 }
 
 impl RoundedRectBoundary {
-    pub(crate) fn can_fully_fit_rect(&self, edges: &[PathBoundaryEdge], bounds: MathRect) -> bool {
+    pub(crate) fn fully_fits_rect(&self, edges: &[PathBoundaryEdge], bounds: MathRect) -> bool {
         for (chain, x, is_left) in [
             (&edges[self.left.clone()], bounds.min.x, true),
             (&edges[self.right.clone()], bounds.max.x, false),
@@ -134,6 +134,23 @@ impl RoundedRectBoundary {
             return None;
         }
         Some(Self { left, right })
+    }
+}
+
+/// Conservatively checks whether the rectangle fits entirely inside a filled path.
+pub(crate) fn path_fully_fits_rect(path: &CachedTessellation, bounds: MathRect) -> bool {
+    if !MathRect::new(path.local_bounds[0].into(), path.local_bounds[1].into())
+        .contains_box(&bounds)
+    {
+        return false;
+    }
+    if path.is_rect {
+        return true;
+    }
+    if let Some(boundary) = &path.rounded_rect_boundary {
+        boundary.fully_fits_rect(&path.boundary_edges, bounds)
+    } else {
+        boundary_fully_fits_rect(&path.boundary_edges, bounds)
     }
 }
 

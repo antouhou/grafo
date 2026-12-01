@@ -87,7 +87,7 @@ impl DrawPass<'_, '_> {
         mask: Option<&Buffer>,
     ) {
         let binding = match mask {
-            Some(mask) => self.textures.clip_bindings.shape(
+            Some(mask) => self.textures.clip_bindings.prepare_shape_binding(
                 self.device,
                 &self.pipelines.shapes,
                 mask,

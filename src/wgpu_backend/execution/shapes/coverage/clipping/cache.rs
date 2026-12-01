@@ -172,7 +172,12 @@ impl ClipCoverageCache {
         combined
     }
 
-    pub fn mask(&mut self, coverage: &ClipCoverage, device: &Device, queue: &Queue) -> Buffer {
+    pub fn prepare_mask_buffer(
+        &mut self,
+        coverage: &ClipCoverage,
+        device: &Device,
+        queue: &Queue,
+    ) -> Buffer {
         coverage.gpu_mask(device, queue, &mut self.mask_storage)
     }
 

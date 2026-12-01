@@ -1,5 +1,5 @@
 use super::composites::CompositeExecutionResources;
-use crate::commands::ShapeDrawId;
+use crate::commands::{ShapeDraw, ShapeDrawId};
 use crate::core::cache::CachedTessellation;
 use crate::core::gradient::types::Fill;
 use crate::core::shape::DrawMode;
@@ -89,6 +89,22 @@ pub(crate) struct ShapeExecutionResources {
 }
 
 impl ShapeExecutionResources {
+    pub(super) fn has_transparent_paint(&self, draw: ShapeDraw) -> bool {
+        let material = draw.material;
+        if material.has_gradient_fill
+            || material.under_fill_texture.is_some()
+            || material
+                .texture_bindings
+                .iter()
+                .any(|binding| binding.is_present())
+        {
+            return false;
+        }
+        self.draws[&draw.id.0]
+            .geometry_buffer_location
+            .is_some_and(|location| self.instance_colors[location.instance_index].color[3] == 0.0)
+    }
+
     pub(in crate::wgpu_backend) fn clear_caches(&mut self) {
         self.compact_draw_buffers();
         self.compaction = DrawBufferCompactionStorage::default();
