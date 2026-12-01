@@ -44,6 +44,7 @@ pub struct ClipDraw {
     pub descendants_need_clip_layer: bool,
 }
 
+/// Note: Do NOT add any new RenderOperation variants
 #[derive(Clone, Copy, Debug)]
 pub enum RenderOperation<'scene> {
     DrawShape(ShapeDraw),
