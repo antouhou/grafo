@@ -777,8 +777,8 @@ fn main_scene_pixel_expectations() {
             // The labeled reference and DestinationIn panels are tiles 106 and 107.
             for offset in 0..3 {
                 assert_eq!(
-                    read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 412, 818 + offset),
-                    read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 492, 818 + offset),
+                    read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 424, 828 + offset),
+                    read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 504, 828 + offset),
                     "tiles 106/107: opaque DestinationIn changed the edge at {sample_count}x MSAA"
                 );
             }
