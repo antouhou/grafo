@@ -243,14 +243,27 @@ impl ShapePipelineCompiler {
 }
 
 #[derive(Default)]
-struct GeometryPipelines {
+struct MaterialPipelines {
     material_pipelines: [[OnceLock<RenderPipeline>; 2]; 5],
     decrement: OnceLock<RenderPipeline>,
 }
 
+#[derive(Default)]
+struct GeometryPipelines {
+    tessellated: MaterialPipelines,
+    coverage_interior: MaterialPipelines,
+    coverage_boundary: MaterialPipelines,
+}
+
+#[derive(Default)]
+struct ClipMaskPipelines {
+    without_clip_mask: GeometryPipelines,
+    with_clip_mask: GeometryPipelines,
+}
+
 pub(in crate::wgpu_backend) struct ShapePipelineVariants {
     compiler: ShapePipelineCompiler,
-    geometry: [[GeometryPipelines; 3]; 2],
+    geometry: ClipMaskPipelines,
 }
 
 impl ShapePipelineVariants {
@@ -280,7 +293,16 @@ impl ShapePipelines {
         stencil: StencilAction,
         uses_clip_mask: bool,
     ) -> &RenderPipeline {
-        let pipelines = &self.variants.geometry[uses_clip_mask as usize][geometry_type as usize];
+        let geometry_pipelines = if uses_clip_mask {
+            &self.variants.geometry.with_clip_mask
+        } else {
+            &self.variants.geometry.without_clip_mask
+        };
+        let pipelines = match geometry_type {
+            ShapeGeometryType::Tessellated => &geometry_pipelines.tessellated,
+            ShapeGeometryType::CoverageInterior => &geometry_pipelines.coverage_interior,
+            ShapeGeometryType::CoverageBoundary => &geometry_pipelines.coverage_boundary,
+        };
         let (slot, shader) = match stencil {
             StencilAction::Decrement => (&pipelines.decrement, ShapeShaderType::Solid),
             _ => (
