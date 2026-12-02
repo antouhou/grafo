@@ -195,6 +195,22 @@ fn blend_modes_pixel_expectations() {
                         "scale {scale_factor}, samples {samples}: {}",
                         failures.join("\n")
                     );
+                    let top = (528.0 * scale_factor) as u32;
+                    let bottom = (578.0 * scale_factor) as u32;
+                    let left = (12.0 * scale_factor) as u32;
+                    let right = (62.0 * scale_factor) as u32;
+                    for offset in [144, 288] {
+                        let offset = (f64::from(offset) * scale_factor) as u32;
+                        for y in top..bottom {
+                            for x in left..right {
+                                assert_eq!(
+                                    read_pixel_rgba(&pixels, width, x, y),
+                                    read_pixel_rgba(&pixels, width, x + offset, y),
+                                    "destination samples at {x},{y}, offset {offset}, scale {scale_factor}, samples {samples}"
+                                );
+                            }
+                        }
+                    }
                 }
             }
         }

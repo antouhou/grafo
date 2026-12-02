@@ -1,6 +1,6 @@
 use crate::commands::{
-    BlendDestination, CaptureConfig, CaptureSource, DrawClip, EffectApplication,
-    IntermediateTextureId, RenderOperation, Target, TextureComposite, TexturePlacement,
+    CaptureConfig, CaptureSource, EffectApplication, IntermediateTextureId, RenderOperation,
+    Target, TextureComposite, TexturePlacement,
 };
 use crate::core::geometry;
 use crate::core::vertex::TextureUvTransform;
@@ -13,7 +13,6 @@ use crate::scene_state::effects::EffectInstance;
 
 #[derive(Clone, Copy)]
 pub(crate) struct ContentCapture {
-    parent_clip: DrawClip,
     effect: Option<EffectInstance>,
     texture: IntermediateTextureId,
     render_bounds: PhysicalRect,
@@ -33,7 +32,6 @@ impl ContentCapture {
         group: ContentGroup,
         scale_factor: f64,
         backdrop_region: Option<UnsignedPhysicalRect>,
-        parent_clip: DrawClip,
         texture_ids: &mut TextureIdAllocator,
     ) -> Option<Self> {
         let output_bounds = group.output_bounds?;
@@ -51,7 +49,6 @@ impl ContentCapture {
         }
         let logical_output_bounds = output_bounds.to_f32() / scale_factor as f32;
         Some(Self {
-            parent_clip,
             effect: group.effect.map(|effect| EffectInstance {
                 effect_id: effect.effect_id,
                 parameters: effect.parameters,
@@ -106,7 +103,6 @@ impl ContentCapture {
         self,
         input_texture: IntermediateTextureId,
         blend_mode: BlendMode,
-        viewport_size: Size,
         parameters: &'scene EffectParameterStorage,
         output: &mut TraversalCommands<'scene>,
         texture_ids: &mut TextureIdAllocator,
@@ -123,31 +119,13 @@ impl ContentCapture {
         } else {
             input_texture
         };
-        let mut composite = TextureComposite {
+        TextureComposite {
             source: texture,
             blend_mode,
-            destination: BlendDestination::CurrentTarget,
             placement: TexturePlacement::Local {
                 transform: geometry::unit_quad_transform(self.logical_output_bounds, None),
                 sampling: TextureUvTransform::IDENTITY,
             },
-        };
-        if composite.requires_destination_texture(self.parent_clip.stencil_reference != 0) {
-            let destination = texture_ids.allocate();
-            let source_rect = self
-                .output_bounds
-                .to_i64()
-                .intersection(&UnsignedPhysicalRect::from_size(viewport_size).to_i64())
-                .map(|bounds| bounds.to_u32());
-            output.push(RenderOperation::Capture(CaptureConfig {
-                source: CaptureSource::Target,
-                source_rect,
-                destination_bounds: self.output_bounds,
-                output: destination,
-                sampling_size: self.output_bounds.size().to_u32(),
-            }));
-            composite.destination = BlendDestination::Texture(destination);
         }
-        composite
     }
 }

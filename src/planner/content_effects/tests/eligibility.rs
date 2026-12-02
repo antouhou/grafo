@@ -1,5 +1,5 @@
 use super::validate_dependencies;
-use crate::commands::{BlendDestination, CaptureSource, RenderOperation, ShapeDrawId, Target};
+use crate::commands::{CaptureSource, RenderOperation, ShapeDrawId, Target};
 use crate::core::{
     BackdropEffectConfig, BlendMode, Color, ContentEffectConfig, Shape, ShapeDrawOptions,
     ShapeMaskEffectConfig, UnsignedPhysicalRect, Viewport,
@@ -145,21 +145,9 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
         else {
             unreachable!();
         };
-        let BlendDestination::Texture(destination) = outer_composite.destination else {
-            panic!("multiply samples the restored parent destination");
-        };
-        let RenderOperation::Capture(capture) = commands[outer_composite_index - 1].operation
-        else {
-            panic!("destination capture immediately precedes its composite");
-        };
-        assert_eq!(capture.source, CaptureSource::Target);
-        assert_eq!(capture.output, destination);
-        let output_bounds = scene.content_groups[&outer].output_bounds.unwrap();
-        assert_eq!(capture.destination_bounds, output_bounds);
-        assert_eq!(capture.source_rect, Some(output_bounds.to_u32()));
-        assert_eq!(capture.sampling_size, output_bounds.size().to_u32());
+        assert!(outer_composite.requires_destination_texture(false));
         assert!(matches!(
-            commands[outer_composite_index - 2 - usize::from(outer_has_effect)].operation,
+            commands[outer_composite_index - 1 - usize::from(outer_has_effect)].operation,
             RenderOperation::EndTarget
         ));
         assert_eq!(
@@ -167,15 +155,8 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
                 .iter()
                 .filter(|command| matches!(command.operation, RenderOperation::Capture(_)))
                 .count(),
-            1
+            0
         );
-        for command in &commands {
-            if let RenderOperation::CompositeTexture(composite) = command.operation {
-                if composite.blend_mode != BlendMode::Multiply {
-                    assert_eq!(composite.destination, BlendDestination::CurrentTarget);
-                }
-            }
-        }
         assert_eq!(
             commands
                 .iter()
@@ -193,7 +174,7 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
 }
 
 #[test]
-fn nested_blend_destinations_capture_the_active_parent_instead_of_its_backdrop_base() {
+fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
     for inner_has_effect in [false, true] {
         let mut scene = SceneState::new(
             SceneStateContext::default(),
@@ -248,22 +229,11 @@ fn nested_blend_destinations_capture_the_active_parent_instead_of_its_backdrop_b
         else {
             unreachable!();
         };
-        let BlendDestination::Texture(destination) = composite.destination else {
-            panic!("overlay samples the parent destination");
-        };
-        let RenderOperation::Capture(capture) = commands[composite_index - 1].operation else {
-            panic!("the restored parent is captured immediately before blending");
-        };
-        assert_eq!(capture.output, destination);
-        assert_eq!(capture.source, CaptureSource::Target);
-        let output_bounds = scene.content_groups[&inner].output_bounds.unwrap();
-        assert_eq!(capture.destination_bounds, output_bounds);
-        assert_eq!(capture.source_rect, Some(output_bounds.to_u32()));
-        assert_eq!(capture.sampling_size, output_bounds.size().to_u32());
+        assert!(composite.requires_destination_texture(false));
         if inner_has_effect {
-            let RenderOperation::ApplyEffect(effect) = commands[composite_index - 2].operation
+            let RenderOperation::ApplyEffect(effect) = commands[composite_index - 1].operation
             else {
-                panic!("the inner content effect finishes before destination capture");
+                panic!("the inner content effect finishes before blending");
             };
             assert_eq!(effect.effect_id, 37);
             assert_eq!(effect.input, capture_targets[1]);
@@ -272,7 +242,7 @@ fn nested_blend_destinations_capture_the_active_parent_instead_of_its_backdrop_b
             assert_eq!(composite.source, capture_targets[1]);
         }
         assert!(matches!(
-            commands[composite_index - 2 - usize::from(inner_has_effect)].operation,
+            commands[composite_index - 1 - usize::from(inner_has_effect)].operation,
             RenderOperation::EndTarget
         ));
         let mut active_targets = Vec::new();
@@ -291,16 +261,16 @@ fn nested_blend_destinations_capture_the_active_parent_instead_of_its_backdrop_b
                     if matches!(capture.source, CaptureSource::Layered { .. }) && parent_is_active {
                         parent_has_layered_backdrop = true;
                     }
-                    if capture.output == destination {
-                        assert!(parent_has_layered_backdrop);
-                        assert!(parent_is_active);
-                        assert_eq!(active_targets.len(), 2);
-                    }
                 }
                 RenderOperation::CompositeTexture(composite)
-                    if composite.blend_mode == BlendMode::SourceOver =>
+                    if composite.blend_mode == BlendMode::Overlay =>
                 {
-                    assert_eq!(composite.destination, BlendDestination::CurrentTarget);
+                    assert!(parent_has_layered_backdrop);
+                    assert!(matches!(
+                        active_targets.last(),
+                        Some(Target::Texture { texture, .. }) if *texture == capture_targets[0]
+                    ));
+                    assert_eq!(active_targets.len(), 2);
                 }
                 _ => {}
             }

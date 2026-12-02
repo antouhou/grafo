@@ -1,6 +1,6 @@
 use crate::commands::{
-    BlendDestination, CaptureSource, ClipDraw, ClipGeometry, IntermediateTextureId,
-    RenderOperation, ShapeTextureBinding, Target, TextureComposite,
+    CaptureSource, ClipDraw, ClipGeometry, IntermediateTextureId, RenderOperation,
+    ShapeTextureBinding, Target, TextureComposite,
 };
 use crate::core::effect::{BackdropEffectConfig, ContentEffectConfig};
 use crate::core::shape::{CachedShapeHandle, ShapeResources};
@@ -81,14 +81,7 @@ fn validate_dependencies(plan: &RecordedCommands) {
             operation => {
                 assert!(!targets.is_empty());
                 let texture = match operation {
-                    RenderOperation::CompositeTexture(composite) => {
-                        if let BlendDestination::Texture(IntermediateTextureId::Planned(index)) =
-                            composite.destination
-                        {
-                            assert!(produced[index]);
-                        }
-                        Some(composite.source)
-                    }
+                    RenderOperation::CompositeTexture(composite) => Some(composite.source),
                     RenderOperation::DrawShape(draw)
                     | RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
                         geometry: ClipGeometry::Shape(draw),

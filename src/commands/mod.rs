@@ -106,19 +106,11 @@ pub enum TexturePlacement {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BlendDestination {
-    CurrentTarget,
-    // Full-resolution destination pixels in the placement's original UV space.
-    Texture(IntermediateTextureId),
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct TextureComposite {
     pub source: IntermediateTextureId,
     pub placement: TexturePlacement,
     pub blend_mode: BlendMode,
-    pub destination: BlendDestination,
 }
 
 impl TextureComposite {

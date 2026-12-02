@@ -1,9 +1,7 @@
 use super::blending::snapshots::BlendDestinationSnapshots;
 use super::draws::DrawPass;
 use super::shapes::{ShapeGeometryType, ShapeShaderType, StencilAction};
-use crate::commands::{
-    BlendDestination, DrawClip, ShapeTextureBinding, TextureComposite, TexturePlacement,
-};
+use crate::commands::{DrawClip, ShapeTextureBinding, TextureComposite, TexturePlacement};
 use crate::core::slot_pool::SlotPool;
 use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
 use crate::core::BlendMode;
@@ -121,19 +119,19 @@ impl DrawPass<'_, '_> {
         self.render_pass.set_pipeline(self.pipelines.blending.get(
             command.blend_mode,
             command.placement,
-            matches!(command.destination, BlendDestination::Texture(_)),
+            command.requires_destination_texture(self.prepared_clip_mask.is_some()),
             self.prepared_clip_mask.is_some(),
         ));
         let mask = self.prepared_clip_mask.clone();
         self.bind_shape_uniforms(None, mask.as_ref());
         self.render_pass
             .set_bind_group(1, self.textures.bind_group(command.source), &[]);
-        if let BlendDestination::Texture(destination) = command.destination {
-            self.render_pass
-                .set_bind_group(2, self.textures.bind_group(destination), &[]);
-        }
-        if let Some(destination) = &self.multisample_blend_destination {
-            self.render_pass.set_bind_group(3, destination, &[]);
+        if command.requires_destination_texture(self.prepared_clip_mask.is_some()) {
+            let destination = self
+                .blend_destination
+                .as_ref()
+                .expect("destination sampling requires a snapshot before the pass");
+            self.render_pass.set_bind_group(2, destination, &[]);
         }
         self.render_pass
             .set_stencil_reference(clip.stencil_reference);

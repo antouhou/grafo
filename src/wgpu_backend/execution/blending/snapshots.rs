@@ -21,7 +21,7 @@ struct DestinationSnapshot {
 impl DestinationSnapshot {
     fn new(device: &Device, source: &Texture, layout: &BindGroupLayout) -> Self {
         let texture = device.create_texture(&TextureDescriptor {
-            label: Some("multisample_blend_destination"),
+            label: Some("blend_destination"),
             size: source.size(),
             mip_level_count: 1,
             sample_count: source.sample_count(),
@@ -34,7 +34,7 @@ impl DestinationSnapshot {
         });
         let view = texture.create_view(&TextureViewDescriptor::default());
         let binding = device.create_bind_group(&BindGroupDescriptor {
-            label: Some("multisample_blend_destination"),
+            label: Some("blend_destination"),
             layout,
             entries: &[BindGroupEntry {
                 binding: 0,

@@ -10,8 +10,8 @@ use super::target_uniforms;
 use super::targets::{ActiveTarget, SurfaceTarget};
 use super::textures::{IntermediateTextureResources, PlannedTexture};
 use crate::commands::{
-    BlendDestination, ClipGeometry, DrawClip, IntermediateTextureId, RenderCommand,
-    RenderOperation, ShapeDraw, Target, TexturePlacement,
+    ClipGeometry, DrawClip, IntermediateTextureId, RenderCommand, RenderOperation, ShapeDraw,
+    Target, TexturePlacement,
 };
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
 use crate::core::{BlendMode, UnsignedPhysicalRect, Viewport};
@@ -189,13 +189,13 @@ impl ExecutionResources<'_> {
     }
 }
 
-fn should_end_draw_pass(command: &RenderCommand, sample_count: u32) -> bool {
+fn should_end_draw_pass(command: &RenderCommand, has_clip_mask: bool) -> bool {
     match command.operation {
         RenderOperation::DrawShape(draw) => draw.material.under_fill_texture.is_some(),
         RenderOperation::DrawShapeAndIncrementStencil(draw) => matches!(draw.geometry,
             ClipGeometry::Shape(shape) if shape.material.under_fill_texture.is_some()),
         RenderOperation::CompositeTexture(composite) => {
-            sample_count > 1 && matches!(composite.destination, BlendDestination::Texture(_))
+            composite.requires_destination_texture(has_clip_mask)
         }
         RenderOperation::DecrementStencil(_) => false,
         _ => true,
@@ -395,13 +395,9 @@ fn execute_draw_pass<'scene>(
     let stencil_reference = target.stencil_reference;
     let mut scopes = mem::take(&mut target.clips);
     let mut attachments = target.attachments(surface);
-    let multisample_blend_destination = match pending_command.operation {
+    let blend_destination = match pending_command.operation {
         RenderOperation::CompositeTexture(composite)
-            if resources
-                .context
-                .pipelines
-                .blending
-                .requires_multisample_destination(composite, coverage.is_some()) =>
+            if composite.requires_destination_texture(coverage.is_some()) =>
         {
             attachments.clear_if_needed(encoder);
             Some(
@@ -413,7 +409,7 @@ fn execute_draw_pass<'scene>(
                         .context
                         .pipelines
                         .blending
-                        .multisample_destination_layout,
+                        .destination_texture_layout,
                 ),
             )
         }
@@ -431,7 +427,7 @@ fn execute_draw_pass<'scene>(
     let mut render_pass = RenderPass::new(attachments.begin_pass(encoder, "command_draws"));
     target.needs_clear = false;
     let mut pass = DrawPass {
-        multisample_blend_destination,
+        blend_destination,
         clip_coverage: coverage,
         prepared_clip_mask: None,
         stencil_reference,
@@ -454,7 +450,7 @@ fn execute_draw_pass<'scene>(
     );
     let mut next_command = None;
     for command in commands {
-        if should_end_draw_pass(&command, resources.context.sample_count) {
+        if should_end_draw_pass(&command, pass.clip_coverage.is_some()) {
             next_command = Some(command);
             break;
         }

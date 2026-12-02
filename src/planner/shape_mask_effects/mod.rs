@@ -1,6 +1,6 @@
 use crate::commands::{
-    BlendDestination, DrawClip, EffectApplication, MaskTarget, RenderOperation, ShapeDrawId,
-    ShapeMaskDraw, Target, TextureComposite, TexturePlacement,
+    DrawClip, EffectApplication, MaskTarget, RenderOperation, ShapeDrawId, ShapeMaskDraw, Target,
+    TextureComposite, TexturePlacement,
 };
 use crate::core::vertex::TextureUvTransform;
 use crate::core::{effect, geometry};
@@ -92,7 +92,6 @@ pub(super) fn append_shape_mask_effect<'scene>(
         TextureComposite {
             source: output,
             blend_mode: BlendMode::SourceOver,
-            destination: BlendDestination::CurrentTarget,
             placement: TexturePlacement::Local {
                 transform: geometry::unit_quad_transform(
                     bounds.local_bounds,

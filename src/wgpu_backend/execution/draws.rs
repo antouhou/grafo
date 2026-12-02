@@ -67,7 +67,7 @@ fn bind_decrement_pipeline(render_pass: &mut RenderPass<'_>, pipelines: &ShapePi
 }
 
 pub(super) struct DrawPass<'pass, 'encoder> {
-    pub(super) multisample_blend_destination: Option<BindGroup>,
+    pub(super) blend_destination: Option<BindGroup>,
     pub(super) clip_coverage: Option<Arc<ClipCoverage>>,
     pub(super) prepared_clip_mask: Option<Buffer>,
     pub(super) stencil_reference: u32,

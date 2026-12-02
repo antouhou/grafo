@@ -1,4 +1,4 @@
-use crate::commands::{BlendDestination, TextureComposite, TexturePlacement};
+use crate::commands::TexturePlacement;
 use crate::core::vertex::{CustomVertex, InstanceTransform};
 use crate::core::BlendMode;
 use crate::wgpu_backend::pipeline;
@@ -21,6 +21,15 @@ const BLEND_SHADER: &str = concat!(
     "\n",
     include_str!("../../../shaders/texture_blend.wgsl"),
 );
+
+fn build_blend_shader(sample_count: u32) -> String {
+    let texture_type = if sample_count > 1 {
+        "texture_multisampled_2d<f32>"
+    } else {
+        "texture_2d<f32>"
+    };
+    format!("@group(2) @binding(0) var destination_texture: {texture_type};\n{BLEND_SHADER}")
+}
 
 fn blend_component(source: BlendFactor, destination: BlendFactor) -> BlendComponent {
     BlendComponent {
@@ -116,25 +125,13 @@ pub(in crate::wgpu_backend) struct BlendPipelineResources {
     shader: ShaderModule,
     source_layout: PipelineLayout,
     destination_sampling_layout: PipelineLayout,
-    multisample_sampling_layout: PipelineLayout,
-    pub(super) multisample_destination_layout: BindGroupLayout,
+    pub(super) destination_texture_layout: BindGroupLayout,
     format: TextureFormat,
     sample_count: u32,
     pipelines: [[[OnceLock<RenderPipeline>; 4]; 2]; 28],
 }
 
 impl BlendPipelineResources {
-    pub(super) fn requires_multisample_destination(
-        &self,
-        composite: TextureComposite,
-        has_clip_mask: bool,
-    ) -> bool {
-        self.sample_count > 1
-            && has_clip_mask
-            && matches!(composite.destination, BlendDestination::Texture(_))
-            && fixed_blend_state(composite.blend_mode).is_some()
-    }
-
     pub(in crate::wgpu_backend) fn new(
         device: &Device,
         format: TextureFormat,
@@ -147,38 +144,27 @@ impl BlendPipelineResources {
             bind_group_layouts: &[Some(uniform_layout), Some(texture_layout)],
             immediate_size: 0,
         });
-        let destination_sampling_layout =
-            device.create_pipeline_layout(&PipelineLayoutDescriptor {
-                label: Some("destination_sampling_blend_pipeline_layout"),
-                bind_group_layouts: &[
-                    Some(uniform_layout),
-                    Some(texture_layout),
-                    Some(texture_layout),
-                ],
-                immediate_size: 0,
-            });
-        let multisample_destination_layout =
+        let destination_texture_layout =
             device.create_bind_group_layout(&BindGroupLayoutDescriptor {
-                label: Some("multisample_blend_destination"),
+                label: Some("blend_destination"),
                 entries: &[BindGroupLayoutEntry {
                     binding: 0,
                     visibility: ShaderStages::FRAGMENT,
                     ty: BindingType::Texture {
                         sample_type: TextureSampleType::Float { filterable: false },
                         view_dimension: TextureViewDimension::D2,
-                        multisampled: true,
+                        multisampled: sample_count > 1,
                     },
                     count: None,
                 }],
             });
-        let multisample_sampling_layout =
+        let destination_sampling_layout =
             device.create_pipeline_layout(&PipelineLayoutDescriptor {
-                label: Some("multisample_blend_pipeline_layout"),
+                label: Some("destination_sampling_blend_pipeline_layout"),
                 bind_group_layouts: &[
                     Some(uniform_layout),
                     Some(texture_layout),
-                    Some(texture_layout),
-                    Some(&multisample_destination_layout),
+                    Some(&destination_texture_layout),
                 ],
                 immediate_size: 0,
             });
@@ -186,12 +172,11 @@ impl BlendPipelineResources {
             device: device.clone(),
             shader: device.create_shader_module(ShaderModuleDescriptor {
                 label: Some("texture_blend_shader"),
-                source: ShaderSource::Wgsl(BLEND_SHADER.into()),
+                source: ShaderSource::Wgsl(build_blend_shader(sample_count).into()),
             }),
             source_layout,
             destination_sampling_layout,
-            multisample_sampling_layout,
-            multisample_destination_layout,
+            destination_texture_layout,
             format,
             sample_count,
             pipelines: Default::default(),
@@ -208,7 +193,6 @@ impl BlendPipelineResources {
         let fixed_blend = fixed_blend_state(mode);
         let uses_covered_porter_duff =
             samples_destination && fixed_blend.is_some() && uses_clip_mask;
-        let uses_multisample_destination = uses_covered_porter_duff && self.sample_count > 1;
         let vertex_layouts = [
             CustomVertex::desc(),
             InstanceTransform::desc(),
@@ -227,9 +211,7 @@ impl BlendPipelineResources {
         self.device
             .create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some("texture_blend_pipeline"),
-                layout: Some(if uses_multisample_destination {
-                    &self.multisample_sampling_layout
-                } else if samples_destination {
+                layout: Some(if samples_destination {
                     &self.destination_sampling_layout
                 } else {
                     &self.source_layout
@@ -242,9 +224,7 @@ impl BlendPipelineResources {
                 },
                 fragment: Some(FragmentState {
                     module: &self.shader,
-                    entry_point: Some(if uses_multisample_destination {
-                        "fs_covered_msaa_blend"
-                    } else if uses_covered_porter_duff {
+                    entry_point: Some(if uses_covered_porter_duff {
                         "fs_covered_blend"
                     } else if fixed_blend.is_none() {
                         "fs_blend"
