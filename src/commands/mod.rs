@@ -3,7 +3,7 @@
 //! Commands carry resource IDs, borrowed parameters, and resolved clips.
 
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
-use crate::core::{BlendMode, PhysicalRect, Size, UnsignedPhysicalRect};
+use crate::core::{BlendMode, MathRect, PhysicalRect, Size, UnsignedPhysicalRect};
 pub use material::{ShapeDrawMaterial, ShapeTextureBinding, ShapeTextureLayer, TextureSampling};
 pub use textures::IntermediateTextureId;
 
@@ -27,11 +27,25 @@ pub struct ShapeDraw {
     pub material: ShapeDrawMaterial,
 }
 
+/// Geometry that clips subsequent draws until the matching stencil decrement.
+#[derive(Clone, Copy, Debug)]
+pub enum ClipGeometry {
+    Shape(ShapeDraw),
+    /// Axis-aligned bounds in logical screen coordinates, with no visible paint.
+    Rectangle(MathRect),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ClipDraw {
+    pub geometry: ClipGeometry,
+}
+
+/// Note: Do NOT add any new RenderOperation variants
 #[derive(Clone, Copy, Debug)]
 pub enum RenderOperation<'scene> {
     DrawShape(ShapeDraw),
-    DrawShapeAndIncrementStencil(ShapeDraw),
-    DecrementStencil(ShapeDraw),
+    DrawShapeAndIncrementStencil(ClipDraw),
+    DecrementStencil(ClipDraw),
     CompositeTexture(TextureComposite),
     BeginTarget(Target),
     EndTarget,
@@ -92,23 +106,29 @@ pub enum TexturePlacement {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BlendDestination {
-    CurrentTarget,
-    // Full-resolution destination pixels in the placement's original UV space.
-    Texture(IntermediateTextureId),
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct TextureComposite {
     pub source: IntermediateTextureId,
     pub placement: TexturePlacement,
     pub blend_mode: BlendMode,
-    pub destination: BlendDestination,
 }
 
 impl TextureComposite {
-    pub fn requires_destination_texture(&self) -> bool {
+    pub fn requires_destination_texture(&self, has_clip: bool) -> bool {
+        if has_clip
+            && matches!(
+                self.blend_mode,
+                BlendMode::Clear
+                    | BlendMode::Source
+                    | BlendMode::SourceIn
+                    | BlendMode::DestinationIn
+                    | BlendMode::SourceOut
+                    | BlendMode::DestinationAtop
+                    | BlendMode::Plus
+            )
+        {
+            return true;
+        }
         match self.blend_mode {
             BlendMode::Overlay
             | BlendMode::Darken

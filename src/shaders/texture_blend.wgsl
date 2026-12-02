@@ -19,8 +19,6 @@ struct VertexOutput {
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
 @group(1) @binding(0) var source_texture: texture_2d<f32>;
 @group(1) @binding(1) var source_sampler: sampler;
-@group(2) @binding(0) var destination_texture: texture_2d<f32>;
-@group(2) @binding(1) var destination_sampler: sampler;
 
 @vertex
 fn vs_local(input: LocalVertexInput) -> VertexOutput {
@@ -214,25 +212,40 @@ fn blend_overlap(destination: vec4<f32>, source: vec4<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_source(input: VertexOutput) -> @location(0) vec4<f32> {
-    return sample_source(input);
+    return sample_source(input) * resolve_clip_coverage(input.position.xy, uniforms.target_origin);
 }
 
 @fragment
-fn fs_blend(input: VertexOutput) -> @location(0) vec4<f32> {
+fn fs_blend(input: VertexOutput, @builtin(sample_index) sample: u32) -> @location(0) vec4<f32> {
     let source = sample_source(input);
     if source.a == 0.0 {
         return vec4<f32>(0.0);
     }
-    let dimensions = textureDimensions(destination_texture, 0);
-    let coordinates = clamp(
-        vec2<i32>(floor(input.raw_uv * vec2<f32>(dimensions))),
-        vec2<i32>(0),
-        vec2<i32>(dimensions) - vec2<i32>(1),
-    );
-    let destination = textureLoad(destination_texture, coordinates, 0);
+    let destination = textureLoad(destination_texture, vec2<i32>(input.position.xy), i32(sample));
     // The attachment supplies the destination contribution.
     return vec4<f32>(
         (1.0 - destination.a) * source.rgb + blend_overlap(destination, source),
         source.a,
-    );
+    ) * resolve_clip_coverage(input.position.xy, uniforms.target_origin);
+}
+
+fn porter_duff_result(source: vec4<f32>, destination: vec4<f32>) -> vec4<f32> {
+    switch blend_mode {
+        case 0u: { return vec4<f32>(0.0); }
+        case 1u: { return source; }
+        case 5u: { return source * destination.a; }
+        case 6u: { return destination * source.a; }
+        case 7u: { return source * (1.0 - destination.a); }
+        case 10u: { return destination * source.a + source * (1.0 - destination.a); }
+        case 12u: { return min(source + destination, vec4<f32>(1.0)); }
+        default: { return destination; }
+    }
+}
+
+@fragment
+fn fs_covered_blend(input: VertexOutput, @builtin(sample_index) sample: u32) -> @location(0) vec4<f32> {
+    let source = sample_source(input);
+    let destination = textureLoad(destination_texture, vec2<i32>(input.position.xy), i32(sample));
+    let coverage = resolve_clip_coverage(input.position.xy, uniforms.target_origin);
+    return mix(destination, porter_duff_result(source, destination), coverage);
 }

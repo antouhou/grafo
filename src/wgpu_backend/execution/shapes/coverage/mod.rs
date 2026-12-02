@@ -6,8 +6,12 @@ use crate::wgpu_backend::execution::render_pass::RenderPass;
 use crate::wgpu_backend::resources::ShapePipelines;
 pub(in crate::wgpu_backend) use cache::CoverageCache;
 use cache::CoverageKey;
+use clipping::cache::CachedClipCoverage;
 pub(crate) use geometry::CoverageBuilder;
-use std::{ops::Range, sync::Arc};
+use std::{
+    ops::Range,
+    sync::{Arc, OnceLock},
+};
 use tiles::CoverageDrawRange;
 pub(crate) use tiles::CoverageGeometry;
 pub(in crate::wgpu_backend) use uploads::{CoverageAllocation, CoverageUpload};
@@ -17,6 +21,7 @@ use wgpu::{
 };
 
 mod cache;
+pub(in crate::wgpu_backend) mod clipping;
 mod geometry;
 mod path_sweep;
 mod placement;
@@ -54,29 +59,38 @@ pub(in crate::wgpu_backend) fn create_bind_group(
     layout: &BindGroupLayout,
     uniform: &Buffer,
     storage: [&Buffer; 3],
+    clip_mask: Option<&Buffer>,
 ) -> BindGroup {
     let [coverage, tiles, projections] = storage;
+    let mut entries = [
+        BindGroupEntry {
+            binding: 0,
+            resource: uniform.as_entire_binding(),
+        },
+        BindGroupEntry {
+            binding: 1,
+            resource: coverage.as_entire_binding(),
+        },
+        BindGroupEntry {
+            binding: 2,
+            resource: tiles.as_entire_binding(),
+        },
+        BindGroupEntry {
+            binding: 3,
+            resource: projections.as_entire_binding(),
+        },
+        BindGroupEntry {
+            binding: 4,
+            resource: coverage.as_entire_binding(),
+        },
+    ];
+    if let Some(mask) = clip_mask {
+        entries[4].resource = mask.as_entire_binding();
+    }
     device.create_bind_group(&BindGroupDescriptor {
         label: Some("path_coverage"),
         layout,
-        entries: &[
-            BindGroupEntry {
-                binding: 0,
-                resource: uniform.as_entire_binding(),
-            },
-            BindGroupEntry {
-                binding: 1,
-                resource: coverage.as_entire_binding(),
-            },
-            BindGroupEntry {
-                binding: 2,
-                resource: tiles.as_entire_binding(),
-            },
-            BindGroupEntry {
-                binding: 3,
-                resource: projections.as_entire_binding(),
-            },
-        ],
+        entries: &entries[..if clip_mask.is_some() { 5 } else { 4 }],
     })
 }
 
@@ -151,7 +165,7 @@ fn prepare_indices(
 }
 
 impl CoverageBuffers {
-    fn storage(&self) -> [&Buffer; 3] {
+    pub(in crate::wgpu_backend) fn storage(&self) -> [&Buffer; 3] {
         [&self.coverage, &self.tiles, &self.projections]
             .map(|buffer| buffer.as_ref().expect("coverage buffers were uploaded"))
     }
@@ -182,7 +196,13 @@ impl CoverageBuffers {
         layout: &BindGroupLayout,
         uniform: &Buffer,
     ) -> BindGroup {
-        create_bind_group(device, layout, uniform, self.storage())
+        create_bind_group(
+            device,
+            layout,
+            uniform,
+            self.storage(),
+            Some(self.storage()[0]),
+        )
     }
 
     pub(in crate::wgpu_backend) fn new(
@@ -216,12 +236,14 @@ impl CoverageBuffers {
             &pipelines.layouts.uniform,
             &pipelines.and_uniform_buffer,
             storage,
+            Some(&pipelines.empty_coverage),
         );
         let decrement_bind_group = create_bind_group(
             device,
             &pipelines.layouts.uniform,
             &pipelines.decrementing_uniform_buffer,
             storage,
+            Some(&pipelines.empty_coverage),
         );
         Self {
             tiles,
@@ -271,12 +293,14 @@ impl CoverageBuffers {
             &pipelines.layouts.uniform,
             &pipelines.and_uniform_buffer,
             self.storage(),
+            Some(&pipelines.empty_coverage),
         );
         self.decrement_bind_group = create_bind_group(
             device,
             &pipelines.layouts.uniform,
             &pipelines.decrementing_uniform_buffer,
             self.storage(),
+            Some(&pipelines.empty_coverage),
         );
     }
 }
@@ -288,6 +312,13 @@ pub(in crate::wgpu_backend) struct PathCoverage {
     key: CoverageKey,
     pub tessellation: Arc<CachedTessellation>,
     pub transform: Option<InstanceTransform>,
+    clipping: OnceLock<CachedClipCoverage>,
+}
+
+impl PathCoverage {
+    pub(in crate::wgpu_backend) fn clear_clipping(&mut self) {
+        self.clipping.take();
+    }
 }
 
 #[cfg(test)]

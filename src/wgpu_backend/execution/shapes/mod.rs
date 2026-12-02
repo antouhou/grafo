@@ -1,5 +1,5 @@
 use super::composites::CompositeExecutionResources;
-use crate::commands::ShapeDrawId;
+use crate::commands::{ShapeDraw, ShapeDrawId};
 use crate::core::cache::CachedTessellation;
 use crate::core::gradient::types::Fill;
 use crate::core::shape::DrawMode;
@@ -8,6 +8,7 @@ use crate::wgpu_backend::gradient::{GradientCache, GradientMaterial};
 use crate::wgpu_backend::vertex::{GeometryBufferRange, InstanceColor, InstanceMetadata};
 use ahash::{HashMap, HashMapExt};
 use compaction::DrawBufferCompactionStorage;
+use coverage::clipping::cache::ClipCoverageCache;
 use coverage::{CoverageCache, PathCoverage};
 use materials::TextureMaterialPool;
 pub(in crate::wgpu_backend) use pipelines::{
@@ -71,6 +72,7 @@ impl ShapeDrawResources {
 
 /// Reusable execution storage, separate from draw descriptions and their tree.
 pub(crate) struct ShapeExecutionResources {
+    pub(in crate::wgpu_backend) clip_coverage: ClipCoverageCache,
     pub(in crate::wgpu_backend) coverage_cache: CoverageCache,
     pub(in crate::wgpu_backend) composites: CompositeExecutionResources,
     pub(in crate::wgpu_backend) texture_materials: TextureMaterialPool,
@@ -87,11 +89,30 @@ pub(crate) struct ShapeExecutionResources {
 }
 
 impl ShapeExecutionResources {
+    pub(super) fn has_transparent_paint(&self, draw: ShapeDraw) -> bool {
+        let material = draw.material;
+        if material.has_gradient_fill
+            || material.under_fill_texture.is_some()
+            || material
+                .texture_bindings
+                .iter()
+                .any(|binding| binding.is_present())
+        {
+            return false;
+        }
+        self.draws[&draw.id.0]
+            .geometry_buffer_location
+            .is_some_and(|location| self.instance_colors[location.instance_index].color[3] == 0.0)
+    }
+
     pub(in crate::wgpu_backend) fn clear_caches(&mut self) {
         self.compact_draw_buffers();
         self.compaction = DrawBufferCompactionStorage::default();
         for draw in self.draws.values_mut() {
             draw.clear_under_fill_binding();
+            if let Some(coverage) = &mut draw.path_coverage {
+                coverage.clear_clipping();
+            }
         }
         self.draws.shrink_to_fit();
         self.vertices.shrink_to_fit();
@@ -101,6 +122,7 @@ impl ShapeExecutionResources {
         self.instance_colors.shrink_to_fit();
         self.instance_metadata.shrink_to_fit();
         self.coverage_cache.clear_caches();
+        self.clip_coverage.clear();
         self.gradient_cache.clear_caches();
         self.texture_materials.clear_caches();
         self.composites.clear_caches();
@@ -136,6 +158,7 @@ impl ShapeExecutionResources {
 
     pub(crate) fn new() -> Self {
         Self {
+            clip_coverage: ClipCoverageCache::new(),
             coverage_cache: CoverageCache::new(),
             texture_materials: TextureMaterialPool::default(),
             composites: CompositeExecutionResources::default(),

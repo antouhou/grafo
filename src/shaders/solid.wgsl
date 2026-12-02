@@ -48,6 +48,6 @@ fn fs_solid(
     @location(8) @interpolate(flat) coverage_start: u32,
     @location(9) @interpolate(flat) coverage_origin: vec2<f32>,
 ) -> @location(0) vec4<f32> {
-    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position);
+    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position) * resolve_clip_coverage(fragment_position.xy, uniforms.target_origin);
     return color * pixel_coverage;
 }

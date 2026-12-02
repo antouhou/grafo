@@ -347,7 +347,7 @@ fn fs_main(
     @location(8) @interpolate(flat) coverage_start: u32,
     @location(9) @interpolate(flat) coverage_origin: vec2<f32>,
 ) -> @location(0) vec4<f32> {
-    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position);
+    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position) * resolve_clip_coverage(fragment_position.xy, uniforms.target_origin);
     return compute_fragment_color(
         color,
         shape_tex_coords,
@@ -371,7 +371,7 @@ fn fs_main_gradient(
     @location(8) @interpolate(flat) coverage_start: u32,
     @location(9) @interpolate(flat) coverage_origin: vec2<f32>,
 ) -> @location(0) vec4<f32> {
-    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position);
+    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position) * resolve_clip_coverage(fragment_position.xy, uniforms.target_origin);
     return compute_gradient_fragment_color(
         shape_tex_coords,
         layer0_uv_transform,
@@ -393,7 +393,7 @@ fn fs_stencil_only(
     @location(8) @interpolate(flat) coverage_start: u32,
     @location(9) @interpolate(flat) coverage_origin: vec2<f32>,
 ) -> @location(0) vec4<f32> {
-    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position);
+    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position) * resolve_clip_coverage(fragment_position.xy, uniforms.target_origin);
     return vec4<f32>(0.0);
 }
 
@@ -408,7 +408,7 @@ fn fs_texture_material(
     @location(8) @interpolate(flat) coverage_start: u32,
     @location(9) @interpolate(flat) coverage_origin: vec2<f32>,
 ) -> @location(0) vec4<f32> {
-    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position);
+    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position) * resolve_clip_coverage(fragment_position.xy, uniforms.target_origin);
     let base_pma = composite_under_fill_texture(color, fragment_position, shape_tex_coords);
     return composite_texture_layers(base_pma, shape_tex_coords, layer0_uv_transform, layer1_uv_transform, pixel_coverage, texture_flags);
 }
@@ -426,7 +426,7 @@ fn fs_texture_material_gradient(
     @location(8) @interpolate(flat) coverage_start: u32,
     @location(9) @interpolate(flat) coverage_origin: vec2<f32>,
 ) -> @location(0) vec4<f32> {
-    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position);
+    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position) * resolve_clip_coverage(fragment_position.xy, uniforms.target_origin);
     let fill_pma = apply_gradient_bayer_dither(evaluate_gradient(paint_position.xy / paint_position.z, screen_pos), fragment_position.xy + uniforms.target_origin);
     let base_pma = composite_under_fill_texture(fill_pma, fragment_position, shape_tex_coords);
     return composite_texture_layers(base_pma, shape_tex_coords, layer0_uv_transform, layer1_uv_transform, pixel_coverage, texture_flags);

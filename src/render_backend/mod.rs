@@ -95,6 +95,11 @@ pub trait RenderBackend {
     ///
     /// Pixmap pixels must be ready on success and remain unchanged on error.
     /// Surface rendering must submit and present the frame.
+    ///
+    /// Note for implementers: do not modify the contract of that function. Commands must
+    /// remain an iterator. This is a barrier between Scene and the actual rendering backend,
+    /// and as long as the contract stays that way it's easy to treat `Scene` as an independent
+    /// frontend that can feed its commands into any number of independent backends.
     fn render<'scene>(
         &mut self,
         root_scissor: Option<UnsignedPhysicalRect>,

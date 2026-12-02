@@ -10,7 +10,7 @@ use reference::{EXPECTED, MODES, SAMPLES};
 mod reference;
 
 pub const BLEND_CANVAS_WIDTH: u32 = 728;
-pub const BLEND_CANVAS_HEIGHT: u32 = 504;
+pub const BLEND_CANVAS_HEIGHT: u32 = 600;
 
 const PASSTHROUGH_EFFECT: u64 = 98_001;
 const MASK_EFFECT: u64 = 98_002;
@@ -330,6 +330,68 @@ fn add_foreground_binding_tile(
     )
 }
 
+fn add_sampled_destination_tiles(scene: &mut Scene, root: usize) -> Vec<PixelExpectation> {
+    let mut expectations = Vec::new();
+    for (index, (caption, blend)) in [
+        ("MSAA REFERENCE", None),
+        ("MULTIPLY WHITE", Some((BlendMode::Multiply, Color::WHITE))),
+        (
+            "DIFFERENCE BLACK",
+            Some((BlendMode::Difference, Color::BLACK)),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let origin_x = index as f32 * 144.0;
+        add_caption(scene, root, caption, origin_x + 4.0, 508.0);
+        let mut transform =
+            TransformInstance::affine_2d(0.75, 0.0, 0.0, 0.75, origin_x + 12.25, 528.25);
+        transform.col0[3] = -0.03125;
+        let triangle = Shape::builder()
+            .begin((0.0, 0.0))
+            .line_to((64.0, 0.0))
+            .line_to((0.0, 64.0))
+            .close()
+            .build();
+        let parent = scene
+            .add_shape(
+                triangle,
+                Some(root),
+                None,
+                ShapeDrawOptions::new()
+                    .color(Color::rgb(255, 0, 0))
+                    .transform(transform),
+            )
+            .unwrap();
+        if let Some((mode, fill)) = blend {
+            add_rectangle(
+                scene,
+                parent,
+                [(origin_x + 4.0, 520.0), (origin_x + 76.0, 592.0)],
+                fill,
+                mode,
+            );
+        }
+        expectations.extend([
+            PixelExpectation::opaque(
+                origin_x as u32 + 28,
+                544,
+                255,
+                0,
+                0,
+                "sampled_destination_interior",
+            ),
+            PixelExpectation::transparent(
+                origin_x as u32 + 64,
+                580,
+                "sampled_destination_exterior",
+            ),
+        ]);
+    }
+    expectations
+}
+
 pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
     scene
         .load_effect(PASSTHROUGH_EFFECT, &[PASSTHROUGH_WGSL])
@@ -349,6 +411,7 @@ pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
     let (foreground_expectations, source_node, destination_node) =
         add_foreground_binding_tile(scene, root);
     expectations.extend(foreground_expectations);
+    expectations.extend(add_sampled_destination_tiles(scene, root));
     BlendModesScene {
         expectations,
         source_node,

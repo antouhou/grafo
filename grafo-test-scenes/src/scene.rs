@@ -3,9 +3,10 @@
 use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{
-    BlurParams, DropShadowParams, HORIZONTAL_BLUR_WGSL, LEFT_CAPTURE_MARGIN_WGSL,
-    PADDED_BACKDROP_SAMPLING_WGSL, PASSTHROUGH_WGSL, ROTATE_COLOR_CHANNELS_WGSL, SHADOW_TINT_WGSL,
-    SHAPE_DROP_WGSL, VERTICAL_BLUR_WGSL, WAVE_DISTORTION_WGSL,
+    BlurParams, DropShadowParams, CONSTANT_GRAY_WGSL, HORIZONTAL_BLUR_WGSL,
+    LEFT_CAPTURE_MARGIN_WGSL, PADDED_BACKDROP_SAMPLING_WGSL, PASSTHROUGH_WGSL,
+    ROTATE_COLOR_CHANNELS_WGSL, SHADOW_TINT_WGSL, SHAPE_DROP_WGSL, VERTICAL_BLUR_WGSL,
+    WAVE_DISTORTION_WGSL,
 };
 use futures::executor::block_on;
 use futures::stream;
@@ -14,12 +15,12 @@ use grafo::core::color;
 use grafo::lyon::math::Box2D;
 use grafo::lyon::path::{Path, PathEvent, Winding};
 use grafo::{
-    AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BorderRadii, Color, ColorInterpolation,
-    ConicGradientDesc, ContentEffectConfig, DrawMode, Fill, GlyphContent, Gradient,
-    GradientCommonDesc, GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits,
-    HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine, PositionedGlyph,
-    RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SpreadMode,
+    AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
+    ColorInterpolation, ConicGradientDesc, ContentEffectConfig, DrawMode, Fill, GlyphContent,
+    Gradient, GradientCommonDesc, GradientStop, GradientStopOffset, GradientStopPositions,
+    GradientUnits, HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine,
+    PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene, Shape,
+    ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SpreadMode,
     StrokeGeometryOptions, TextSource, TextureManager, TexturePixelFormat, TexturePixelLayout,
     TextureStorageFormat, TextureStreamError, TransformInstance,
 };
@@ -32,7 +33,7 @@ use std::slice;
 
 const TILE_SIZE: u32 = 80;
 const COLUMNS: u32 = 10;
-const ROWS: u32 = 10;
+const ROWS: u32 = 11;
 
 pub const CANVAS_WIDTH: u32 = TILE_SIZE * COLUMNS;
 pub const CANVAS_HEIGHT: u32 = TILE_SIZE * ROWS;
@@ -7423,7 +7424,7 @@ fn tile_83_nested_target_restoration(scene: &mut Scene) -> Vec<PixelExpectation>
     .collect()
 }
 
-fn add_stroke_tile_caption(scene: &mut Scene, caption: &str, position: (f32, f32)) {
+fn add_tile_caption(scene: &mut Scene, caption: &str, position: (f32, f32)) {
     let left = (position.0 - caption_font::width(caption) * 0.5).floor();
     scene
         .add_shape(
@@ -7439,7 +7440,7 @@ fn add_stroke_tile_caption(scene: &mut Scene, caption: &str, position: (f32, f32
 
 fn tile_92_stroke_fill_and_outline(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(92);
-    add_stroke_tile_caption(scene, "FILL+STROKE", (origin_x + 40.0, origin_y + 4.0));
+    add_tile_caption(scene, "FILL+STROKE", (origin_x + 40.0, origin_y + 4.0));
     let heart = Shape::builder()
         .begin((40.0, 32.0))
         .cubic_bezier_to((52.0, 10.0), (79.0, 27.0), (64.0, 44.0))
@@ -7482,8 +7483,8 @@ fn tile_92_stroke_fill_and_outline(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 fn tile_93_stroke_paints(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(93);
-    add_stroke_tile_caption(scene, "GRADIENT", (origin_x + 40.0, origin_y + 4.0));
-    add_stroke_tile_caption(scene, "TEXTURE", (origin_x + 40.0, origin_y + 43.0));
+    add_tile_caption(scene, "GRADIENT", (origin_x + 40.0, origin_y + 4.0));
+    add_tile_caption(scene, "TEXTURE", (origin_x + 40.0, origin_y + 43.0));
     let wave = Shape::builder()
         .begin((10.0, 27.0))
         .cubic_bezier_to((22.0, 10.0), (25.0, 44.0), (40.0, 27.0))
@@ -7556,7 +7557,7 @@ fn tile_93_stroke_paints(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 fn tile_94_stroke_caps(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(94);
-    add_stroke_tile_caption(scene, "CAPS", (origin_x + 40.0, origin_y + 4.0));
+    add_tile_caption(scene, "CAPS", (origin_x + 40.0, origin_y + 4.0));
     let options =
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
     for x in [43.0, 65.0] {
@@ -7576,7 +7577,7 @@ fn tile_94_stroke_caps(scene: &mut Scene) -> Vec<PixelExpectation> {
         (45.0, "ROUND", LineCap::Round),
         (65.0, "SQUARE", LineCap::Square),
     ] {
-        add_stroke_tile_caption(scene, label, (origin_x + 19.0, origin_y + y - 3.0));
+        add_tile_caption(scene, label, (origin_x + 19.0, origin_y + y - 3.0));
         scene
             .add_shape(
                 Shape::builder()
@@ -7610,9 +7611,9 @@ fn tile_94_stroke_caps(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 fn tile_95_stroke_shadow_and_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(95);
-    add_stroke_tile_caption(scene, "EFFECTS", (origin_x + 40.0, origin_y + 4.0));
-    add_stroke_tile_caption(scene, "SHADOW", (origin_x + 20.0, origin_y + 64.0));
-    add_stroke_tile_caption(scene, "BLUR", (origin_x + 60.0, origin_y + 64.0));
+    add_tile_caption(scene, "EFFECTS", (origin_x + 40.0, origin_y + 4.0));
+    add_tile_caption(scene, "SHADOW", (origin_x + 20.0, origin_y + 64.0));
+    add_tile_caption(scene, "BLUR", (origin_x + 60.0, origin_y + 64.0));
     let ring = Shape::rounded_rect([(8.0, 25.0), (32.0, 49.0)], BorderRadii::new(12.0))
         .with_stroke(StrokeGeometryOptions::new(4.0));
     let options = ShapeDrawOptions::new()
@@ -7674,7 +7675,7 @@ fn tile_95_stroke_shadow_and_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 fn tile_96_stroke_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(96);
-    add_stroke_tile_caption(scene, "BACKDROP", (origin_x + 40.0, origin_y + 4.0));
+    add_tile_caption(scene, "BACKDROP", (origin_x + 40.0, origin_y + 4.0));
     let mut checkerboard = [0u8; 16 * 16 * 4];
     for row in 0..16 {
         for column in 0..16 {
@@ -7757,7 +7758,7 @@ fn tile_96_stroke_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 fn tile_97_stroke_clipping(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(97);
-    add_stroke_tile_caption(scene, "CLIP", (origin_x + 40.0, origin_y + 4.0));
+    add_tile_caption(scene, "CLIP", (origin_x + 40.0, origin_y + 4.0));
     let wave = Shape::builder()
         .begin((2.0, 26.0))
         .cubic_bezier_to((7.0, 3.0), (15.0, 36.0), (20.0, 24.0))
@@ -8176,6 +8177,369 @@ fn tile_80_color_preparation(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations
 }
 
+fn add_clip_outline(scene: &mut Scene, bounds: [(f32, f32); 2], radius: f32) {
+    let outline_bounds = [
+        (bounds[0].0 - 2.0, bounds[0].1 - 2.0),
+        (bounds[1].0 + 2.0, bounds[1].1 + 2.0),
+    ];
+    let outline = Shape::rounded_rect(
+        outline_bounds,
+        BorderRadii::new(if radius > 0.0 { radius + 2.0 } else { 0.0 }),
+    )
+    .with_stroke(StrokeGeometryOptions::new(2.0));
+    scene
+        .add_shape(
+            outline,
+            None,
+            None,
+            ShapeDrawOptions::new()
+                .draw_mode(DrawMode::Stroke)
+                .color(Color::rgb(30, 110, 210)),
+        )
+        .unwrap();
+}
+
+fn clipped_gray_tile(
+    scene: &mut Scene,
+    tile_number: u32,
+    uses_backdrop: bool,
+) -> Vec<PixelExpectation> {
+    let (origin_x, origin_y) = tile_origin(tile_number);
+    let (title, label) = if uses_backdrop {
+        scene.load_effect(90_011, &[CONSTANT_GRAY_WGSL]).unwrap();
+        ("FILTER CLIP", "t101_backdrop_clip_edge")
+    } else {
+        scene
+            .texture_manager()
+            .allocate_texture_with_data(90_011, (1, 1), &[170, 170, 170, 255])
+            .unwrap();
+        ("TEXTURE CLIP", "t102_texture_clip_edge")
+    };
+    add_tile_caption(scene, title, (origin_x + 40.0, origin_y + 4.0));
+    add_tile_caption(scene, "NO SPILL", (origin_x + 40.0, origin_y + 70.0));
+    let bounds = [
+        (origin_x + 12.5, origin_y + 20.0),
+        (origin_x + 67.5, origin_y + 64.0),
+    ];
+    let clip = scene
+        .add_shape(
+            Shape::rounded_rect(bounds, BorderRadii::new(12.0)),
+            None,
+            None,
+            ShapeDrawOptions::new().color(Color::BLACK),
+        )
+        .unwrap();
+    let paint = if uses_backdrop {
+        ShapeDrawOptions::new()
+    } else {
+        ShapeDrawOptions::new().background_texture_id(90_011)
+    };
+    let child = scene
+        .add_shape(
+            Shape::rect([
+                (origin_x + 8.0, origin_y + 30.0),
+                (origin_x + 72.0, origin_y + 54.0),
+            ]),
+            Some(clip),
+            None,
+            paint,
+        )
+        .unwrap();
+    if uses_backdrop {
+        scene
+            .set_backdrop_effect(child, 90_011, &[], BackdropEffectConfig::default())
+            .unwrap();
+    }
+    add_clip_outline(scene, bounds, 12.0);
+    vec![
+        PixelExpectation::opaque(
+            origin_x as u32 + 12,
+            origin_y as u32 + 36,
+            179,
+            179,
+            179,
+            label,
+        )
+        .with_tolerance(2),
+        PixelExpectation::opaque(
+            origin_x as u32 + 40,
+            origin_y as u32 + 40,
+            170,
+            170,
+            170,
+            label,
+        )
+        .with_tolerance(2),
+        PixelExpectation::opaque(
+            origin_x as u32 + 8,
+            origin_y as u32 + 36,
+            255,
+            255,
+            255,
+            label,
+        ),
+    ]
+}
+
+fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y: f32) -> usize {
+    for row in 0..7 {
+        for column in 0..8 {
+            let gray = if (row + column) % 2 == 0 { 230 } else { 100 };
+            let left = origin_x + 8.0 + column as f32 * 8.0;
+            let top = origin_y + 16.0 + row as f32 * 8.0;
+            scene
+                .add_shape(
+                    Shape::rect([(left, top), (left + 8.0, (top + 8.0).min(origin_y + 68.0))]),
+                    None,
+                    None,
+                    ShapeDrawOptions::new().color(Color::rgb(gray, gray, gray)),
+                )
+                .unwrap();
+        }
+    }
+    let layer = scene
+        .add_shape(
+            Shape::rect([
+                (origin_x + 8.0, origin_y + 16.0),
+                (origin_x + 72.0, origin_y + 68.0),
+            ]),
+            None,
+            None,
+            ShapeDrawOptions::new().color(Color::WHITE),
+        )
+        .unwrap();
+    // Composite the cleared or translucent image over a visible checkerboard.
+    scene.load_effect(90_012, &[PASSTHROUGH_WGSL]).unwrap();
+    scene
+        .set_content_effect(layer, 90_012, &[], ContentEffectConfig::default())
+        .unwrap();
+    layer
+}
+
+fn clipped_blend_tile(
+    scene: &mut Scene,
+    tile_number: u32,
+    mode: BlendMode,
+) -> Vec<PixelExpectation> {
+    let (origin_x, origin_y) = tile_origin(tile_number);
+    let (title, caption, edge, center, label) = match mode {
+        BlendMode::Source => (
+            "REPLACE BAND",
+            "SEE CHECKER",
+            [218, 178, 178],
+            [198, 71, 71],
+            "t103_source_partial_clip",
+        ),
+        BlendMode::Clear => (
+            "ERASE BAND",
+            "SEE CHECKER",
+            [210, 210, 210],
+            [100, 100, 100],
+            "t104_clear_partial_clip",
+        ),
+        BlendMode::Plus => (
+            "ADD BAND",
+            "WHITE INSIDE",
+            [241, 241, 241],
+            [255, 255, 255],
+            "t105_plus_saturates_before_clip",
+        ),
+        _ => unreachable!("these tiles cover Source, Clear, and Plus"),
+    };
+    add_tile_caption(scene, title, (origin_x + 40.0, origin_y + 4.0));
+    add_tile_caption(scene, caption, (origin_x + 40.0, origin_y + 70.0));
+    let bounds = [
+        (origin_x + 12.5, origin_y + 20.0),
+        (origin_x + 67.5, origin_y + 64.0),
+    ];
+    let source_bounds = [
+        (origin_x + 8.0, origin_y + 30.0),
+        (origin_x + 72.0, origin_y + 54.0),
+    ];
+    let clip = if mode == BlendMode::Plus {
+        scene
+            .add_shape(
+                Shape::rect([
+                    (origin_x + 8.0, origin_y + 16.0),
+                    (origin_x + 72.0, origin_y + 68.0),
+                ]),
+                None,
+                None,
+                ShapeDrawOptions::new().color(Color::rgb(225, 225, 225)),
+            )
+            .unwrap();
+        scene
+            .add_clipping_rect(bounds, None, Some(TransformInstance::identity()), true)
+            .unwrap()
+    } else {
+        let layer = add_blend_layer_over_checkerboard(scene, origin_x, origin_y);
+        scene
+            .add_shape(
+                Shape::rounded_rect(bounds, BorderRadii::new(12.0)),
+                Some(layer),
+                None,
+                ShapeDrawOptions::new().color(Color::BLACK),
+            )
+            .unwrap()
+    };
+    let source = if mode == BlendMode::Plus {
+        Color::rgb(225, 225, 225)
+    } else {
+        Color::rgba(255, 0, 0, 128)
+    };
+    scene
+        .add_shape(
+            Shape::rect(source_bounds),
+            Some(clip),
+            None,
+            ShapeDrawOptions::new().color(source).blend_mode(mode),
+        )
+        .unwrap();
+    add_clip_outline(
+        scene,
+        bounds,
+        if mode == BlendMode::Plus { 0.0 } else { 12.0 },
+    );
+    let [red, green, blue] = edge;
+    let [center_red, center_green, center_blue] = center;
+    vec![
+        PixelExpectation::opaque(
+            origin_x as u32 + 12,
+            origin_y as u32 + 36,
+            red,
+            green,
+            blue,
+            label,
+        )
+        .with_tolerance(2),
+        PixelExpectation::opaque(
+            origin_x as u32 + 40,
+            origin_y as u32 + 40,
+            center_red,
+            center_green,
+            center_blue,
+            label,
+        )
+        .with_tolerance(2),
+    ]
+}
+
+fn msaa_clip_tile(
+    scene: &mut Scene,
+    tile_number: u32,
+    has_blended_child: bool,
+) -> Vec<PixelExpectation> {
+    let (origin_x, origin_y) = tile_origin(tile_number);
+    let title = if has_blended_child {
+        "AFTER MASK"
+    } else {
+        "BEFORE MASK"
+    };
+    add_tile_caption(scene, title, (origin_x + 40.0, origin_y + 4.0));
+    add_tile_caption(scene, "SAME OUTLINE", (origin_x + 40.0, origin_y + 70.0));
+    let outline_transform =
+        TransformInstance::affine_2d(0.75, 0.0, 0.0, 0.75, origin_x + 12.25, origin_y + 18.25);
+    let mut transform = outline_transform;
+    transform.col0[3] = -0.03125;
+    let bounds = [
+        (origin_x + 24.5, origin_y + 18.0),
+        (origin_x + 64.0, origin_y + 66.0),
+    ];
+    let triangle = Shape::builder()
+        .begin((0.0, 0.0))
+        .line_to((64.0, 0.0))
+        .line_to((0.0, 64.0))
+        .close()
+        .build()
+        .with_stroke(StrokeGeometryOptions::new(1.0));
+    scene
+        .add_shape(
+            &triangle,
+            None,
+            None,
+            ShapeDrawOptions::new()
+                .draw_mode(DrawMode::Stroke)
+                .color(Color::rgb(170, 180, 195))
+                .transform(outline_transform),
+        )
+        .unwrap();
+    let clip = scene
+        .add_clipping_rect(bounds, None, Some(TransformInstance::identity()), true)
+        .unwrap();
+    let parent = scene
+        .add_shape(
+            triangle,
+            Some(clip),
+            None,
+            ShapeDrawOptions::new()
+                .color(Color::rgb(255, 0, 0))
+                .transform(transform),
+        )
+        .unwrap();
+    if has_blended_child {
+        scene
+            .add_shape(
+                Shape::rect([
+                    (origin_x + 10.0, origin_y + 18.0),
+                    (origin_x + 64.0, origin_y + 69.0),
+                ]),
+                Some(parent),
+                None,
+                ShapeDrawOptions::new()
+                    .color(Color::WHITE)
+                    .blend_mode(BlendMode::DestinationIn),
+            )
+            .unwrap();
+    }
+    add_clip_outline(scene, bounds, 0.0);
+    vec![
+        PixelExpectation::opaque(
+            origin_x as u32 + 32,
+            origin_y as u32 + 38,
+            255,
+            0,
+            0,
+            "msaa_clip_triangle_interior",
+        ),
+        PixelExpectation::opaque(
+            origin_x as u32 + 62,
+            origin_y as u32 + 64,
+            255,
+            255,
+            255,
+            "msaa_clip_triangle_exterior",
+        ),
+    ]
+}
+
+fn tile_101_clipped_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
+    clipped_gray_tile(scene, 101, true)
+}
+
+fn tile_102_clipped_texture(scene: &mut Scene) -> Vec<PixelExpectation> {
+    clipped_gray_tile(scene, 102, false)
+}
+
+fn tile_103_clipped_source(scene: &mut Scene) -> Vec<PixelExpectation> {
+    clipped_blend_tile(scene, 103, BlendMode::Source)
+}
+
+fn tile_104_clipped_clear(scene: &mut Scene) -> Vec<PixelExpectation> {
+    clipped_blend_tile(scene, 104, BlendMode::Clear)
+}
+
+fn tile_105_clipped_plus(scene: &mut Scene) -> Vec<PixelExpectation> {
+    clipped_blend_tile(scene, 105, BlendMode::Plus)
+}
+
+fn tile_106_msaa_reference(scene: &mut Scene) -> Vec<PixelExpectation> {
+    msaa_clip_tile(scene, 106, false)
+}
+
+fn tile_107_msaa_destination_in(scene: &mut Scene) -> Vec<PixelExpectation> {
+    msaa_clip_tile(scene, 107, true)
+}
+
 /// Queues the tile grid and returns its expected pixel colors.
 /// The headless regression test and visual_test_grid example share this scene.
 pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
@@ -8307,6 +8671,13 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(tile_98_extended_polar_gradients(scene));
     expectations.extend(tile_99_gradient_stop_normalization(scene));
     expectations.extend(tile_80_color_preparation(scene));
+    expectations.extend(tile_101_clipped_backdrop(scene));
+    expectations.extend(tile_102_clipped_texture(scene));
+    expectations.extend(tile_103_clipped_source(scene));
+    expectations.extend(tile_104_clipped_clear(scene));
+    expectations.extend(tile_105_clipped_plus(scene));
+    expectations.extend(tile_106_msaa_reference(scene));
+    expectations.extend(tile_107_msaa_destination_in(scene));
 
     expectations
 }

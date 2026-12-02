@@ -1,6 +1,9 @@
+use super::clipping::ClipScope;
 use super::effects::PooledTexture;
+use super::shapes::coverage::clipping::ClipCoverage;
 use crate::commands::Target;
 use crate::UnsignedPhysicalRect;
+use std::sync::Arc;
 use wgpu::{
     Color, CommandEncoder, LoadOp, Operations, RenderPass, RenderPassColorAttachment,
     RenderPassDepthStencilAttachment, RenderPassDescriptor, RenderPipeline, StoreOp, Texture,
@@ -35,6 +38,10 @@ pub(in crate::wgpu_backend) struct RenderTarget<'a> {
 }
 
 impl<'a> RenderTarget<'a> {
+    pub(super) fn color_texture(&self) -> &Texture {
+        self.color_view.texture()
+    }
+
     pub(in crate::wgpu_backend) fn resolved_view(&self) -> &'a TextureView {
         self.resolve_target.unwrap_or(self.color_view)
     }
@@ -132,6 +139,9 @@ impl<'a> RenderTarget<'a> {
 
 /// A suspended target owns its attachments until its matching EndTarget.
 pub(super) struct ActiveTarget {
+    pub(super) clips: Vec<ClipScope>,
+    pub(super) coverage: Option<Arc<ClipCoverage>>,
+    pub(super) stencil_reference: u32,
     pub(super) target: Target,
     pub(super) texture: Option<PooledTexture>,
     pub(super) needs_clear: bool,

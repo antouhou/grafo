@@ -1,3 +1,4 @@
+use super::clipping::{bindings::ClipBindings, ClipScope};
 use super::effects::{OffscreenTexturePool, PooledTexture};
 use super::shape_mask_effects::CompletedMask;
 use super::target_uniforms::TargetUniformPool;
@@ -29,6 +30,8 @@ pub(super) enum PlannedTexture {
 
 /// Persistent cached textures and transient resources retained through submission.
 pub(crate) struct IntermediateTextureResources {
+    pub(super) clip_bindings: ClipBindings,
+    pub(super) clip_scopes: Vec<Vec<ClipScope>>,
     pub(super) active_targets: Vec<ActiveTarget>,
     pub(super) target_uniforms: TargetUniformPool,
     pub(super) masks: Vec<CompletedMask>,
@@ -44,6 +47,8 @@ pub(crate) struct IntermediateTextureResources {
 
 impl IntermediateTextureResources {
     pub(in crate::wgpu_backend) fn clear_caches(&mut self) {
+        self.clip_bindings = ClipBindings::default();
+        self.clip_scopes = Vec::new();
         self.active_targets = Vec::new();
         self.target_uniforms.clear_caches();
         self.masks = Vec::new();
@@ -58,6 +63,8 @@ impl IntermediateTextureResources {
 
     pub(crate) fn new() -> Self {
         Self {
+            clip_bindings: ClipBindings::default(),
+            clip_scopes: Vec::new(),
             active_targets: Vec::new(),
             target_uniforms: TargetUniformPool::default(),
             masks: Vec::new(),
@@ -182,6 +189,7 @@ impl IntermediateTextureResources {
         self.planned.clear();
         self.masks.clear();
         self.target_uniforms.finish_render();
+        self.clip_bindings.finish_render();
         debug_assert!(self.active_targets.is_empty());
     }
 
