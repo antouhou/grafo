@@ -1,5 +1,6 @@
 use super::execution::targets::{self, RegionClear};
 use crate::core::UnsignedPhysicalRect;
+use crate::render_backend::render_target::{SurfaceColorSpace, SurfaceFormat};
 use wgpu::{
     Backend, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout,
     BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingResource, BindingType, Color,
@@ -7,13 +8,12 @@ use wgpu::{
     DepthStencilState, Device, Extent3d, FragmentState, LoadOp, MultisampleState, Operations,
     PipelineCompilationOptions, PipelineLayout, PipelineLayoutDescriptor,
     RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor,
-    ShaderModule, ShaderModuleDescriptor, ShaderSource, ShaderStages, StoreOp, SurfaceColorSpace,
-    SurfaceConfiguration, Texture, TextureDescriptor, TextureDimension, TextureFormat,
-    TextureSampleType, TextureUsages, TextureView, TextureViewDescriptor, TextureViewDimension,
-    VertexState,
+    ShaderModule, ShaderModuleDescriptor, ShaderSource, ShaderStages, StoreOp, Texture,
+    TextureDescriptor, TextureDimension, TextureFormat, TextureSampleType, TextureUsages,
+    TextureView, TextureViewDescriptor, TextureViewDimension, VertexState,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct OutputColorFormat {
     pub(super) texture_format: TextureFormat,
     color_space: SurfaceColorSpace,
@@ -21,8 +21,12 @@ pub(super) struct OutputColorFormat {
 }
 
 impl OutputColorFormat {
-    pub fn for_surface(configuration: &SurfaceConfiguration, backend: Backend) -> Self {
-        let alpha_mode = match (backend, configuration.alpha_mode) {
+    pub fn for_surface(
+        format: SurfaceFormat,
+        alpha_mode: CompositeAlphaMode,
+        backend: Backend,
+    ) -> Self {
+        let alpha_mode = match (backend, alpha_mode) {
             // wgpu 30.0.2 advertises PostMultiplied for nonopaque CAMetalLayers.
             (Backend::Metal, CompositeAlphaMode::PostMultiplied) => {
                 CompositeAlphaMode::PreMultiplied
@@ -34,8 +38,8 @@ impl OutputColorFormat {
             _ => CompositeAlphaMode::Opaque,
         };
         Self {
-            texture_format: configuration.format,
-            color_space: configuration.color_space,
+            texture_format: format.texture_format.into(),
+            color_space: format.color_space,
             alpha_mode,
         }
     }
@@ -49,13 +53,15 @@ impl OutputColorFormat {
     }
 
     fn needs_sdr_clamp(self) -> bool {
-        // UNORM clips on write. Premultiplied sRGB needs to clip before multiplying by alpha.
+        // UNORM clips on write. Encoded premultiplied output must clip before multiplying by alpha.
         let clips_on_write = matches!(
             self.texture_format.remove_srgb_suffix(),
             TextureFormat::Rgba8Unorm | TextureFormat::Bgra8Unorm | TextureFormat::Rgb10a2Unorm
         );
-        self.color_space == SurfaceColorSpace::Srgb
-            && (!clips_on_write || self.alpha_mode == CompositeAlphaMode::PreMultiplied)
+        matches!(
+            self.color_space,
+            SurfaceColorSpace::Srgb | SurfaceColorSpace::DisplayP3
+        ) && (!clips_on_write || self.alpha_mode == CompositeAlphaMode::PreMultiplied)
     }
 }
 
@@ -100,6 +106,39 @@ fn create_output_pipeline(
                     (
                         "premultiplied_alpha",
                         f64::from(output_format.alpha_mode == CompositeAlphaMode::PreMultiplied),
+                    ),
+                    (
+                        "output_is_display_p3",
+                        f64::from(matches!(
+                            output_format.color_space,
+                            SurfaceColorSpace::DisplayP3 | SurfaceColorSpace::ExtendedDisplayP3
+                        )),
+                    ),
+                    (
+                        "output_is_pq",
+                        f64::from(matches!(
+                            output_format.color_space,
+                            SurfaceColorSpace::Bt2100Pq { .. }
+                        )),
+                    ),
+                    (
+                        "output_is_hlg",
+                        f64::from(matches!(
+                            output_format.color_space,
+                            SurfaceColorSpace::Bt2100Hlg { .. }
+                        )),
+                    ),
+                    (
+                        "reference_white_nits",
+                        match output_format.color_space {
+                            SurfaceColorSpace::Bt2100Pq {
+                                reference_white_nits,
+                            }
+                            | SurfaceColorSpace::Bt2100Hlg {
+                                reference_white_nits,
+                            } => f64::from(reference_white_nits),
+                            _ => 203.0,
+                        },
                     ),
                 ],
                 ..Default::default()

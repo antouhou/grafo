@@ -18,6 +18,66 @@ override clamp_to_sdr: bool = true;
 override attachment_is_srgb: bool = false;
 override straight_alpha: bool = false;
 override premultiplied_alpha: bool = false;
+override output_is_display_p3: bool = false;
+override output_is_pq: bool = false;
+override output_is_hlg: bool = false;
+override reference_white_nits: f32 = 203.0;
+
+// Linear sRGB to destination primaries, in column order.
+const SRGB_TO_DISPLAY_P3 = mat3x3<f32>(
+    vec3<f32>(0.8224621, 0.0331942, 0.0170826),
+    vec3<f32>(0.1775380, 0.9668058, 0.0723974),
+    vec3<f32>(0.0000000, 0.0000000, 0.9105199),
+);
+
+const SRGB_TO_BT2020 = mat3x3<f32>(
+    vec3<f32>(0.627402, 0.069095, 0.016394),
+    vec3<f32>(0.329292, 0.919544, 0.088028),
+    vec3<f32>(0.043306, 0.011360, 0.895578),
+);
+
+fn surface_primaries(linear_srgb: vec3<f32>) -> vec3<f32> {
+    if output_is_display_p3 {
+        return SRGB_TO_DISPLAY_P3 * linear_srgb;
+    }
+    if output_is_pq || output_is_hlg {
+        return SRGB_TO_BT2020 * linear_srgb;
+    }
+    return linear_srgb;
+}
+
+fn linear_to_pq(linear_bt2020: vec3<f32>) -> vec3<f32> {
+    let normalized = clamp(
+        linear_bt2020 * (reference_white_nits / 10000.0),
+        vec3<f32>(0.0),
+        vec3<f32>(1.0),
+    );
+    let powered = pow(normalized, vec3<f32>(2610.0 / 16384.0));
+    let numerator = 3424.0 / 4096.0 + (2413.0 / 128.0) * powered;
+    let denominator = 1.0 + (2392.0 / 128.0) * powered;
+    return pow(numerator / denominator, vec3<f32>(2523.0 / 32.0));
+}
+
+fn linear_to_hlg(linear_bt2020: vec3<f32>) -> vec3<f32> {
+    let display_rgb = max(
+        linear_bt2020 * (reference_white_nits / 1000.0),
+        vec3<f32>(0.0),
+    );
+    let luminance = dot(display_rgb, vec3<f32>(0.2627, 0.6780, 0.0593));
+    // A finite gain leaves black unchanged without a per-pixel branch.
+    let inverse_ootf_gain = pow(max(luminance, 1e-20), 1.0 / 1.2 - 1.0);
+    let scene_rgb = clamp(
+        display_rgb * inverse_ootf_gain,
+        vec3<f32>(0.0),
+        vec3<f32>(1.0),
+    );
+    let low = sqrt(3.0 * scene_rgb);
+    let high = 0.17883277 * log(max(
+        12.0 * scene_rgb - 0.28466892,
+        vec3<f32>(0.000001),
+    )) + 0.55991073;
+    return select(high, low, scene_rgb <= vec3<f32>(1.0 / 12.0));
+}
 
 fn linear_to_srgb(linear: vec3<f32>) -> vec3<f32> {
     let magnitude = abs(linear);
@@ -39,28 +99,36 @@ fn srgb_to_linear(encoded: vec3<f32>) -> vec3<f32> {
 
 fn surface_color(color: vec4<f32>) -> vec4<f32> {
     var rgb = color.rgb;
-    let premultiply_in_srgb = premultiplied_alpha && !linear_output && color.a < 1.0;
-    if (straight_alpha && color.a < 1.0) || premultiply_in_srgb {
+    let premultiply_encoded = premultiplied_alpha && !linear_output && color.a < 1.0;
+    if (straight_alpha && color.a < 1.0) || premultiply_encoded {
         if color.a == 0.0 {
             return vec4<f32>(0.0);
         }
         rgb /= color.a;
     }
+    rgb = surface_primaries(rgb);
     if linear_output {
         return vec4<f32>(rgb, color.a);
     }
     if clamp_to_sdr {
         rgb = clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));
     }
-    if attachment_is_srgb && !premultiply_in_srgb {
+    if attachment_is_srgb && !premultiply_encoded && !output_is_pq && !output_is_hlg {
         return vec4<f32>(rgb, color.a);
     }
-    var encoded = linear_to_srgb(rgb);
-    if premultiply_in_srgb {
+    var encoded: vec3<f32>;
+    if output_is_pq {
+        encoded = linear_to_pq(rgb);
+    } else if output_is_hlg {
+        encoded = linear_to_hlg(rgb);
+    } else {
+        encoded = linear_to_srgb(rgb);
+    }
+    if premultiply_encoded {
         encoded *= color.a;
     }
     if attachment_is_srgb {
-        // The attachment re-encodes this premultiplied value on write.
+        // Cancel the attachment's sRGB encoding on write.
         return vec4<f32>(srgb_to_linear(encoded), color.a);
     }
     return vec4<f32>(encoded, color.a);

@@ -18,7 +18,7 @@ pub enum TextureFormat {
 }
 
 /// How the presentation system interprets a surface texture's RGB values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SurfaceColorSpace {
     /// Standard dynamic range with sRGB primaries and sRGB encoding.
     Srgb,
@@ -31,25 +31,33 @@ pub enum SurfaceColorSpace {
     /// Extended dynamic range with Display P3 primaries and extended sRGB encoding.
     ExtendedDisplayP3,
     /// High dynamic range with BT.2020 primaries and perceptual quantization encoding.
-    Bt2100Pq,
+    Bt2100Pq {
+        /// Luminance of linear RGB white in nits. Must be finite and positive.
+        reference_white_nits: f32,
+    },
     /// High dynamic range with BT.2020 primaries and hybrid log-gamma encoding.
-    Bt2100Hlg,
+    /// Uses a 1000-nit nominal peak and system gamma 1.2.
+    Bt2100Hlg {
+        /// Luminance of linear RGB white in nits. Must be finite and positive.
+        reference_white_nits: f32,
+    },
 }
 
 /// A concrete surface texture format and presentation color space.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SurfaceFormat {
     pub texture_format: TextureFormat,
     pub color_space: SurfaceColorSpace,
 }
 
 /// How to choose a surface's texture format and presentation color space.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub enum SurfaceFormatConfig {
     /// Choose a standard dynamic range format. Prefers sRGB over Display P3.
     #[default]
     AutoSdr,
     /// Choose a high dynamic range format. Falls back to [`Self::AutoSdr`] if none is available.
+    /// PQ and HLG use 203-nit reference white.
     AutoHdr,
     /// Use the specified texture format and color space.
     /// Returns an error if the pair is unavailable for the surface.

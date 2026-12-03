@@ -52,7 +52,11 @@ impl WgpuSurfaceState {
         let presentation = SurfacePresentation::new(
             &self.context.device,
             &self.context.retained_output_resources,
-            OutputColorFormat::for_surface(&configuration, self.context.adapter.get_info().backend),
+            OutputColorFormat::for_surface(
+                format,
+                configuration.alpha_mode,
+                self.context.adapter.get_info().backend,
+            ),
         );
         self.configuration = configuration;
         self.presentation = presentation;

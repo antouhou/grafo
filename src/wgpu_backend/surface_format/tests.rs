@@ -37,8 +37,18 @@ const COLOR_SPACES: [(SurfaceColorSpace, SurfaceColorSpaces); 7] = [
         SurfaceColorSpace::ExtendedDisplayP3,
         SurfaceColorSpaces::EXTENDED_DISPLAY_P3,
     ),
-    (SurfaceColorSpace::Bt2100Pq, SurfaceColorSpaces::BT2100_PQ),
-    (SurfaceColorSpace::Bt2100Hlg, SurfaceColorSpaces::BT2100_HLG),
+    (
+        SurfaceColorSpace::Bt2100Pq {
+            reference_white_nits: 203.0,
+        },
+        SurfaceColorSpaces::BT2100_PQ,
+    ),
+    (
+        SurfaceColorSpace::Bt2100Hlg {
+            reference_white_nits: 203.0,
+        },
+        SurfaceColorSpaces::BT2100_HLG,
+    ),
 ];
 
 fn capabilities(formats: &[(WgpuTextureFormat, SurfaceColorSpaces)]) -> SurfaceCapabilities {
@@ -114,6 +124,53 @@ fn exact_selection_requires_the_pair_to_be_advertised_together() {
 }
 
 #[test]
+fn exact_hdr_selection_preserves_reference_white_and_rejects_invalid_luminance() {
+    let capabilities = capabilities(&[(
+        WgpuTextureFormat::Rgb10a2Unorm,
+        SurfaceColorSpaces::BT2100_PQ | SurfaceColorSpaces::BT2100_HLG,
+    )]);
+    for reference_white_nits in [
+        80.0,
+        100.0,
+        203.0,
+        400.0,
+        0.0,
+        -1.0,
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+    ] {
+        for color_space in [
+            SurfaceColorSpace::Bt2100Pq {
+                reference_white_nits,
+            },
+            SurfaceColorSpace::Bt2100Hlg {
+                reference_white_nits,
+            },
+        ] {
+            let format = SurfaceFormat {
+                texture_format: TextureFormat::Rgb10a2Unorm,
+                color_space,
+            };
+            let result = select_surface_format(&capabilities, SurfaceFormatConfig::Exact(format));
+            if reference_white_nits.is_finite() && reference_white_nits > 0.0 {
+                let selected = result.unwrap();
+                assert_eq!(selected, format);
+                assert_eq!(
+                    render_format_for_surface(selected),
+                    WgpuTextureFormat::Rgba16Float
+                );
+            } else {
+                assert!(matches!(
+                    result,
+                    Err(BackendCreationError::InvalidReferenceWhiteNits(_))
+                ));
+            }
+        }
+    }
+}
+
+#[test]
 fn automatic_selection_prefers_srgb_for_sdr_and_linear_float_for_hdr() {
     let capabilities = capabilities(&[
         (
@@ -159,7 +216,7 @@ fn automatic_hdr_selection_finds_each_hdr_space_outside_the_default_format_list(
             continue;
         }
         let texture_format = match color_space {
-            SurfaceColorSpace::Bt2100Pq | SurfaceColorSpace::Bt2100Hlg => {
+            SurfaceColorSpace::Bt2100Pq { .. } | SurfaceColorSpace::Bt2100Hlg { .. } => {
                 TextureFormat::Rgb10a2Unorm
             }
             _ => TextureFormat::Rgba16Float,
@@ -208,7 +265,7 @@ fn hdr_surfaces_render_in_float_regardless_of_surface_channel_storage() {
 }
 
 #[test]
-fn sdr_surfaces_preserve_surface_channel_precision() {
+fn surface_render_formats_preserve_sdr_precision_and_display_p3_gamut() {
     for color_space in [SurfaceColorSpace::Srgb, SurfaceColorSpace::DisplayP3] {
         for (texture_format, expected) in [
             (TextureFormat::Bgra8Unorm, WgpuTextureFormat::Bgra8UnormSrgb),
@@ -224,6 +281,11 @@ fn sdr_surfaces_preserve_surface_channel_precision() {
             (TextureFormat::Rgb10a2Unorm, WgpuTextureFormat::Rgba16Float),
             (TextureFormat::Rgba16Float, WgpuTextureFormat::Rgba16Float),
         ] {
+            let expected = if color_space == SurfaceColorSpace::DisplayP3 {
+                WgpuTextureFormat::Rgba16Float
+            } else {
+                expected
+            };
             assert_eq!(
                 render_format_for_surface(SurfaceFormat {
                     texture_format,
@@ -256,7 +318,7 @@ fn automatic_hdr_fallback_matches_sdr_selection_including_display_p3() {
             if color_space == SurfaceColorSpace::Srgb {
                 WgpuTextureFormat::Rgba8UnormSrgb
             } else {
-                WgpuTextureFormat::Bgra8UnormSrgb
+                WgpuTextureFormat::Rgba16Float
             },
         );
         capabilities.format_capabilities.remove(0);
