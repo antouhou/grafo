@@ -208,7 +208,7 @@ fn hdr_surfaces_render_in_float_regardless_of_surface_channel_storage() {
 }
 
 #[test]
-fn sdr_surfaces_preserve_surface_channel_precision() {
+fn surface_render_formats_preserve_sdr_precision_and_display_p3_gamut() {
     for color_space in [SurfaceColorSpace::Srgb, SurfaceColorSpace::DisplayP3] {
         for (texture_format, expected) in [
             (TextureFormat::Bgra8Unorm, WgpuTextureFormat::Bgra8UnormSrgb),
@@ -224,6 +224,11 @@ fn sdr_surfaces_preserve_surface_channel_precision() {
             (TextureFormat::Rgb10a2Unorm, WgpuTextureFormat::Rgba16Float),
             (TextureFormat::Rgba16Float, WgpuTextureFormat::Rgba16Float),
         ] {
+            let expected = if color_space == SurfaceColorSpace::DisplayP3 {
+                WgpuTextureFormat::Rgba16Float
+            } else {
+                expected
+            };
             assert_eq!(
                 render_format_for_surface(SurfaceFormat {
                     texture_format,
@@ -256,7 +261,7 @@ fn automatic_hdr_fallback_matches_sdr_selection_including_display_p3() {
             if color_space == SurfaceColorSpace::Srgb {
                 WgpuTextureFormat::Rgba8UnormSrgb
             } else {
-                WgpuTextureFormat::Bgra8UnormSrgb
+                WgpuTextureFormat::Rgba16Float
             },
         );
         capabilities.format_capabilities.remove(0);

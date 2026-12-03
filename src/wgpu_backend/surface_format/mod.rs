@@ -34,7 +34,10 @@ const PREFERRED_HDR_COLOR_SPACES: [SurfaceColorSpace; 5] = [
 ];
 
 pub(super) fn render_format_for_surface(format: SurfaceFormat) -> WgpuTextureFormat {
-    if WgpuSurfaceColorSpace::from(format.color_space).is_hdr() {
+    // P3 colors can lie outside the linear sRGB range of a UNORM intermediate.
+    if format.color_space == SurfaceColorSpace::DisplayP3
+        || WgpuSurfaceColorSpace::from(format.color_space).is_hdr()
+    {
         return WgpuTextureFormat::Rgba16Float;
     }
     match format.texture_format {

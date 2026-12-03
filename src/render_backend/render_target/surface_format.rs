@@ -31,8 +31,10 @@ pub enum SurfaceColorSpace {
     /// Extended dynamic range with Display P3 primaries and extended sRGB encoding.
     ExtendedDisplayP3,
     /// High dynamic range with BT.2020 primaries and perceptual quantization encoding.
+    /// Linear RGB white maps to 203 nits.
     Bt2100Pq,
     /// High dynamic range with BT.2020 primaries and hybrid log-gamma encoding.
+    /// Uses 203-nit reference white, a 1000-nit nominal peak, and system gamma 1.2.
     Bt2100Hlg,
 }
 
