@@ -1,48 +1,30 @@
 use super::surface_format::SurfaceFormatConfig;
 
-/// Settings for compressing highlights in linear light.
+/// Target headroom for HDR tone mapping, in logarithmic stops.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ToneMappingConfig {
-    /// Output brightness limit as a multiple of the surface's reference white.
-    /// `1.0` is reference white. Must be finite and positive.
-    pub target_headroom: f32,
-    /// Start of highlight compression as a fraction of `target_headroom`.
-    /// Must be finite and in `[0.0, 1.0)`.
-    pub knee_start: f32,
-}
-
-impl Default for ToneMappingConfig {
-    fn default() -> Self {
-        Self {
-            target_headroom: 1.0,
-            knee_start: 0.75,
-        }
-    }
+    /// Target HDR headroom in stops above HDR reference white: `log2(peak / white)`.
+    /// `0.0` means reference white, `1.0` means twice white, and `2.0` means four times white.
+    pub targeted_hdr_headroom: f32,
 }
 
 impl ToneMappingConfig {
-    pub fn with_target_headroom(mut self, target_headroom: f32) -> Self {
-        self.target_headroom = target_headroom;
-        self
-    }
-
-    pub fn with_knee_start(mut self, knee_start: f32) -> Self {
-        self.knee_start = knee_start;
+    pub fn with_targeted_hdr_headroom(mut self, targeted_hdr_headroom: f32) -> Self {
+        self.targeted_hdr_headroom = targeted_hdr_headroom;
         self
     }
 }
 
-/// How to select highlight compression settings for a surface.
+/// How to select the tone mapping target for a surface.
 /// Independent of the surface's texture format and color space selection.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub enum ToneMapping {
     /// Skip highlight compression while retaining color conversion and encoding.
     #[default]
     None,
-    /// Use the display's available headroom with the default compression knee.
-    /// Unknown headroom uses a target of `1.0` relative to reference white.
+    /// Use the display's available HDR headroom.
     Auto,
-    /// Use the supplied settings independently of display brightness information.
+    /// Use the supplied target headroom independently of display brightness information.
     Explicit(ToneMappingConfig),
 }
 
