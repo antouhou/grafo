@@ -1,10 +1,13 @@
+use super::super::pipelines::gradient_dither_range;
 use super::TextureSamplingUniform;
 use crate::wgpu_backend::gradient::GpuMaterialParams;
 use crate::wgpu_backend::pipeline::{Uniforms, SHAPE_SHADER};
+use naga::back::{pipeline_constants, PipelineConstants};
 use naga::front::wgsl;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
-use naga::{Module, TypeInner};
+use naga::{Expression, Literal, Module, ShaderStage, Statement, TypeInner};
 use std::mem;
+use wgpu::TextureFormat;
 
 fn assert_uniform_layout(module: &Module, name: &str, size: usize, offsets: &[(&str, usize)]) {
     let (_, declaration) = module
@@ -73,4 +76,62 @@ fn shape_material_uniforms_match_shader_layout() {
             ),
         ],
     );
+}
+
+#[test]
+fn gradient_dithering_specialization_bypasses_float_targets_and_keeps_unorm_dithering() {
+    let shader = wgsl::parse_str(SHAPE_SHADER).unwrap();
+    let information = Validator::new(ValidationFlags::all(), Capabilities::all())
+        .validate(&shader)
+        .unwrap();
+    for (format, should_bypass) in [
+        (TextureFormat::Rgba16Float, true),
+        (TextureFormat::Rgba8Unorm, false),
+        (TextureFormat::Bgra8Unorm, false),
+        (TextureFormat::Rgba8UnormSrgb, false),
+        (TextureFormat::Bgra8UnormSrgb, false),
+        (TextureFormat::Rgb10a2Unorm, false),
+    ] {
+        for entry_point in ["fs_main_gradient", "fs_texture_material_gradient"] {
+            let constants = PipelineConstants::from_iter([(
+                "gradient_dither_range".into(),
+                gradient_dither_range(format),
+            )]);
+            let (specialized, _) = pipeline_constants::process_overrides(
+                &shader,
+                &information,
+                Some((ShaderStage::Fragment, entry_point)),
+                &constants,
+            )
+            .unwrap();
+            let (_, dither) = specialized
+                .functions
+                .iter()
+                .find(|(_, function)| {
+                    function.name.as_deref() == Some("apply_gradient_bayer_dither")
+                })
+                .unwrap();
+            let (condition, bypass) = dither
+                .body
+                .iter()
+                .find_map(|statement| match statement {
+                    Statement::If {
+                        condition, accept, ..
+                    } => Some((*condition, accept)),
+                    _ => None,
+                })
+                .unwrap();
+            assert!(matches!(
+                dither.expressions[condition],
+                Expression::Literal(Literal::Bool(value)) if value == should_bypass
+            ));
+            let [Statement::Return { value: Some(color) }] = &bypass[..] else {
+                panic!("disabled dithering must return the original color");
+            };
+            assert!(matches!(
+                dither.expressions[*color],
+                Expression::FunctionArgument(0)
+            ));
+        }
+    }
 }
