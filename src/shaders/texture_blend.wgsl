@@ -54,13 +54,6 @@ fn sample_source(input: VertexOutput) -> vec4<f32> {
     return textureSampleLevel(source_texture, source_sampler, source_uv, 0.0);
 }
 
-fn unpremultiply(color: vec4<f32>) -> vec3<f32> {
-    if color.a > 0.0 {
-        return clamp(color.rgb / color.a, vec3<f32>(0.0), vec3<f32>(1.0));
-    }
-    return vec3<f32>(0.0);
-}
-
 fn luminosity(color: vec3<f32>) -> f32 {
     return dot(color, vec3<f32>(0.3, 0.59, 0.11));
 }
@@ -69,53 +62,60 @@ fn saturation(color: vec3<f32>) -> f32 {
     return max(max(color.r, color.g), color.b) - min(min(color.r, color.g), color.b);
 }
 
-fn clip_color(color: vec3<f32>) -> vec3<f32> {
-    let brightness = luminosity(color);
-    let minimum = min(min(color.r, color.g), color.b);
-    let maximum = max(max(color.r, color.g), color.b);
-    var clipped = color;
-    if minimum < 0.0 {
-        clipped = vec3<f32>(brightness)
-            + (clipped - vec3<f32>(brightness)) * brightness / (brightness - minimum);
-    }
-    if maximum > 1.0 {
-        clipped = vec3<f32>(brightness)
-            + (clipped - vec3<f32>(brightness)) * (1.0 - brightness) / (maximum - brightness);
-    }
-    return clipped;
-}
-
-fn set_luminosity(color: vec3<f32>, brightness: f32) -> vec3<f32> {
-    return clip_color(color + vec3<f32>(brightness - luminosity(color)));
+fn set_luminosity(color: vec3<f32>, brightness: f32, overlap_alpha: f32) -> vec3<f32> {
+    let shifted_color = color + vec3<f32>(brightness - luminosity(color));
+    let minimum = min(min(shifted_color.r, shifted_color.g), shifted_color.b);
+    let maximum = max(max(shifted_color.r, shifted_color.g), shifted_color.b);
+    let has_chroma = maximum > minimum;
+    let adjusts_minimum = (minimum < 0.0) & (brightness != minimum) & has_chroma;
+    let minimum_denominator = select(1.0, brightness - minimum, adjusts_minimum);
+    let lower_adjusted = vec3<f32>(brightness)
+        + (shifted_color - vec3<f32>(brightness)) * (brightness / minimum_denominator);
+    let clipped_lower = select(shifted_color, lower_adjusted, adjusts_minimum);
+    let adjusts_maximum = (maximum > overlap_alpha) & (maximum != brightness) & has_chroma;
+    let maximum_denominator = select(1.0, maximum - brightness, adjusts_maximum);
+    let upper_adjusted = vec3<f32>(brightness)
+        + (clipped_lower - vec3<f32>(brightness))
+            * ((overlap_alpha - brightness) / maximum_denominator);
+    let clipped = select(clipped_lower, upper_adjusted, adjusts_maximum);
+    return select(vec3<f32>(brightness), clipped, has_chroma);
 }
 
 fn set_saturation(color: vec3<f32>, amount: f32) -> vec3<f32> {
     let minimum = min(min(color.r, color.g), color.b);
     let maximum = max(max(color.r, color.g), color.b);
-    if maximum > minimum {
-        return (color - vec3<f32>(minimum)) * amount / (maximum - minimum);
-    }
-    return vec3<f32>(0.0);
+    let difference = maximum - minimum;
+    let denominator = select(1.0, difference, difference > 0.0);
+    return ((color - vec3<f32>(minimum)) / denominator) * amount;
 }
 
-fn color_dodge(destination: f32, source: f32) -> f32 {
-    if destination == 0.0 {
-        return 0.0;
-    }
-    if source == 1.0 {
-        return 1.0;
-    }
-    return min(1.0, destination / (1.0 - source));
+fn color_dodge_overlap(destination: vec4<f32>, source: vec4<f32>) -> vec3<f32> {
+    let denominator = vec3<f32>(source.a) - source.rgb;
+    let has_zero_denominator = denominator == vec3<f32>(0.0);
+    let safe_denominator = select(denominator, vec3<f32>(1.0), has_zero_denominator);
+    let divided = destination.rgb * source.a / safe_denominator;
+    let overlap = select(
+        min(vec3<f32>(destination.a), divided),
+        vec3<f32>(destination.a),
+        has_zero_denominator,
+    );
+    return select(source.a * overlap, vec3<f32>(0.0), destination.rgb == vec3<f32>(0.0));
 }
 
-fn color_burn(destination: f32, source: f32) -> f32 {
-    if destination == 1.0 {
-        return 1.0;
-    }
-    if source == 0.0 {
-        return 0.0;
-    }
-    return 1.0 - min(1.0, (1.0 - destination) / source);
+fn color_burn_overlap(destination: vec4<f32>, source: vec4<f32>) -> vec3<f32> {
+    let has_zero_source = source.rgb == vec3<f32>(0.0);
+    let denominator = select(source.rgb, vec3<f32>(1.0), has_zero_source);
+    let divided = (vec3<f32>(destination.a) - destination.rgb) * source.a / denominator;
+    let overlap = select(
+        vec3<f32>(destination.a) - min(vec3<f32>(destination.a), divided),
+        vec3<f32>(0.0),
+        has_zero_source,
+    );
+    return source.a * select(
+        overlap,
+        vec3<f32>(destination.a),
+        destination.rgb == vec3<f32>(destination.a),
+    );
 }
 
 fn hard_light_overlap(destination: vec4<f32>, source: vec4<f32>) -> vec3<f32> {
@@ -127,56 +127,26 @@ fn hard_light_overlap(destination: vec4<f32>, source: vec4<f32>) -> vec3<f32> {
     );
 }
 
-fn soft_light(destination: f32, source: f32) -> f32 {
-    if source <= 0.5 {
-        return destination - (1.0 - 2.0 * source) * destination * (1.0 - destination);
-    }
-    var curve = sqrt(destination);
-    if destination <= 0.25 {
-        curve = ((16.0 * destination - 12.0) * destination + 4.0) * destination;
-    }
-    return destination + (2.0 * source - 1.0) * (curve - destination);
-}
-
-fn blend_colors(destination: vec3<f32>, source: vec3<f32>) -> vec3<f32> {
-    switch blend_mode {
-        case 17u: {
-            return vec3<f32>(
-                color_dodge(destination.r, source.r),
-                color_dodge(destination.g, source.g),
-                color_dodge(destination.b, source.b),
-            );
-        }
-        case 18u: {
-            return vec3<f32>(
-                color_burn(destination.r, source.r),
-                color_burn(destination.g, source.g),
-                color_burn(destination.b, source.b),
-            );
-        }
-        case 20u: {
-            return vec3<f32>(
-                soft_light(destination.r, source.r),
-                soft_light(destination.g, source.g),
-                soft_light(destination.b, source.b),
-            );
-        }
-        case 24u: {
-            return set_luminosity(set_saturation(source, saturation(destination)), luminosity(destination));
-        }
-        case 25u: {
-            return set_luminosity(set_saturation(destination, saturation(source)), luminosity(destination));
-        }
-        case 26u: {
-            return set_luminosity(source, luminosity(destination));
-        }
-        case 27u: {
-            return set_luminosity(destination, luminosity(source));
-        }
-        default: {
-            return source;
-        }
-    }
+fn soft_light_overlap(destination: vec4<f32>, source: vec4<f32>) -> vec3<f32> {
+    let destination_alpha = select(destination.a, 1.0, destination.a == 0.0);
+    let destination_squared = destination.rgb * destination.rgb;
+    let source_difference = 2.0 * source.rgb - vec3<f32>(source.a);
+    let dark_overlap = 2.0 * source.rgb * destination.rgb
+        - source_difference * destination_squared / destination_alpha;
+    let polynomial_overlap = destination.rgb * (6.0 * source.rgb - vec3<f32>(2.0 * source.a))
+        - source_difference * destination_squared
+            * (vec3<f32>(12.0 * destination.a) - 16.0 * destination.rgb)
+            / (destination_alpha * destination_alpha);
+    // The square root is unused for negative destination channels.
+    let square_root = sqrt(max(destination.a * destination.rgb, vec3<f32>(0.0)));
+    let light_overlap = 2.0 * destination.rgb * (vec3<f32>(source.a) - source.rgb)
+        + source_difference * square_root;
+    let brighter_overlap = select(
+        polynomial_overlap,
+        light_overlap,
+        4.0 * destination.rgb > vec3<f32>(destination.a),
+    );
+    return select(dark_overlap, brighter_overlap, 2.0 * source.rgb > vec3<f32>(source.a));
 }
 
 fn blend_overlap(destination: vec4<f32>, source: vec4<f32>) -> vec3<f32> {
@@ -190,8 +160,17 @@ fn blend_overlap(destination: vec4<f32>, source: vec4<f32>) -> vec3<f32> {
         case 16u: {
             return max(destination.rgb * source.a, source.rgb * destination.a);
         }
+        case 17u: {
+            return color_dodge_overlap(destination, source);
+        }
+        case 18u: {
+            return color_burn_overlap(destination, source);
+        }
         case 19u: {
             return hard_light_overlap(destination, source);
+        }
+        case 20u: {
+            return soft_light_overlap(destination, source);
         }
         case 21u: {
             return abs(destination.rgb * source.a - source.rgb * destination.a);
@@ -199,13 +178,40 @@ fn blend_overlap(destination: vec4<f32>, source: vec4<f32>) -> vec3<f32> {
         case 23u: {
             return destination.rgb * source.rgb;
         }
-        default: {
-            let blended = clamp(
-                blend_colors(unpremultiply(destination), unpremultiply(source)),
-                vec3<f32>(0.0),
-                vec3<f32>(1.0),
+        case 24u: {
+            let source_overlap = source.rgb * destination.a;
+            let destination_overlap = destination.rgb * source.a;
+            return set_luminosity(
+                set_saturation(source_overlap, saturation(destination_overlap)),
+                luminosity(destination_overlap),
+                source.a * destination.a,
             );
-            return source.a * destination.a * blended;
+        }
+        case 25u: {
+            let source_overlap = source.rgb * destination.a;
+            let destination_overlap = destination.rgb * source.a;
+            return set_luminosity(
+                set_saturation(destination_overlap, saturation(source_overlap)),
+                luminosity(destination_overlap),
+                source.a * destination.a,
+            );
+        }
+        case 26u: {
+            return set_luminosity(
+                source.rgb * destination.a,
+                luminosity(destination.rgb * source.a),
+                source.a * destination.a,
+            );
+        }
+        case 27u: {
+            return set_luminosity(
+                destination.rgb * source.a,
+                luminosity(source.rgb * destination.a),
+                source.a * destination.a,
+            );
+        }
+        default: {
+            return source.rgb * destination.a;
         }
     }
 }

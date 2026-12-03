@@ -33,7 +33,7 @@ use std::slice;
 
 const TILE_SIZE: u32 = 80;
 const COLUMNS: u32 = 10;
-const ROWS: u32 = 11;
+const ROWS: u32 = 12;
 
 pub const CANVAS_WIDTH: u32 = TILE_SIZE * COLUMNS;
 pub const CANVAS_HEIGHT: u32 = TILE_SIZE * ROWS;
@@ -8540,6 +8540,128 @@ fn tile_107_msaa_destination_in(scene: &mut Scene) -> Vec<PixelExpectation> {
     msaa_clip_tile(scene, 107, true)
 }
 
+fn hdr_blend_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let mut expectations = Vec::new();
+    // Partial alpha keeps straight HDR colors representable in the SDR grid.
+    for (index, (mode, caption, destination, source, linear_result, alpha)) in [
+        (
+            BlendMode::ColorDodge,
+            "HDR DODGE",
+            (0.5, 0.5),
+            (2.0, 0.25),
+            0.375,
+            0.625,
+        ),
+        (
+            BlendMode::ColorBurn,
+            "HDR BURN",
+            (2.0, 0.25),
+            (0.5, 0.5),
+            0.8125,
+            0.625,
+        ),
+        (
+            BlendMode::SoftLight,
+            "HDR SOFT",
+            (4.0, 0.125),
+            (0.5, 0.5),
+            0.71875,
+            0.5625,
+        ),
+        (
+            BlendMode::Hue,
+            "HDR HUE",
+            (4.0, 0.125),
+            (0.5, 0.5),
+            0.71875,
+            0.5625,
+        ),
+        (
+            BlendMode::Saturation,
+            "HDR SAT",
+            (4.0, 0.125),
+            (0.5, 0.5),
+            0.71875,
+            0.5625,
+        ),
+        (
+            BlendMode::Color,
+            "HDR COLOR",
+            (4.0, 0.125),
+            (0.5, 0.5),
+            0.71875,
+            0.5625,
+        ),
+        (
+            BlendMode::Luminosity,
+            "HDR LUM",
+            (0.5, 0.5),
+            (4.0, 0.125),
+            0.71875,
+            0.5625,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (origin_x, origin_y) = tile_origin(108 + index as u32);
+        add_tile_caption(scene, caption, (origin_x + 40.0, origin_y + 4.0));
+        add_tile_caption(scene, "BLEND", (origin_x + 21.0, origin_y + 16.0));
+        add_tile_caption(scene, "REF", (origin_x + 59.0, origin_y + 16.0));
+        let bounds = [
+            (origin_x + 6.0, origin_y + 28.0),
+            (origin_x + 36.0, origin_y + 72.0),
+        ];
+        for (fill, blend_mode) in [
+            (
+                Color::from_linear_rgba(destination.0, destination.0, destination.0, destination.1),
+                BlendMode::Source,
+            ),
+            (
+                Color::from_linear_rgba(source.0, source.0, source.0, source.1),
+                mode,
+            ),
+        ] {
+            scene
+                .add_shape(
+                    Shape::rect(bounds),
+                    None,
+                    None,
+                    ShapeDrawOptions::new().color(fill).blend_mode(blend_mode),
+                )
+                .unwrap();
+        }
+        let straight_result = linear_result / alpha;
+        scene
+            .add_shape(
+                Shape::rect([
+                    (origin_x + 44.0, origin_y + 28.0),
+                    (origin_x + 74.0, origin_y + 72.0),
+                ]),
+                None,
+                None,
+                ShapeDrawOptions::new()
+                    .color(Color::from_linear_rgba(
+                        straight_result,
+                        straight_result,
+                        straight_result,
+                        alpha,
+                    ))
+                    .blend_mode(BlendMode::Source),
+            )
+            .unwrap();
+        let [red, green, blue, alpha] =
+            Color::from_linear_rgba(linear_result, linear_result, linear_result, alpha).to_rgba8();
+        for x in [origin_x as u32 + 21, origin_x as u32 + 59] {
+            expectations.push(
+                PixelExpectation::new(x, origin_y as u32 + 50, red, green, blue, alpha, caption)
+                    .with_tolerance(3),
+            );
+        }
+    }
+    expectations
+}
+
 /// Queues the tile grid and returns its expected pixel colors.
 /// The headless regression test and visual_test_grid example share this scene.
 pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
@@ -8678,6 +8800,7 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(tile_105_clipped_plus(scene));
     expectations.extend(tile_106_msaa_reference(scene));
     expectations.extend(tile_107_msaa_destination_in(scene));
+    expectations.extend(hdr_blend_tiles(scene));
 
     expectations
 }
