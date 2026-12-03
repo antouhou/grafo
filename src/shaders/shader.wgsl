@@ -96,6 +96,8 @@ struct MaterialParams {
 @group(3) @binding(3) var t_under_fill: texture_2d<f32>;
 @group(3) @binding(4) var s_under_fill: sampler;
 
+override gradient_dither_range: f32 = 0.0;
+
 const BAYER_4X4_THRESHOLDS: array<f32, 16> = array<f32, 16>(
     0.0, 8.0, 2.0, 10.0,
     12.0, 4.0, 14.0, 6.0,
@@ -110,13 +112,16 @@ fn bayer_4x4_threshold(pixel_pos: vec2<f32>) -> f32 {
 }
 
 fn apply_gradient_bayer_dither(color_pma: vec4<f32>, pixel_pos: vec2<f32>) -> vec4<f32> {
+    if gradient_dither_range == 0.0 {
+        return color_pma;
+    }
     if color_pma.a <= 1e-6 {
         return color_pma;
     }
 
     let alpha = color_pma.a;
     let rgb = color_pma.rgb / alpha;
-    let offset = (bayer_4x4_threshold(pixel_pos) - 0.5) * (1.0 / 255.0);
+    let offset = (bayer_4x4_threshold(pixel_pos) - 0.5) * gradient_dither_range;
     let dithered_rgb = clamp(rgb + vec3<f32>(offset), vec3<f32>(0.0), vec3<f32>(1.0));
     return vec4<f32>(dithered_rgb * alpha, alpha);
 }

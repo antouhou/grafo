@@ -11,6 +11,14 @@ use wgpu::{
     TextureFormat, VertexBufferLayout, VertexState,
 };
 
+pub(super) fn gradient_dither_range(format: TextureFormat) -> f64 {
+    match format.remove_srgb_suffix() {
+        TextureFormat::Rgba8Unorm | TextureFormat::Bgra8Unorm => 1.0 / 255.0,
+        TextureFormat::Rgb10a2Unorm => 1.0 / 1023.0,
+        _ => 0.0,
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::wgpu_backend) enum ShapeGeometryType {
     Tessellated,
@@ -213,6 +221,7 @@ impl ShapePipelineCompiler {
                                 f64::from(geometry_type == ShapeGeometryType::CoverageBoundary),
                             ),
                             ("uses_clip_mask", f64::from(uses_clip_mask)),
+                            ("gradient_dither_range", gradient_dither_range(self.format)),
                         ],
                         ..Default::default()
                     },
