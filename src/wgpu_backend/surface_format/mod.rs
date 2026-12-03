@@ -33,6 +33,21 @@ const PREFERRED_HDR_COLOR_SPACES: [SurfaceColorSpace; 5] = [
     SurfaceColorSpace::Bt2100Hlg,
 ];
 
+pub(super) fn render_format_for_surface(format: SurfaceFormat) -> WgpuTextureFormat {
+    if WgpuSurfaceColorSpace::from(format.color_space).is_hdr() {
+        return WgpuTextureFormat::Rgba16Float;
+    }
+    match format.texture_format {
+        TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb => {
+            WgpuTextureFormat::Bgra8UnormSrgb
+        }
+        TextureFormat::Rgba8Unorm | TextureFormat::Rgba8UnormSrgb => {
+            WgpuTextureFormat::Rgba8UnormSrgb
+        }
+        TextureFormat::Rgb10a2Unorm | TextureFormat::Rgba16Float => WgpuTextureFormat::Rgba16Float,
+    }
+}
+
 impl From<TextureFormat> for WgpuTextureFormat {
     fn from(format: TextureFormat) -> Self {
         match format {

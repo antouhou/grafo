@@ -151,7 +151,7 @@ impl RenderBackend for WgpuBackend {
                     PixelFormat::Bgra8 | PixelFormat::Argb32 => TextureFormat::Bgra8UnormSrgb,
                     PixelFormat::Rgba8 => TextureFormat::Rgba8UnormSrgb,
                 };
-                self.set_output_format(format);
+                self.set_render_format(format);
             }
         }
         Ok(self.retained_output.is_none())
