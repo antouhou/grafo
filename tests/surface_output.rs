@@ -5,10 +5,13 @@ use std::array;
 
 const OUTPUT_SHADER: &str = include_str!("../src/shaders/retained_output.wgsl");
 
-fn evaluate_shader_constants(declarations: &str) -> [f32; 3] {
+fn evaluate_shader_constants(declarations: &str, reference_white_nits: f32) -> [f32; 3] {
     let source = format!(
         "{}\n{declarations}",
-        OUTPUT_SHADER.replace("override ", "const ")
+        OUTPUT_SHADER.replace("override ", "const ").replace(
+            "const reference_white_nits: f32 = 203.0;",
+            &format!("const reference_white_nits: f32 = {reference_white_nits:?};"),
+        )
     );
     let module = wgsl::parse_str(&source).unwrap_or_else(|error| {
         panic!("{}", error.emit_to_string(&source));
@@ -35,7 +38,11 @@ fn evaluate_shader_constants(declarations: &str) -> [f32; 3] {
 }
 
 // Evaluate the actual branchless WGSL transfer body as module constants.
-fn evaluate_hdr_transfer(function_name: &str, linear_bt2020: [f32; 3]) -> [f32; 3] {
+fn evaluate_hdr_transfer(
+    function_name: &str,
+    linear_bt2020: [f32; 3],
+    reference_white_nits: f32,
+) -> [f32; 3] {
     let signature = format!("fn {function_name}(");
     let function = OUTPUT_SHADER.split_once(&signature).unwrap().1;
     let body = function
@@ -54,7 +61,7 @@ fn evaluate_hdr_transfer(function_name: &str, linear_bt2020: [f32; 3]) -> [f32; 
         body.replace("let ", "const ")
             .replace("return ", "const evaluated_output = ")
     );
-    evaluate_shader_constants(&declarations)
+    evaluate_shader_constants(&declarations, reference_white_nits)
 }
 
 fn assert_rgb_close(actual: [f32; 3], expected: [f32; 3], tolerance: f32) {
@@ -69,23 +76,29 @@ fn assert_rgb_close(actual: [f32; 3], expected: [f32; 3], tolerance: f32) {
 
 #[test]
 fn pq_output_preserves_reference_white_and_distinct_hdr_highlights() {
-    for (nits, encoded) in [
-        (0.0, 0.0),
-        (80.0, 0.48585677),
-        (203.0, 0.5806889),
-        (400.0, 0.6525786),
-        (1000.0, 0.7518271),
-        (10000.0, 1.0),
-        (20000.0, 1.0),
-    ] {
-        assert_rgb_close(
-            evaluate_hdr_transfer("linear_to_pq", [nits / 203.0; 3]),
-            [encoded; 3],
-            0.00003,
-        );
+    for reference_white_nits in [80.0, 100.0, 203.0, 400.0] {
+        for (nits, encoded) in [
+            (0.0, 0.0),
+            (80.0, 0.48585677),
+            (203.0, 0.5806889),
+            (400.0, 0.6525786),
+            (1000.0, 0.7518271),
+            (10000.0, 1.0),
+            (20000.0, 1.0),
+        ] {
+            assert_rgb_close(
+                evaluate_hdr_transfer(
+                    "linear_to_pq",
+                    [nits / reference_white_nits; 3],
+                    reference_white_nits,
+                ),
+                [encoded; 3],
+                0.00003,
+            );
+        }
     }
     assert_rgb_close(
-        evaluate_hdr_transfer("linear_to_pq", [-1.0, 1.0, 1000.0 / 203.0]),
+        evaluate_hdr_transfer("linear_to_pq", [-1.0, 1.0, 1000.0 / 203.0], 203.0),
         [0.0, 0.5806889, 0.7518271],
         0.00003,
     );
@@ -93,28 +106,34 @@ fn pq_output_preserves_reference_white_and_distinct_hdr_highlights() {
 
 #[test]
 fn hlg_output_applies_system_gamma_and_handles_black_without_branches() {
-    for (nits, encoded) in [
-        (0.0, 0.0),
-        (80.0, 0.5891779),
-        (203.0, 0.7498774),
-        (400.0, 0.8583974),
-        (812.0, 0.9681389),
-        (1000.0, 1.0),
-        (2000.0, 1.0),
-    ] {
-        assert_rgb_close(
-            evaluate_hdr_transfer("linear_to_hlg", [nits / 203.0; 3]),
-            [encoded; 3],
-            0.00001,
-        );
+    for reference_white_nits in [80.0, 100.0, 203.0, 400.0] {
+        for (nits, encoded) in [
+            (0.0, 0.0),
+            (80.0, 0.5891779),
+            (203.0, 0.7498774),
+            (400.0, 0.8583974),
+            (812.0, 0.9681389),
+            (1000.0, 1.0),
+            (2000.0, 1.0),
+        ] {
+            assert_rgb_close(
+                evaluate_hdr_transfer(
+                    "linear_to_hlg",
+                    [nits / reference_white_nits; 3],
+                    reference_white_nits,
+                ),
+                [encoded; 3],
+                0.00001,
+            );
+        }
     }
     assert_rgb_close(
-        evaluate_hdr_transfer("linear_to_hlg", [-1.0; 3]),
+        evaluate_hdr_transfer("linear_to_hlg", [-1.0; 3], 203.0),
         [0.0; 3],
         0.00001,
     );
     assert_rgb_close(
-        evaluate_hdr_transfer("linear_to_hlg", [1.0, 0.25, 4.0]),
+        evaluate_hdr_transfer("linear_to_hlg", [1.0, 0.25, 4.0], 203.0),
         [0.7629756, 0.4608011, 1.0],
         0.00001,
     );
@@ -143,10 +162,13 @@ fn output_gamut_matrices_preserve_white_and_convert_srgb_primaries() {
             ([0.0, 0.0, 1.0], expected_blue),
         ] {
             assert_rgb_close(
-                evaluate_shader_constants(&format!(
-                    "const evaluated_output = {matrix} * vec3<f32>({:?}, {:?}, {:?});",
-                    input[0], input[1], input[2],
-                )),
+                evaluate_shader_constants(
+                    &format!(
+                        "const evaluated_output = {matrix} * vec3<f32>({:?}, {:?}, {:?});",
+                        input[0], input[1], input[2],
+                    ),
+                    203.0,
+                ),
                 expected,
                 0.000002,
             );

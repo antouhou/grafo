@@ -1,5 +1,6 @@
 use super::execution::targets::{self, RegionClear};
 use crate::core::UnsignedPhysicalRect;
+use crate::render_backend::render_target::{SurfaceColorSpace, SurfaceFormat};
 use wgpu::{
     Backend, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout,
     BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingResource, BindingType, Color,
@@ -7,13 +8,12 @@ use wgpu::{
     DepthStencilState, Device, Extent3d, FragmentState, LoadOp, MultisampleState, Operations,
     PipelineCompilationOptions, PipelineLayout, PipelineLayoutDescriptor,
     RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor,
-    ShaderModule, ShaderModuleDescriptor, ShaderSource, ShaderStages, StoreOp, SurfaceColorSpace,
-    SurfaceConfiguration, Texture, TextureDescriptor, TextureDimension, TextureFormat,
-    TextureSampleType, TextureUsages, TextureView, TextureViewDescriptor, TextureViewDimension,
-    VertexState,
+    ShaderModule, ShaderModuleDescriptor, ShaderSource, ShaderStages, StoreOp, Texture,
+    TextureDescriptor, TextureDimension, TextureFormat, TextureSampleType, TextureUsages,
+    TextureView, TextureViewDescriptor, TextureViewDimension, VertexState,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct OutputColorFormat {
     pub(super) texture_format: TextureFormat,
     color_space: SurfaceColorSpace,
@@ -21,8 +21,12 @@ pub(super) struct OutputColorFormat {
 }
 
 impl OutputColorFormat {
-    pub fn for_surface(configuration: &SurfaceConfiguration, backend: Backend) -> Self {
-        let alpha_mode = match (backend, configuration.alpha_mode) {
+    pub fn for_surface(
+        format: SurfaceFormat,
+        alpha_mode: CompositeAlphaMode,
+        backend: Backend,
+    ) -> Self {
+        let alpha_mode = match (backend, alpha_mode) {
             // wgpu 30.0.2 advertises PostMultiplied for nonopaque CAMetalLayers.
             (Backend::Metal, CompositeAlphaMode::PostMultiplied) => {
                 CompositeAlphaMode::PreMultiplied
@@ -34,8 +38,8 @@ impl OutputColorFormat {
             _ => CompositeAlphaMode::Opaque,
         };
         Self {
-            texture_format: configuration.format,
-            color_space: configuration.color_space,
+            texture_format: format.texture_format.into(),
+            color_space: format.color_space,
             alpha_mode,
         }
     }
@@ -112,13 +116,30 @@ fn create_output_pipeline(
                     ),
                     (
                         "output_is_pq",
-                        f64::from(output_format.color_space == SurfaceColorSpace::Bt2100Pq),
+                        f64::from(matches!(
+                            output_format.color_space,
+                            SurfaceColorSpace::Bt2100Pq { .. }
+                        )),
                     ),
                     (
                         "output_is_hlg",
-                        f64::from(output_format.color_space == SurfaceColorSpace::Bt2100Hlg),
+                        f64::from(matches!(
+                            output_format.color_space,
+                            SurfaceColorSpace::Bt2100Hlg { .. }
+                        )),
                     ),
-                    ("reference_white_nits", 203.0),
+                    (
+                        "reference_white_nits",
+                        match output_format.color_space {
+                            SurfaceColorSpace::Bt2100Pq {
+                                reference_white_nits,
+                            }
+                            | SurfaceColorSpace::Bt2100Hlg {
+                                reference_white_nits,
+                            } => f64::from(reference_white_nits),
+                            _ => 203.0,
+                        },
+                    ),
                 ],
                 ..Default::default()
             },
