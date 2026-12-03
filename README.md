@@ -64,10 +64,11 @@ loaded shapes, textures, and effect definitions available for reuse.
 Create a surface and scene from the same context:
 
 ```rust,no_run
-use grafo::{Scene, SceneContext};
+use grafo::{Scene, SceneContext, SurfaceFormatConfig};
 
 let (context, mut surface) = SceneContext::try_new_with_surface(
     event_loop.owned_display_handle(), platform_target, size, true, false,
+    SurfaceFormatConfig::AutoSdr,
 ).await?;
 let mut scene = Scene::try_new(context, size, scale_factor, 1)?;
 scene.render(&mut surface)?;
@@ -119,12 +120,15 @@ Additional windows can share a context's WGPU device, queue, and textures.
 
 ```rust,no_run
 use futures::executor::block_on;
-use grafo::{Scene, SceneContext, Surface};
+use grafo::{Scene, SceneContext, Surface, SurfaceFormatConfig};
 
 let (context, first_surface) = block_on(SceneContext::try_new_with_surface(
     event_loop.owned_display_handle(), first_window, first_size, true, false,
+    SurfaceFormatConfig::AutoSdr,
 ))?;
-let second_surface = Surface::new(&context, second_window, second_size, true, false)?;
+let second_surface = Surface::new(
+    &context, second_window, second_size, true, false, SurfaceFormatConfig::AutoSdr,
+)?;
 let first_scene = Scene::try_new(context.clone(), first_size, first_scale_factor, 1)?;
 let second_scene = Scene::try_new(context, second_size, second_scale_factor, 1)?;
 ```

@@ -1,10 +1,10 @@
-//! WGPU constructors for scenes, contexts, and surfaces.
+//! WGPU constructors and surface format selection.
 
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::scene::{Scene, SceneContext};
 use crate::scene_state::SceneStateContext;
 use crate::wgpu_backend::{BackendCreationError, WgpuBackend, WgpuContext};
-use crate::Surface;
+use crate::{Surface, SurfaceFormat, SurfaceFormatConfig};
 use std::sync::Arc;
 use wgpu::wgt::WgpuHasDisplayHandle;
 use wgpu::{Instance, InstanceDescriptor, Surface as WgpuSurface, SurfaceTarget};
@@ -37,6 +37,7 @@ impl SceneContext<Arc<WgpuContext>> {
         physical_size: (u32, u32),
         vsync: bool,
         transparent: bool,
+        _format_config: SurfaceFormatConfig,
     ) -> Result<(Self, Surface), BackendCreationError> {
         display.display_handle()?;
         let descriptor = InstanceDescriptor::new_with_display_handle(Box::new(display));
@@ -60,10 +61,29 @@ impl Surface {
         physical_size: (u32, u32),
         vsync: bool,
         transparent: bool,
+        _format_config: SurfaceFormatConfig,
     ) -> Result<Self, BackendCreationError> {
         context
             .backend
             .create_surface(target, physical_size, vsync, transparent)
+    }
+
+    /// Returns the requested surface format selection policy.
+    pub fn format_config(&self) -> SurfaceFormatConfig {
+        todo!()
+    }
+
+    /// Returns the resolved surface texture format and color space.
+    pub fn format(&self) -> SurfaceFormat {
+        todo!()
+    }
+
+    /// Changes the surface format selection policy.
+    pub fn set_format(
+        &mut self,
+        _format_config: SurfaceFormatConfig,
+    ) -> Result<(), BackendCreationError> {
+        todo!()
     }
 }
 

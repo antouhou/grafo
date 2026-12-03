@@ -2,7 +2,7 @@
 //! Run with `cargo run --example visual_test_grid`.
 
 use futures::executor::block_on;
-use grafo::{Scene, SceneContext, Surface};
+use grafo::{Scene, SceneContext, Surface, SurfaceFormatConfig};
 use grafo_test_scenes::{build_main_scene, CANVAS_HEIGHT, CANVAS_WIDTH};
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -41,6 +41,7 @@ impl ApplicationHandler for App {
             physical_size,
             true,
             false,
+            SurfaceFormatConfig::AutoSdr,
         ))
         .expect("create window rendering context and surface");
         let mut scene = Scene::try_new(context, physical_size, 1.0, 1).expect("create scene");

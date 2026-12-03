@@ -3,7 +3,9 @@
 //! rendered shadow while the geometry and effect parameters stay unchanged.
 
 use futures::executor::block_on;
-use grafo::{BorderRadii, Color, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig};
+use grafo::{
+    BorderRadii, Color, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SurfaceFormatConfig,
+};
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -176,6 +178,7 @@ impl ApplicationHandler for App {
             physical_size,
             true,
             false,
+            SurfaceFormatConfig::AutoSdr,
         ))
         .expect("create window rendering context and surface");
         let mut scene =

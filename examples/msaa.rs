@@ -1,7 +1,7 @@
 //! Press Space to toggle 4x MSAA and compare straight, diagonal, and curved edges.
 
 use futures::executor::block_on;
-use grafo::{BorderRadii, Scene, Shape};
+use grafo::{BorderRadii, Scene, Shape, SurfaceFormatConfig};
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -51,6 +51,7 @@ impl ApplicationHandler for App {
             physical_size,
             true,
             false,
+            SurfaceFormatConfig::AutoSdr,
         ))
         .expect("create window rendering context and surface");
         let scene = Scene::try_new(context, physical_size, scale_factor, msaa_samples)

@@ -4,7 +4,7 @@
 use futures::executor::block_on;
 use grafo::{
     BackdropEffectConfig, BorderRadii, Color, ContentEffectConfig, Scene, SceneContext, Shape,
-    ShapeDrawOptions, Surface,
+    ShapeDrawOptions, Surface, SurfaceFormatConfig,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -110,6 +110,7 @@ impl ApplicationHandler for App {
             physical_size,
             true,
             false,
+            SurfaceFormatConfig::AutoSdr,
         ))
         .expect("create window rendering context and surface");
         let mut scene =
