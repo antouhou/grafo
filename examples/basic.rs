@@ -1,5 +1,5 @@
 use futures::executor::block_on;
-use grafo::{Color, Scene, Shape, ShapeDrawOptions, SurfaceFormatConfig};
+use grafo::{Color, Scene, Shape, ShapeDrawOptions, SurfaceOptions};
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -33,9 +33,7 @@ impl ApplicationHandler for App {
             event_loop.owned_display_handle(),
             window.clone(),
             physical_size,
-            true,
-            false,
-            SurfaceFormatConfig::AutoSdr,
+            SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
         let mut scene =

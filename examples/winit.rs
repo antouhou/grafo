@@ -1,8 +1,6 @@
 use futures::executor::block_on;
 use grafo::core::color;
-use grafo::{
-    AlphaMode, BorderRadii, Scene, Shape, SurfaceFormatConfig, TextureManager, TexturePixels,
-};
+use grafo::{AlphaMode, BorderRadii, Scene, Shape, SurfaceOptions, TextureManager, TexturePixels};
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
 use image::ImageReader;
@@ -69,9 +67,7 @@ impl ApplicationHandler for App {
             event_loop.owned_display_handle(),
             window.clone(),
             physical_size,
-            true,
-            false,
-            SurfaceFormatConfig::AutoSdr,
+            SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
         let scene = Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");

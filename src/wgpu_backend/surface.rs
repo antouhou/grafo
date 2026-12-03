@@ -4,7 +4,7 @@ use super::{BackendCreationError, SurfaceError, WgpuBackend, WgpuBackendError, W
 use crate::core::util::to_logical;
 use crate::core::Viewport;
 use crate::render_backend::render_target::{
-    RenderTargetError, Surface, SurfaceFormat, SurfaceFormatConfig,
+    RenderTargetError, Surface, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions, ToneMapping,
 };
 use crate::wgpu_backend::pipeline::{create_and_depth_texture, create_msaa_color_texture};
 use std::sync::Arc;
@@ -19,6 +19,7 @@ pub struct WgpuSurfaceState {
     pub(super) context: Arc<WgpuContext>,
     pub(super) transparent: bool,
     pub(super) format_config: SurfaceFormatConfig,
+    pub(super) tone_mapping: ToneMapping,
     pub(super) format: SurfaceFormat,
 }
 
@@ -33,6 +34,10 @@ impl WgpuSurfaceState {
 
     pub(crate) fn format(&self) -> SurfaceFormat {
         self.format
+    }
+
+    pub(crate) fn tone_mapping(&self) -> ToneMapping {
+        self.tone_mapping
     }
 
     pub(crate) fn set_format(
@@ -79,9 +84,12 @@ impl Surface<WgpuSurfaceState> {
         *self = resource.context.create_surface(
             target,
             self.size(),
-            self.vsync(),
-            resource.transparent,
-            resource.format_config,
+            SurfaceOptions {
+                vsync: self.vsync(),
+                transparent: resource.transparent,
+                format_config: resource.format_config,
+                tone_mapping: resource.tone_mapping,
+            },
         )?;
         Ok(())
     }

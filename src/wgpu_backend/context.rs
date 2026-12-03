@@ -2,7 +2,9 @@ use super::retained_output::{OutputColorFormat, RetainedOutputResources, Surface
 use super::surface_format::select_surface_format;
 use super::texture_manager::WgpuTextureManager;
 use super::{SurfaceError, WgpuBackend, WgpuBackendError, WgpuContext, WgpuSurfaceState};
-use crate::render_backend::render_target::{Surface, SurfaceFormat, SurfaceFormatConfig};
+use crate::render_backend::render_target::{
+    Surface, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions,
+};
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::render_backend::RenderContext;
 use std::sync::{
@@ -210,37 +212,33 @@ impl WgpuContext {
         self: &Arc<Self>,
         target: impl Into<SurfaceTarget<'static>>,
         physical_size: (u32, u32),
-        vsync: bool,
-        transparent: bool,
-        format_config: SurfaceFormatConfig,
+        options: SurfaceOptions,
     ) -> Result<Surface<WgpuSurfaceState>, BackendCreationError> {
         let surface = self.instance.create_surface(target)?;
-        self.wrap_surface(surface, physical_size, vsync, transparent, format_config)
+        self.wrap_surface(surface, physical_size, options)
     }
 
     pub(crate) fn wrap_surface(
         self: &Arc<Self>,
         surface: WgpuSurface<'static>,
         physical_size: (u32, u32),
-        vsync: bool,
-        transparent: bool,
-        format_config: SurfaceFormatConfig,
+        options: SurfaceOptions,
     ) -> Result<Surface<WgpuSurfaceState>, BackendCreationError> {
         let capabilities = surface.get_capabilities(&self.adapter);
-        let format = select_surface_format(&capabilities, format_config)?;
+        let format = select_surface_format(&capabilities, options.format_config)?;
         let configuration = wgpu::SurfaceConfiguration {
             usage: TextureUsages::RENDER_ATTACHMENT,
             color_space: format.color_space.into(),
             format: format.texture_format.into(),
             width: physical_size.0,
             height: physical_size.1,
-            present_mode: if vsync {
+            present_mode: if options.vsync {
                 wgpu::PresentMode::AutoVsync
             } else {
                 wgpu::PresentMode::AutoNoVsync
             },
             desired_maximum_frame_latency: 2,
-            alpha_mode: pick_alpha_mode(&capabilities.alpha_modes, transparent),
+            alpha_mode: pick_alpha_mode(&capabilities.alpha_modes, options.transparent),
             view_formats: vec![],
         };
         Ok(Surface::from_resource(
@@ -257,12 +255,13 @@ impl WgpuContext {
                 ),
                 configuration,
                 context: Arc::clone(self),
-                transparent,
-                format_config,
+                transparent: options.transparent,
+                format_config: options.format_config,
+                tone_mapping: options.tone_mapping,
                 format,
             },
             physical_size,
-            vsync,
+            options.vsync,
         ))
     }
 }

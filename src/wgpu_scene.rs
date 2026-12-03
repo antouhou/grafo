@@ -4,7 +4,7 @@ use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::scene::{Scene, SceneContext};
 use crate::scene_state::SceneStateContext;
 use crate::wgpu_backend::{BackendCreationError, WgpuBackend, WgpuContext};
-use crate::{Surface, SurfaceFormat, SurfaceFormatConfig};
+use crate::{Surface, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions, ToneMapping};
 use std::sync::Arc;
 use wgpu::wgt::WgpuHasDisplayHandle;
 use wgpu::{Instance, InstanceDescriptor, Surface as WgpuSurface, SurfaceTarget};
@@ -32,27 +32,21 @@ impl SceneContext<Arc<WgpuContext>> {
 
     /// Creates a context and its first surface on an adapter that can present to the target.
     /// Pass the display that owns the target, such as `event_loop.owned_display_handle()` with winit.
-    /// Set `transparent` when the native window is configured for compositor transparency.
+    /// Set `options.transparent` when the native window is configured for compositor transparency.
     pub async fn try_new_with_surface(
         display: impl WgpuHasDisplayHandle,
         target: impl Into<SurfaceTarget<'static>>,
         physical_size: (u32, u32),
-        vsync: bool,
-        transparent: bool,
-        format_config: SurfaceFormatConfig,
+        options: SurfaceOptions,
     ) -> Result<(Self, Surface), BackendCreationError> {
         display.display_handle()?;
         let descriptor = InstanceDescriptor::new_with_display_handle(Box::new(display));
         let instance = Instance::new(descriptor);
         let surface = instance.create_surface(target)?;
-        let context = Self::from_instance(instance, Some(&surface), format_config).await?;
-        let surface = context.backend.wrap_surface(
-            surface,
-            physical_size,
-            vsync,
-            transparent,
-            format_config,
-        )?;
+        let context = Self::from_instance(instance, Some(&surface), options.format_config).await?;
+        let surface = context
+            .backend
+            .wrap_surface(surface, physical_size, options)?;
         Ok((context, surface))
     }
 }
@@ -60,18 +54,16 @@ impl SceneContext<Arc<WgpuContext>> {
 impl Surface {
     /// Creates a surface for a window, canvas, or other supported target.
     /// Render to it with a scene that uses the same context.
-    /// Set `transparent` when the native window is configured for compositor transparency.
+    /// Set `options.transparent` when the native window is configured for compositor transparency.
     pub fn new(
         context: &SceneContext<Arc<WgpuContext>>,
         target: impl Into<SurfaceTarget<'static>>,
         physical_size: (u32, u32),
-        vsync: bool,
-        transparent: bool,
-        format_config: SurfaceFormatConfig,
+        options: SurfaceOptions,
     ) -> Result<Self, BackendCreationError> {
         context
             .backend
-            .create_surface(target, physical_size, vsync, transparent, format_config)
+            .create_surface(target, physical_size, options)
     }
 
     /// Returns the requested surface format selection policy.
@@ -82,6 +74,11 @@ impl Surface {
     /// Returns the resolved surface texture format and color space.
     pub fn format(&self) -> SurfaceFormat {
         self.resource().format()
+    }
+
+    /// Returns the requested tone mapping policy.
+    pub fn tone_mapping(&self) -> ToneMapping {
+        self.resource().tone_mapping()
     }
 
     /// Changes the surface format selection policy.

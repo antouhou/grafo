@@ -11,7 +11,7 @@
 //! ```
 use futures::executor::block_on;
 use grafo::{
-    AlphaMode, Color, Scene, Shape, ShapeDrawOptions, SurfaceFormatConfig, TextureManager,
+    AlphaMode, Color, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TextureManager,
     TexturePixels, TransformInstance,
 };
 use grafo::{SceneContext, Surface};
@@ -495,9 +495,7 @@ impl ApplicationHandler for BenchApp {
             event_loop.owned_display_handle(),
             window.clone(),
             physical_size,
-            false,
-            false,
-            SurfaceFormatConfig::AutoSdr,
+            SurfaceOptions::default().with_vsync(false),
         ))
         .expect("create window rendering context and surface");
         let mut scene =

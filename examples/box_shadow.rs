@@ -4,7 +4,7 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BorderRadii, Color, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SurfaceFormatConfig,
+    BorderRadii, Color, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SurfaceOptions,
 };
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -176,9 +176,7 @@ impl ApplicationHandler for App {
             event_loop.owned_display_handle(),
             window.clone(),
             physical_size,
-            true,
-            false,
-            SurfaceFormatConfig::AutoSdr,
+            SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
         let mut scene =
