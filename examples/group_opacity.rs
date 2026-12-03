@@ -2,7 +2,10 @@
 //! Each group composites its parent and children into one translucent layer.
 
 use futures::executor::block_on;
-use grafo::{Color, ContentEffectConfig, Scene, SceneContext, Shape, ShapeDrawOptions, Surface};
+use grafo::{
+    Color, ContentEffectConfig, Scene, SceneContext, Shape, ShapeDrawOptions, Surface,
+    SurfaceFormatConfig,
+};
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
@@ -38,6 +41,7 @@ impl ApplicationHandler for App {
             physical_size,
             true,
             false,
+            SurfaceFormatConfig::AutoSdr,
         ))
         .expect("create window rendering context and surface");
         let mut scene =

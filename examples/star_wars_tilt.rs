@@ -1,6 +1,6 @@
 use euclid::{Point2D, UnknownUnit};
 use futures::executor::block_on;
-use grafo::{Color, Scene, Shape, ShapeDrawOptions};
+use grafo::{Color, Scene, Shape, ShapeDrawOptions, SurfaceFormatConfig};
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
 use tracing::warn;
@@ -59,6 +59,7 @@ impl ApplicationHandler for App {
             physical_size,
             true,
             false,
+            SurfaceFormatConfig::AutoSdr,
         ))
         .expect("create window rendering context and surface");
         let scene = Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");

@@ -5,7 +5,7 @@ use crate::overlay::{LiveTimings, Overlay};
 use crate::statistics::report::RunReportWriter;
 use crate::statistics::Statistics;
 use crate::BenchmarkError;
-use grafo::{Scene, SceneContext, Surface, SurfaceError, WgpuBackendError};
+use grafo::{Scene, SceneContext, Surface, SurfaceError, SurfaceFormatConfig, WgpuBackendError};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -75,6 +75,7 @@ impl BenchmarkWindow {
             dimensions,
             false,
             false,
+            SurfaceFormatConfig::AutoSdr,
         ))?;
         let mut scene = Scene::try_new(context, dimensions, scale_factor(size).into(), 1)?;
         let (mut interface, mut artwork) = Interface::new(&mut scene)?;

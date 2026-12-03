@@ -2,7 +2,8 @@ use euclid::{default::Transform3D, Angle};
 use futures::executor::block_on;
 use grafo::core::color;
 use grafo::{
-    Color, Scene, SceneContext, Shape, ShapeDrawOptions, Surface, TextureManager, TransformInstance,
+    Color, Scene, SceneContext, Shape, ShapeDrawOptions, Surface, SurfaceFormatConfig,
+    TextureManager, TransformInstance,
 };
 use lyon::algorithms::hit_test::hit_test_path;
 use lyon::algorithms::math::point as algo_point;
@@ -168,6 +169,7 @@ impl ApplicationHandler for App {
             physical_size,
             true,
             false,
+            SurfaceFormatConfig::AutoSdr,
         ))
         .expect("create window rendering context and surface");
         let mut scene =

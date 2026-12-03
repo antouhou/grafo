@@ -6,7 +6,8 @@ use camera::Camera;
 use futures::executor::block_on;
 use grafo::{
     Color, DrawCommandError, Scene, SceneContext, SceneCreationError, SceneError, Shape,
-    ShapeDrawOptions, Surface, SurfaceError, TransformInstance, WgpuBackendError,
+    ShapeDrawOptions, Surface, SurfaceError, SurfaceFormatConfig, TransformInstance,
+    WgpuBackendError,
 };
 use stats::{FrameStatistics, StatsOverlay};
 use std::sync::Arc;
@@ -183,6 +184,7 @@ impl TigerWindow {
             physical_size,
             false,
             false,
+            SurfaceFormatConfig::AutoSdr,
         ))?;
         let mut scene = Scene::try_new(context, physical_size, scale_factor, 1)?;
         scene.load_shape(

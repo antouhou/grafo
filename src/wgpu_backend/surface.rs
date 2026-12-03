@@ -1,8 +1,11 @@
-use super::retained_output::SurfacePresentation;
+use super::retained_output::{OutputColorFormat, SurfacePresentation};
+use super::surface_format::select_surface_format;
 use super::{BackendCreationError, SurfaceError, WgpuBackend, WgpuBackendError, WgpuContext};
 use crate::core::util::to_logical;
 use crate::core::Viewport;
-use crate::render_backend::render_target::{RenderTargetError, Surface};
+use crate::render_backend::render_target::{
+    RenderTargetError, Surface, SurfaceFormat, SurfaceFormatConfig,
+};
 use crate::wgpu_backend::pipeline::{create_and_depth_texture, create_msaa_color_texture};
 use std::sync::Arc;
 use tracing::warn;
@@ -15,11 +18,47 @@ pub struct WgpuSurfaceState {
     pub(super) configuration: SurfaceConfiguration,
     pub(super) context: Arc<WgpuContext>,
     pub(super) transparent: bool,
+    pub(super) format_config: SurfaceFormatConfig,
+    pub(super) format: SurfaceFormat,
 }
 
 impl WgpuSurfaceState {
     pub(super) fn handle(&self) -> Result<&WgpuSurface<'static>, SurfaceError> {
         self.surface.as_ref().ok_or(SurfaceError::Lost)
+    }
+
+    pub(crate) fn format_config(&self) -> SurfaceFormatConfig {
+        self.format_config
+    }
+
+    pub(crate) fn format(&self) -> SurfaceFormat {
+        self.format
+    }
+
+    pub(crate) fn set_format(
+        &mut self,
+        format_config: SurfaceFormatConfig,
+    ) -> Result<bool, BackendCreationError> {
+        let capabilities = self.handle()?.get_capabilities(&self.context.adapter);
+        let format = select_surface_format(&capabilities, format_config)?;
+        if self.format == format {
+            self.format_config = format_config;
+            return Ok(false);
+        }
+
+        let mut configuration = self.configuration.clone();
+        configuration.format = format.texture_format.into();
+        configuration.color_space = format.color_space.into();
+        let presentation = SurfacePresentation::new(
+            &self.context.device,
+            &self.context.retained_output_resources,
+            OutputColorFormat::for_surface(&configuration, self.context.adapter.get_info().backend),
+        );
+        self.configuration = configuration;
+        self.presentation = presentation;
+        self.format_config = format_config;
+        self.format = format;
+        Ok(true)
     }
 }
 
@@ -38,6 +77,7 @@ impl Surface<WgpuSurfaceState> {
             self.size(),
             self.vsync(),
             resource.transparent,
+            resource.format_config,
         )?;
         Ok(())
     }

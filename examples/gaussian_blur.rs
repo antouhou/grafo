@@ -2,7 +2,10 @@
 //! Both passes use the same radius and sample in input texture pixels.
 
 use futures::executor::block_on;
-use grafo::{Color, ContentEffectConfig, Scene, SceneContext, Shape, ShapeDrawOptions, Surface};
+use grafo::{
+    Color, ContentEffectConfig, Scene, SceneContext, Shape, ShapeDrawOptions, Surface,
+    SurfaceFormatConfig,
+};
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -39,6 +42,7 @@ impl ApplicationHandler for App {
             physical_size,
             true,
             false,
+            SurfaceFormatConfig::AutoSdr,
         ))
         .expect("create window rendering context and surface");
         let mut scene =

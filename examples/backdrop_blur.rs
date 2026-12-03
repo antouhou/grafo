@@ -2,7 +2,7 @@
 //! Uses the same two-pass Gaussian blur shader as the `gaussian_blur` example.
 
 use futures::executor::block_on;
-use grafo::{BackdropEffectConfig, BorderRadii, Scene, Shape};
+use grafo::{BackdropEffectConfig, BorderRadii, Scene, Shape, SurfaceFormatConfig};
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
@@ -41,6 +41,7 @@ impl ApplicationHandler for App {
             physical_size,
             true,
             false,
+            SurfaceFormatConfig::AutoSdr,
         ))
         .expect("create window rendering context and surface");
         let mut scene =

@@ -1,10 +1,10 @@
-//! WGPU constructors for scenes, contexts, and surfaces.
+//! WGPU constructors and surface format selection.
 
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::scene::{Scene, SceneContext};
 use crate::scene_state::SceneStateContext;
 use crate::wgpu_backend::{BackendCreationError, WgpuBackend, WgpuContext};
-use crate::Surface;
+use crate::{Surface, SurfaceFormat, SurfaceFormatConfig};
 use std::sync::Arc;
 use wgpu::wgt::WgpuHasDisplayHandle;
 use wgpu::{Instance, InstanceDescriptor, Surface as WgpuSurface, SurfaceTarget};
@@ -13,9 +13,11 @@ impl SceneContext<Arc<WgpuContext>> {
     async fn from_instance(
         instance: Instance,
         surface: Option<&WgpuSurface<'_>>,
+        format_config: SurfaceFormatConfig,
     ) -> Result<Self, BackendCreationError> {
         let texture_updates = TextureUpdatePublisher::default();
-        let backend = WgpuContext::try_new(texture_updates.clone(), instance, surface).await?;
+        let backend =
+            WgpuContext::try_new(texture_updates.clone(), instance, surface, format_config).await?;
         Ok(Self {
             backend: Arc::new(backend),
             state: SceneStateContext::new(texture_updates),
@@ -25,7 +27,7 @@ impl SceneContext<Arc<WgpuContext>> {
     /// Creates a WGPU context without a surface.
     /// Use [`Self::try_new_with_surface`] to select an adapter for a window or canvas.
     pub async fn try_new() -> Result<Self, BackendCreationError> {
-        Self::from_instance(Instance::default(), None).await
+        Self::from_instance(Instance::default(), None, SurfaceFormatConfig::AutoSdr).await
     }
 
     /// Creates a context and its first surface on an adapter that can present to the target.
@@ -37,15 +39,20 @@ impl SceneContext<Arc<WgpuContext>> {
         physical_size: (u32, u32),
         vsync: bool,
         transparent: bool,
+        format_config: SurfaceFormatConfig,
     ) -> Result<(Self, Surface), BackendCreationError> {
         display.display_handle()?;
         let descriptor = InstanceDescriptor::new_with_display_handle(Box::new(display));
         let instance = Instance::new(descriptor);
         let surface = instance.create_surface(target)?;
-        let context = Self::from_instance(instance, Some(&surface)).await?;
-        let surface = context
-            .backend
-            .wrap_surface(surface, physical_size, vsync, transparent)?;
+        let context = Self::from_instance(instance, Some(&surface), format_config).await?;
+        let surface = context.backend.wrap_surface(
+            surface,
+            physical_size,
+            vsync,
+            transparent,
+            format_config,
+        )?;
         Ok((context, surface))
     }
 }
@@ -60,10 +67,34 @@ impl Surface {
         physical_size: (u32, u32),
         vsync: bool,
         transparent: bool,
+        format_config: SurfaceFormatConfig,
     ) -> Result<Self, BackendCreationError> {
         context
             .backend
-            .create_surface(target, physical_size, vsync, transparent)
+            .create_surface(target, physical_size, vsync, transparent, format_config)
+    }
+
+    /// Returns the requested surface format selection policy.
+    pub fn format_config(&self) -> SurfaceFormatConfig {
+        self.resource().format_config()
+    }
+
+    /// Returns the resolved surface texture format and color space.
+    pub fn format(&self) -> SurfaceFormat {
+        self.resource().format()
+    }
+
+    /// Changes the surface format selection policy.
+    /// Validates against current capabilities and applies changes on the next render.
+    /// An error preserves the previous policy and format.
+    pub fn set_format(
+        &mut self,
+        format_config: SurfaceFormatConfig,
+    ) -> Result<(), BackendCreationError> {
+        if self.resource_mut().set_format(format_config)? {
+            self.invalidate();
+        }
+        Ok(())
     }
 }
 

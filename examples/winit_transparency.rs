@@ -1,5 +1,5 @@
 use futures::executor::block_on;
-use grafo::{BorderRadii, Color, Scene, Shape, ShapeDrawOptions};
+use grafo::{BorderRadii, Color, Scene, Shape, ShapeDrawOptions, SurfaceFormatConfig};
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
 use std::time::Instant;
@@ -40,6 +40,7 @@ impl ApplicationHandler for App {
             physical_size,
             true,
             true,
+            SurfaceFormatConfig::AutoSdr,
         ))
         .expect("create window rendering context and surface");
         let scene = Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");
