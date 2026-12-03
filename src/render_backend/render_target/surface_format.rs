@@ -46,11 +46,12 @@ pub struct SurfaceFormat {
 /// How to choose a surface's texture format and presentation color space.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SurfaceFormatConfig {
-    /// Choose a standard dynamic range format automatically.
+    /// Choose a standard dynamic range format. Prefers sRGB over Display P3.
     #[default]
     AutoSdr,
-    /// Choose a high dynamic range format automatically.
+    /// Choose a high dynamic range format. Falls back to [`Self::AutoSdr`] if none is available.
     AutoHdr,
     /// Use the specified texture format and color space.
+    /// Returns an error if the pair is unavailable for the surface.
     Exact(SurfaceFormat),
 }

@@ -1,7 +1,8 @@
 use super::retained_output::{OutputColorFormat, RetainedOutputResources, SurfacePresentation};
+use super::surface_format::select_surface_format;
 use super::texture_manager::WgpuTextureManager;
-use super::{WgpuBackend, WgpuBackendError, WgpuContext, WgpuSurfaceState};
-use crate::render_backend::render_target::Surface;
+use super::{SurfaceError, WgpuBackend, WgpuBackendError, WgpuContext, WgpuSurfaceState};
+use crate::render_backend::render_target::{Surface, SurfaceFormat, SurfaceFormatConfig};
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::render_backend::RenderContext;
 use std::sync::{
@@ -15,26 +16,8 @@ use wgpu::Features;
 use wgpu::{
     Adapter, Backends, CompositeAlphaMode, Device, DeviceDescriptor, DeviceType, DownlevelFlags,
     Instance, Limits, PowerPreference, Queue, RequestAdapterOptions, Surface as WgpuSurface,
-    SurfaceCapabilities, SurfaceColorSpace, SurfaceColorSpaces, SurfaceTarget, TextureFormat,
-    TextureUsages,
+    SurfaceTarget, TextureFormat, TextureUsages,
 };
-
-pub(super) fn pick_surface_format(capabilities: &SurfaceCapabilities) -> Option<TextureFormat> {
-    const PREFERRED_SURFACE_FORMATS: [TextureFormat; 6] = [
-        TextureFormat::Bgra8UnormSrgb,
-        TextureFormat::Rgba8UnormSrgb,
-        TextureFormat::Bgra8Unorm,
-        TextureFormat::Rgba8Unorm,
-        TextureFormat::Rgb10a2Unorm,
-        TextureFormat::Rgba16Float,
-    ];
-
-    PREFERRED_SURFACE_FORMATS.into_iter().find(|&format| {
-        capabilities
-            .color_spaces(format)
-            .contains(SurfaceColorSpaces::SRGB)
-    })
-}
 
 fn pick_alpha_mode(alpha_modes: &[CompositeAlphaMode], transparent: bool) -> CompositeAlphaMode {
     if transparent && alpha_modes.contains(&CompositeAlphaMode::PreMultiplied) {
@@ -63,7 +46,7 @@ fn pick_alpha_mode(alpha_modes: &[CompositeAlphaMode], transparent: bool) -> Com
     }
 }
 
-/// Errors from creating a WGPU scene, context, or surface.
+/// Errors from creating WGPU resources or selecting a surface format.
 #[derive(Debug, thiserror::Error)]
 pub enum BackendCreationError {
     /// The `scale_factor` is not finite and positive.
@@ -81,6 +64,12 @@ pub enum BackendCreationError {
     /// WGPU could not create a surface from the supplied target.
     #[error("Surface creation failed: {0}")]
     SurfaceCreationFailed(#[from] wgpu::CreateSurfaceError),
+    /// The surface could not be accessed to select its format.
+    #[error(transparent)]
+    Surface(#[from] SurfaceError),
+    /// The requested texture format and color space are unavailable for this surface.
+    #[error("Surface format is unavailable: {0:?}")]
+    SurfaceFormatUnavailable(SurfaceFormat),
     /// The context's adapter cannot render to the provided surface.
     #[error("The scene context adapter does not support the provided surface")]
     UnsupportedSurface,
@@ -95,11 +84,10 @@ impl RenderContext for Arc<WgpuContext> {
 async fn open_render_device(
     adapter: &Adapter,
     surface: Option<&WgpuSurface<'_>>,
+    format_config: SurfaceFormatConfig,
 ) -> Result<(Device, Queue), BackendCreationError> {
-    if surface
-        .is_some_and(|surface| pick_surface_format(&surface.get_capabilities(adapter)).is_none())
-    {
-        return Err(BackendCreationError::UnsupportedSurface);
+    if let Some(surface) = surface {
+        select_surface_format(&surface.get_capabilities(adapter), format_config)?;
     }
     let descriptor = DeviceDescriptor {
         required_limits: Limits {
@@ -117,6 +105,7 @@ async fn open_render_device(
 async fn request_render_device(
     instance: &Instance,
     surface: Option<&WgpuSurface<'_>>,
+    format_config: SurfaceFormatConfig,
 ) -> Result<(Adapter, Device, Queue), BackendCreationError> {
     let preferred = instance
         .request_adapter(&RequestAdapterOptions {
@@ -125,7 +114,7 @@ async fn request_render_device(
             ..Default::default()
         })
         .await?;
-    let preferred_error = match open_render_device(&preferred, surface).await {
+    let preferred_error = match open_render_device(&preferred, surface, format_config).await {
         Ok((device, queue)) => return Ok((preferred, device, queue)),
         Err(error) => error,
     };
@@ -143,7 +132,7 @@ async fn request_render_device(
     alternatives.sort_by_cached_key(|adapter| adapter.get_info().device_type == DeviceType::Cpu);
     for adapter in alternatives {
         let info = adapter.get_info();
-        match open_render_device(&adapter, surface).await {
+        match open_render_device(&adapter, surface, format_config).await {
             Ok((device, queue)) => {
                 info!(adapter = %info.name, backend = ?info.backend, "Using fallback WGPU adapter");
                 return Ok((adapter, device, queue));
@@ -169,8 +158,10 @@ impl WgpuContext {
         texture_updates: TextureUpdatePublisher,
         instance: Instance,
         compatible_surface: Option<&WgpuSurface<'_>>,
+        format_config: SurfaceFormatConfig,
     ) -> Result<Self, BackendCreationError> {
-        let (adapter, device, queue) = request_render_device(&instance, compatible_surface).await?;
+        let (adapter, device, queue) =
+            request_render_device(&instance, compatible_surface, format_config).await?;
         let instance = Arc::new(instance);
         let adapter = Arc::new(adapter);
         let is_device_lost = Arc::new(AtomicBool::new(false));
@@ -218,9 +209,10 @@ impl WgpuContext {
         physical_size: (u32, u32),
         vsync: bool,
         transparent: bool,
+        format_config: SurfaceFormatConfig,
     ) -> Result<Surface<WgpuSurfaceState>, BackendCreationError> {
         let surface = self.instance.create_surface(target)?;
-        self.wrap_surface(surface, physical_size, vsync, transparent)
+        self.wrap_surface(surface, physical_size, vsync, transparent, format_config)
     }
 
     pub(crate) fn wrap_surface(
@@ -229,14 +221,14 @@ impl WgpuContext {
         physical_size: (u32, u32),
         vsync: bool,
         transparent: bool,
+        format_config: SurfaceFormatConfig,
     ) -> Result<Surface<WgpuSurfaceState>, BackendCreationError> {
         let capabilities = surface.get_capabilities(&self.adapter);
-        let format =
-            pick_surface_format(&capabilities).ok_or(BackendCreationError::UnsupportedSurface)?;
+        let format = select_surface_format(&capabilities, format_config)?;
         let configuration = wgpu::SurfaceConfiguration {
             usage: TextureUsages::RENDER_ATTACHMENT,
-            color_space: SurfaceColorSpace::Srgb,
-            format,
+            color_space: format.color_space.into(),
+            format: format.texture_format.into(),
             width: physical_size.0,
             height: physical_size.1,
             present_mode: if vsync {
@@ -254,14 +246,13 @@ impl WgpuContext {
                 presentation: SurfacePresentation::new(
                     &self.device,
                     &self.retained_output_resources,
-                    OutputColorFormat::for_surface(
-                        &configuration,
-                        self.adapter.get_info().backend,
-                    )?,
+                    OutputColorFormat::for_surface(&configuration, self.adapter.get_info().backend),
                 ),
                 configuration,
                 context: Arc::clone(self),
                 transparent,
+                format_config,
+                format,
             },
             physical_size,
             vsync,

@@ -1,5 +1,4 @@
 use super::execution::targets::{self, RegionClear};
-use super::BackendCreationError;
 use crate::core::UnsignedPhysicalRect;
 use wgpu::{
     Backend, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout,
@@ -22,22 +21,7 @@ pub(super) struct OutputColorFormat {
 }
 
 impl OutputColorFormat {
-    pub fn for_surface(
-        configuration: &SurfaceConfiguration,
-        backend: Backend,
-    ) -> Result<Self, BackendCreationError> {
-        let supported = match configuration.color_space {
-            SurfaceColorSpace::Srgb => true,
-            // Extended sRGB needs to store negative and above-white RGB values.
-            SurfaceColorSpace::ExtendedSrgbLinear | SurfaceColorSpace::ExtendedSrgb => matches!(
-                configuration.format,
-                TextureFormat::Rgba16Float | TextureFormat::Rgba32Float
-            ),
-            _ => false,
-        };
-        if !supported {
-            return Err(BackendCreationError::UnsupportedSurface);
-        }
+    pub fn for_surface(configuration: &SurfaceConfiguration, backend: Backend) -> Self {
         let alpha_mode = match (backend, configuration.alpha_mode) {
             // wgpu 30.0.2 advertises PostMultiplied for nonopaque CAMetalLayers.
             (Backend::Metal, CompositeAlphaMode::PostMultiplied) => {
@@ -49,11 +33,11 @@ impl OutputColorFormat {
             ) => mode,
             _ => CompositeAlphaMode::Opaque,
         };
-        Ok(Self {
+        Self {
             texture_format: configuration.format,
             color_space: configuration.color_space,
             alpha_mode,
-        })
+        }
     }
 
     pub fn opaque(texture_format: TextureFormat) -> Self {

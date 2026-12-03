@@ -34,6 +34,7 @@ mod rendering;
 pub(in crate::wgpu_backend) mod resources;
 mod retained_output;
 mod surface;
+mod surface_format;
 pub mod texture_manager;
 mod types;
 mod vertex;
