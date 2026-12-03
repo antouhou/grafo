@@ -81,13 +81,7 @@ impl WgpuBackend {
         backend
     }
 
-    pub(in crate::wgpu_backend) fn set_output_format(&mut self, output_format: TextureFormat) {
-        let render_format = match output_format {
-            TextureFormat::Rgba8Unorm | TextureFormat::Rgba8UnormSrgb => {
-                TextureFormat::Rgba8UnormSrgb
-            }
-            _ => TextureFormat::Bgra8UnormSrgb,
-        };
+    pub(in crate::wgpu_backend) fn set_render_format(&mut self, render_format: TextureFormat) {
         if self.render_format == render_format {
             return;
         }

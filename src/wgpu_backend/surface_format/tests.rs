@@ -1,4 +1,4 @@
-use super::select_surface_format;
+use super::{render_format_for_surface, select_surface_format};
 use crate::render_backend::render_target::{
     SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat,
 };
@@ -181,6 +181,61 @@ fn automatic_hdr_selection_finds_each_hdr_space_outside_the_default_format_list(
 }
 
 #[test]
+fn hdr_surfaces_render_in_float_regardless_of_surface_channel_storage() {
+    for (texture_format, wgpu_texture_format) in TEXTURE_FORMATS {
+        for (color_space, wgpu_color_spaces) in COLOR_SPACES {
+            if matches!(
+                color_space,
+                SurfaceColorSpace::Srgb | SurfaceColorSpace::DisplayP3
+            ) {
+                continue;
+            }
+            let requested = SurfaceFormat {
+                texture_format,
+                color_space,
+            };
+            let capabilities = capabilities(&[(wgpu_texture_format, wgpu_color_spaces)]);
+            let selected =
+                select_surface_format(&capabilities, SurfaceFormatConfig::Exact(requested))
+                    .unwrap();
+            assert_eq!(
+                render_format_for_surface(selected),
+                WgpuTextureFormat::Rgba16Float,
+                "{selected:?}",
+            );
+        }
+    }
+}
+
+#[test]
+fn sdr_surfaces_preserve_surface_channel_precision() {
+    for color_space in [SurfaceColorSpace::Srgb, SurfaceColorSpace::DisplayP3] {
+        for (texture_format, expected) in [
+            (TextureFormat::Bgra8Unorm, WgpuTextureFormat::Bgra8UnormSrgb),
+            (
+                TextureFormat::Bgra8UnormSrgb,
+                WgpuTextureFormat::Bgra8UnormSrgb,
+            ),
+            (TextureFormat::Rgba8Unorm, WgpuTextureFormat::Rgba8UnormSrgb),
+            (
+                TextureFormat::Rgba8UnormSrgb,
+                WgpuTextureFormat::Rgba8UnormSrgb,
+            ),
+            (TextureFormat::Rgb10a2Unorm, WgpuTextureFormat::Rgba16Float),
+            (TextureFormat::Rgba16Float, WgpuTextureFormat::Rgba16Float),
+        ] {
+            assert_eq!(
+                render_format_for_surface(SurfaceFormat {
+                    texture_format,
+                    color_space,
+                }),
+                expected,
+            );
+        }
+    }
+}
+
+#[test]
 fn automatic_hdr_fallback_matches_sdr_selection_including_display_p3() {
     let mut capabilities = capabilities(&[
         (WgpuTextureFormat::Rgba8UnormSrgb, SurfaceColorSpaces::SRGB),
@@ -195,6 +250,14 @@ fn automatic_hdr_fallback_matches_sdr_selection_including_display_p3() {
         assert_eq!(
             select_surface_format(&capabilities, SurfaceFormatConfig::AutoHdr).unwrap(),
             selected,
+        );
+        assert_eq!(
+            render_format_for_surface(selected),
+            if color_space == SurfaceColorSpace::Srgb {
+                WgpuTextureFormat::Rgba8UnormSrgb
+            } else {
+                WgpuTextureFormat::Bgra8UnormSrgb
+            },
         );
         capabilities.format_capabilities.remove(0);
     }

@@ -1,5 +1,5 @@
 use super::retained_output::{OutputColorFormat, SurfacePresentation};
-use super::surface_format::select_surface_format;
+use super::surface_format::{render_format_for_surface, select_surface_format};
 use super::{BackendCreationError, SurfaceError, WgpuBackend, WgpuBackendError, WgpuContext};
 use crate::core::util::to_logical;
 use crate::core::Viewport;
@@ -200,7 +200,7 @@ impl WgpuBackend {
         if !Arc::ptr_eq(&self.context, &resource.context) {
             return Err(RenderTargetError::IncompatibleSurface.into());
         }
-        self.set_output_format(resource.configuration.format);
+        self.set_render_format(render_format_for_surface(resource.format));
         if !surface.needs_configuration() {
             return Ok(());
         }
