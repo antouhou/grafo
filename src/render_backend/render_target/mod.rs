@@ -3,7 +3,7 @@
 use super::PixelBufferError;
 pub use pixels::{PixelFormat, PixelLayout, Pixmap, PixmapMut};
 pub use surface_format::{SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat};
-pub use surface_options::{SurfaceOptions, ToneMapping, ToneMappingConfig};
+pub use surface_options::{CompressionCurve, SurfaceOptions, ToneMapping, ToneMappingConfig};
 use thiserror::Error;
 
 mod pixels;

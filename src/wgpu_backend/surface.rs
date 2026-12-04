@@ -53,6 +53,7 @@ impl WgpuSurfaceState {
                 .filter(|headroom| headroom.is_finite() && *headroom > 0.0)
                 .map(|headroom| ToneMappingConfig {
                     targeted_hdr_headroom: headroom,
+                    surface_auto_compression: None,
                 }),
         }
     }

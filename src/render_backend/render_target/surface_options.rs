@@ -1,6 +1,15 @@
 use super::surface_format::SurfaceFormatConfig;
 
-/// Target headroom for HDR tone mapping, as a linear multiplier of reference white.
+/// A built-in compression curve for the final displayed image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompressionCurve {
+    /// Reinhard compression applied independently to each linear RGB channel.
+    Reinhard,
+    /// Khronos PBR Neutral tone mapping, including its offset and highlight desaturation.
+    KhronosPbrNeutral,
+}
+
+/// Target HDR headroom and optional final-image compression.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ToneMappingConfig {
     /// Target HDR headroom as a linear multiplier of reference white: `peak / white`.
@@ -8,11 +17,23 @@ pub struct ToneMappingConfig {
     /// Automatic targets use the display's current SDR white; explicit targets use the caller's
     /// chosen reference white.
     pub targeted_hdr_headroom: f32,
+    /// Optional automatic tone map for the whole surface. Set to `None` if you don't want to
+    /// automatically tone map the whole final image. You can manually tone map individual subtrees
+    /// using [`crate::Scene::set_subtree_effect`].
+    pub surface_auto_compression: Option<CompressionCurve>,
 }
 
 impl ToneMappingConfig {
     pub fn with_targeted_hdr_headroom(mut self, targeted_hdr_headroom: f32) -> Self {
         self.targeted_hdr_headroom = targeted_hdr_headroom;
+        self
+    }
+
+    /// Optional automatic tone map for the whole surface. Set to `None` if you don't want to
+    /// automatically tone map the whole final image. You can manually tone map individual subtrees
+    /// using [`crate::Scene::set_subtree_effect`].
+    pub fn with_automatic_compression(mut self, compression: Option<CompressionCurve>) -> Self {
+        self.surface_auto_compression = compression;
         self
     }
 }
