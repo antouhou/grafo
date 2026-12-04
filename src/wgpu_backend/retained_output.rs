@@ -1,8 +1,6 @@
 use super::execution::targets::{self, RegionClear};
 use crate::core::UnsignedPhysicalRect;
-use crate::render_backend::render_target::{
-    CompressionCurve, SurfaceColorSpace, SurfaceFormat, ToneMappingConfig,
-};
+use crate::render_backend::render_target::{CompressionCurve, SurfaceColorSpace, SurfaceFormat};
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{
@@ -119,36 +117,27 @@ fn create_output_pipeline(
                     (
                         "use_reinhard_compression",
                         f64::from(
-                            output_format.compression_curve
-                                == Some(CompressionCurve::Reinhard),
+                            output_format.compression_curve == Some(CompressionCurve::Reinhard),
                         ),
                     ),
                     (
                         "linear_output",
                         f64::from(
-                            output_format.color_space
-                                == SurfaceColorSpace::ExtendedSrgbLinear,
+                            output_format.color_space == SurfaceColorSpace::ExtendedSrgbLinear,
                         ),
                     ),
-                    (
-                        "clamp_to_sdr",
-                        f64::from(output_format.needs_sdr_clamp()),
-                    ),
+                    ("clamp_to_sdr", f64::from(output_format.needs_sdr_clamp())),
                     (
                         "attachment_is_srgb",
                         f64::from(output_format.texture_format.is_srgb()),
                     ),
                     (
                         "straight_alpha",
-                        f64::from(
-                            output_format.alpha_mode == CompositeAlphaMode::PostMultiplied,
-                        ),
+                        f64::from(output_format.alpha_mode == CompositeAlphaMode::PostMultiplied),
                     ),
                     (
                         "premultiplied_alpha",
-                        f64::from(
-                            output_format.alpha_mode == CompositeAlphaMode::PreMultiplied,
-                        ),
+                        f64::from(output_format.alpha_mode == CompositeAlphaMode::PreMultiplied),
                     ),
                     (
                         "output_is_display_p3",
@@ -395,12 +384,9 @@ impl SurfacePresentation {
         self.has_compression
     }
 
-    pub fn update_tone_mapping(&self, queue: &Queue, configuration: Option<ToneMappingConfig>) {
+    pub fn update_tone_mapping(&self, queue: &Queue, headroom: Option<f32>) {
         let parameters = SurfaceToneMappingParameters {
-            headroom: configuration
-                .map(|configuration| configuration.targeted_hdr_headroom)
-                .filter(|headroom| headroom.is_finite() && *headroom > 0.0)
-                .unwrap_or(0.0),
+            headroom: headroom.unwrap_or(0.0),
             padding: [0; 3],
         };
         queue.write_buffer(

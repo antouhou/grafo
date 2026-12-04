@@ -5,7 +5,7 @@ use crate::core::util::to_logical;
 use crate::core::Viewport;
 use crate::render_backend::render_target::{
     CompressionCurve, RenderTargetError, Surface, SurfaceFormat, SurfaceFormatConfig,
-    SurfaceOptions, ToneMapping, ToneMappingConfig,
+    SurfaceOptions, ToneMapping,
 };
 use crate::wgpu_backend::pipeline::{create_and_depth_texture, create_msaa_color_texture};
 use std::sync::Arc;
@@ -42,20 +42,19 @@ impl WgpuSurfaceState {
         self.tone_mapping
     }
 
-    pub(crate) fn tone_mapping_config(&self) -> Option<ToneMappingConfig> {
-        match self.tone_mapping {
-            ToneMapping::None => None,
-            ToneMapping::Explicit(configuration) => Some(configuration),
+    pub(crate) fn hdr_headroom(&self) -> Option<f32> {
+        let headroom = match self.tone_mapping {
+            ToneMapping::None => return None,
+            ToneMapping::Explicit {
+                targeted_hdr_headroom,
+            } => targeted_hdr_headroom,
             ToneMapping::Auto => self
                 .surface
                 .as_ref()?
                 .display_hdr_info(&self.context.adapter)
-                .tone_map_headroom()
-                .filter(|headroom| headroom.is_finite() && *headroom > 0.0)
-                .map(|headroom| ToneMappingConfig {
-                    targeted_hdr_headroom: headroom,
-                }),
-        }
+                .tone_map_headroom()?,
+        };
+        (headroom.is_finite() && headroom > 0.0).then_some(headroom)
     }
 
     pub(crate) fn set_format(

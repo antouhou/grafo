@@ -10,23 +10,6 @@ pub enum CompressionCurve {
     KhronosPbrNeutral,
 }
 
-/// Target HDR headroom.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ToneMappingConfig {
-    /// Target HDR headroom as a linear multiplier of reference white: `peak / white`.
-    /// `1.0` means reference white, `2.0` means twice white, and `4.0` means four times white.
-    /// Automatic targets use the display's current SDR white; explicit targets use the caller's
-    /// chosen reference white.
-    pub targeted_hdr_headroom: f32,
-}
-
-impl ToneMappingConfig {
-    pub fn with_targeted_hdr_headroom(mut self, targeted_hdr_headroom: f32) -> Self {
-        self.targeted_hdr_headroom = targeted_hdr_headroom;
-        self
-    }
-}
-
 /// How to select the tone mapping target for a surface.
 /// Independent of the surface's texture format and color space selection.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -38,7 +21,10 @@ pub enum ToneMapping {
     /// Use the display's available HDR headroom.
     Auto,
     /// Use the supplied target headroom independently of display brightness information.
-    Explicit(ToneMappingConfig),
+    Explicit {
+        /// Target headroom as a linear multiplier of reference white. Must be finite and positive.
+        targeted_hdr_headroom: f32,
+    },
 }
 
 /// Presentation settings for a surface.

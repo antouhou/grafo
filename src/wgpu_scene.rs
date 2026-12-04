@@ -4,9 +4,7 @@ use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::scene::{Scene, SceneContext};
 use crate::scene_state::SceneStateContext;
 use crate::wgpu_backend::{BackendCreationError, WgpuBackend, WgpuContext};
-use crate::{
-    Surface, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions, ToneMapping, ToneMappingConfig,
-};
+use crate::{Surface, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions, ToneMapping};
 use std::sync::Arc;
 use wgpu::wgt::WgpuHasDisplayHandle;
 use wgpu::{Instance, InstanceDescriptor, Surface as WgpuSurface, SurfaceTarget};
@@ -84,11 +82,12 @@ impl Surface {
     }
 
     /// Returns the explicit target or the display's current headroom hint as a linear multiplier.
-    /// Returns `None` when tone mapping is disabled or the automatic hint is unavailable.
+    /// `1.0` means reference white and `2.0` means twice reference white.
+    /// Returns `None` when no target is selected or finite, positive headroom is unavailable.
     /// Automatic headroom is relative to the display's current SDR white.
     /// On Metal, call this from the main thread to obtain an automatic hint.
-    pub fn tone_mapping_config(&self) -> Option<ToneMappingConfig> {
-        self.resource().tone_mapping_config()
+    pub fn hdr_headroom(&self) -> Option<f32> {
+        self.resource().hdr_headroom()
     }
 
     /// Changes the surface format selection policy.

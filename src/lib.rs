@@ -49,7 +49,7 @@ pub use lyon;
 pub use render_backend::render_target::{
     CompressionCurve, PixelFormat, PixelLayout, Pixmap, PixmapMut, RenderTarget, RenderTargetError,
     SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions, TextureFormat,
-    ToneMapping, ToneMappingConfig,
+    ToneMapping,
 };
 pub use render_backend::texture_manager::{
     AlphaMode, RgbEncoding, TextureManager, TexturePixelFormat, TexturePixelLayout, TexturePixels,
