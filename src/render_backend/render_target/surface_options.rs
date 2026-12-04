@@ -1,10 +1,12 @@
 use super::surface_format::SurfaceFormatConfig;
 
-/// Target headroom for HDR tone mapping, in logarithmic stops.
+/// Target headroom for HDR tone mapping, as a linear multiplier of reference white.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ToneMappingConfig {
-    /// Target HDR headroom in stops above HDR reference white: `log2(peak / white)`.
-    /// `0.0` means reference white, `1.0` means twice white, and `2.0` means four times white.
+    /// Target HDR headroom as a linear multiplier of reference white: `peak / white`.
+    /// `1.0` means reference white, `2.0` means twice white, and `4.0` means four times white.
+    /// Automatic targets use the display's current SDR white; explicit targets use the caller's
+    /// chosen reference white.
     pub targeted_hdr_headroom: f32,
 }
 
