@@ -3,7 +3,11 @@ use naga::valid::{Capabilities, ValidationFlags, Validator};
 use naga::{Expression, Literal};
 use std::array;
 
-const OUTPUT_SHADER: &str = include_str!("../src/shaders/retained_output.wgsl");
+const OUTPUT_SHADER: &str = concat!(
+    include_str!("../src/shaders/tone_mapping.wgsl"),
+    "\n",
+    include_str!("../src/shaders/retained_output.wgsl"),
+);
 
 fn evaluate_shader_constants(declarations: &str, reference_white_nits: f32) -> [f32; 3] {
     let source = format!(
@@ -64,12 +68,92 @@ fn evaluate_hdr_transfer(
     evaluate_shader_constants(&declarations, reference_white_nits)
 }
 
+fn evaluate_compression(function_name: &str, color: [f32; 3]) -> [f32; 3] {
+    let signature = format!("fn {function_name}(");
+    let function_body = OUTPUT_SHADER
+        .split_once(&signature)
+        .unwrap()
+        .1
+        .split_once('{')
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0
+        .replace("let ", "const ");
+    let input = format!(
+        "const color = vec3<f32>({:?}, {:?}, {:?});\n",
+        color[0], color[1], color[2],
+    );
+    let statements = if let Some((prefix, branches)) =
+        function_body.split_once("    if peak < start_compression {")
+    {
+        let [peak, start_compression, _] = evaluate_shader_constants(
+            &format!(
+                "{input}{prefix}\nconst evaluated_output = vec3<f32>(peak, start_compression, 0.0);"
+            ),
+            203.0,
+        );
+        let (unchanged, compressed) = branches.split_once("    }").unwrap();
+        let branch = if peak < start_compression {
+            unchanged
+        } else {
+            compressed
+        };
+        format!("{prefix}{branch}")
+    } else {
+        function_body
+    };
+    // Naga does not evaluate mix as a constant expression.
+    let statements = statements.replace(
+        "mix(compressed, vec3<f32>(compressed_peak), desaturation_amount)",
+        "(compressed * (1.0 - desaturation_amount) + vec3<f32>(compressed_peak) * desaturation_amount)",
+    );
+    evaluate_shader_constants(
+        &format!(
+            "{input}{}",
+            statements.replace("return ", "const evaluated_output = "),
+        ),
+        203.0,
+    )
+}
+
 fn assert_rgb_close(actual: [f32; 3], expected: [f32; 3], tolerance: f32) {
     for (actual, expected) in actual.into_iter().zip(expected) {
         assert!(actual.is_finite(), "non-finite output channel: {actual}");
         assert!(
             (actual - expected).abs() <= tolerance,
             "expected {expected}, got {actual}"
+        );
+    }
+}
+
+#[test]
+fn compression_curves_match_reference_colors() {
+    for (input, expected) in [
+        ([0.0; 3], [0.0; 3]),
+        ([0.5, 1.0, 4.0], [1.0 / 3.0, 0.5, 0.8]),
+        ([8.0, 2.0, 1.0], [8.0 / 9.0, 2.0 / 3.0, 0.5]),
+    ] {
+        assert_rgb_close(
+            evaluate_compression("reinhard_compression", input),
+            expected,
+            0.000001,
+        );
+    }
+    for (input, expected) in [
+        ([0.0; 3], [0.0; 3]),
+        ([0.02; 3], [0.0025; 3]),
+        ([0.5; 3], [0.46; 3]),
+        ([1.0; 3], [0.8690909; 3]),
+        ([2.0; 3], [0.96; 3]),
+        ([4.0, 2.0, 0.5], [0.9832558, 0.6399514, 0.3824731]),
+        ([8.0, 0.0, 0.0], [0.9922995, 0.5085235, 0.5085235]),
+    ] {
+        assert_rgb_close(
+            evaluate_compression("khronos_pbr_neutral_compression", input),
+            expected,
+            0.000001,
         );
     }
 }

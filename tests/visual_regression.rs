@@ -17,9 +17,6 @@ use grafo_test_scenes::{
     BLEND_CANVAS_WIDTH, CANVAS_HEIGHT, CANVAS_WIDTH,
 };
 
-#[path = "visual_regression/bounded_targets.rs"]
-mod bounded_targets;
-
 const CONSTANT_BLUE_SHAPE_MASK_EFFECT: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {

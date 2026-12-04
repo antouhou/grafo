@@ -215,12 +215,16 @@ impl WgpuBackend {
                 label: Some("present_retained_output"),
             });
         let overlay = root_scissor.filter(|_| self.is_dirty_region_overlay_enabled);
-        surface.resource().presentation.present(
-            &mut encoder,
-            retained,
-            &output_texture_view,
-            overlay,
-        );
+        let resource = surface.resource();
+        if resource.presentation.has_compression() {
+            let tone_mapping = resource.tone_mapping_config();
+            resource
+                .presentation
+                .update_tone_mapping(&self.queue, tone_mapping);
+        }
+        resource
+            .presentation
+            .present(&mut encoder, retained, &output_texture_view, overlay);
         self.queue.submit(iter::once(encoder.finish()));
 
         #[cfg(feature = "render_metrics")]

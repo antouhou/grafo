@@ -4,8 +4,8 @@ use super::{BackendCreationError, SurfaceError, WgpuBackend, WgpuBackendError, W
 use crate::core::util::to_logical;
 use crate::core::Viewport;
 use crate::render_backend::render_target::{
-    RenderTargetError, Surface, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions, ToneMapping,
-    ToneMappingConfig,
+    CompressionCurve, RenderTargetError, Surface, SurfaceFormat, SurfaceFormatConfig,
+    SurfaceOptions, ToneMapping, ToneMappingConfig,
 };
 use crate::wgpu_backend::pipeline::{create_and_depth_texture, create_msaa_color_texture};
 use std::sync::Arc;
@@ -21,6 +21,7 @@ pub struct WgpuSurfaceState {
     pub(super) transparent: bool,
     pub(super) format_config: SurfaceFormatConfig,
     pub(super) tone_mapping: ToneMapping,
+    pub(super) surface_auto_compression: Option<CompressionCurve>,
     pub(super) format: SurfaceFormat,
 }
 
@@ -53,7 +54,6 @@ impl WgpuSurfaceState {
                 .filter(|headroom| headroom.is_finite() && *headroom > 0.0)
                 .map(|headroom| ToneMappingConfig {
                     targeted_hdr_headroom: headroom,
-                    surface_auto_compression: None,
                 }),
         }
     }
@@ -79,6 +79,7 @@ impl WgpuSurfaceState {
                 format,
                 configuration.alpha_mode,
                 self.context.adapter.get_info().backend,
+                self.surface_auto_compression,
             ),
         );
         self.configuration = configuration;
@@ -107,6 +108,7 @@ impl Surface<WgpuSurfaceState> {
                 transparent: resource.transparent,
                 format_config: resource.format_config,
                 tone_mapping: resource.tone_mapping,
+                surface_auto_compression: resource.surface_auto_compression,
             },
         )?;
         Ok(())
