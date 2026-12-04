@@ -65,7 +65,7 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
         {
             if has_effect {
                 scene
-                    .set_content_effect(node, effect_id, &[], ContentEffectConfig::default(), 4096)
+                    .set_subtree_effect(node, effect_id, &[], ContentEffectConfig::default(), 4096)
                     .unwrap();
             }
         }
@@ -191,7 +191,7 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
             BlendMode::SourceOver,
         );
         scene
-            .set_content_effect(outer, 31, &[], ContentEffectConfig::default(), 4096)
+            .set_subtree_effect(outer, 31, &[], ContentEffectConfig::default(), 4096)
             .unwrap();
         let inner = add_shape(
             &mut scene,
@@ -201,7 +201,7 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
         );
         if inner_has_effect {
             scene
-                .set_content_effect(inner, 37, &[], ContentEffectConfig::default(), 4096)
+                .set_subtree_effect(inner, 37, &[], ContentEffectConfig::default(), 4096)
                 .unwrap();
         }
         scene

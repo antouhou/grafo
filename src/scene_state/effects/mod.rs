@@ -126,7 +126,7 @@ impl SceneState {
             .ok_or(SceneError::NodeNotFound(node_id))
     }
 
-    pub(crate) fn set_content_effect(
+    pub(crate) fn set_subtree_effect(
         &mut self,
         node_id: usize,
         effect_id: u64,
@@ -166,7 +166,7 @@ impl SceneState {
         Ok(())
     }
 
-    pub(crate) fn remove_content_effect(
+    pub(crate) fn remove_subtree_effect(
         &mut self,
         node_id: usize,
         maximum_texture_dimension: u32,

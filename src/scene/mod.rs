@@ -471,7 +471,7 @@ impl<B: RenderBackend> Scene<B> {
             .map_err(EffectError::Backend)?;
         let had_capture = self.has_content_capture(node_id);
         let previous_output = self.state.content_group_output(node_id);
-        self.state.set_content_effect(
+        self.state.set_subtree_effect(
             node_id,
             effect_id,
             params,
@@ -501,7 +501,7 @@ impl<B: RenderBackend> Scene<B> {
         let previous_output = self.state.content_group_output(node_id);
         if self
             .state
-            .remove_content_effect(node_id, self.backend.maximum_texture_dimension())
+            .remove_subtree_effect(node_id, self.backend.maximum_texture_dimension())
         {
             mark_physical_dirty(&mut self.dirty_bounds, previous_output);
             mark_physical_dirty(
