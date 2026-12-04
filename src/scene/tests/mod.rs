@@ -386,7 +386,7 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
         scene.load_effect(7, &["shape mask effect"]).unwrap();
         scene.load_effect(8, &["content effect"]).unwrap();
         scene
-            .set_content_effect(id, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+            .set_subtree_effect(id, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
             .unwrap();
         scene
             .set_shape_mask_effect(id, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())

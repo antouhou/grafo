@@ -445,7 +445,7 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     let second = shape(&mut scene, [(4.0, 4.0), (8.0, 8.0)], parent);
     let sibling = queue_shape(&mut scene, false);
     scene
-        .set_content_effect(first, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(first, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
         .unwrap();
     scene
         .set_backdrop_effect(parent, 7, &[1, 2, 3, 4], BackdropEffectConfig::default())

@@ -447,7 +447,7 @@ impl<B: RenderBackend> Scene<B> {
     /// the effect. Overflowing children are not included into the capture. The output is drawn in
     /// a place of the shape. You can reserve additional space around the shape for the output via
     /// the effect config, if the output needs to expand original shape.
-    pub fn set_content_effect(
+    pub fn set_subtree_effect(
         &mut self,
         node_id: usize,
         effect_id: u64,
@@ -489,7 +489,7 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Removes the node's content effect without changing its blend mode.
-    pub fn remove_content_effect(&mut self, node_id: usize) {
+    pub fn remove_subtree_effect(&mut self, node_id: usize) {
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -758,7 +758,7 @@ impl<B: RenderBackend> Scene<B> {
     ) -> Result<(), EffectError<B::Error>> {
         match config {
             EffectConfig::Content(config) => {
-                self.set_content_effect(node_id, effect_id, params, config)
+                self.set_subtree_effect(node_id, effect_id, params, config)
             }
             EffectConfig::Backdrop(config) => {
                 self.set_backdrop_effect(node_id, effect_id, params, config)

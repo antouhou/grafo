@@ -139,7 +139,7 @@ impl ApplicationHandler for App {
 
                 let opacity: f32 = 0.5;
                 scene
-                    .set_content_effect(
+                    .set_subtree_effect(
                         group1,
                         OPACITY_EFFECT,
                         bytemuck::bytes_of(&opacity),
@@ -169,7 +169,7 @@ impl ApplicationHandler for App {
 
                 let opacity2: f32 = 0.8;
                 scene
-                    .set_content_effect(
+                    .set_subtree_effect(
                         group2,
                         OPACITY_EFFECT,
                         bytemuck::bytes_of(&opacity2),

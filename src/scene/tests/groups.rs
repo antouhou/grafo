@@ -62,7 +62,7 @@ fn group_effect_changes_preserve_member_overrides() {
                 [(group, Some((8, Some(ancestor)))), (ancestor, None)]
             {
                 match config {
-                    EffectConfig::Content(_) => scene.remove_content_effect(removed_group),
+                    EffectConfig::Content(_) => scene.remove_subtree_effect(removed_group),
                     EffectConfig::Backdrop(_) => scene.remove_backdrop_effect(removed_group),
                     EffectConfig::ShapeMask(_) => scene.remove_shape_mask_effect(removed_group),
                 }
@@ -296,7 +296,7 @@ fn groups_validate_parents_and_effect_configs_without_changing_the_scene() {
         Err(SceneError::InvalidShapeId(usize::MAX))
     ));
     for result in [
-        scene.set_content_effect(
+        scene.set_subtree_effect(
             group,
             1,
             &[1, 2, 3, 4],
@@ -343,7 +343,7 @@ fn group_effects_apply_to_existing_and_new_members() {
         )
         .unwrap();
     scene
-        .set_content_effect(group, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(group, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
         .unwrap();
     scene
         .set_shape_mask_effect(group, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
@@ -380,10 +380,10 @@ fn group_effects_survive_replacement_and_nested_overrides() {
     let root = scene.add_group(None, Default::default()).unwrap();
     let nested = scene.add_group(Some(root), Default::default()).unwrap();
     scene
-        .set_content_effect(root, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(root, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
         .unwrap();
     scene
-        .set_content_effect(nested, 9, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(nested, 9, &[1, 2, 3, 4], ContentEffectConfig::default())
         .unwrap();
     let shape = scene
         .add_shape(
@@ -396,20 +396,20 @@ fn group_effects_survive_replacement_and_nested_overrides() {
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
     scene
-        .set_content_effect(root, 10, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(root, 10, &[1, 2, 3, 4], ContentEffectConfig::default())
         .unwrap();
     assert_eq!(
         scene.state.content_groups[&shape].effect.unwrap().effect_id,
         9
     );
-    scene.remove_content_effect(nested);
+    scene.remove_subtree_effect(nested);
     assert_eq!(
         scene.state.content_groups[&shape].effect.unwrap().effect_id,
         10
     );
     scene.render(&mut surface).unwrap();
     scene
-        .set_content_effect(nested, 9, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(nested, 9, &[1, 2, 3, 4], ContentEffectConfig::default())
         .unwrap();
     scene.unload_effect(9);
     assert_eq!(

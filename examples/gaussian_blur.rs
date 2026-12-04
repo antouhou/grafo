@@ -136,7 +136,7 @@ impl ApplicationHandler for App {
 
                 let blur_params = BlurParams::new(8.0);
                 scene
-                    .set_content_effect(
+                    .set_subtree_effect(
                         group,
                         BLUR_EFFECT,
                         bytemuck::bytes_of(&blur_params),

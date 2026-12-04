@@ -46,10 +46,10 @@ fn populate_motion_scene(scene: &mut Scene, effects: Effects) -> [usize; 4] {
         .unwrap();
     if !matches!(effects, Effects::None) {
         scene
-            .set_content_effect(group, 9_401, &[], ContentEffectConfig::new().outset(4.0))
+            .set_subtree_effect(group, 9_401, &[], ContentEffectConfig::new().outset(4.0))
             .unwrap();
         scene
-            .set_content_effect(
+            .set_subtree_effect(
                 child,
                 9_401,
                 &[],

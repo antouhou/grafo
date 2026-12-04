@@ -214,7 +214,7 @@ impl<B: RenderBackend> Scene<B> {
         });
         for &member_id in &scratch.members {
             match kind {
-                EffectAttachmentKind::Content => self.remove_content_effect(member_id),
+                EffectAttachmentKind::Content => self.remove_subtree_effect(member_id),
                 EffectAttachmentKind::Backdrop => self.remove_backdrop_effect(member_id),
                 EffectAttachmentKind::ShapeMask => self.remove_shape_mask_effect(member_id),
             }
@@ -252,7 +252,7 @@ impl<B: RenderBackend> Scene<B> {
                     .is_some_and(|effect| effect.source_group_id.is_some());
                 if is_inherited {
                     match kind {
-                        EffectAttachmentKind::Content => self.remove_content_effect(member_id),
+                        EffectAttachmentKind::Content => self.remove_subtree_effect(member_id),
                         EffectAttachmentKind::Backdrop => self.remove_backdrop_effect(member_id),
                         EffectAttachmentKind::ShapeMask => self.remove_shape_mask_effect(member_id),
                     }

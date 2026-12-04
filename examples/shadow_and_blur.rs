@@ -248,7 +248,7 @@ impl ApplicationHandler for App {
                     corner_radius: panel_radius * scale_factor,
                 };
                 scene
-                    .set_content_effect(
+                    .set_subtree_effect(
                         panel,
                         BOX_SHADOW_EFFECT,
                         bytemuck::bytes_of(&shadow_params),

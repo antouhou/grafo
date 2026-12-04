@@ -338,7 +338,7 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
                 .unwrap();
         } else {
             scene
-                .set_content_effect(node, 7, &[1, 2, 3, 4], ContentEffectConfig::default())
+                .set_subtree_effect(node, 7, &[1, 2, 3, 4], ContentEffectConfig::default())
                 .unwrap();
         }
         scene.render(&mut surface).unwrap();
@@ -378,7 +378,7 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
         scene.render(&mut surface).unwrap();
         assert_eq!(scene.backend.root_scissor, Some(smaller_bounds));
         scene
-            .set_content_effect(node, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+            .set_subtree_effect(node, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
             .unwrap();
         scene
             .set_shape_mask_effect(

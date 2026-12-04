@@ -9,7 +9,7 @@ use crate::scene_state::SceneError;
 
 fn attach_effects(scene: &mut Scene<TestBackend>, node: usize) {
     scene
-        .set_content_effect(node, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(node, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
         .unwrap();
     scene
         .set_shape_mask_effect(node, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
@@ -251,7 +251,7 @@ fn replacements_and_subtree_removals_defer_compaction_and_preserve_surviving_par
         let converted = queue_shape(&mut scene, false);
         attach_effects(&mut scene, converted);
         scene
-            .set_content_effect(survivor, 8, &[5; 4], ContentEffectConfig::default())
+            .set_subtree_effect(survivor, 8, &[5; 4], ContentEffectConfig::default())
             .unwrap();
         scene
             .set_backdrop_effect(survivor, 9, &[6; 4], BackdropEffectConfig::default())
@@ -289,7 +289,7 @@ fn replacements_and_subtree_removals_defer_compaction_and_preserve_surviving_par
             &[7; 4]
         );
         scene
-            .set_content_effect(survivor, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+            .set_subtree_effect(survivor, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
             .unwrap();
         scene
             .set_backdrop_effect(survivor, 9, &[1, 2, 3, 4], BackdropEffectConfig::default())

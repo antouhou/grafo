@@ -102,7 +102,7 @@ fn blend_only_shape_commands_create_and_replace_content_groups() {
     assert!(!scene.state.content_groups.contains_key(&replacement));
 
     scene
-        .set_content_effect(
+        .set_subtree_effect(
             direct,
             8,
             &[1, 2, 3, 4],
@@ -266,7 +266,7 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_group_state() {
     assert!(scene.state.content_groups.contains_key(&parent));
     assert!(scene.state.content_groups.contains_key(&child));
     scene
-        .set_content_effect(
+        .set_subtree_effect(
             child,
             8,
             &[1, 2, 3, 4],

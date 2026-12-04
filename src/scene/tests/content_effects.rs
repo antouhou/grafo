@@ -15,7 +15,7 @@ enum EffectRemoval {
 
 fn remove_effect(scene: &mut Scene<TestBackend>, node_id: usize, removal: EffectRemoval) {
     match removal {
-        EffectRemoval::Direct => scene.remove_content_effect(node_id),
+        EffectRemoval::Direct => scene.remove_subtree_effect(node_id),
         EffectRemoval::Unload => scene.unload_effect(8),
         EffectRemoval::Reload => scene.load_effect(8, &["replacement"]).unwrap(),
     }
@@ -161,7 +161,7 @@ fn content_effect_removal_preserves_blending_and_surviving_parameters() {
                 BlendMode::SourceOver,
             );
             scene
-                .set_content_effect(
+                .set_subtree_effect(
                     node,
                     8,
                     &[1, 2, 3, 4],
@@ -169,7 +169,7 @@ fn content_effect_removal_preserves_blending_and_surviving_parameters() {
                 )
                 .unwrap();
             scene
-                .set_content_effect(survivor, 9, &[1, 2, 3, 4], ContentEffectConfig::default())
+                .set_subtree_effect(survivor, 9, &[1, 2, 3, 4], ContentEffectConfig::default())
                 .unwrap();
             scene.render(&mut surface).unwrap();
             let previous_bounds = scene.state.content_groups[&node].output_bounds;
@@ -179,7 +179,7 @@ fn content_effect_removal_preserves_blending_and_surviving_parameters() {
                 (&[0; 4][..], ContentEffectConfig::new().outset(-1.0)),
             ] {
                 assert!(scene
-                    .set_content_effect(node, 8, parameters, config)
+                    .set_subtree_effect(node, 8, parameters, config)
                     .is_err());
                 let group = scene.state.content_groups[&node];
                 assert_eq!(group.output_bounds, previous_bounds);
@@ -219,7 +219,7 @@ fn content_effect_removal_preserves_blending_and_surviving_parameters() {
                     .bytes,
                 &[1, 2, 3, 4]
             );
-            scene.remove_content_effect(node);
+            scene.remove_subtree_effect(node);
             assert!(scene.dirty_bounds.is_none());
             assert_eq!(
                 scene.state.content_groups.contains_key(&node),
@@ -253,7 +253,7 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
         )
         .unwrap();
     scene
-        .set_content_effect(
+        .set_subtree_effect(
             node,
             8,
             &[1, 2, 3, 4],
@@ -283,7 +283,7 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
     assert!(!scene.state.content_groups.contains_key(&node));
 
     scene
-        .set_content_effect(node, 9, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(node, 9, &[1, 2, 3, 4], ContentEffectConfig::default())
         .unwrap();
     scene
         .replace_with_cached_shape(
@@ -297,7 +297,7 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
         scene.state.content_groups[&node].effect.unwrap().effect_id,
         9
     );
-    scene.remove_content_effect(node);
+    scene.remove_subtree_effect(node);
     assert!(scene.state.content_groups[&node].effect.is_none());
     scene
         .replace_with_clipping_rect(
@@ -331,7 +331,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
                 )
                 .unwrap();
             scene
-                .set_content_effect(
+                .set_subtree_effect(
                     node,
                     8,
                     &[1, 2, 3, 4],
@@ -357,7 +357,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
                 BlendMode::SourceOver,
             );
             scene
-                .set_content_effect(
+                .set_subtree_effect(
                     child,
                     9,
                     &[1, 2, 3, 4],
@@ -366,7 +366,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
                 .unwrap();
             scene.render(&mut surface).unwrap();
             scene
-                .set_content_effect(node, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+                .set_subtree_effect(node, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
                 .unwrap();
             scene.render(&mut surface).unwrap();
             let expected_damage = if mode == BlendMode::Multiply {

@@ -115,7 +115,7 @@ fn combined_text_effects_draw_each_glyph_once() {
         let keys = vec![10; glyph_count];
         let text = scene.add_text(Glyphs::new(&keys), None, options()).unwrap();
         scene
-            .set_content_effect(text, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+            .set_subtree_effect(text, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
             .unwrap();
         scene
             .set_backdrop_effect(text, 9, &[1, 2, 3, 4], BackdropEffectConfig::default())
@@ -204,7 +204,7 @@ fn text_replacement_preserves_inherited_and_explicit_effects() {
             scene.render(&mut surface).unwrap();
             assert_eq!(surface.resource().effects, [expected_effect_id; 2]);
             match config {
-                EffectConfig::Content(_) => scene.remove_content_effect(parent),
+                EffectConfig::Content(_) => scene.remove_subtree_effect(parent),
                 EffectConfig::Backdrop(_) => scene.remove_backdrop_effect(parent),
                 EffectConfig::ShapeMask(_) => scene.remove_shape_mask_effect(parent),
             }
@@ -323,7 +323,7 @@ fn ordinary_replacement_removes_only_text_owned_glyphs() {
             .unwrap();
         let nested_glyphs = glyph_ids(&scene, nested_text);
         scene
-            .set_content_effect(text, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+            .set_subtree_effect(text, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
             .unwrap();
         scene
             .set_shape_mask_effect(text, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
@@ -398,7 +398,7 @@ fn text_effects_apply_to_each_glyph_and_survive_empty_replacements() {
     let mut scene = scene();
     let text = scene.add_text(Glyphs::new(&[]), None, options()).unwrap();
     scene
-        .set_content_effect(text, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(text, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
         .unwrap();
     scene
         .set_shape_mask_effect(text, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
@@ -426,12 +426,12 @@ fn text_effects_apply_to_each_glyph_and_survive_empty_replacements() {
     }
     let glyphs = glyph_ids(&scene, text);
     scene
-        .set_content_effect(text, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(text, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
         .unwrap();
     scene
         .set_backdrop_effect(text, 9, &[1, 2, 3, 4], BackdropEffectConfig::default())
         .unwrap();
-    scene.remove_content_effect(text);
+    scene.remove_subtree_effect(text);
     scene.remove_backdrop_effect(text);
     scene.remove_shape_mask_effect(text);
     for id in glyphs {

@@ -530,7 +530,7 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
         )
         .unwrap();
     scene
-        .set_content_effect(shape_id, 9_201, &[], ContentEffectConfig::default())
+        .set_subtree_effect(shape_id, 9_201, &[], ContentEffectConfig::default())
         .unwrap();
 
     let mut pixel_buffer = Vec::new();
@@ -2140,7 +2140,7 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
         )
         .unwrap();
     scene
-        .set_content_effect(group, effect_id, &[], ContentEffectConfig::default())
+        .set_subtree_effect(group, effect_id, &[], ContentEffectConfig::default())
         .unwrap();
     scene
         .add_shape(
