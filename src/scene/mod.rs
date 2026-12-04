@@ -164,10 +164,10 @@ impl<B: RenderBackend> Scene<B> {
         self.state.remove_shape(cache_key);
     }
 
-    /// Adds a structural group. Doesn't draw or clip anything by itself, but can carry effects.
-    /// Use [`Scene::set_backdrop_effect`]/[`Scene::set_shape_mask_effect`]/[`Scene::set_content_effect`]
-    /// The effects will be applied to a whole group; Individual group members can override the
-    /// effect set that way by calling the same methods on individual nodes.
+    /// Adds a structural group. Doesn't draw or clip anything by itself, but will propagate effects
+    /// set to it to all its descendants. Individual group members can override effects. If you are
+    /// looking for an effect over the composited result of a subtree, set it on the root of the
+    /// subtree, not on the group itself. Groups are purely structural for convenience.
     /// Individual member overrides survive changes to or removal of the group's effect.
     /// The group fill is inherited by descendants without an explicit fill. Its paint transform
     /// applies only to that inherited fill. Invalid local-gradient paint transforms are rejected.
