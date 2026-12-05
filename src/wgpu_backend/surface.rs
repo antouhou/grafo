@@ -67,7 +67,7 @@ impl WgpuSurfaceState {
             );
         } else if self.display_settings.hdr_headroom != settings.hdr_headroom {
             self.presentation
-                .update_tone_mapping(&self.context.queue, settings.hdr_headroom);
+                .update_hdr_headroom(&self.context.queue, settings.hdr_headroom);
         }
         self.display_settings = settings;
     }

@@ -3,7 +3,6 @@ use crate::core::UnsignedPhysicalRect;
 use crate::render_backend::render_target::{
     CompressionCurve, SurfaceColorSpace, SurfaceFormat, DEFAULT_REFERENCE_WHITE_NITS,
 };
-use bytemuck::{Pod, Zeroable};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{
     Backend, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout,
@@ -17,13 +16,6 @@ use wgpu::{
     TextureSampleType, TextureUsages, TextureView, TextureViewDescriptor, TextureViewDimension,
     VertexState,
 };
-
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-struct SurfaceToneMappingParameters {
-    headroom: f32,
-    padding: [u32; 3],
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct OutputColorFormat {
@@ -197,7 +189,7 @@ fn create_output_pipeline(
 pub(super) struct RetainedOutputResources {
     shader: ShaderModule,
     texture_layout: BindGroupLayout,
-    tone_mapping_layout: BindGroupLayout,
+    hdr_headroom_layout: BindGroupLayout,
     presentation_layout: PipelineLayout,
 }
 
@@ -227,8 +219,8 @@ impl RetainedOutputResources {
                 count: None,
             }],
         });
-        let tone_mapping_layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
-            label: Some("surface_tone_mapping"),
+        let hdr_headroom_layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+            label: Some("surface_hdr_headroom"),
             entries: &[BindGroupLayoutEntry {
                 binding: 0,
                 visibility: ShaderStages::FRAGMENT,
@@ -242,13 +234,13 @@ impl RetainedOutputResources {
         });
         let presentation_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("present_retained_output"),
-            bind_group_layouts: &[Some(&texture_layout), Some(&tone_mapping_layout)],
+            bind_group_layouts: &[Some(&texture_layout), Some(&hdr_headroom_layout)],
             immediate_size: 0,
         });
         Self {
             shader,
             texture_layout,
-            tone_mapping_layout,
+            hdr_headroom_layout,
             presentation_layout,
         }
     }
@@ -332,8 +324,8 @@ pub(super) struct SurfacePresentation {
     present_pipeline: RenderPipeline,
     dirty_region_overlay_pipeline: RenderPipeline,
     has_compression: bool,
-    tone_mapping_buffer: Buffer,
-    tone_mapping_binding: BindGroup,
+    hdr_headroom_buffer: Buffer,
+    hdr_headroom_binding: BindGroup,
 }
 
 impl SurfacePresentation {
@@ -361,45 +353,35 @@ impl SurfacePresentation {
             None,
             Some(&resources.presentation_layout),
         );
-        let parameters = SurfaceToneMappingParameters {
-            headroom: hdr_headroom.unwrap_or(0.0),
-            padding: [0; 3],
-        };
-        let tone_mapping_buffer = device.create_buffer_init(&BufferInitDescriptor {
-            label: Some("surface_tone_mapping"),
-            contents: bytemuck::bytes_of(&parameters),
+        let headroom = hdr_headroom.unwrap_or(0.0);
+        let hdr_headroom_buffer = device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("surface_hdr_headroom"),
+            contents: bytemuck::bytes_of(&headroom),
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
         });
-        let tone_mapping_binding = device.create_bind_group(&BindGroupDescriptor {
-            label: Some("surface_tone_mapping"),
-            layout: &resources.tone_mapping_layout,
+        let hdr_headroom_binding = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("surface_hdr_headroom"),
+            layout: &resources.hdr_headroom_layout,
             entries: &[BindGroupEntry {
                 binding: 0,
-                resource: tone_mapping_buffer.as_entire_binding(),
+                resource: hdr_headroom_buffer.as_entire_binding(),
             }],
         });
         Self {
             present_pipeline,
             dirty_region_overlay_pipeline,
             has_compression: output_format.has_compression(),
-            tone_mapping_buffer,
-            tone_mapping_binding,
+            hdr_headroom_buffer,
+            hdr_headroom_binding,
         }
     }
 
-    pub fn update_tone_mapping(&self, queue: &Queue, headroom: Option<f32>) {
+    pub fn update_hdr_headroom(&self, queue: &Queue, headroom: Option<f32>) {
         if !self.has_compression {
             return;
         }
-        let parameters = SurfaceToneMappingParameters {
-            headroom: headroom.unwrap_or(0.0),
-            padding: [0; 3],
-        };
-        queue.write_buffer(
-            &self.tone_mapping_buffer,
-            0,
-            bytemuck::bytes_of(&parameters),
-        );
+        let headroom = headroom.unwrap_or(0.0);
+        queue.write_buffer(&self.hdr_headroom_buffer, 0, bytemuck::bytes_of(&headroom));
     }
 
     /// Copies the clean scene to the disposable output.
@@ -428,7 +410,7 @@ impl SurfacePresentation {
         });
         pass.set_pipeline(&self.present_pipeline);
         pass.set_bind_group(0, &retained.present_binding, &[]);
-        pass.set_bind_group(1, &self.tone_mapping_binding, &[]);
+        pass.set_bind_group(1, &self.hdr_headroom_binding, &[]);
         pass.draw(0..3, 0..1);
         if let Some(scissor) = overlay {
             targets::set_scissor(&mut pass, scissor);

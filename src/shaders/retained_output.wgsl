@@ -12,7 +12,7 @@ fn fs_clear() -> @location(0) vec4<f32> {
 }
 
 @group(0) @binding(0) var retained_image: texture_2d<f32>;
-@group(1) @binding(0) var<uniform> tone_mapping_headroom: f32;
+@group(1) @binding(0) var<uniform> hdr_headroom: f32;
 
 override linear_output: bool = false;
 override has_compression: bool = false;
@@ -101,16 +101,16 @@ fn srgb_to_linear(encoded: vec3<f32>) -> vec3<f32> {
 }
 
 fn compress_surface_rgb(color: vec3<f32>) -> vec3<f32> {
-    let normalized = color / tone_mapping_headroom;
+    let normalized = color / hdr_headroom;
     if use_reinhard_compression {
-        return tone_mapping_headroom * reinhard_compression(normalized);
+        return hdr_headroom * reinhard_compression(normalized);
     }
-    return tone_mapping_headroom * khronos_pbr_neutral_compression(normalized);
+    return hdr_headroom * khronos_pbr_neutral_compression(normalized);
 }
 
 fn surface_color(color: vec4<f32>) -> vec4<f32> {
     var rgb = color.rgb;
-    let should_compress = has_compression && tone_mapping_headroom > 0.0;
+    let should_compress = has_compression && hdr_headroom > 0.0;
     let premultiply_encoded = premultiplied_alpha && !linear_output && color.a < 1.0;
     let unpremultiply = color.a < 1.0
         && (straight_alpha || premultiply_encoded || (should_compress && premultiplied_alpha));
