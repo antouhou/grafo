@@ -1,9 +1,10 @@
 use super::BackendCreationError;
 use crate::render_backend::render_target::{
     ReferenceWhite, SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat,
+    DEFAULT_REFERENCE_WHITE_NITS,
 };
 use wgpu::{
-    SurfaceCapabilities, SurfaceColorSpace as WgpuSurfaceColorSpace,
+    DisplayHdrInfo, SurfaceCapabilities, SurfaceColorSpace as WgpuSurfaceColorSpace,
     TextureFormat as WgpuTextureFormat,
 };
 
@@ -32,6 +33,43 @@ const PREFERRED_HDR_COLOR_SPACES: [SurfaceColorSpace; 5] = [
     SurfaceColorSpace::Bt2100Pq(ReferenceWhite::Auto),
     SurfaceColorSpace::Bt2100Hlg(ReferenceWhite::Auto),
 ];
+
+fn display_sdr_white_nits(display_hdr_info: &DisplayHdrInfo) -> f32 {
+    display_hdr_info
+        .luminance
+        .and_then(|luminance| luminance.sdr_white_nits)
+        .filter(|white| white.is_finite() && *white > 0.0)
+        .unwrap_or(DEFAULT_REFERENCE_WHITE_NITS)
+}
+
+pub(super) fn resolve_reference_white(
+    mut color_space: SurfaceColorSpace,
+    display_hdr_info: &DisplayHdrInfo,
+) -> SurfaceColorSpace {
+    if let SurfaceColorSpace::Bt2100Pq(reference_white @ ReferenceWhite::Auto)
+    | SurfaceColorSpace::Bt2100Hlg(reference_white @ ReferenceWhite::Auto) = &mut color_space
+    {
+        *reference_white =
+            ReferenceWhite::ExactReferenceNits(display_sdr_white_nits(display_hdr_info));
+    }
+    color_space
+}
+
+pub(super) fn automatic_hdr_headroom(
+    color_space: SurfaceColorSpace,
+    display_hdr_info: &DisplayHdrInfo,
+) -> Option<f32> {
+    let headroom = display_hdr_info.tone_map_headroom()?;
+    let headroom = match color_space {
+        SurfaceColorSpace::Bt2100Pq(ReferenceWhite::ExactReferenceNits(reference_white_nits))
+        | SurfaceColorSpace::Bt2100Hlg(ReferenceWhite::ExactReferenceNits(reference_white_nits)) => {
+            (f64::from(headroom) * f64::from(display_sdr_white_nits(display_hdr_info))
+                / f64::from(reference_white_nits)) as f32
+        }
+        _ => headroom,
+    };
+    (headroom.is_finite() && headroom > 0.0).then_some(headroom)
+}
 
 pub(super) fn render_format_for_surface(format: SurfaceFormat) -> WgpuTextureFormat {
     // P3 colors can lie outside the linear sRGB range of a UNORM intermediate.

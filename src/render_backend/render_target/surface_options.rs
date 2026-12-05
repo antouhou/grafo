@@ -18,7 +18,7 @@ pub enum ToneMapping {
     /// auto compression will be ignored and colors will be passed to the output as is.
     #[default]
     None,
-    /// Use the display's available HDR headroom.
+    /// Use the display's available HDR headroom relative to the output's reference white.
     Auto,
     /// Use the supplied target headroom independently of display brightness information.
     Explicit {

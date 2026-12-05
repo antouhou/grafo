@@ -1,4 +1,5 @@
 use super::execution::targets::{self, RegionClear};
+use super::surface_format::{automatic_hdr_headroom, resolve_reference_white};
 use crate::core::UnsignedPhysicalRect;
 use crate::render_backend::render_target::{
     CompressionCurve, ReferenceWhite, SurfaceColorSpace, SurfaceFormat,
@@ -10,13 +11,13 @@ use wgpu::{
     Adapter, Backend, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout,
     BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingResource, BindingType, Buffer,
     BufferBindingType, BufferUsages, Color, ColorTargetState, ColorWrites, CommandEncoder,
-    CompareFunction, CompositeAlphaMode, DepthStencilState, Device, Extent3d, FragmentState,
-    LoadOp, MultisampleState, Operations, PipelineCompilationOptions, PipelineLayout,
-    PipelineLayoutDescriptor, Queue, RenderPassColorAttachment, RenderPassDescriptor,
-    RenderPipeline, RenderPipelineDescriptor, ShaderModule, ShaderModuleDescriptor, ShaderSource,
-    ShaderStages, StoreOp, Surface as WgpuSurface, Texture, TextureDescriptor, TextureDimension,
-    TextureFormat, TextureSampleType, TextureUsages, TextureView, TextureViewDescriptor,
-    TextureViewDimension, VertexState,
+    CompareFunction, CompositeAlphaMode, DepthStencilState, Device, DisplayHdrInfo, Extent3d,
+    FragmentState, LoadOp, MultisampleState, Operations, PipelineCompilationOptions,
+    PipelineLayout, PipelineLayoutDescriptor, Queue, RenderPassColorAttachment,
+    RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor, ShaderModule,
+    ShaderModuleDescriptor, ShaderSource, ShaderStages, StoreOp, Surface as WgpuSurface, Texture,
+    TextureDescriptor, TextureDimension, TextureFormat, TextureSampleType, TextureUsages,
+    TextureView, TextureViewDescriptor, TextureViewDimension, VertexState,
 };
 
 #[repr(C)]
@@ -42,18 +43,13 @@ impl OutputColorFormat {
         alpha_mode: CompositeAlphaMode,
         surface_auto_compression: Option<CompressionCurve>,
     ) -> Self {
-        let mut color_space = format.color_space;
-        if let SurfaceColorSpace::Bt2100Pq(reference_white @ ReferenceWhite::Auto)
-        | SurfaceColorSpace::Bt2100Hlg(reference_white @ ReferenceWhite::Auto) = &mut color_space
-        {
-            let reference_white_nits = surface
-                .display_hdr_info(adapter)
-                .luminance
-                .and_then(|luminance| luminance.sdr_white_nits)
-                .filter(|white| white.is_finite() && *white > 0.0)
-                .unwrap_or(DEFAULT_REFERENCE_WHITE_NITS);
-            *reference_white = ReferenceWhite::ExactReferenceNits(reference_white_nits);
-        }
+        let color_space = match format.color_space {
+            SurfaceColorSpace::Bt2100Pq(ReferenceWhite::Auto)
+            | SurfaceColorSpace::Bt2100Hlg(ReferenceWhite::Auto) => {
+                resolve_reference_white(format.color_space, &surface.display_hdr_info(adapter))
+            }
+            color_space => color_space,
+        };
         let alpha_mode = match (adapter.get_info().backend, alpha_mode) {
             // wgpu 30.0.2 advertises PostMultiplied for nonopaque CAMetalLayers.
             (Backend::Metal, CompositeAlphaMode::PostMultiplied) => {
@@ -347,6 +343,7 @@ pub(super) struct SurfacePresentation {
     present_pipeline: RenderPipeline,
     dirty_region_overlay_pipeline: RenderPipeline,
     has_compression: bool,
+    color_space: SurfaceColorSpace,
     tone_mapping_buffer: Buffer,
     tone_mapping_binding: BindGroup,
 }
@@ -392,6 +389,7 @@ impl SurfacePresentation {
             present_pipeline,
             dirty_region_overlay_pipeline,
             has_compression: output_format.has_compression(),
+            color_space: output_format.color_space,
             tone_mapping_buffer,
             tone_mapping_binding,
         }
@@ -399,6 +397,10 @@ impl SurfacePresentation {
 
     pub fn has_compression(&self) -> bool {
         self.has_compression
+    }
+
+    pub fn automatic_hdr_headroom(&self, display_hdr_info: &DisplayHdrInfo) -> Option<f32> {
+        automatic_hdr_headroom(self.color_space, display_hdr_info)
     }
 
     pub fn update_tone_mapping(&self, queue: &Queue, headroom: Option<f32>) {

@@ -48,11 +48,12 @@ impl WgpuSurfaceState {
             ToneMapping::Explicit {
                 targeted_hdr_headroom,
             } => targeted_hdr_headroom,
-            ToneMapping::Auto => self
-                .surface
-                .as_ref()?
-                .display_hdr_info(&self.context.adapter)
-                .tone_map_headroom()?,
+            ToneMapping::Auto => self.presentation.automatic_hdr_headroom(
+                &self
+                    .surface
+                    .as_ref()?
+                    .display_hdr_info(&self.context.adapter),
+            )?,
         };
         (headroom.is_finite() && headroom > 0.0).then_some(headroom)
     }
