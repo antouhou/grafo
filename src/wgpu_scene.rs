@@ -33,6 +33,7 @@ impl SceneContext<Arc<WgpuContext>> {
     /// Creates a context and its first surface on an adapter that can present to the target.
     /// Pass the display that owns the target, such as `event_loop.owned_display_handle()` with winit.
     /// Set `options.transparent` when the native window is configured for compositor transparency.
+    /// **IMPORTANT!** On macOS(Metal), call from the main thread to resolve automatic display settings.
     pub async fn try_new_with_surface(
         display: impl WgpuHasDisplayHandle,
         target: impl Into<SurfaceTarget<'static>>,
@@ -55,6 +56,7 @@ impl Surface {
     /// Creates a surface for a window, canvas, or other supported target.
     /// Render to it with a scene that uses the same context.
     /// Set `options.transparent` when the native window is configured for compositor transparency.
+    /// **IMPORTANT!** On macOS(Metal), call from the main thread to resolve automatic display settings.
     pub fn new(
         context: &SceneContext<Arc<WgpuContext>>,
         target: impl Into<SurfaceTarget<'static>>,
@@ -81,26 +83,31 @@ impl Surface {
         self.resource().tone_mapping()
     }
 
-    /// Returns the explicit target or the display's current headroom hint as a linear multiplier.
+    /// Returns the stored target headroom as a linear multiplier of reference white.
     /// `1.0` means reference white and `2.0` means twice reference white.
     /// Returns `None` when no target is selected or finite, positive headroom is unavailable.
-    /// Automatic headroom is relative to the display's current SDR white.
-    /// On Metal, call this from the main thread to obtain an automatic hint.
+    /// Automatic values come from initialization or the last display refresh.
+    /// PQ and HLG use the resolved output reference white. Other color spaces use SDR white.
+    /// Displays reporting only relative headroom use 203 nits for PQ and HLG conversion, which is
+    /// the default value on macOS/Android.
     pub fn hdr_headroom(&self) -> Option<f32> {
         self.resource().hdr_headroom()
     }
 
-    /// Refreshes automatic PQ or HLG reference white from the current display.
+    /// Refreshes automatic reference white and hdr headroom from the current display.
     /// Call after the window changes displays or display luminance settings change.
-    /// The next presentation uses the queried value, or 203 nits if unavailable.
-    /// Does nothing for other color-space or reference-white settings.
-    pub fn refresh_reference_white(&mut self) -> Result<(), SurfaceError> {
-        self.resource_mut().refresh_reference_white()
+    /// Explicit settings are preserved. Unavailable automatic white uses 203 nits, which is the
+    /// default on macOS/Android. Unavailable automatic headroom disables automatic surface compression -
+    /// the colors will be passed to the surface fully uncompressed.
+    /// **IMPORTANT!** On macOS(Metal), call from the main thread. The next render uses the refreshed values.
+    pub fn refresh_display_info(&mut self) -> Result<(), SurfaceError> {
+        self.resource_mut().refresh_display_info()
     }
 
     /// Changes the surface format selection policy.
     /// Validates against current capabilities and applies changes on the next render.
     /// An error preserves the previous policy and format.
+    /// **IMPORTANT!** On macOS(Metal) Metal, call from the main thread to resolve automatic display settings.
     pub fn set_format(
         &mut self,
         format_config: SurfaceFormatConfig,

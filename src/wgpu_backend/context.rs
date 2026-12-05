@@ -1,10 +1,8 @@
 use super::retained_output::{OutputColorFormat, RetainedOutputResources, SurfacePresentation};
-use super::surface_format::select_surface_format;
+use super::surface_format::{resolve_surface_display_settings, surface_format_settings};
 use super::texture_manager::WgpuTextureManager;
 use super::{SurfaceError, WgpuBackend, WgpuBackendError, WgpuContext, WgpuSurfaceState};
-use crate::render_backend::render_target::{
-    Surface, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions,
-};
+use crate::render_backend::render_target::{Surface, SurfaceFormatConfig, SurfaceOptions};
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::render_backend::RenderContext;
 use std::sync::{
@@ -16,9 +14,9 @@ use wgpu::rwh::HandleError;
 #[cfg(feature = "performance_measurement")]
 use wgpu::Features;
 use wgpu::{
-    Adapter, Backends, CompositeAlphaMode, Device, DeviceDescriptor, DeviceType, DownlevelFlags,
-    Instance, Limits, PowerPreference, Queue, RequestAdapterOptions, Surface as WgpuSurface,
-    SurfaceTarget, TextureFormat, TextureUsages,
+    Adapter, Backends, CompositeAlphaMode, Device, DeviceDescriptor, DeviceType, DisplayHdrInfo,
+    DownlevelFlags, Instance, Limits, PowerPreference, Queue, RequestAdapterOptions,
+    Surface as WgpuSurface, SurfaceTarget, TextureFormat, TextureUsages,
 };
 
 fn pick_alpha_mode(alpha_modes: &[CompositeAlphaMode], transparent: bool) -> CompositeAlphaMode {
@@ -74,7 +72,7 @@ pub enum BackendCreationError {
     Surface(#[from] SurfaceError),
     /// The requested texture format and color space are unavailable for this surface.
     #[error("Surface format is unavailable: {0:?}")]
-    SurfaceFormatUnavailable(SurfaceFormat),
+    SurfaceFormatUnavailable(SurfaceFormatConfig),
     /// The context's adapter cannot render to the provided surface.
     #[error("The scene context adapter does not support the provided surface")]
     UnsupportedSurface,
@@ -92,7 +90,7 @@ async fn open_render_device(
     format_config: SurfaceFormatConfig,
 ) -> Result<(Device, Queue), BackendCreationError> {
     if let Some(surface) = surface {
-        select_surface_format(&surface.get_capabilities(adapter), format_config)?;
+        surface_format_settings(&surface.get_capabilities(adapter), format_config)?;
     }
     let descriptor = DeviceDescriptor {
         required_limits: Limits {
@@ -225,7 +223,18 @@ impl WgpuContext {
         options: SurfaceOptions,
     ) -> Result<Surface<WgpuSurfaceState>, BackendCreationError> {
         let capabilities = surface.get_capabilities(&self.adapter);
-        let format = select_surface_format(&capabilities, options.format_config)?;
+        let format_settings = surface_format_settings(&capabilities, options.format_config)?;
+        let display_hdr_info = if format_settings.needs_display_info(options.tone_mapping) {
+            surface.display_hdr_info(&self.adapter)
+        } else {
+            DisplayHdrInfo::default()
+        };
+        let display_settings = resolve_surface_display_settings(
+            format_settings,
+            options.tone_mapping,
+            &display_hdr_info,
+        );
+        let format = display_settings.format;
         let configuration = wgpu::SurfaceConfiguration {
             usage: TextureUsages::RENDER_ATTACHMENT,
             color_space: format.color_space.into(),
@@ -245,12 +254,12 @@ impl WgpuContext {
             &self.device,
             &self.retained_output_resources,
             OutputColorFormat::for_surface(
-                &surface,
-                &self.adapter,
                 format,
                 configuration.alpha_mode,
+                self.adapter.get_info().backend,
                 options.surface_auto_compression,
             ),
+            display_settings.hdr_headroom,
         );
         Ok(Surface::from_resource(
             WgpuSurfaceState {
@@ -262,7 +271,8 @@ impl WgpuContext {
                 format_config: options.format_config,
                 tone_mapping: options.tone_mapping,
                 surface_auto_compression: options.surface_auto_compression,
-                format,
+                format_settings,
+                display_settings,
             },
             physical_size,
             options.vsync,

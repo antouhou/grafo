@@ -23,15 +23,35 @@ pub enum TextureFormat {
 
 /// Reference-white selection for BT.2100 PQ and HLG surface output.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub enum ReferenceWhite {
+pub enum ReferenceWhiteConfig {
     /// Query the display's SDR white when the surface is created or its format changes.
     /// Uses the default value of 203 nits when it is unavailable - it's the default reference value
     /// of macOS/Android.
-    /// Call `Surface::refresh_reference_white` to query again after a display change.
+    /// Call `Surface::refresh_display_info` to query again after a display change.
     #[default]
     Auto,
     /// Use this reference-white luminance in nits. Must be finite and positive.
-    ExactReferenceNits(f32),
+    ExactNits(f32),
+}
+
+/// Requested presentation color space and reference-white selection.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SurfaceColorSpaceConfig {
+    /// Standard dynamic range with sRGB primaries and sRGB encoding.
+    Srgb,
+    /// Standard dynamic range with Display P3 primaries and sRGB encoding.
+    DisplayP3,
+    /// Extended dynamic range with sRGB primaries and linear encoding, also called scRGB.
+    ExtendedSrgbLinear,
+    /// Extended dynamic range with sRGB primaries and extended sRGB encoding.
+    ExtendedSrgb,
+    /// Extended dynamic range with Display P3 primaries and extended sRGB encoding.
+    ExtendedDisplayP3,
+    /// High dynamic range with BT.2020 primaries and perceptual quantization encoding.
+    Bt2100Pq(ReferenceWhiteConfig),
+    /// High dynamic range with BT.2020 primaries and hybrid log-gamma encoding.
+    /// Uses a 1000-nit nominal peak and system gamma 1.2.
+    Bt2100Hlg(ReferenceWhiteConfig),
 }
 
 /// How the presentation system interprets a surface texture's RGB values.
@@ -48,13 +68,13 @@ pub enum SurfaceColorSpace {
     /// Extended dynamic range with Display P3 primaries and extended sRGB encoding.
     ExtendedDisplayP3,
     /// High dynamic range with BT.2020 primaries and perceptual quantization encoding.
-    Bt2100Pq(ReferenceWhite),
+    Bt2100Pq { reference_white_nits: f32 },
     /// High dynamic range with BT.2020 primaries and hybrid log-gamma encoding.
     /// Uses a 1000-nit nominal peak and system gamma 1.2.
-    Bt2100Hlg(ReferenceWhite),
+    Bt2100Hlg { reference_white_nits: f32 },
 }
 
-/// A surface texture format and presentation color-space settings.
+/// A selected surface texture format and resolved presentation color space.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SurfaceFormat {
     pub texture_format: TextureFormat,
@@ -72,5 +92,8 @@ pub enum SurfaceFormatConfig {
     AutoHdr,
     /// Use the specified texture format and color space.
     /// Returns an error if the pair is unavailable for the surface.
-    Exact(SurfaceFormat),
+    Exact {
+        texture_format: TextureFormat,
+        color_space: SurfaceColorSpaceConfig,
+    },
 }

@@ -4,7 +4,8 @@ use super::PixelBufferError;
 pub use pixels::{PixelFormat, PixelLayout, Pixmap, PixmapMut};
 pub(crate) use surface_format::DEFAULT_REFERENCE_WHITE_NITS;
 pub use surface_format::{
-    ReferenceWhite, SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat,
+    ReferenceWhiteConfig, SurfaceColorSpace, SurfaceColorSpaceConfig, SurfaceFormat,
+    SurfaceFormatConfig, TextureFormat,
 };
 pub use surface_options::{CompressionCurve, SurfaceOptions, ToneMapping};
 use thiserror::Error;

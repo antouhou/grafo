@@ -216,12 +216,6 @@ impl WgpuBackend {
             });
         let overlay = root_scissor.filter(|_| self.is_dirty_region_overlay_enabled);
         let resource = surface.resource();
-        if resource.presentation.has_compression() {
-            let headroom = resource.hdr_headroom();
-            resource
-                .presentation
-                .update_tone_mapping(&self.queue, headroom);
-        }
         resource
             .presentation
             .present(&mut encoder, retained, &output_texture_view, overlay);
