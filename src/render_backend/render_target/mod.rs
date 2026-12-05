@@ -7,7 +7,7 @@ pub use surface_format::{
     ReferenceWhiteConfig, SurfaceColorSpace, SurfaceColorSpaceConfig, SurfaceFormat,
     SurfaceFormatConfig, TextureFormat,
 };
-pub use surface_options::{CompressionCurve, SurfaceOptions, ToneMapping};
+pub use surface_options::{CompressionCurve, HdrHeadroomConfig, SurfaceOptions};
 use thiserror::Error;
 
 mod pixels;

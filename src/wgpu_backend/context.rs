@@ -224,14 +224,14 @@ impl WgpuContext {
     ) -> Result<Surface<WgpuSurfaceState>, BackendCreationError> {
         let capabilities = surface.get_capabilities(&self.adapter);
         let format_settings = surface_format_settings(&capabilities, options.format_config)?;
-        let display_hdr_info = if format_settings.needs_display_info(options.tone_mapping) {
+        let display_hdr_info = if format_settings.needs_display_info(options.hdr_headroom_config) {
             surface.display_hdr_info(&self.adapter)
         } else {
             DisplayHdrInfo::default()
         };
         let display_settings = resolve_surface_display_settings(
             format_settings,
-            options.tone_mapping,
+            options.hdr_headroom_config,
             &display_hdr_info,
         );
         let format = display_settings.format;
@@ -269,7 +269,7 @@ impl WgpuContext {
                 context: Arc::clone(self),
                 transparent: options.transparent,
                 format_config: options.format_config,
-                tone_mapping: options.tone_mapping,
+                hdr_headroom_config: options.hdr_headroom_config,
                 surface_auto_compression: options.surface_auto_compression,
                 format_settings,
                 display_settings,

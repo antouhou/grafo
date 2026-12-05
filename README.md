@@ -77,7 +77,7 @@ Use `surface.resize(size)` to resize it and `surface.set_vsync(enabled)` to chan
 `render` borrows the target and uses its dimensions.
 
 `SurfaceOptions` defaults to vsync enabled, opaque output, automatic SDR format selection,
-and `ToneMapping::None`.
+and `HdrHeadroomConfig::None`.
 
 To render without a window, create a context with `SceneContext::try_new()` and pass it to the scene.
 `Pixmap` owns the output buffer and `PixmapMut` borrows a slice.

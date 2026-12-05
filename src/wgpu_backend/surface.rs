@@ -7,8 +7,8 @@ use super::{BackendCreationError, SurfaceError, WgpuBackend, WgpuBackendError, W
 use crate::core::util::to_logical;
 use crate::core::Viewport;
 use crate::render_backend::render_target::{
-    CompressionCurve, RenderTargetError, Surface, SurfaceFormat, SurfaceFormatConfig,
-    SurfaceOptions, ToneMapping,
+    CompressionCurve, HdrHeadroomConfig, RenderTargetError, Surface, SurfaceFormat,
+    SurfaceFormatConfig, SurfaceOptions,
 };
 use crate::wgpu_backend::pipeline::{create_and_depth_texture, create_msaa_color_texture};
 use std::sync::Arc;
@@ -25,7 +25,7 @@ pub struct WgpuSurfaceState {
     pub(super) context: Arc<WgpuContext>,
     pub(super) transparent: bool,
     pub(super) format_config: SurfaceFormatConfig,
-    pub(super) tone_mapping: ToneMapping,
+    pub(super) hdr_headroom_config: HdrHeadroomConfig,
     pub(super) surface_auto_compression: Option<CompressionCurve>,
     pub(super) format_settings: SurfaceFormatSettings,
     pub(super) display_settings: SurfaceDisplaySettings,
@@ -44,8 +44,8 @@ impl WgpuSurfaceState {
         self.display_settings.format
     }
 
-    pub(crate) fn tone_mapping(&self) -> ToneMapping {
-        self.tone_mapping
+    pub(crate) fn hdr_headroom_config(&self) -> HdrHeadroomConfig {
+        self.hdr_headroom_config
     }
 
     pub(crate) fn hdr_headroom(&self) -> Option<f32> {
@@ -73,13 +73,16 @@ impl WgpuSurfaceState {
     }
 
     pub(crate) fn refresh_display_info(&mut self) -> Result<(), SurfaceError> {
-        if !self.format_settings.needs_display_info(self.tone_mapping) {
+        if !self
+            .format_settings
+            .needs_display_info(self.hdr_headroom_config)
+        {
             return Ok(());
         }
         let display_hdr_info = self.handle()?.display_hdr_info(&self.context.adapter);
         let settings = resolve_surface_display_settings(
             self.format_settings,
-            self.tone_mapping,
+            self.hdr_headroom_config,
             &display_hdr_info,
         );
         self.apply_display_settings(settings);
@@ -97,13 +100,16 @@ impl WgpuSurfaceState {
             return Ok(false);
         }
 
-        let display_hdr_info = if format_settings.needs_display_info(self.tone_mapping) {
+        let display_hdr_info = if format_settings.needs_display_info(self.hdr_headroom_config) {
             self.handle()?.display_hdr_info(&self.context.adapter)
         } else {
             DisplayHdrInfo::default()
         };
-        let settings =
-            resolve_surface_display_settings(format_settings, self.tone_mapping, &display_hdr_info);
+        let settings = resolve_surface_display_settings(
+            format_settings,
+            self.hdr_headroom_config,
+            &display_hdr_info,
+        );
         let texture_format = settings.format.texture_format.into();
         let color_space = settings.format.color_space.into();
         let needs_configuration = self.configuration.format != texture_format
@@ -135,7 +141,7 @@ impl Surface<WgpuSurfaceState> {
                 vsync: self.vsync(),
                 transparent: resource.transparent,
                 format_config: resource.format_config,
-                tone_mapping: resource.tone_mapping,
+                hdr_headroom_config: resource.hdr_headroom_config,
                 surface_auto_compression: resource.surface_auto_compression,
             },
         )?;

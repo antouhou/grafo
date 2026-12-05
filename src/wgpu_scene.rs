@@ -4,7 +4,7 @@ use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::scene::{Scene, SceneContext};
 use crate::scene_state::SceneStateContext;
 use crate::wgpu_backend::{BackendCreationError, SurfaceError, WgpuBackend, WgpuContext};
-use crate::{Surface, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions, ToneMapping};
+use crate::{HdrHeadroomConfig, Surface, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions};
 use std::sync::Arc;
 use wgpu::wgt::WgpuHasDisplayHandle;
 use wgpu::{Instance, InstanceDescriptor, Surface as WgpuSurface, SurfaceTarget};
@@ -78,9 +78,9 @@ impl Surface {
         self.resource().format()
     }
 
-    /// Returns the requested tone mapping policy.
-    pub fn tone_mapping(&self) -> ToneMapping {
-        self.resource().tone_mapping()
+    /// Returns the requested HDR headroom configuration.
+    pub fn hdr_headroom_config(&self) -> HdrHeadroomConfig {
+        self.resource().hdr_headroom_config()
     }
 
     /// Returns the stored target headroom as a linear multiplier of reference white.

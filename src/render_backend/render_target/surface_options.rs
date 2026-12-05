@@ -10,10 +10,10 @@ pub enum CompressionCurve {
     KhronosPbrNeutral,
 }
 
-/// How to select the tone mapping target for a surface.
+/// How to configure the target HDR headroom for a surface.
 /// Independent of the surface's texture format and color space selection.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub enum ToneMapping {
+pub enum HdrHeadroomConfig {
     /// Do not select a target headroom. If surface auto compression is set while this is set to `None`,
     /// auto compression will be ignored and colors will be passed to the output as is.
     #[default]
@@ -37,8 +37,8 @@ pub struct SurfaceOptions {
     pub transparent: bool,
     /// Texture format and presentation color space selection. Defaults to automatic SDR.
     pub format_config: SurfaceFormatConfig,
-    /// Tone mapping target selection. Defaults to [`ToneMapping::None`].
-    pub tone_mapping: ToneMapping,
+    /// Target HDR headroom configuration. Defaults to [`HdrHeadroomConfig::None`].
+    pub hdr_headroom_config: HdrHeadroomConfig,
     /// Optional automatic tone map for the whole surface. Defaults to `None`.
     /// You can manually tone map individual subtrees using [`crate::Scene::set_subtree_effect`].
     /// Applies to HDR surface output when the selected target headroom is available.
@@ -53,7 +53,7 @@ impl Default for SurfaceOptions {
             vsync: true,
             transparent: false,
             format_config: SurfaceFormatConfig::default(),
-            tone_mapping: ToneMapping::default(),
+            hdr_headroom_config: HdrHeadroomConfig::default(),
             surface_auto_compression: None,
         }
     }
@@ -75,13 +75,13 @@ impl SurfaceOptions {
         self
     }
 
-    pub fn with_tone_mapping(mut self, tone_mapping: ToneMapping) -> Self {
-        self.tone_mapping = tone_mapping;
+    pub fn with_hdr_headroom_config(mut self, hdr_headroom_config: HdrHeadroomConfig) -> Self {
+        self.hdr_headroom_config = hdr_headroom_config;
         self
     }
 
     /// Sets the optional tone map for the whole HDR surface.
-    /// Requires nonnegative linear sRGB input and tone mapping set to a value or auto.
+    /// Requires nonnegative linear sRGB input and an automatic or explicit headroom target.
     pub fn with_automatic_compression(mut self, compression: Option<CompressionCurve>) -> Self {
         self.surface_auto_compression = compression;
         self

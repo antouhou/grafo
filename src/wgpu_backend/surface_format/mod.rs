@@ -1,7 +1,7 @@
 use super::BackendCreationError;
 use crate::render_backend::render_target::{
-    ReferenceWhiteConfig, SurfaceColorSpace, SurfaceColorSpaceConfig, SurfaceFormat,
-    SurfaceFormatConfig, TextureFormat, ToneMapping, DEFAULT_REFERENCE_WHITE_NITS,
+    HdrHeadroomConfig, ReferenceWhiteConfig, SurfaceColorSpace, SurfaceColorSpaceConfig,
+    SurfaceFormat, SurfaceFormatConfig, TextureFormat, DEFAULT_REFERENCE_WHITE_NITS,
 };
 use wgpu::{
     DisplayHdrInfo, SurfaceCapabilities, SurfaceColorSpace as WgpuSurfaceColorSpace,
@@ -43,8 +43,8 @@ pub(super) struct SurfaceFormatSettings {
 }
 
 impl SurfaceFormatSettings {
-    pub fn needs_display_info(self, tone_mapping: ToneMapping) -> bool {
-        tone_mapping == ToneMapping::Auto
+    pub fn needs_display_info(self, hdr_headroom_config: HdrHeadroomConfig) -> bool {
+        hdr_headroom_config == HdrHeadroomConfig::Auto
             || matches!(
                 self.color_space,
                 SurfaceColorSpaceConfig::Bt2100Pq(ReferenceWhiteConfig::Auto)
@@ -118,14 +118,14 @@ pub(super) fn automatic_hdr_headroom(
 
 pub(super) fn resolve_surface_display_settings(
     format_settings: SurfaceFormatSettings,
-    tone_mapping: ToneMapping,
+    hdr_headroom_config: HdrHeadroomConfig,
     display_hdr_info: &DisplayHdrInfo,
 ) -> SurfaceDisplaySettings {
     let color_space = resolve_surface_color_space(format_settings.color_space, display_hdr_info);
-    let hdr_headroom = match tone_mapping {
-        ToneMapping::None => None,
-        ToneMapping::Auto => automatic_hdr_headroom(color_space, display_hdr_info),
-        ToneMapping::Explicit {
+    let hdr_headroom = match hdr_headroom_config {
+        HdrHeadroomConfig::None => None,
+        HdrHeadroomConfig::Auto => automatic_hdr_headroom(color_space, display_hdr_info),
+        HdrHeadroomConfig::Explicit {
             targeted_hdr_headroom,
         } => (targeted_hdr_headroom.is_finite() && targeted_hdr_headroom > 0.0)
             .then_some(targeted_hdr_headroom),
