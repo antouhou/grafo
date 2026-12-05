@@ -1,19 +1,21 @@
 use super::execution::targets::{self, RegionClear};
 use crate::core::UnsignedPhysicalRect;
-use crate::render_backend::render_target::{CompressionCurve, SurfaceColorSpace, SurfaceFormat};
+use crate::render_backend::render_target::{
+    Bt2100Pq, CompressionCurve, SurfaceColorSpace, SurfaceFormat, DEFAULT_PQ_REFERENCE_NITS,
+};
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{
-    Backend, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout,
+    Adapter, Backend, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout,
     BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingResource, BindingType, Buffer,
     BufferBindingType, BufferUsages, Color, ColorTargetState, ColorWrites, CommandEncoder,
     CompareFunction, CompositeAlphaMode, DepthStencilState, Device, Extent3d, FragmentState,
     LoadOp, MultisampleState, Operations, PipelineCompilationOptions, PipelineLayout,
     PipelineLayoutDescriptor, Queue, RenderPassColorAttachment, RenderPassDescriptor,
     RenderPipeline, RenderPipelineDescriptor, ShaderModule, ShaderModuleDescriptor, ShaderSource,
-    ShaderStages, StoreOp, Texture, TextureDescriptor, TextureDimension, TextureFormat,
-    TextureSampleType, TextureUsages, TextureView, TextureViewDescriptor, TextureViewDimension,
-    VertexState,
+    ShaderStages, StoreOp, Surface as WgpuSurface, Texture, TextureDescriptor, TextureDimension,
+    TextureFormat, TextureSampleType, TextureUsages, TextureView, TextureViewDescriptor,
+    TextureViewDimension, VertexState,
 };
 
 #[repr(C)]
@@ -33,12 +35,25 @@ pub(super) struct OutputColorFormat {
 
 impl OutputColorFormat {
     pub fn for_surface(
+        surface: &WgpuSurface<'_>,
+        adapter: &Adapter,
         format: SurfaceFormat,
         alpha_mode: CompositeAlphaMode,
-        backend: Backend,
         surface_auto_compression: Option<CompressionCurve>,
     ) -> Self {
-        let alpha_mode = match (backend, alpha_mode) {
+        let color_space = match format.color_space {
+            SurfaceColorSpace::Bt2100Pq(Bt2100Pq::Auto) => {
+                let reference_white_nits = surface
+                    .display_hdr_info(adapter)
+                    .luminance
+                    .and_then(|luminance| luminance.sdr_white_nits)
+                    .filter(|white| white.is_finite() && *white > 0.0)
+                    .unwrap_or(DEFAULT_PQ_REFERENCE_NITS);
+                SurfaceColorSpace::Bt2100Pq(Bt2100Pq::ExactReferenceNits(reference_white_nits))
+            }
+            color_space => color_space,
+        };
+        let alpha_mode = match (adapter.get_info().backend, alpha_mode) {
             // wgpu 30.0.2 advertises PostMultiplied for nonopaque CAMetalLayers.
             (Backend::Metal, CompositeAlphaMode::PostMultiplied) => {
                 CompositeAlphaMode::PreMultiplied
@@ -51,7 +66,7 @@ impl OutputColorFormat {
         };
         Self {
             texture_format: format.texture_format.into(),
-            color_space: format.color_space,
+            color_space,
             alpha_mode,
             compression_curve: surface_auto_compression,
         }
@@ -150,7 +165,7 @@ fn create_output_pipeline(
                         "output_is_pq",
                         f64::from(matches!(
                             output_format.color_space,
-                            SurfaceColorSpace::Bt2100Pq { .. }
+                            SurfaceColorSpace::Bt2100Pq(_)
                         )),
                     ),
                     (
@@ -163,13 +178,14 @@ fn create_output_pipeline(
                     (
                         "reference_white_nits",
                         match output_format.color_space {
-                            SurfaceColorSpace::Bt2100Pq {
+                            // At this point, Auto should have been resolved to the OS supplied value or default
+                            SurfaceColorSpace::Bt2100Pq(Bt2100Pq::ExactReferenceNits(
                                 reference_white_nits,
-                            }
+                            ))
                             | SurfaceColorSpace::Bt2100Hlg {
                                 reference_white_nits,
                             } => f64::from(reference_white_nits),
-                            _ => 203.0,
+                            _ => f64::from(DEFAULT_PQ_REFERENCE_NITS),
                         },
                     ),
                 ],

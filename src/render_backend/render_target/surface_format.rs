@@ -1,5 +1,9 @@
 //! Surface texture formats and presentation color spaces.
 
+/// 203 is the default value used by macOS and Android. Windows usually supplies it
+/// via a system call.
+pub(crate) const DEFAULT_PQ_REFERENCE_NITS: f32 = 203.0;
+
 /// Channel storage and encoding for a surface texture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TextureFormat {
@@ -17,6 +21,19 @@ pub enum TextureFormat {
     Rgba16Float,
 }
 
+/// Reference-white selection for BT.2100 PQ surface output.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub enum Bt2100Pq {
+    /// Query the display's SDR white when the surface is created or its format changes.
+    /// Uses the default value of 203 nits when it is unavailable - it's the default reference value
+    /// of macOS/Android.
+    /// Call `Surface::refresh_reference_white` to query again after a display change.
+    #[default]
+    Auto,
+    /// Use this reference-white luminance in nits. Must be finite and positive.
+    ExactReferenceNits(f32),
+}
+
 /// How the presentation system interprets a surface texture's RGB values.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SurfaceColorSpace {
@@ -31,10 +48,7 @@ pub enum SurfaceColorSpace {
     /// Extended dynamic range with Display P3 primaries and extended sRGB encoding.
     ExtendedDisplayP3,
     /// High dynamic range with BT.2020 primaries and perceptual quantization encoding.
-    Bt2100Pq {
-        /// Luminance of linear RGB white in nits. Must be finite and positive.
-        reference_white_nits: f32,
-    },
+    Bt2100Pq(Bt2100Pq),
     /// High dynamic range with BT.2020 primaries and hybrid log-gamma encoding.
     /// Uses a 1000-nit nominal peak and system gamma 1.2.
     Bt2100Hlg {
@@ -43,7 +57,7 @@ pub enum SurfaceColorSpace {
     },
 }
 
-/// A concrete surface texture format and presentation color space.
+/// A surface texture format and presentation color-space settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SurfaceFormat {
     pub texture_format: TextureFormat,
@@ -57,7 +71,7 @@ pub enum SurfaceFormatConfig {
     #[default]
     AutoSdr,
     /// Choose a high dynamic range format. Falls back to [`Self::AutoSdr`] if none is available.
-    /// PQ and HLG use 203-nit reference white.
+    /// PQ uses automatic reference white; HLG uses 203-nit reference white.
     AutoHdr,
     /// Use the specified texture format and color space.
     /// Returns an error if the pair is unavailable for the surface.

@@ -1,6 +1,6 @@
 use super::BackendCreationError;
 use crate::render_backend::render_target::{
-    SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat,
+    Bt2100Pq, SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat,
 };
 use wgpu::{
     SurfaceCapabilities, SurfaceColorSpace as WgpuSurfaceColorSpace,
@@ -29,9 +29,7 @@ const PREFERRED_HDR_COLOR_SPACES: [SurfaceColorSpace; 5] = [
     SurfaceColorSpace::ExtendedSrgbLinear,
     SurfaceColorSpace::ExtendedSrgb,
     SurfaceColorSpace::ExtendedDisplayP3,
-    SurfaceColorSpace::Bt2100Pq {
-        reference_white_nits: 203.0,
-    },
+    SurfaceColorSpace::Bt2100Pq(Bt2100Pq::Auto),
     SurfaceColorSpace::Bt2100Hlg {
         reference_white_nits: 203.0,
     },
@@ -76,7 +74,7 @@ impl From<SurfaceColorSpace> for WgpuSurfaceColorSpace {
             SurfaceColorSpace::ExtendedSrgbLinear => Self::ExtendedSrgbLinear,
             SurfaceColorSpace::ExtendedSrgb => Self::ExtendedSrgb,
             SurfaceColorSpace::ExtendedDisplayP3 => Self::ExtendedDisplayP3,
-            SurfaceColorSpace::Bt2100Pq { .. } => Self::Bt2100Pq,
+            SurfaceColorSpace::Bt2100Pq(_) => Self::Bt2100Pq,
             SurfaceColorSpace::Bt2100Hlg { .. } => Self::Bt2100Hlg,
         }
     }
@@ -118,9 +116,7 @@ pub(super) fn select_surface_format(
 ) -> Result<SurfaceFormat, BackendCreationError> {
     match format_config {
         SurfaceFormatConfig::Exact(format) => {
-            if let SurfaceColorSpace::Bt2100Pq {
-                reference_white_nits,
-            }
+            if let SurfaceColorSpace::Bt2100Pq(Bt2100Pq::ExactReferenceNits(reference_white_nits))
             | SurfaceColorSpace::Bt2100Hlg {
                 reference_white_nits,
             } = format.color_space

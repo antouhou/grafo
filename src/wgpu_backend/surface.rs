@@ -4,8 +4,8 @@ use super::{BackendCreationError, SurfaceError, WgpuBackend, WgpuBackendError, W
 use crate::core::util::to_logical;
 use crate::core::Viewport;
 use crate::render_backend::render_target::{
-    CompressionCurve, RenderTargetError, Surface, SurfaceFormat, SurfaceFormatConfig,
-    SurfaceOptions, ToneMapping,
+    Bt2100Pq, CompressionCurve, RenderTargetError, Surface, SurfaceColorSpace, SurfaceFormat,
+    SurfaceFormatConfig, SurfaceOptions, ToneMapping,
 };
 use crate::wgpu_backend::pipeline::{create_and_depth_texture, create_msaa_color_texture};
 use std::sync::Arc;
@@ -57,6 +57,27 @@ impl WgpuSurfaceState {
         (headroom.is_finite() && headroom > 0.0).then_some(headroom)
     }
 
+    pub(crate) fn refresh_reference_white(&mut self) -> Result<(), SurfaceError> {
+        if !matches!(
+            self.format.color_space,
+            SurfaceColorSpace::Bt2100Pq(Bt2100Pq::Auto)
+        ) {
+            return Ok(());
+        }
+        self.presentation = SurfacePresentation::new(
+            &self.context.device,
+            &self.context.retained_output_resources,
+            OutputColorFormat::for_surface(
+                self.handle()?,
+                &self.context.adapter,
+                self.format,
+                self.configuration.alpha_mode,
+                self.surface_auto_compression,
+            ),
+        );
+        Ok(())
+    }
+
     pub(crate) fn set_format(
         &mut self,
         format_config: SurfaceFormatConfig,
@@ -75,9 +96,10 @@ impl WgpuSurfaceState {
             &self.context.device,
             &self.context.retained_output_resources,
             OutputColorFormat::for_surface(
+                self.handle()?,
+                &self.context.adapter,
                 format,
                 configuration.alpha_mode,
-                self.context.adapter.get_info().backend,
                 self.surface_auto_compression,
             ),
         );

@@ -3,7 +3,7 @@
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::scene::{Scene, SceneContext};
 use crate::scene_state::SceneStateContext;
-use crate::wgpu_backend::{BackendCreationError, WgpuBackend, WgpuContext};
+use crate::wgpu_backend::{BackendCreationError, SurfaceError, WgpuBackend, WgpuContext};
 use crate::{Surface, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions, ToneMapping};
 use std::sync::Arc;
 use wgpu::wgt::WgpuHasDisplayHandle;
@@ -88,6 +88,14 @@ impl Surface {
     /// On Metal, call this from the main thread to obtain an automatic hint.
     pub fn hdr_headroom(&self) -> Option<f32> {
         self.resource().hdr_headroom()
+    }
+
+    /// Refreshes automatic PQ reference white from the current display.
+    /// Call after the window changes displays or display luminance settings change.
+    /// The next presentation uses the queried value, or 203 nits if unavailable.
+    /// Does nothing for other color-space or reference-white settings.
+    pub fn refresh_reference_white(&mut self) -> Result<(), SurfaceError> {
+        self.resource_mut().refresh_reference_white()
     }
 
     /// Changes the surface format selection policy.

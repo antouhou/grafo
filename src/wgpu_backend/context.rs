@@ -241,19 +241,21 @@ impl WgpuContext {
             alpha_mode: pick_alpha_mode(&capabilities.alpha_modes, options.transparent),
             view_formats: vec![],
         };
+        let presentation = SurfacePresentation::new(
+            &self.device,
+            &self.retained_output_resources,
+            OutputColorFormat::for_surface(
+                &surface,
+                &self.adapter,
+                format,
+                configuration.alpha_mode,
+                options.surface_auto_compression,
+            ),
+        );
         Ok(Surface::from_resource(
             WgpuSurfaceState {
                 surface: Some(surface),
-                presentation: SurfacePresentation::new(
-                    &self.device,
-                    &self.retained_output_resources,
-                    OutputColorFormat::for_surface(
-                        format,
-                        configuration.alpha_mode,
-                        self.adapter.get_info().backend,
-                        options.surface_auto_compression,
-                    ),
-                ),
+                presentation,
                 configuration,
                 context: Arc::clone(self),
                 transparent: options.transparent,

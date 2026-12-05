@@ -1,6 +1,6 @@
 use super::{render_format_for_surface, select_surface_format};
 use crate::render_backend::render_target::{
-    SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat,
+    Bt2100Pq, SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat,
 };
 use crate::wgpu_backend::BackendCreationError;
 use wgpu::{
@@ -22,7 +22,7 @@ const TEXTURE_FORMATS: [(TextureFormat, WgpuTextureFormat); 6] = [
     (TextureFormat::Rgb10a2Unorm, WgpuTextureFormat::Rgb10a2Unorm),
     (TextureFormat::Rgba16Float, WgpuTextureFormat::Rgba16Float),
 ];
-const COLOR_SPACES: [(SurfaceColorSpace, SurfaceColorSpaces); 7] = [
+const COLOR_SPACES: [(SurfaceColorSpace, SurfaceColorSpaces); 8] = [
     (SurfaceColorSpace::Srgb, SurfaceColorSpaces::SRGB),
     (SurfaceColorSpace::DisplayP3, SurfaceColorSpaces::DISPLAY_P3),
     (
@@ -38,9 +38,11 @@ const COLOR_SPACES: [(SurfaceColorSpace, SurfaceColorSpaces); 7] = [
         SurfaceColorSpaces::EXTENDED_DISPLAY_P3,
     ),
     (
-        SurfaceColorSpace::Bt2100Pq {
-            reference_white_nits: 203.0,
-        },
+        SurfaceColorSpace::Bt2100Pq(Bt2100Pq::Auto),
+        SurfaceColorSpaces::BT2100_PQ,
+    ),
+    (
+        SurfaceColorSpace::Bt2100Pq(Bt2100Pq::ExactReferenceNits(203.0)),
         SurfaceColorSpaces::BT2100_PQ,
     ),
     (
@@ -82,8 +84,8 @@ fn exact_selection_validates_every_public_format_and_color_space_pair() {
                 select_surface_format(&capabilities, SurfaceFormatConfig::Exact(format)).unwrap(),
                 format,
             );
-            for (unavailable_color_space, _) in COLOR_SPACES {
-                if unavailable_color_space == color_space {
+            for (unavailable_color_space, unavailable_wgpu_color_spaces) in COLOR_SPACES {
+                if unavailable_wgpu_color_spaces == wgpu_color_spaces {
                     continue;
                 }
                 let unavailable = SurfaceFormat {
@@ -141,9 +143,7 @@ fn exact_hdr_selection_preserves_reference_white_and_rejects_invalid_luminance()
         f32::NEG_INFINITY,
     ] {
         for color_space in [
-            SurfaceColorSpace::Bt2100Pq {
-                reference_white_nits,
-            },
+            SurfaceColorSpace::Bt2100Pq(Bt2100Pq::ExactReferenceNits(reference_white_nits)),
             SurfaceColorSpace::Bt2100Hlg {
                 reference_white_nits,
             },
@@ -216,18 +216,22 @@ fn automatic_hdr_selection_finds_each_hdr_space_outside_the_default_format_list(
             continue;
         }
         let texture_format = match color_space {
-            SurfaceColorSpace::Bt2100Pq { .. } | SurfaceColorSpace::Bt2100Hlg { .. } => {
+            SurfaceColorSpace::Bt2100Pq(_) | SurfaceColorSpace::Bt2100Hlg { .. } => {
                 TextureFormat::Rgb10a2Unorm
             }
             _ => TextureFormat::Rgba16Float,
         };
         let capabilities = capabilities(&[(texture_format.into(), wgpu_color_spaces)]);
         assert!(capabilities.formats.is_empty());
+        let expected_color_space = match color_space {
+            SurfaceColorSpace::Bt2100Pq(_) => SurfaceColorSpace::Bt2100Pq(Bt2100Pq::Auto),
+            _ => color_space,
+        };
         assert_eq!(
             select_surface_format(&capabilities, SurfaceFormatConfig::AutoHdr).unwrap(),
             SurfaceFormat {
                 texture_format,
-                color_space,
+                color_space: expected_color_space,
             }
         );
         assert!(matches!(
