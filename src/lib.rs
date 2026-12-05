@@ -47,7 +47,7 @@ pub use crate::core::*;
 pub use cosmic_text;
 pub use lyon;
 pub use render_backend::render_target::{
-    Bt2100Pq, CompressionCurve, PixelFormat, PixelLayout, Pixmap, PixmapMut, RenderTarget,
+    CompressionCurve, PixelFormat, PixelLayout, Pixmap, PixmapMut, ReferenceWhite, RenderTarget,
     RenderTargetError, SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions,
     TextureFormat, ToneMapping,
 };

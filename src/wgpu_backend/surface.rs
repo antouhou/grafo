@@ -4,7 +4,7 @@ use super::{BackendCreationError, SurfaceError, WgpuBackend, WgpuBackendError, W
 use crate::core::util::to_logical;
 use crate::core::Viewport;
 use crate::render_backend::render_target::{
-    Bt2100Pq, CompressionCurve, RenderTargetError, Surface, SurfaceColorSpace, SurfaceFormat,
+    CompressionCurve, ReferenceWhite, RenderTargetError, Surface, SurfaceColorSpace, SurfaceFormat,
     SurfaceFormatConfig, SurfaceOptions, ToneMapping,
 };
 use crate::wgpu_backend::pipeline::{create_and_depth_texture, create_msaa_color_texture};
@@ -60,7 +60,8 @@ impl WgpuSurfaceState {
     pub(crate) fn refresh_reference_white(&mut self) -> Result<(), SurfaceError> {
         if !matches!(
             self.format.color_space,
-            SurfaceColorSpace::Bt2100Pq(Bt2100Pq::Auto)
+            SurfaceColorSpace::Bt2100Pq(ReferenceWhite::Auto)
+                | SurfaceColorSpace::Bt2100Hlg(ReferenceWhite::Auto)
         ) {
             return Ok(());
         }

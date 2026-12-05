@@ -1,7 +1,8 @@
 use super::execution::targets::{self, RegionClear};
 use crate::core::UnsignedPhysicalRect;
 use crate::render_backend::render_target::{
-    Bt2100Pq, CompressionCurve, SurfaceColorSpace, SurfaceFormat, DEFAULT_PQ_REFERENCE_NITS,
+    CompressionCurve, ReferenceWhite, SurfaceColorSpace, SurfaceFormat,
+    DEFAULT_REFERENCE_WHITE_NITS,
 };
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
@@ -41,18 +42,18 @@ impl OutputColorFormat {
         alpha_mode: CompositeAlphaMode,
         surface_auto_compression: Option<CompressionCurve>,
     ) -> Self {
-        let color_space = match format.color_space {
-            SurfaceColorSpace::Bt2100Pq(Bt2100Pq::Auto) => {
-                let reference_white_nits = surface
-                    .display_hdr_info(adapter)
-                    .luminance
-                    .and_then(|luminance| luminance.sdr_white_nits)
-                    .filter(|white| white.is_finite() && *white > 0.0)
-                    .unwrap_or(DEFAULT_PQ_REFERENCE_NITS);
-                SurfaceColorSpace::Bt2100Pq(Bt2100Pq::ExactReferenceNits(reference_white_nits))
-            }
-            color_space => color_space,
-        };
+        let mut color_space = format.color_space;
+        if let SurfaceColorSpace::Bt2100Pq(reference_white @ ReferenceWhite::Auto)
+        | SurfaceColorSpace::Bt2100Hlg(reference_white @ ReferenceWhite::Auto) = &mut color_space
+        {
+            let reference_white_nits = surface
+                .display_hdr_info(adapter)
+                .luminance
+                .and_then(|luminance| luminance.sdr_white_nits)
+                .filter(|white| white.is_finite() && *white > 0.0)
+                .unwrap_or(DEFAULT_REFERENCE_WHITE_NITS);
+            *reference_white = ReferenceWhite::ExactReferenceNits(reference_white_nits);
+        }
         let alpha_mode = match (adapter.get_info().backend, alpha_mode) {
             // wgpu 30.0.2 advertises PostMultiplied for nonopaque CAMetalLayers.
             (Backend::Metal, CompositeAlphaMode::PostMultiplied) => {
@@ -172,20 +173,20 @@ fn create_output_pipeline(
                         "output_is_hlg",
                         f64::from(matches!(
                             output_format.color_space,
-                            SurfaceColorSpace::Bt2100Hlg { .. }
+                            SurfaceColorSpace::Bt2100Hlg(_)
                         )),
                     ),
                     (
                         "reference_white_nits",
                         match output_format.color_space {
                             // At this point, Auto should have been resolved to the OS supplied value or default
-                            SurfaceColorSpace::Bt2100Pq(Bt2100Pq::ExactReferenceNits(
+                            SurfaceColorSpace::Bt2100Pq(ReferenceWhite::ExactReferenceNits(
                                 reference_white_nits,
                             ))
-                            | SurfaceColorSpace::Bt2100Hlg {
+                            | SurfaceColorSpace::Bt2100Hlg(ReferenceWhite::ExactReferenceNits(
                                 reference_white_nits,
-                            } => f64::from(reference_white_nits),
-                            _ => f64::from(DEFAULT_PQ_REFERENCE_NITS),
+                            )) => f64::from(reference_white_nits),
+                            _ => f64::from(DEFAULT_REFERENCE_WHITE_NITS),
                         },
                     ),
                 ],

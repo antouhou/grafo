@@ -2,9 +2,9 @@
 
 use super::PixelBufferError;
 pub use pixels::{PixelFormat, PixelLayout, Pixmap, PixmapMut};
-pub(crate) use surface_format::DEFAULT_PQ_REFERENCE_NITS;
+pub(crate) use surface_format::DEFAULT_REFERENCE_WHITE_NITS;
 pub use surface_format::{
-    Bt2100Pq, SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat,
+    ReferenceWhite, SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat,
 };
 pub use surface_options::{CompressionCurve, SurfaceOptions, ToneMapping};
 use thiserror::Error;

@@ -90,7 +90,7 @@ impl Surface {
         self.resource().hdr_headroom()
     }
 
-    /// Refreshes automatic PQ reference white from the current display.
+    /// Refreshes automatic PQ or HLG reference white from the current display.
     /// Call after the window changes displays or display luminance settings change.
     /// The next presentation uses the queried value, or 203 nits if unavailable.
     /// Does nothing for other color-space or reference-white settings.

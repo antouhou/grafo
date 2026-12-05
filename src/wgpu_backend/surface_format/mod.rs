@@ -1,6 +1,6 @@
 use super::BackendCreationError;
 use crate::render_backend::render_target::{
-    Bt2100Pq, SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat,
+    ReferenceWhite, SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat,
 };
 use wgpu::{
     SurfaceCapabilities, SurfaceColorSpace as WgpuSurfaceColorSpace,
@@ -29,10 +29,8 @@ const PREFERRED_HDR_COLOR_SPACES: [SurfaceColorSpace; 5] = [
     SurfaceColorSpace::ExtendedSrgbLinear,
     SurfaceColorSpace::ExtendedSrgb,
     SurfaceColorSpace::ExtendedDisplayP3,
-    SurfaceColorSpace::Bt2100Pq(Bt2100Pq::Auto),
-    SurfaceColorSpace::Bt2100Hlg {
-        reference_white_nits: 203.0,
-    },
+    SurfaceColorSpace::Bt2100Pq(ReferenceWhite::Auto),
+    SurfaceColorSpace::Bt2100Hlg(ReferenceWhite::Auto),
 ];
 
 pub(super) fn render_format_for_surface(format: SurfaceFormat) -> WgpuTextureFormat {
@@ -75,7 +73,7 @@ impl From<SurfaceColorSpace> for WgpuSurfaceColorSpace {
             SurfaceColorSpace::ExtendedSrgb => Self::ExtendedSrgb,
             SurfaceColorSpace::ExtendedDisplayP3 => Self::ExtendedDisplayP3,
             SurfaceColorSpace::Bt2100Pq(_) => Self::Bt2100Pq,
-            SurfaceColorSpace::Bt2100Hlg { .. } => Self::Bt2100Hlg,
+            SurfaceColorSpace::Bt2100Hlg(_) => Self::Bt2100Hlg,
         }
     }
 }
@@ -116,10 +114,12 @@ pub(super) fn select_surface_format(
 ) -> Result<SurfaceFormat, BackendCreationError> {
     match format_config {
         SurfaceFormatConfig::Exact(format) => {
-            if let SurfaceColorSpace::Bt2100Pq(Bt2100Pq::ExactReferenceNits(reference_white_nits))
-            | SurfaceColorSpace::Bt2100Hlg {
+            if let SurfaceColorSpace::Bt2100Pq(ReferenceWhite::ExactReferenceNits(
                 reference_white_nits,
-            } = format.color_space
+            ))
+            | SurfaceColorSpace::Bt2100Hlg(ReferenceWhite::ExactReferenceNits(
+                reference_white_nits,
+            )) = format.color_space
             {
                 if !reference_white_nits.is_finite() || reference_white_nits <= 0.0 {
                     return Err(BackendCreationError::InvalidReferenceWhiteNits(
