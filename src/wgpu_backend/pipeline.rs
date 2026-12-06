@@ -32,7 +32,7 @@ pub struct Uniforms {
     pub canvas_size: [f32; 2],
     pub target_origin: [f32; 2],
     pub scale_factor: f32,
-    padding: f32,
+    padding: [f32; 3],
 }
 
 impl Uniforms {
@@ -41,7 +41,7 @@ impl Uniforms {
             canvas_size: [width, height],
             target_origin: [0.0; 2],
             scale_factor,
-            padding: 0.0,
+            padding: [0.0; 3],
         }
     }
 }

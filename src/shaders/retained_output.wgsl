@@ -16,6 +16,7 @@ fn fs_clear() -> @location(0) vec4<f32> {
 struct SurfacePresentationUniforms {
     hdr_headroom: f32,
     linear_output_scale: f32,
+    _padding: vec2<f32>,
 }
 
 @group(1) @binding(0) var<uniform> presentation: SurfacePresentationUniforms;

@@ -41,6 +41,7 @@ getrandom = { version = "0.3.4", features = ["wasm_js"] }
 tokio = { version = "1.54.1", default-features = false, features = ["rt"] }
 
 [dev-dependencies]
+wgpu = { version = "30.0.2", features = ["noop"] }
 criterion = "0.8"
 winit = "0.30"
 softbuffer = "0.4.8"

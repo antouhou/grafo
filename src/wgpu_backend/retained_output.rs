@@ -23,6 +23,7 @@ use wgpu::{
 struct SurfacePresentationUniforms {
     hdr_headroom: f32,
     linear_output_scale: f32,
+    padding: [f32; 2],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -373,6 +374,7 @@ impl SurfacePresentation {
         let uniforms = SurfacePresentationUniforms {
             hdr_headroom: hdr_headroom.unwrap_or(0.0),
             linear_output_scale,
+            padding: [0.0; 2],
         };
         let uniform_buffer = device.create_buffer_init(&BufferInitDescriptor {
             label: Some("surface_presentation_uniforms"),
@@ -404,6 +406,7 @@ impl SurfacePresentation {
         let uniforms = SurfacePresentationUniforms {
             hdr_headroom: hdr_headroom.unwrap_or(0.0),
             linear_output_scale,
+            padding: [0.0; 2],
         };
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
     }

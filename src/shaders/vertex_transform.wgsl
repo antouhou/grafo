@@ -2,7 +2,7 @@ struct Uniforms {
     canvas_size: vec2<f32>,
     target_origin: vec2<f32>,
     scale_factor: f32,
-    _padding: f32,
+    @size(12) _padding: f32,
 };
 
 struct VertexPosition {
