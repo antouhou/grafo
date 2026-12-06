@@ -65,7 +65,7 @@ fn cached_fill_and_stroke_draws_share_meshes_and_keep_effects_independent() {
         .set_shape_mask_effect(stroke, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
         .unwrap();
     scene
-        .set_content_effect(stroke, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(stroke, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
         .unwrap();
     scene
         .set_backdrop_effect(stroke, 9, &[1, 2, 3, 4], BackdropEffectConfig::default())

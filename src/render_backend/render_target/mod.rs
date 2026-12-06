@@ -2,11 +2,17 @@
 
 use super::PixelBufferError;
 pub use pixels::{PixelFormat, PixelLayout, Pixmap, PixmapMut};
-pub use surface_format::{SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat};
+pub(crate) use surface_format::DEFAULT_REFERENCE_WHITE_NITS;
+pub use surface_format::{
+    ReferenceWhiteConfig, SurfaceColorSpace, SurfaceColorSpaceConfig, SurfaceFormat,
+    SurfaceFormatConfig, TextureFormat,
+};
+pub use surface_options::{CompressionCurve, HdrHeadroomConfig, SurfaceOptions};
 use thiserror::Error;
 
 mod pixels;
 mod surface_format;
+mod surface_options;
 
 /// Errors from validating a render target.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]

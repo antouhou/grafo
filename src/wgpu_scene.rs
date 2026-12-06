@@ -3,8 +3,8 @@
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::scene::{Scene, SceneContext};
 use crate::scene_state::SceneStateContext;
-use crate::wgpu_backend::{BackendCreationError, WgpuBackend, WgpuContext};
-use crate::{Surface, SurfaceFormat, SurfaceFormatConfig};
+use crate::wgpu_backend::{BackendCreationError, SurfaceError, WgpuBackend, WgpuContext};
+use crate::{HdrHeadroomConfig, Surface, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions};
 use std::sync::Arc;
 use wgpu::wgt::WgpuHasDisplayHandle;
 use wgpu::{Instance, InstanceDescriptor, Surface as WgpuSurface, SurfaceTarget};
@@ -32,27 +32,22 @@ impl SceneContext<Arc<WgpuContext>> {
 
     /// Creates a context and its first surface on an adapter that can present to the target.
     /// Pass the display that owns the target, such as `event_loop.owned_display_handle()` with winit.
-    /// Set `transparent` when the native window is configured for compositor transparency.
+    /// Set `options.transparent` when the native window is configured for compositor transparency.
+    /// **IMPORTANT!** On macOS(Metal), call from the main thread to resolve automatic display settings.
     pub async fn try_new_with_surface(
         display: impl WgpuHasDisplayHandle,
         target: impl Into<SurfaceTarget<'static>>,
         physical_size: (u32, u32),
-        vsync: bool,
-        transparent: bool,
-        format_config: SurfaceFormatConfig,
+        options: SurfaceOptions,
     ) -> Result<(Self, Surface), BackendCreationError> {
         display.display_handle()?;
         let descriptor = InstanceDescriptor::new_with_display_handle(Box::new(display));
         let instance = Instance::new(descriptor);
         let surface = instance.create_surface(target)?;
-        let context = Self::from_instance(instance, Some(&surface), format_config).await?;
-        let surface = context.backend.wrap_surface(
-            surface,
-            physical_size,
-            vsync,
-            transparent,
-            format_config,
-        )?;
+        let context = Self::from_instance(instance, Some(&surface), options.format_config).await?;
+        let surface = context
+            .backend
+            .wrap_surface(surface, physical_size, options)?;
         Ok((context, surface))
     }
 }
@@ -60,18 +55,17 @@ impl SceneContext<Arc<WgpuContext>> {
 impl Surface {
     /// Creates a surface for a window, canvas, or other supported target.
     /// Render to it with a scene that uses the same context.
-    /// Set `transparent` when the native window is configured for compositor transparency.
+    /// Set `options.transparent` when the native window is configured for compositor transparency.
+    /// **IMPORTANT!** On macOS(Metal), call from the main thread to resolve automatic display settings.
     pub fn new(
         context: &SceneContext<Arc<WgpuContext>>,
         target: impl Into<SurfaceTarget<'static>>,
         physical_size: (u32, u32),
-        vsync: bool,
-        transparent: bool,
-        format_config: SurfaceFormatConfig,
+        options: SurfaceOptions,
     ) -> Result<Self, BackendCreationError> {
         context
             .backend
-            .create_surface(target, physical_size, vsync, transparent, format_config)
+            .create_surface(target, physical_size, options)
     }
 
     /// Returns the requested surface format selection policy.
@@ -84,9 +78,37 @@ impl Surface {
         self.resource().format()
     }
 
+    /// Returns the requested HDR headroom configuration.
+    pub fn hdr_headroom_config(&self) -> HdrHeadroomConfig {
+        self.resource().hdr_headroom_config()
+    }
+
+    /// Returns the stored target headroom as a linear multiplier of reference white.
+    /// `1.0` means reference white and `2.0` means twice reference white.
+    /// Returns `None` when no target is selected or finite, positive headroom is unavailable.
+    /// Automatic values come from initialization or the last display refresh.
+    /// PQ and HLG use the resolved output reference white. Other color spaces use SDR white.
+    /// Displays reporting only relative headroom use ITU-R BT.2408's nominal HDR
+    /// graphics white of 203 nits for PQ and HLG conversion.
+    pub fn hdr_headroom(&self) -> Option<f32> {
+        self.resource().hdr_headroom()
+    }
+
+    /// Refreshes automatic reference white, scRGB brightness, and HDR headroom from the current display.
+    /// Call after the window changes displays or display luminance settings change.
+    /// Explicit settings are preserved. Unavailable automatic white uses ITU-R BT.2408's
+    /// nominal HDR graphics white of 203 nits.
+    /// Unavailable automatic headroom disables automatic surface compression -
+    /// the colors will be passed to the surface fully uncompressed.
+    /// **IMPORTANT!** On macOS(Metal), call from the main thread. The next render uses the refreshed values.
+    pub fn refresh_display_info(&mut self) -> Result<(), SurfaceError> {
+        self.resource_mut().refresh_display_info()
+    }
+
     /// Changes the surface format selection policy.
     /// Validates against current capabilities and applies changes on the next render.
     /// An error preserves the previous policy and format.
+    /// **IMPORTANT!** On macOS(Metal) Metal, call from the main thread to resolve automatic display settings.
     pub fn set_format(
         &mut self,
         format_config: SurfaceFormatConfig,

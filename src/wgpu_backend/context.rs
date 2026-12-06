@@ -1,8 +1,10 @@
 use super::retained_output::{OutputColorFormat, RetainedOutputResources, SurfacePresentation};
-use super::surface_format::select_surface_format;
+use super::surface_format::{
+    resolve_surface_display_settings, surface_format_settings, SurfaceOutputLuminance,
+};
 use super::texture_manager::WgpuTextureManager;
 use super::{SurfaceError, WgpuBackend, WgpuBackendError, WgpuContext, WgpuSurfaceState};
-use crate::render_backend::render_target::{Surface, SurfaceFormat, SurfaceFormatConfig};
+use crate::render_backend::render_target::{Surface, SurfaceFormatConfig, SurfaceOptions};
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::render_backend::RenderContext;
 use std::sync::{
@@ -14,9 +16,9 @@ use wgpu::rwh::HandleError;
 #[cfg(feature = "performance_measurement")]
 use wgpu::Features;
 use wgpu::{
-    Adapter, Backends, CompositeAlphaMode, Device, DeviceDescriptor, DeviceType, DownlevelFlags,
-    Instance, Limits, PowerPreference, Queue, RequestAdapterOptions, Surface as WgpuSurface,
-    SurfaceTarget, TextureFormat, TextureUsages,
+    Adapter, Backends, CompositeAlphaMode, Device, DeviceDescriptor, DeviceType, DisplayHdrInfo,
+    DownlevelFlags, Instance, Limits, PowerPreference, Queue, RequestAdapterOptions,
+    Surface as WgpuSurface, SurfaceTarget, TextureFormat, TextureUsages,
 };
 
 fn pick_alpha_mode(alpha_modes: &[CompositeAlphaMode], transparent: bool) -> CompositeAlphaMode {
@@ -72,7 +74,7 @@ pub enum BackendCreationError {
     Surface(#[from] SurfaceError),
     /// The requested texture format and color space are unavailable for this surface.
     #[error("Surface format is unavailable: {0:?}")]
-    SurfaceFormatUnavailable(SurfaceFormat),
+    SurfaceFormatUnavailable(SurfaceFormatConfig),
     /// The context's adapter cannot render to the provided surface.
     #[error("The scene context adapter does not support the provided surface")]
     UnsupportedSurface,
@@ -90,7 +92,7 @@ async fn open_render_device(
     format_config: SurfaceFormatConfig,
 ) -> Result<(Device, Queue), BackendCreationError> {
     if let Some(surface) = surface {
-        select_surface_format(&surface.get_capabilities(adapter), format_config)?;
+        surface_format_settings(&surface.get_capabilities(adapter), format_config)?;
     }
     let descriptor = DeviceDescriptor {
         required_limits: Limits {
@@ -210,59 +212,77 @@ impl WgpuContext {
         self: &Arc<Self>,
         target: impl Into<SurfaceTarget<'static>>,
         physical_size: (u32, u32),
-        vsync: bool,
-        transparent: bool,
-        format_config: SurfaceFormatConfig,
+        options: SurfaceOptions,
     ) -> Result<Surface<WgpuSurfaceState>, BackendCreationError> {
         let surface = self.instance.create_surface(target)?;
-        self.wrap_surface(surface, physical_size, vsync, transparent, format_config)
+        self.wrap_surface(surface, physical_size, options)
     }
 
     pub(crate) fn wrap_surface(
         self: &Arc<Self>,
         surface: WgpuSurface<'static>,
         physical_size: (u32, u32),
-        vsync: bool,
-        transparent: bool,
-        format_config: SurfaceFormatConfig,
+        options: SurfaceOptions,
     ) -> Result<Surface<WgpuSurfaceState>, BackendCreationError> {
         let capabilities = surface.get_capabilities(&self.adapter);
-        let format = select_surface_format(&capabilities, format_config)?;
+        let backend = self.adapter.get_info().backend;
+        let output_luminance = SurfaceOutputLuminance::for_backend(backend);
+        let format_settings = surface_format_settings(&capabilities, options.format_config)?;
+        let display_hdr_info = if format_settings.needs_display_info(options.hdr_headroom_config) {
+            surface.display_hdr_info(&self.adapter)
+        } else {
+            DisplayHdrInfo::default()
+        };
+        let display_settings = resolve_surface_display_settings(
+            format_settings,
+            options.hdr_headroom_config,
+            &display_hdr_info,
+            output_luminance,
+        );
+        let format = display_settings.format;
         let configuration = wgpu::SurfaceConfiguration {
             usage: TextureUsages::RENDER_ATTACHMENT,
             color_space: format.color_space.into(),
             format: format.texture_format.into(),
             width: physical_size.0,
             height: physical_size.1,
-            present_mode: if vsync {
+            present_mode: if options.vsync {
                 wgpu::PresentMode::AutoVsync
             } else {
                 wgpu::PresentMode::AutoNoVsync
             },
             desired_maximum_frame_latency: 2,
-            alpha_mode: pick_alpha_mode(&capabilities.alpha_modes, transparent),
+            alpha_mode: pick_alpha_mode(&capabilities.alpha_modes, options.transparent),
             view_formats: vec![],
         };
+        let presentation = SurfacePresentation::new(
+            &self.device,
+            &self.retained_output_resources,
+            OutputColorFormat::for_surface(
+                format,
+                configuration.alpha_mode,
+                backend,
+                options.surface_auto_compression,
+                display_settings.needs_linear_output_scale(),
+            ),
+            display_settings.hdr_headroom,
+            display_settings.linear_output_scale,
+        );
         Ok(Surface::from_resource(
             WgpuSurfaceState {
                 surface: Some(surface),
-                presentation: SurfacePresentation::new(
-                    &self.device,
-                    &self.retained_output_resources,
-                    OutputColorFormat::for_surface(
-                        format,
-                        configuration.alpha_mode,
-                        self.adapter.get_info().backend,
-                    ),
-                ),
+                presentation,
                 configuration,
                 context: Arc::clone(self),
-                transparent,
-                format_config,
-                format,
+                transparent: options.transparent,
+                format_config: options.format_config,
+                hdr_headroom_config: options.hdr_headroom_config,
+                surface_auto_compression: options.surface_auto_compression,
+                format_settings,
+                display_settings,
             },
             physical_size,
-            vsync,
+            options.vsync,
         ))
     }
 }

@@ -33,7 +33,7 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
             )
             .unwrap();
         scene
-            .set_content_effect(stroke, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+            .set_subtree_effect(stroke, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
             .unwrap();
         let mut surface = surface();
         scene.render(&mut surface).unwrap();

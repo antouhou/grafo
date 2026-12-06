@@ -1,9 +1,10 @@
 use super::BackendCreationError;
 use crate::render_backend::render_target::{
-    SurfaceColorSpace, SurfaceFormat, SurfaceFormatConfig, TextureFormat,
+    HdrHeadroomConfig, ReferenceWhiteConfig, SurfaceColorSpace, SurfaceColorSpaceConfig,
+    SurfaceFormat, SurfaceFormatConfig, TextureFormat, DEFAULT_REFERENCE_WHITE_NITS,
 };
 use wgpu::{
-    SurfaceCapabilities, SurfaceColorSpace as WgpuSurfaceColorSpace,
+    Backend, DisplayHdrInfo, SurfaceCapabilities, SurfaceColorSpace as WgpuSurfaceColorSpace,
     TextureFormat as WgpuTextureFormat,
 };
 
@@ -23,19 +24,170 @@ const PREFERRED_HDR_TEXTURE_FORMATS: [TextureFormat; 6] = [
     TextureFormat::Bgra8Unorm,
     TextureFormat::Rgba8Unorm,
 ];
-const PREFERRED_SDR_COLOR_SPACES: [SurfaceColorSpace; 2] =
-    [SurfaceColorSpace::Srgb, SurfaceColorSpace::DisplayP3];
-const PREFERRED_HDR_COLOR_SPACES: [SurfaceColorSpace; 5] = [
-    SurfaceColorSpace::ExtendedSrgbLinear,
-    SurfaceColorSpace::ExtendedSrgb,
-    SurfaceColorSpace::ExtendedDisplayP3,
-    SurfaceColorSpace::Bt2100Pq {
-        reference_white_nits: 203.0,
-    },
-    SurfaceColorSpace::Bt2100Hlg {
-        reference_white_nits: 203.0,
-    },
+const PREFERRED_SDR_COLOR_SPACES: [SurfaceColorSpaceConfig; 2] = [
+    SurfaceColorSpaceConfig::Srgb,
+    SurfaceColorSpaceConfig::DisplayP3,
 ];
+const PREFERRED_HDR_COLOR_SPACES: [SurfaceColorSpaceConfig; 5] = [
+    SurfaceColorSpaceConfig::ExtendedSrgbLinear,
+    SurfaceColorSpaceConfig::ExtendedSrgb,
+    SurfaceColorSpaceConfig::ExtendedDisplayP3,
+    SurfaceColorSpaceConfig::Bt2100Pq(ReferenceWhiteConfig::Auto),
+    SurfaceColorSpaceConfig::Bt2100Hlg(ReferenceWhiteConfig::Auto),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum SurfaceOutputLuminance {
+    SdrRelative,
+    /// scRGB reference white is 80 nits before transfer encoding.
+    Scrgb,
+    Unknown,
+}
+
+impl SurfaceOutputLuminance {
+    pub fn for_backend(backend: Backend) -> Self {
+        match backend {
+            Backend::Metal | Backend::BrowserWebGpu => Self::SdrRelative,
+            _ if cfg!(any(target_os = "windows", target_os = "android")) => Self::Scrgb,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct SurfaceFormatSettings {
+    pub texture_format: TextureFormat,
+    pub color_space: SurfaceColorSpaceConfig,
+}
+
+impl SurfaceFormatSettings {
+    pub fn needs_display_info(self, hdr_headroom_config: HdrHeadroomConfig) -> bool {
+        hdr_headroom_config == HdrHeadroomConfig::Auto
+            || matches!(
+                self.color_space,
+                SurfaceColorSpaceConfig::ExtendedSrgbLinear
+                    | SurfaceColorSpaceConfig::ExtendedSrgb
+                    | SurfaceColorSpaceConfig::Bt2100Pq(ReferenceWhiteConfig::Auto)
+                    | SurfaceColorSpaceConfig::Bt2100Hlg(ReferenceWhiteConfig::Auto)
+            )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct SurfaceDisplaySettings {
+    pub format: SurfaceFormat,
+    pub hdr_headroom: Option<f32>,
+    pub linear_output_scale: f32,
+}
+
+impl SurfaceDisplaySettings {
+    pub(super) fn needs_linear_output_scale(self) -> bool {
+        matches!(
+            self.format.color_space,
+            SurfaceColorSpace::ExtendedSrgbLinear | SurfaceColorSpace::ExtendedSrgb
+        ) && self.linear_output_scale != 1.0
+    }
+
+    /// Whether the presentation pipeline configuration differs; uniform values can update in place.
+    pub(super) fn requires_pipeline_rebuild(&self, other: &Self) -> bool {
+        self.format != other.format
+            || self.needs_linear_output_scale() != other.needs_linear_output_scale()
+    }
+}
+
+fn display_sdr_white_nits(display_hdr_info: &DisplayHdrInfo) -> f32 {
+    display_hdr_info
+        .luminance
+        .and_then(|luminance| luminance.sdr_white_nits)
+        .filter(|white| white.is_finite() && *white > 0.0)
+        .unwrap_or(DEFAULT_REFERENCE_WHITE_NITS)
+}
+
+pub(super) fn resolve_reference_white(
+    config: ReferenceWhiteConfig,
+    display_hdr_info: &DisplayHdrInfo,
+) -> f32 {
+    match config {
+        ReferenceWhiteConfig::Auto => display_sdr_white_nits(display_hdr_info),
+        ReferenceWhiteConfig::ExactNits(nits) => nits,
+    }
+}
+
+pub(super) fn resolve_surface_color_space(
+    config: SurfaceColorSpaceConfig,
+    display_hdr_info: &DisplayHdrInfo,
+) -> SurfaceColorSpace {
+    match config {
+        SurfaceColorSpaceConfig::Srgb => SurfaceColorSpace::Srgb,
+        SurfaceColorSpaceConfig::DisplayP3 => SurfaceColorSpace::DisplayP3,
+        SurfaceColorSpaceConfig::ExtendedSrgbLinear => SurfaceColorSpace::ExtendedSrgbLinear,
+        SurfaceColorSpaceConfig::ExtendedSrgb => SurfaceColorSpace::ExtendedSrgb,
+        SurfaceColorSpaceConfig::ExtendedDisplayP3 => SurfaceColorSpace::ExtendedDisplayP3,
+        SurfaceColorSpaceConfig::Bt2100Pq(reference_white) => SurfaceColorSpace::Bt2100Pq {
+            reference_white_nits: resolve_reference_white(reference_white, display_hdr_info),
+        },
+        SurfaceColorSpaceConfig::Bt2100Hlg(reference_white) => SurfaceColorSpace::Bt2100Hlg {
+            reference_white_nits: resolve_reference_white(reference_white, display_hdr_info),
+        },
+    }
+}
+
+pub(super) fn automatic_hdr_headroom(
+    color_space: SurfaceColorSpace,
+    display_hdr_info: &DisplayHdrInfo,
+) -> Option<f32> {
+    let headroom = display_hdr_info.tone_map_headroom()?;
+    let headroom = match color_space {
+        SurfaceColorSpace::Bt2100Pq {
+            reference_white_nits,
+        }
+        | SurfaceColorSpace::Bt2100Hlg {
+            reference_white_nits,
+        } => {
+            (f64::from(headroom) * f64::from(display_sdr_white_nits(display_hdr_info))
+                / f64::from(reference_white_nits)) as f32
+        }
+        _ => headroom,
+    };
+    (headroom.is_finite() && headroom > 0.0).then_some(headroom)
+}
+
+pub(super) fn resolve_surface_display_settings(
+    format_settings: SurfaceFormatSettings,
+    hdr_headroom_config: HdrHeadroomConfig,
+    display_hdr_info: &DisplayHdrInfo,
+    output_luminance: SurfaceOutputLuminance,
+) -> SurfaceDisplaySettings {
+    let color_space = resolve_surface_color_space(format_settings.color_space, display_hdr_info);
+    let hdr_headroom = match hdr_headroom_config {
+        HdrHeadroomConfig::None => None,
+        HdrHeadroomConfig::Auto => automatic_hdr_headroom(color_space, display_hdr_info),
+        HdrHeadroomConfig::Explicit {
+            targeted_hdr_headroom,
+        } => (targeted_hdr_headroom.is_finite() && targeted_hdr_headroom > 0.0)
+            .then_some(targeted_hdr_headroom),
+    };
+    SurfaceDisplaySettings {
+        format: SurfaceFormat {
+            texture_format: format_settings.texture_format,
+            color_space,
+        },
+        hdr_headroom,
+        linear_output_scale: if matches!(
+            color_space,
+            SurfaceColorSpace::ExtendedSrgbLinear | SurfaceColorSpace::ExtendedSrgb
+        ) && output_luminance == SurfaceOutputLuminance::Scrgb
+            && display_hdr_info
+                .coarse
+                .and_then(|range| range.high_dynamic_range)
+                != Some(false)
+        {
+            display_sdr_white_nits(display_hdr_info) / 80.0
+        } else {
+            1.0
+        },
+    }
+}
 
 pub(super) fn render_format_for_surface(format: SurfaceFormat) -> WgpuTextureFormat {
     // P3 colors can lie outside the linear sRGB range of a UNORM intermediate.
@@ -82,21 +234,38 @@ impl From<SurfaceColorSpace> for WgpuSurfaceColorSpace {
     }
 }
 
-fn is_format_available(capabilities: &SurfaceCapabilities, format: SurfaceFormat) -> bool {
-    WgpuSurfaceColorSpace::from(format.color_space)
+impl From<SurfaceColorSpaceConfig> for WgpuSurfaceColorSpace {
+    fn from(config: SurfaceColorSpaceConfig) -> Self {
+        match config {
+            SurfaceColorSpaceConfig::Srgb => Self::Srgb,
+            SurfaceColorSpaceConfig::DisplayP3 => Self::DisplayP3,
+            SurfaceColorSpaceConfig::ExtendedSrgbLinear => Self::ExtendedSrgbLinear,
+            SurfaceColorSpaceConfig::ExtendedSrgb => Self::ExtendedSrgb,
+            SurfaceColorSpaceConfig::ExtendedDisplayP3 => Self::ExtendedDisplayP3,
+            SurfaceColorSpaceConfig::Bt2100Pq(_) => Self::Bt2100Pq,
+            SurfaceColorSpaceConfig::Bt2100Hlg(_) => Self::Bt2100Hlg,
+        }
+    }
+}
+
+fn is_format_available(
+    capabilities: &SurfaceCapabilities,
+    format_settings: SurfaceFormatSettings,
+) -> bool {
+    WgpuSurfaceColorSpace::from(format_settings.color_space)
         .to_color_spaces()
         .is_some_and(|color_space| {
             capabilities
-                .color_spaces(format.texture_format.into())
+                .color_spaces(format_settings.texture_format.into())
                 .contains(color_space)
         })
 }
 
 fn preferred_format(
     capabilities: &SurfaceCapabilities,
-    color_spaces: &[SurfaceColorSpace],
+    color_spaces: &[SurfaceColorSpaceConfig],
     texture_formats: &[TextureFormat],
-) -> Option<SurfaceFormat> {
+) -> Option<SurfaceFormatSettings> {
     color_spaces
         .iter()
         .copied()
@@ -104,26 +273,29 @@ fn preferred_format(
             texture_formats
                 .iter()
                 .copied()
-                .map(move |texture_format| SurfaceFormat {
+                .map(move |texture_format| SurfaceFormatSettings {
                     texture_format,
                     color_space,
                 })
         })
-        .find(|&format| is_format_available(capabilities, format))
+        .find(|&format_settings| is_format_available(capabilities, format_settings))
 }
 
-pub(super) fn select_surface_format(
+pub(super) fn surface_format_settings(
     capabilities: &SurfaceCapabilities,
     format_config: SurfaceFormatConfig,
-) -> Result<SurfaceFormat, BackendCreationError> {
+) -> Result<SurfaceFormatSettings, BackendCreationError> {
     match format_config {
-        SurfaceFormatConfig::Exact(format) => {
-            if let SurfaceColorSpace::Bt2100Pq {
+        SurfaceFormatConfig::Exact {
+            texture_format,
+            color_space,
+        } => {
+            if let SurfaceColorSpaceConfig::Bt2100Pq(ReferenceWhiteConfig::ExactNits(
                 reference_white_nits,
-            }
-            | SurfaceColorSpace::Bt2100Hlg {
+            ))
+            | SurfaceColorSpaceConfig::Bt2100Hlg(ReferenceWhiteConfig::ExactNits(
                 reference_white_nits,
-            } = format.color_space
+            )) = color_space
             {
                 if !reference_white_nits.is_finite() || reference_white_nits <= 0.0 {
                     return Err(BackendCreationError::InvalidReferenceWhiteNits(
@@ -131,9 +303,15 @@ pub(super) fn select_surface_format(
                     ));
                 }
             }
-            return is_format_available(capabilities, format)
-                .then_some(format)
-                .ok_or(BackendCreationError::SurfaceFormatUnavailable(format));
+            let format_settings = SurfaceFormatSettings {
+                texture_format,
+                color_space,
+            };
+            return is_format_available(capabilities, format_settings)
+                .then_some(format_settings)
+                .ok_or(BackendCreationError::SurfaceFormatUnavailable(
+                    format_config,
+                ));
         }
         SurfaceFormatConfig::AutoSdr => None,
         SurfaceFormatConfig::AutoHdr => preferred_format(

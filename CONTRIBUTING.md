@@ -58,4 +58,4 @@ test, and is meant for visual examination that nothing has regressed.
 
 ## Performance
 - After making changes that can affect performance, run [`./examples/ui_bench`]. You can read more about it in its 
-[`./examples/ui_bench/README.md`].
+[`./examples/ui_bench/README.md`]. This is for verification that nothing has regressed; Thus, avoid running it on targets with variable performance, such as laptops. Read bench's readme for more information.

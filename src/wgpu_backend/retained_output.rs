@@ -1,23 +1,37 @@
 use super::execution::targets::{self, RegionClear};
 use crate::core::UnsignedPhysicalRect;
-use crate::render_backend::render_target::{SurfaceColorSpace, SurfaceFormat};
+use crate::render_backend::render_target::{
+    CompressionCurve, SurfaceColorSpace, SurfaceFormat, DEFAULT_REFERENCE_WHITE_NITS,
+};
+use bytemuck::{Pod, Zeroable};
+use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{
     Backend, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout,
-    BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingResource, BindingType, Color,
-    ColorTargetState, ColorWrites, CommandEncoder, CompareFunction, CompositeAlphaMode,
-    DepthStencilState, Device, Extent3d, FragmentState, LoadOp, MultisampleState, Operations,
-    PipelineCompilationOptions, PipelineLayout, PipelineLayoutDescriptor,
-    RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor,
-    ShaderModule, ShaderModuleDescriptor, ShaderSource, ShaderStages, StoreOp, Texture,
-    TextureDescriptor, TextureDimension, TextureFormat, TextureSampleType, TextureUsages,
-    TextureView, TextureViewDescriptor, TextureViewDimension, VertexState,
+    BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingResource, BindingType, Buffer,
+    BufferBindingType, BufferUsages, Color, ColorTargetState, ColorWrites, CommandEncoder,
+    CompareFunction, CompositeAlphaMode, DepthStencilState, Device, Extent3d, FragmentState,
+    LoadOp, MultisampleState, Operations, PipelineCompilationOptions, PipelineLayout,
+    PipelineLayoutDescriptor, Queue, RenderPassColorAttachment, RenderPassDescriptor,
+    RenderPipeline, RenderPipelineDescriptor, ShaderModule, ShaderModuleDescriptor, ShaderSource,
+    ShaderStages, StoreOp, Texture, TextureDescriptor, TextureDimension, TextureFormat,
+    TextureSampleType, TextureUsages, TextureView, TextureViewDescriptor, TextureViewDimension,
+    VertexState,
 };
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct SurfacePresentationUniforms {
+    hdr_headroom: f32,
+    linear_output_scale: f32,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct OutputColorFormat {
     pub(super) texture_format: TextureFormat,
     color_space: SurfaceColorSpace,
     alpha_mode: CompositeAlphaMode,
+    compression_curve: Option<CompressionCurve>,
+    needs_linear_output_scale: bool,
 }
 
 impl OutputColorFormat {
@@ -25,6 +39,8 @@ impl OutputColorFormat {
         format: SurfaceFormat,
         alpha_mode: CompositeAlphaMode,
         backend: Backend,
+        surface_auto_compression: Option<CompressionCurve>,
+        needs_linear_output_scale: bool,
     ) -> Self {
         let alpha_mode = match (backend, alpha_mode) {
             // wgpu 30.0.2 advertises PostMultiplied for nonopaque CAMetalLayers.
@@ -41,6 +57,8 @@ impl OutputColorFormat {
             texture_format: format.texture_format.into(),
             color_space: format.color_space,
             alpha_mode,
+            compression_curve: surface_auto_compression,
+            needs_linear_output_scale,
         }
     }
 
@@ -49,7 +67,17 @@ impl OutputColorFormat {
             texture_format,
             color_space: SurfaceColorSpace::Srgb,
             alpha_mode: CompositeAlphaMode::Opaque,
+            compression_curve: None,
+            needs_linear_output_scale: false,
         }
+    }
+
+    fn has_compression(self) -> bool {
+        self.compression_curve.is_some()
+            && !matches!(
+                self.color_space,
+                SurfaceColorSpace::Srgb | SurfaceColorSpace::DisplayP3
+            )
     }
 
     fn needs_sdr_clamp(self) -> bool {
@@ -89,10 +117,24 @@ fn create_output_pipeline(
             compilation_options: PipelineCompilationOptions {
                 constants: &[
                     (
+                        "has_compression",
+                        f64::from(output_format.has_compression()),
+                    ),
+                    (
+                        "use_reinhard_compression",
+                        f64::from(
+                            output_format.compression_curve == Some(CompressionCurve::Reinhard),
+                        ),
+                    ),
+                    (
                         "linear_output",
                         f64::from(
                             output_format.color_space == SurfaceColorSpace::ExtendedSrgbLinear,
                         ),
+                    ),
+                    (
+                        "needs_linear_output_scale",
+                        f64::from(output_format.needs_linear_output_scale),
                     ),
                     ("clamp_to_sdr", f64::from(output_format.needs_sdr_clamp())),
                     (
@@ -137,7 +179,7 @@ fn create_output_pipeline(
                             | SurfaceColorSpace::Bt2100Hlg {
                                 reference_white_nits,
                             } => f64::from(reference_white_nits),
-                            _ => 203.0,
+                            _ => f64::from(DEFAULT_REFERENCE_WHITE_NITS),
                         },
                     ),
                 ],
@@ -163,6 +205,7 @@ fn create_output_pipeline(
 pub(super) struct RetainedOutputResources {
     shader: ShaderModule,
     texture_layout: BindGroupLayout,
+    presentation_uniform_layout: BindGroupLayout,
     presentation_layout: PipelineLayout,
 }
 
@@ -170,7 +213,14 @@ impl RetainedOutputResources {
     pub fn new(device: &Device) -> Self {
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("retained_output"),
-            source: ShaderSource::Wgsl(include_str!("../shaders/retained_output.wgsl").into()),
+            source: ShaderSource::Wgsl(
+                concat!(
+                    include_str!("../shaders/tone_mapping.wgsl"),
+                    "\n",
+                    include_str!("../shaders/retained_output.wgsl"),
+                )
+                .into(),
+            ),
         });
         let texture_layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
             label: Some("retained_output_texture"),
@@ -185,14 +235,29 @@ impl RetainedOutputResources {
                 count: None,
             }],
         });
+        let presentation_uniform_layout =
+            device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+                label: Some("surface_presentation_uniforms"),
+                entries: &[BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: ShaderStages::FRAGMENT,
+                    ty: BindingType::Buffer {
+                        ty: BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                }],
+            });
         let presentation_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("present_retained_output"),
-            bind_group_layouts: &[Some(&texture_layout)],
+            bind_group_layouts: &[Some(&texture_layout), Some(&presentation_uniform_layout)],
             immediate_size: 0,
         });
         Self {
             shader,
             texture_layout,
+            presentation_uniform_layout,
             presentation_layout,
         }
     }
@@ -275,6 +340,8 @@ impl RetainedOutput {
 pub(super) struct SurfacePresentation {
     present_pipeline: RenderPipeline,
     dirty_region_overlay_pipeline: RenderPipeline,
+    uniform_buffer: Buffer,
+    uniform_binding: BindGroup,
 }
 
 impl SurfacePresentation {
@@ -282,6 +349,8 @@ impl SurfacePresentation {
         device: &Device,
         resources: &RetainedOutputResources,
         output_format: OutputColorFormat,
+        hdr_headroom: Option<f32>,
+        linear_output_scale: f32,
     ) -> Self {
         let present_pipeline = create_output_pipeline(
             device,
@@ -301,10 +370,42 @@ impl SurfacePresentation {
             None,
             Some(&resources.presentation_layout),
         );
+        let uniforms = SurfacePresentationUniforms {
+            hdr_headroom: hdr_headroom.unwrap_or(0.0),
+            linear_output_scale,
+        };
+        let uniform_buffer = device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("surface_presentation_uniforms"),
+            contents: bytemuck::bytes_of(&uniforms),
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+        });
+        let uniform_binding = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("surface_presentation_uniforms"),
+            layout: &resources.presentation_uniform_layout,
+            entries: &[BindGroupEntry {
+                binding: 0,
+                resource: uniform_buffer.as_entire_binding(),
+            }],
+        });
         Self {
             present_pipeline,
             dirty_region_overlay_pipeline,
+            uniform_buffer,
+            uniform_binding,
         }
+    }
+
+    pub(super) fn update_display_settings(
+        &self,
+        queue: &Queue,
+        hdr_headroom: Option<f32>,
+        linear_output_scale: f32,
+    ) {
+        let uniforms = SurfacePresentationUniforms {
+            hdr_headroom: hdr_headroom.unwrap_or(0.0),
+            linear_output_scale,
+        };
+        queue.write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
     }
 
     /// Copies the clean scene to the disposable output.
@@ -333,6 +434,7 @@ impl SurfacePresentation {
         });
         pass.set_pipeline(&self.present_pipeline);
         pass.set_bind_group(0, &retained.present_binding, &[]);
+        pass.set_bind_group(1, &self.uniform_binding, &[]);
         pass.draw(0..3, 0..1);
         if let Some(scissor) = overlay {
             targets::set_scissor(&mut pass, scissor);

@@ -41,7 +41,7 @@ fn shape(scene: &mut Scene<TestBackend>, parent: usize, bounds: [(f32, f32); 2])
 
 fn group(scene: &mut Scene<TestBackend>, node: usize, outset: f32) {
     scene
-        .set_content_effect(
+        .set_subtree_effect(
             node,
             8,
             &[1, 2, 3, 4],
@@ -104,7 +104,7 @@ fn group_updates_clear_old_outputs_and_rejected_updates_preserve_damage() {
         (&[1, 2, 3][..], ContentEffectConfig::default()),
         (&[1, 2, 3, 4][..], ContentEffectConfig::new().outset(-1.0)),
     ] {
-        assert!(scene.set_content_effect(node, 8, params, config).is_err());
+        assert!(scene.set_subtree_effect(node, 8, params, config).is_err());
         assert_eq!(
             scene.state.content_groups[&node]
                 .effect
@@ -116,10 +116,10 @@ fn group_updates_clear_old_outputs_and_rejected_updates_preserve_damage() {
         scene.render(&mut surface).unwrap();
         assert_eq!(scene.backend.root_scissor, None);
     }
-    scene.remove_content_effect(node);
+    scene.remove_subtree_effect(node);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((18, 18), (42, 42)));
-    scene.remove_content_effect(node);
+    scene.remove_subtree_effect(node);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, None);
 }
@@ -194,7 +194,7 @@ fn content_capture_transitions_damage_overflowing_descendant_outputs() {
     group(&mut scene, parent, 10.0);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((10, 10), (110, 110)));
-    scene.remove_content_effect(parent);
+    scene.remove_subtree_effect(parent);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((10, 10), (110, 110)));
 }
@@ -263,7 +263,7 @@ fn viewport_changes_refresh_group_input_and_full_resolution_output() {
     let (mut scene, mut surface) = scene();
     let node = shape(&mut scene, 0, [(20.0, 20.0), (40.0, 40.0)]);
     scene
-        .set_content_effect(
+        .set_subtree_effect(
             node,
             8,
             &[1, 2, 3, 4],
@@ -365,7 +365,7 @@ fn shape_mask_effect_changes_refresh_group_damage_when_allocation_is_skipped_or_
     let (mut scene, mut surface) = scene();
     let node = shape(&mut scene, 0, [(20.0, 20.0), (40.0, 40.0)]);
     scene
-        .set_content_effect(
+        .set_subtree_effect(
             node,
             8,
             &[1, 2, 3, 4],

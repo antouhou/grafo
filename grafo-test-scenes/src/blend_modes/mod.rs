@@ -101,7 +101,7 @@ fn add_blend_mode_grid(scene: &mut Scene, root: usize, expectations: &mut Vec<Pi
             let source = add_rectangle(scene, root, bounds, color(source), mode);
             if sample_index == 1 {
                 scene
-                    .set_content_effect(
+                    .set_subtree_effect(
                         source,
                         PASSTHROUGH_EFFECT,
                         &[],
@@ -179,7 +179,7 @@ fn add_padded_source_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpectatio
         )
         .unwrap();
     scene
-        .set_content_effect(
+        .set_subtree_effect(
             source,
             PASSTHROUGH_EFFECT,
             &[],
@@ -236,7 +236,7 @@ fn add_nested_targets_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpectati
         ),
     ] {
         scene
-            .set_content_effect(node, PASSTHROUGH_EFFECT, &[], config)
+            .set_subtree_effect(node, PASSTHROUGH_EFFECT, &[], config)
             .unwrap();
     }
     vec![

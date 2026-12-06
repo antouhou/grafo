@@ -13,7 +13,17 @@ fn fs_clear() -> @location(0) vec4<f32> {
 
 @group(0) @binding(0) var retained_image: texture_2d<f32>;
 
+struct SurfacePresentationUniforms {
+    hdr_headroom: f32,
+    linear_output_scale: f32,
+}
+
+@group(1) @binding(0) var<uniform> presentation: SurfacePresentationUniforms;
+
 override linear_output: bool = false;
+override needs_linear_output_scale: bool = false;
+override has_compression: bool = false;
+override use_reinhard_compression: bool = false;
 override clamp_to_sdr: bool = true;
 override attachment_is_srgb: bool = false;
 override straight_alpha: bool = false;
@@ -97,16 +107,36 @@ fn srgb_to_linear(encoded: vec3<f32>) -> vec3<f32> {
     );
 }
 
+fn compress_surface_rgb(color: vec3<f32>) -> vec3<f32> {
+    let normalized = color / presentation.hdr_headroom;
+    if use_reinhard_compression {
+        return presentation.hdr_headroom * reinhard_compression(normalized);
+    }
+    return presentation.hdr_headroom * khronos_pbr_neutral_compression(normalized);
+}
+
 fn surface_color(color: vec4<f32>) -> vec4<f32> {
     var rgb = color.rgb;
+    let should_compress = has_compression && presentation.hdr_headroom > 0.0;
     let premultiply_encoded = premultiplied_alpha && !linear_output && color.a < 1.0;
-    if (straight_alpha && color.a < 1.0) || premultiply_encoded {
+    let unpremultiply = color.a < 1.0
+        && (straight_alpha || premultiply_encoded || (should_compress && premultiplied_alpha));
+    if unpremultiply {
         if color.a == 0.0 {
             return vec4<f32>(0.0);
         }
         rgb /= color.a;
     }
+    if should_compress {
+        rgb = compress_surface_rgb(rgb);
+        if linear_output && premultiplied_alpha {
+            rgb *= color.a;
+        }
+    }
     rgb = surface_primaries(rgb);
+    if needs_linear_output_scale {
+        rgb = rgb * presentation.linear_output_scale;
+    }
     if linear_output {
         return vec4<f32>(rgb, color.a);
     }

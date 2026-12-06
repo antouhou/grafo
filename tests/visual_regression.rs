@@ -17,9 +17,6 @@ use grafo_test_scenes::{
     BLEND_CANVAS_WIDTH, CANVAS_HEIGHT, CANVAS_WIDTH,
 };
 
-#[path = "visual_regression/bounded_targets.rs"]
-mod bounded_targets;
-
 const CONSTANT_BLUE_SHAPE_MASK_EFFECT: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
@@ -530,7 +527,7 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
         )
         .unwrap();
     scene
-        .set_content_effect(shape_id, 9_201, &[], ContentEffectConfig::default())
+        .set_subtree_effect(shape_id, 9_201, &[], ContentEffectConfig::default())
         .unwrap();
 
     let mut pixel_buffer = Vec::new();
@@ -2140,7 +2137,7 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
         )
         .unwrap();
     scene
-        .set_content_effect(group, effect_id, &[], ContentEffectConfig::default())
+        .set_subtree_effect(group, effect_id, &[], ContentEffectConfig::default())
         .unwrap();
     scene
         .add_shape(

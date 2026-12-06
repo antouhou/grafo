@@ -1,15 +1,21 @@
 use super::retained_output::{OutputColorFormat, SurfacePresentation};
-use super::surface_format::{render_format_for_surface, select_surface_format};
+use super::surface_format::{
+    render_format_for_surface, resolve_surface_display_settings, surface_format_settings,
+    SurfaceDisplaySettings, SurfaceFormatSettings, SurfaceOutputLuminance,
+};
 use super::{BackendCreationError, SurfaceError, WgpuBackend, WgpuBackendError, WgpuContext};
 use crate::core::util::to_logical;
 use crate::core::Viewport;
 use crate::render_backend::render_target::{
-    RenderTargetError, Surface, SurfaceFormat, SurfaceFormatConfig,
+    CompressionCurve, HdrHeadroomConfig, RenderTargetError, Surface, SurfaceFormat,
+    SurfaceFormatConfig, SurfaceOptions,
 };
 use crate::wgpu_backend::pipeline::{create_and_depth_texture, create_msaa_color_texture};
 use std::sync::Arc;
 use tracing::warn;
-use wgpu::{PresentMode, Surface as WgpuSurface, SurfaceConfiguration, SurfaceTarget};
+use wgpu::{
+    DisplayHdrInfo, PresentMode, Surface as WgpuSurface, SurfaceConfiguration, SurfaceTarget,
+};
 
 /// WGPU handle, configuration, and presentation resources for a Grafo surface.
 pub struct WgpuSurfaceState {
@@ -19,7 +25,10 @@ pub struct WgpuSurfaceState {
     pub(super) context: Arc<WgpuContext>,
     pub(super) transparent: bool,
     pub(super) format_config: SurfaceFormatConfig,
-    pub(super) format: SurfaceFormat,
+    pub(super) hdr_headroom_config: HdrHeadroomConfig,
+    pub(super) surface_auto_compression: Option<CompressionCurve>,
+    pub(super) format_settings: SurfaceFormatSettings,
+    pub(super) display_settings: SurfaceDisplaySettings,
 }
 
 impl WgpuSurfaceState {
@@ -32,7 +41,58 @@ impl WgpuSurfaceState {
     }
 
     pub(crate) fn format(&self) -> SurfaceFormat {
-        self.format
+        self.display_settings.format
+    }
+
+    pub(crate) fn hdr_headroom_config(&self) -> HdrHeadroomConfig {
+        self.hdr_headroom_config
+    }
+
+    pub(crate) fn hdr_headroom(&self) -> Option<f32> {
+        self.display_settings.hdr_headroom
+    }
+
+    fn apply_display_settings(&mut self, settings: SurfaceDisplaySettings) {
+        if self.display_settings.requires_pipeline_rebuild(&settings) {
+            self.presentation = SurfacePresentation::new(
+                &self.context.device,
+                &self.context.retained_output_resources,
+                OutputColorFormat::for_surface(
+                    settings.format,
+                    self.configuration.alpha_mode,
+                    self.context.adapter.get_info().backend,
+                    self.surface_auto_compression,
+                    settings.needs_linear_output_scale(),
+                ),
+                settings.hdr_headroom,
+                settings.linear_output_scale,
+            );
+        } else if self.display_settings != settings {
+            self.presentation.update_display_settings(
+                &self.context.queue,
+                settings.hdr_headroom,
+                settings.linear_output_scale,
+            );
+        }
+        self.display_settings = settings;
+    }
+
+    pub(crate) fn refresh_display_info(&mut self) -> Result<(), SurfaceError> {
+        if !self
+            .format_settings
+            .needs_display_info(self.hdr_headroom_config)
+        {
+            return Ok(());
+        }
+        let display_hdr_info = self.handle()?.display_hdr_info(&self.context.adapter);
+        let settings = resolve_surface_display_settings(
+            self.format_settings,
+            self.hdr_headroom_config,
+            &display_hdr_info,
+            SurfaceOutputLuminance::for_backend(self.context.adapter.get_info().backend),
+        );
+        self.apply_display_settings(settings);
+        Ok(())
     }
 
     pub(crate) fn set_format(
@@ -40,34 +100,41 @@ impl WgpuSurfaceState {
         format_config: SurfaceFormatConfig,
     ) -> Result<bool, BackendCreationError> {
         let capabilities = self.handle()?.get_capabilities(&self.context.adapter);
-        let format = select_surface_format(&capabilities, format_config)?;
-        if self.format == format {
+        let output_luminance =
+            SurfaceOutputLuminance::for_backend(self.context.adapter.get_info().backend);
+        let format_settings = surface_format_settings(&capabilities, format_config)?;
+        if self.format_settings == format_settings {
             self.format_config = format_config;
             return Ok(false);
         }
 
-        let mut configuration = self.configuration.clone();
-        configuration.format = format.texture_format.into();
-        configuration.color_space = format.color_space.into();
-        let presentation = SurfacePresentation::new(
-            &self.context.device,
-            &self.context.retained_output_resources,
-            OutputColorFormat::for_surface(
-                format,
-                configuration.alpha_mode,
-                self.context.adapter.get_info().backend,
-            ),
+        let display_hdr_info = if format_settings.needs_display_info(self.hdr_headroom_config) {
+            self.handle()?.display_hdr_info(&self.context.adapter)
+        } else {
+            DisplayHdrInfo::default()
+        };
+        let settings = resolve_surface_display_settings(
+            format_settings,
+            self.hdr_headroom_config,
+            &display_hdr_info,
+            output_luminance,
         );
-        self.configuration = configuration;
-        self.presentation = presentation;
+        let texture_format = settings.format.texture_format.into();
+        let color_space = settings.format.color_space.into();
+        let needs_configuration = self.configuration.format != texture_format
+            || self.configuration.color_space != color_space;
+        self.apply_display_settings(settings);
+        self.configuration.format = texture_format;
+        self.configuration.color_space = color_space;
         self.format_config = format_config;
-        self.format = format;
-        Ok(true)
+        self.format_settings = format_settings;
+        Ok(needs_configuration)
     }
 }
 
 impl Surface<WgpuSurfaceState> {
     /// Recreates a lost surface for the supplied target using the current rendering settings.
+    /// On Metal, call from the main thread to resolve automatic display settings.
     pub fn recreate(
         &mut self,
         target: impl Into<SurfaceTarget<'static>>,
@@ -79,9 +146,13 @@ impl Surface<WgpuSurfaceState> {
         *self = resource.context.create_surface(
             target,
             self.size(),
-            self.vsync(),
-            resource.transparent,
-            resource.format_config,
+            SurfaceOptions {
+                vsync: self.vsync(),
+                transparent: resource.transparent,
+                format_config: resource.format_config,
+                hdr_headroom_config: resource.hdr_headroom_config,
+                surface_auto_compression: resource.surface_auto_compression,
+            },
         )?;
         Ok(())
     }
@@ -204,7 +275,7 @@ impl WgpuBackend {
         if !Arc::ptr_eq(&self.context, &resource.context) {
             return Err(RenderTargetError::IncompatibleSurface.into());
         }
-        self.set_render_format(render_format_for_surface(resource.format));
+        self.set_render_format(render_format_for_surface(resource.format()));
         if !surface.needs_configuration() {
             return Ok(());
         }

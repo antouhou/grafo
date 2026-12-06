@@ -4,7 +4,7 @@
 use futures::executor::block_on;
 use grafo::{
     Color, ContentEffectConfig, Scene, SceneContext, Shape, ShapeDrawOptions, Surface,
-    SurfaceFormatConfig,
+    SurfaceOptions,
 };
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -39,9 +39,7 @@ impl ApplicationHandler for App {
             event_loop.owned_display_handle(),
             window.clone(),
             physical_size,
-            true,
-            false,
-            SurfaceFormatConfig::AutoSdr,
+            SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
         let mut scene =
@@ -141,7 +139,7 @@ impl ApplicationHandler for App {
 
                 let opacity: f32 = 0.5;
                 scene
-                    .set_content_effect(
+                    .set_subtree_effect(
                         group1,
                         OPACITY_EFFECT,
                         bytemuck::bytes_of(&opacity),
@@ -171,7 +169,7 @@ impl ApplicationHandler for App {
 
                 let opacity2: f32 = 0.8;
                 scene
-                    .set_content_effect(
+                    .set_subtree_effect(
                         group2,
                         OPACITY_EFFECT,
                         bytemuck::bytes_of(&opacity2),

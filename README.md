@@ -64,11 +64,10 @@ loaded shapes, textures, and effect definitions available for reuse.
 Create a surface and scene from the same context:
 
 ```rust,no_run
-use grafo::{Scene, SceneContext, SurfaceFormatConfig};
+use grafo::{Scene, SceneContext, SurfaceOptions};
 
 let (context, mut surface) = SceneContext::try_new_with_surface(
-    event_loop.owned_display_handle(), platform_target, size, true, false,
-    SurfaceFormatConfig::AutoSdr,
+    event_loop.owned_display_handle(), platform_target, size, SurfaceOptions::default(),
 ).await?;
 let mut scene = Scene::try_new(context, size, scale_factor, 1)?;
 scene.render(&mut surface)?;
@@ -76,6 +75,9 @@ scene.render(&mut surface)?;
 
 Use `surface.resize(size)` to resize it and `surface.set_vsync(enabled)` to change vsync.
 `render` borrows the target and uses its dimensions.
+
+`SurfaceOptions` defaults to vsync enabled, opaque output, automatic SDR format selection,
+and `HdrHeadroomConfig::None`.
 
 To render without a window, create a context with `SceneContext::try_new()` and pass it to the scene.
 `Pixmap` owns the output buffer and `PixmapMut` borrows a slice.
@@ -120,14 +122,13 @@ Additional windows can share a context's WGPU device, queue, and textures.
 
 ```rust,no_run
 use futures::executor::block_on;
-use grafo::{Scene, SceneContext, Surface, SurfaceFormatConfig};
+use grafo::{Scene, SceneContext, Surface, SurfaceOptions};
 
 let (context, first_surface) = block_on(SceneContext::try_new_with_surface(
-    event_loop.owned_display_handle(), first_window, first_size, true, false,
-    SurfaceFormatConfig::AutoSdr,
+    event_loop.owned_display_handle(), first_window, first_size, SurfaceOptions::default(),
 ))?;
 let second_surface = Surface::new(
-    &context, second_window, second_size, true, false, SurfaceFormatConfig::AutoSdr,
+    &context, second_window, second_size, SurfaceOptions::default(),
 )?;
 let first_scene = Scene::try_new(context.clone(), first_size, first_scale_factor, 1)?;
 let second_scene = Scene::try_new(context, second_size, second_scale_factor, 1)?;

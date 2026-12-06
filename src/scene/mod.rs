@@ -164,10 +164,10 @@ impl<B: RenderBackend> Scene<B> {
         self.state.remove_shape(cache_key);
     }
 
-    /// Adds a structural group. Doesn't draw or clip anything by itself, but can carry effects.
-    /// Use [`Scene::set_backdrop_effect`]/[`Scene::set_shape_mask_effect`]/[`Scene::set_content_effect`]
-    /// The effects will be applied to a whole group; Individual group members can override the
-    /// effect set that way by calling the same methods on individual nodes.
+    /// Adds a structural group. Doesn't draw or clip anything by itself, but will propagate effects
+    /// set to it to all its descendants. Individual group members can override effects. If you are
+    /// looking for an effect over the composited result of a subtree, set it on the root of the
+    /// subtree, not on the group itself. Groups are purely structural for convenience.
     /// Individual member overrides survive changes to or removal of the group's effect.
     /// The group fill is inherited by descendants without an explicit fill. Its paint transform
     /// applies only to that inherited fill. Invalid local-gradient paint transforms are rejected.
@@ -447,7 +447,7 @@ impl<B: RenderBackend> Scene<B> {
     /// the effect. Overflowing children are not included into the capture. The output is drawn in
     /// a place of the shape. You can reserve additional space around the shape for the output via
     /// the effect config, if the output needs to expand original shape.
-    pub fn set_content_effect(
+    pub fn set_subtree_effect(
         &mut self,
         node_id: usize,
         effect_id: u64,
@@ -471,7 +471,7 @@ impl<B: RenderBackend> Scene<B> {
             .map_err(EffectError::Backend)?;
         let had_capture = self.has_content_capture(node_id);
         let previous_output = self.state.content_group_output(node_id);
-        self.state.set_content_effect(
+        self.state.set_subtree_effect(
             node_id,
             effect_id,
             params,
@@ -489,7 +489,7 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Removes the node's content effect without changing its blend mode.
-    pub fn remove_content_effect(&mut self, node_id: usize) {
+    pub fn remove_subtree_effect(&mut self, node_id: usize) {
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -501,7 +501,7 @@ impl<B: RenderBackend> Scene<B> {
         let previous_output = self.state.content_group_output(node_id);
         if self
             .state
-            .remove_content_effect(node_id, self.backend.maximum_texture_dimension())
+            .remove_subtree_effect(node_id, self.backend.maximum_texture_dimension())
         {
             mark_physical_dirty(&mut self.dirty_bounds, previous_output);
             mark_physical_dirty(
@@ -758,7 +758,7 @@ impl<B: RenderBackend> Scene<B> {
     ) -> Result<(), EffectError<B::Error>> {
         match config {
             EffectConfig::Content(config) => {
-                self.set_content_effect(node_id, effect_id, params, config)
+                self.set_subtree_effect(node_id, effect_id, params, config)
             }
             EffectConfig::Backdrop(config) => {
                 self.set_backdrop_effect(node_id, effect_id, params, config)
