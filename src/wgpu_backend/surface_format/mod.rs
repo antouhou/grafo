@@ -89,7 +89,7 @@ impl SurfaceDisplaySettings {
     }
 
     /// Whether the presentation pipeline configuration differs; uniform values can update in place.
-    pub(super) fn has_changed(&self, other: &Self) -> bool {
+    pub(super) fn requires_pipeline_rebuild(&self, other: &Self) -> bool {
         self.format != other.format
             || self.needs_linear_output_scale() != other.needs_linear_output_scale()
     }

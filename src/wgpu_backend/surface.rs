@@ -53,7 +53,7 @@ impl WgpuSurfaceState {
     }
 
     fn apply_display_settings(&mut self, settings: SurfaceDisplaySettings) {
-        if self.display_settings.has_changed(&settings) {
+        if self.display_settings.requires_pipeline_rebuild(&settings) {
             self.presentation = SurfacePresentation::new(
                 &self.context.device,
                 &self.context.retained_output_resources,
