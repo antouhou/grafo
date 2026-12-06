@@ -102,25 +102,33 @@ fn upload_buffers(
 ) -> bool {
     let [tiles, projections, coverage] = slots;
     let mut needs_rebind = false;
-    for (buffer, label, bytes) in [
+    for (buffer, label, bytes, minimum_size) in [
         (
             tiles,
             "path_coverage_tiles",
             bytemuck::cast_slice(mesh.geometry.tiles.as_slice()),
+            32,
         ),
         (
             projections,
             "path_coverage_projections",
             bytemuck::cast_slice(mesh.geometry.projections.as_slice()),
+            64,
         ),
         (
             coverage,
             "path_coverage_values",
             bytemuck::cast_slice(mesh.geometry.coverage.as_slice()),
+            16,
         ),
     ] {
-        let empty = [0_u8; 64];
-        let bytes = if bytes.is_empty() { &empty } else { bytes };
+        let mut padded = [0_u8; 64];
+        let bytes = if bytes.len() < minimum_size {
+            padded[..bytes.len()].copy_from_slice(bytes);
+            &padded[..minimum_size]
+        } else {
+            bytes
+        };
         needs_rebind |= buffer
             .as_ref()
             .is_none_or(|buffer| buffer.size() < bytes.len() as u64);

@@ -16,7 +16,12 @@ struct CoverageProjection {
     local_size: vec2<f32>,
 };
 
-@group(0) @binding(2) var<storage, read> coverage_tiles: array<CoverageTile>;
+// An array needs to be inside a struct to be aligned. Aligning is needed so the shader can work on ANGLE/WebGL
+struct CoverageTiles {
+    @align(16) values: array<CoverageTile>,
+};
+
+@group(0) @binding(2) var<storage, read> coverage_tiles: CoverageTiles;
 @group(0) @binding(3) var<storage, read> coverage_projections: array<CoverageProjection>;
 
 struct CoverageGeometryVertex {
@@ -27,7 +32,7 @@ struct CoverageGeometryVertex {
 };
 
 fn coverage_geometry_vertex(vertex_index: u32) -> CoverageGeometryVertex {
-    let tile = coverage_tiles[vertex_index / 4u];
+    let tile = coverage_tiles.values[vertex_index / 4u];
     let corner = vertex_index % 4u;
     var output: CoverageGeometryVertex;
     output.position = vec2<f32>(

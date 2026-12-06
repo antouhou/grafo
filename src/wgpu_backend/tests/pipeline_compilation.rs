@@ -270,12 +270,14 @@ fn validate_surface_pipelines(context: &WgpuContext, failures: &mut Vec<String>)
                     alpha_mode,
                     Backend::Noop,
                     curve,
+                    false,
                 );
                 SurfacePresentation::new(
                     &context.device,
                     &context.retained_output_resources,
                     format,
                     curve.map(|_| 4.0),
+                    1.0,
                 );
             }
         }
