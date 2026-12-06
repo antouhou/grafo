@@ -1,7 +1,7 @@
 use super::retained_output::{OutputColorFormat, SurfacePresentation};
 use super::surface_format::{
     render_format_for_surface, resolve_surface_display_settings, surface_format_settings,
-    SurfaceDisplaySettings, SurfaceFormatSettings,
+    SurfaceDisplaySettings, SurfaceFormatSettings, SurfaceOutputLuminance,
 };
 use super::{BackendCreationError, SurfaceError, WgpuBackend, WgpuBackendError, WgpuContext};
 use crate::core::util::to_logical;
@@ -53,7 +53,7 @@ impl WgpuSurfaceState {
     }
 
     fn apply_display_settings(&mut self, settings: SurfaceDisplaySettings) {
-        if self.display_settings.format != settings.format {
+        if self.display_settings.has_changed(&settings) {
             self.presentation = SurfacePresentation::new(
                 &self.context.device,
                 &self.context.retained_output_resources,
@@ -62,12 +62,17 @@ impl WgpuSurfaceState {
                     self.configuration.alpha_mode,
                     self.context.adapter.get_info().backend,
                     self.surface_auto_compression,
+                    settings.needs_linear_output_scale(),
                 ),
                 settings.hdr_headroom,
+                settings.linear_output_scale,
             );
-        } else if self.display_settings.hdr_headroom != settings.hdr_headroom {
-            self.presentation
-                .update_hdr_headroom(&self.context.queue, settings.hdr_headroom);
+        } else if self.display_settings != settings {
+            self.presentation.update_display_settings(
+                &self.context.queue,
+                settings.hdr_headroom,
+                settings.linear_output_scale,
+            );
         }
         self.display_settings = settings;
     }
@@ -84,6 +89,7 @@ impl WgpuSurfaceState {
             self.format_settings,
             self.hdr_headroom_config,
             &display_hdr_info,
+            SurfaceOutputLuminance::for_backend(self.context.adapter.get_info().backend),
         );
         self.apply_display_settings(settings);
         Ok(())
@@ -94,6 +100,8 @@ impl WgpuSurfaceState {
         format_config: SurfaceFormatConfig,
     ) -> Result<bool, BackendCreationError> {
         let capabilities = self.handle()?.get_capabilities(&self.context.adapter);
+        let output_luminance =
+            SurfaceOutputLuminance::for_backend(self.context.adapter.get_info().backend);
         let format_settings = surface_format_settings(&capabilities, format_config)?;
         if self.format_settings == format_settings {
             self.format_config = format_config;
@@ -109,6 +117,7 @@ impl WgpuSurfaceState {
             format_settings,
             self.hdr_headroom_config,
             &display_hdr_info,
+            output_luminance,
         );
         let texture_format = settings.format.texture_format.into();
         let color_space = settings.format.color_space.into();

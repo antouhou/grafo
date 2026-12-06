@@ -1,6 +1,6 @@
 use naga::front::wgsl;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
-use naga::{Expression, Literal};
+use naga::{Expression, Literal, Statement};
 use std::array;
 
 const OUTPUT_SHADER: &str = concat!(
@@ -9,7 +9,10 @@ const OUTPUT_SHADER: &str = concat!(
     include_str!("../src/shaders/retained_output.wgsl"),
 );
 
-fn evaluate_shader_constants(declarations: &str, reference_white_nits: f32) -> [f32; 3] {
+fn evaluate_shader_constants<const CHANNELS: usize>(
+    declarations: &str,
+    reference_white_nits: f32,
+) -> [f32; CHANNELS] {
     let source = format!(
         "{}\n{declarations}",
         OUTPUT_SHADER.replace("override ", "const ").replace(
@@ -42,13 +45,14 @@ fn evaluate_shader_constants(declarations: &str, reference_white_nits: f32) -> [
 }
 
 // Evaluate the actual branchless WGSL transfer body as module constants.
-fn evaluate_hdr_transfer(
+fn evaluate_transfer(
     function_name: &str,
-    linear_bt2020: [f32; 3],
+    linear_rgb: [f32; 3],
     reference_white_nits: f32,
 ) -> [f32; 3] {
     let signature = format!("fn {function_name}(");
     let function = OUTPUT_SHADER.split_once(&signature).unwrap().1;
+    let parameter = function.split_once(':').unwrap().0.trim();
     let body = function
         .split_once('{')
         .unwrap()
@@ -58,10 +62,10 @@ fn evaluate_hdr_transfer(
         .0;
     assert!(!body.contains("if "), "HDR transfer must be branchless");
     let declarations = format!(
-        "const linear_bt2020 = vec3<f32>({:?}, {:?}, {:?});\n{}",
-        linear_bt2020[0],
-        linear_bt2020[1],
-        linear_bt2020[2],
+        "const {parameter} = vec3<f32>({:?}, {:?}, {:?});\n{}",
+        linear_rgb[0],
+        linear_rgb[1],
+        linear_rgb[2],
         body.replace("let ", "const ")
             .replace("return ", "const evaluated_output = ")
     );
@@ -159,6 +163,87 @@ fn compression_curves_match_reference_colors() {
 }
 
 #[test]
+fn surface_brightness_conversion_precedes_encoding_and_preserves_alpha() {
+    let module = wgsl::parse_str(OUTPUT_SHADER).unwrap();
+    let function = module
+        .functions
+        .iter()
+        .find(|(_, function)| function.name.as_deref() == Some("surface_color"))
+        .unwrap()
+        .1;
+    let scaling_position = function
+        .body
+        .iter()
+        .position(|statement| {
+            let Statement::If { condition, .. } = statement else {
+                return false;
+            };
+            matches!(function.expressions[*condition], Expression::Override(handle)
+            if module.overrides[handle].name.as_deref() == Some("needs_linear_output_scale"))
+        })
+        .unwrap();
+    for (position, statement) in function.body.iter().enumerate() {
+        let Statement::If {
+            condition, accept, ..
+        } = statement
+        else {
+            continue;
+        };
+        let returns_output = matches!(accept.last(), Some(Statement::Return { .. }));
+        let encodes_output = matches!(function.expressions[*condition], Expression::Override(handle)
+            if module.overrides[handle].name.as_deref() == Some("output_is_pq"));
+        if returns_output || encodes_output {
+            assert!(
+                scaling_position < position,
+                "brightness conversion must precede output returns and encoding"
+            );
+        }
+    }
+    let scaling = OUTPUT_SHADER
+        .split_once("if needs_linear_output_scale {")
+        .unwrap()
+        .1
+        .split_once('}')
+        .unwrap()
+        .0
+        .replace("rgb = ", "const converted_rgb = ")
+        .replace("presentation.linear_output_scale", "output_scale");
+    let output = OUTPUT_SHADER
+        .split_once("if linear_output {")
+        .unwrap()
+        .1
+        .split_once('}')
+        .unwrap()
+        .0
+        .trim()
+        .strip_prefix("return ")
+        .unwrap()
+        .trim_end_matches(';')
+        .replace("(rgb,", "(converted_rgb,");
+    for (should_scale, scale, expected, encoded_white) in [
+        (false, 2.5, [0.25, 1.0, 5.0, 0.5], 1.0),
+        (true, 2.5, [0.625, 2.5, 12.5, 0.5], 1.4904708),
+        (true, 1.25, [0.3125, 1.25, 6.25, 0.5], 1.1027949),
+    ] {
+        let statements = if should_scale {
+            scaling.as_str()
+        } else {
+            "const converted_rgb = rgb;"
+        };
+        let actual = evaluate_shader_constants::<4>(
+            &format!("const rgb = vec3<f32>(0.25, 1.0, 5.0);\nconst color = vec4<f32>(rgb, 0.5);\nconst output_scale = {scale:?};\n{statements}\nconst converted = {output};\nconst evaluated_output = vec4<f32>(converted.r, converted.g, converted.b, converted.a);"),
+            203.0,
+        );
+        assert_eq!(actual, expected);
+        assert_rgb_close(
+            evaluate_transfer("linear_to_srgb", [actual[1]; 3], 203.0),
+            [encoded_white; 3],
+            0.000001,
+        );
+    }
+}
+
+#[test]
 fn pq_output_preserves_reference_white_and_distinct_hdr_highlights() {
     for reference_white_nits in [80.0, 100.0, 203.0, 400.0] {
         for (nits, encoded) in [
@@ -171,7 +256,7 @@ fn pq_output_preserves_reference_white_and_distinct_hdr_highlights() {
             (20000.0, 1.0),
         ] {
             assert_rgb_close(
-                evaluate_hdr_transfer(
+                evaluate_transfer(
                     "linear_to_pq",
                     [nits / reference_white_nits; 3],
                     reference_white_nits,
@@ -182,7 +267,7 @@ fn pq_output_preserves_reference_white_and_distinct_hdr_highlights() {
         }
     }
     assert_rgb_close(
-        evaluate_hdr_transfer("linear_to_pq", [-1.0, 1.0, 1000.0 / 203.0], 203.0),
+        evaluate_transfer("linear_to_pq", [-1.0, 1.0, 1000.0 / 203.0], 203.0),
         [0.0, 0.5806889, 0.7518271],
         0.00003,
     );
@@ -201,7 +286,7 @@ fn hlg_output_applies_system_gamma_and_handles_black_without_branches() {
             (2000.0, 1.0),
         ] {
             assert_rgb_close(
-                evaluate_hdr_transfer(
+                evaluate_transfer(
                     "linear_to_hlg",
                     [nits / reference_white_nits; 3],
                     reference_white_nits,
@@ -212,12 +297,12 @@ fn hlg_output_applies_system_gamma_and_handles_black_without_branches() {
         }
     }
     assert_rgb_close(
-        evaluate_hdr_transfer("linear_to_hlg", [-1.0; 3], 203.0),
+        evaluate_transfer("linear_to_hlg", [-1.0; 3], 203.0),
         [0.0; 3],
         0.00001,
     );
     assert_rgb_close(
-        evaluate_hdr_transfer("linear_to_hlg", [1.0, 0.25, 4.0], 203.0),
+        evaluate_transfer("linear_to_hlg", [1.0, 0.25, 4.0], 203.0),
         [0.7629756, 0.4608011, 1.0],
         0.00001,
     );

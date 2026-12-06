@@ -1,10 +1,11 @@
 use super::{
     automatic_hdr_headroom, render_format_for_surface, resolve_surface_color_space,
-    surface_format_settings, SurfaceFormatSettings,
+    resolve_surface_display_settings, surface_format_settings, SurfaceFormatSettings,
+    SurfaceOutputLuminance,
 };
 use crate::render_backend::render_target::{
-    ReferenceWhiteConfig, SurfaceColorSpace, SurfaceColorSpaceConfig, SurfaceFormat,
-    SurfaceFormatConfig, TextureFormat,
+    HdrHeadroomConfig, ReferenceWhiteConfig, SurfaceColorSpace, SurfaceColorSpaceConfig,
+    SurfaceFormat, SurfaceFormatConfig, TextureFormat,
 };
 use crate::wgpu_backend::BackendCreationError;
 use wgpu::{
@@ -86,6 +87,22 @@ fn exact_format(format_settings: SurfaceFormatSettings) -> SurfaceFormatConfig {
     SurfaceFormatConfig::Exact {
         texture_format: format_settings.texture_format,
         color_space: format_settings.color_space,
+    }
+}
+
+#[test]
+fn linear_hdr_output_queries_display_white_without_automatic_headroom() {
+    let settings = SurfaceFormatSettings {
+        texture_format: TextureFormat::Rgba16Float,
+        color_space: SurfaceColorSpaceConfig::ExtendedSrgbLinear,
+    };
+    for headroom in [
+        HdrHeadroomConfig::None,
+        HdrHeadroomConfig::Explicit {
+            targeted_hdr_headroom: 4.0,
+        },
+    ] {
+        assert!(settings.needs_display_info(headroom));
     }
 }
 
@@ -515,5 +532,221 @@ fn automatic_headroom_rejects_unavailable_and_invalid_display_hints() {
             };
             assert_eq!(automatic_hdr_headroom(color_space, &display_hdr_info), None);
         }
+    }
+}
+
+#[test]
+fn scrgb_display_refresh_updates_white_across_headroom_configurations() {
+    let settings = SurfaceFormatSettings {
+        texture_format: TextureFormat::Rgba16Float,
+        color_space: SurfaceColorSpaceConfig::ExtendedSrgbLinear,
+    };
+    for config in [
+        HdrHeadroomConfig::None,
+        HdrHeadroomConfig::Auto,
+        HdrHeadroomConfig::Explicit {
+            targeted_hdr_headroom: 4.0,
+        },
+    ] {
+        for (white, expected_headroom) in [(200.0, 5.0), (100.0, 10.0)] {
+            let display = DisplayHdrInfo {
+                luminance: Some(DisplayLuminance {
+                    max_nits: Some(1000.0),
+                    sdr_white_nits: Some(white),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let resolved = resolve_surface_display_settings(
+                settings,
+                config,
+                &display,
+                SurfaceOutputLuminance::Scrgb,
+            );
+            assert_eq!(resolved.linear_output_scale * 80.0, white);
+            assert!(resolved.needs_linear_output_scale());
+            assert_eq!(
+                resolved.hdr_headroom,
+                match config {
+                    HdrHeadroomConfig::None => None,
+                    HdrHeadroomConfig::Auto => Some(expected_headroom),
+                    HdrHeadroomConfig::Explicit {
+                        targeted_hdr_headroom,
+                    } => Some(targeted_hdr_headroom),
+                }
+            );
+            if config == HdrHeadroomConfig::Auto {
+                assert_eq!(
+                    resolved.hdr_headroom.unwrap() * resolved.linear_output_scale * 80.0,
+                    1000.0
+                );
+            }
+            let relative = resolve_surface_display_settings(
+                settings,
+                config,
+                &display,
+                SurfaceOutputLuminance::SdrRelative,
+            );
+            assert_eq!(relative.linear_output_scale, 1.0);
+            assert!(!relative.needs_linear_output_scale());
+            assert_eq!(relative.hdr_headroom, resolved.hdr_headroom);
+        }
+    }
+}
+
+#[test]
+fn scrgb_output_uses_fallback_white_and_preserves_sdr_mode() {
+    let settings = SurfaceFormatSettings {
+        texture_format: TextureFormat::Rgba16Float,
+        color_space: SurfaceColorSpaceConfig::ExtendedSrgbLinear,
+    };
+    for white in [
+        None,
+        Some(0.0),
+        Some(-1.0),
+        Some(f32::NAN),
+        Some(f32::INFINITY),
+    ] {
+        let mut display = DisplayHdrInfo {
+            luminance: Some(DisplayLuminance {
+                max_nits: Some(1000.0),
+                sdr_white_nits: white,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let hdr = resolve_surface_display_settings(
+            settings,
+            HdrHeadroomConfig::Auto,
+            &display,
+            SurfaceOutputLuminance::Scrgb,
+        );
+        assert_eq!(hdr.linear_output_scale, 203.0 / 80.0);
+        assert_eq!(hdr.hdr_headroom, None);
+        display.coarse = Some(DisplayCoarseRange {
+            high_dynamic_range: Some(false),
+            ..Default::default()
+        });
+        let sdr = resolve_surface_display_settings(
+            settings,
+            HdrHeadroomConfig::Auto,
+            &display,
+            SurfaceOutputLuminance::Scrgb,
+        );
+        assert_eq!(sdr.linear_output_scale, 1.0);
+        assert!(!sdr.needs_linear_output_scale());
+        assert_eq!(sdr.hdr_headroom, Some(1.0));
+    }
+}
+
+#[test]
+fn pq_and_hlg_display_settings_do_not_apply_scrgb_scaling() {
+    let display = DisplayHdrInfo {
+        luminance: Some(DisplayLuminance {
+            max_nits: Some(1000.0),
+            sdr_white_nits: Some(200.0),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for (color_space, expected_headroom) in [
+        (
+            SurfaceColorSpaceConfig::Bt2100Pq(ReferenceWhiteConfig::Auto),
+            5.0,
+        ),
+        (
+            SurfaceColorSpaceConfig::Bt2100Hlg(ReferenceWhiteConfig::Auto),
+            5.0,
+        ),
+        (
+            SurfaceColorSpaceConfig::Bt2100Pq(ReferenceWhiteConfig::ExactNits(400.0)),
+            2.5,
+        ),
+        (
+            SurfaceColorSpaceConfig::Bt2100Hlg(ReferenceWhiteConfig::ExactNits(400.0)),
+            2.5,
+        ),
+    ] {
+        for output_luminance in [
+            SurfaceOutputLuminance::Scrgb,
+            SurfaceOutputLuminance::SdrRelative,
+            SurfaceOutputLuminance::Unknown,
+        ] {
+            let resolved = resolve_surface_display_settings(
+                SurfaceFormatSettings {
+                    texture_format: TextureFormat::Rgb10a2Unorm,
+                    color_space,
+                },
+                HdrHeadroomConfig::Auto,
+                &display,
+                output_luminance,
+            );
+            assert_eq!(resolved.linear_output_scale, 1.0);
+            assert_eq!(resolved.hdr_headroom, Some(expected_headroom));
+        }
+    }
+}
+
+#[test]
+fn scrgb_selection_preserves_advertised_encoded_extended_outputs() {
+    let capabilities = capabilities(&[
+        (
+            WgpuTextureFormat::Rgba16Float,
+            SurfaceColorSpaces::EXTENDED_SRGB | SurfaceColorSpaces::EXTENDED_DISPLAY_P3,
+        ),
+        (
+            WgpuTextureFormat::Rgb10a2Unorm,
+            SurfaceColorSpaces::BT2100_PQ,
+        ),
+        (WgpuTextureFormat::Bgra8UnormSrgb, SurfaceColorSpaces::SRGB),
+    ]);
+    let selected = surface_format_settings(&capabilities, SurfaceFormatConfig::AutoHdr).unwrap();
+    assert_eq!(selected.color_space, SurfaceColorSpaceConfig::ExtendedSrgb);
+    for color_space in [
+        SurfaceColorSpaceConfig::ExtendedSrgb,
+        SurfaceColorSpaceConfig::ExtendedDisplayP3,
+    ] {
+        let requested = SurfaceFormatConfig::Exact {
+            texture_format: TextureFormat::Rgba16Float,
+            color_space,
+        };
+        let selected = surface_format_settings(&capabilities, requested).unwrap();
+        assert_eq!(selected.color_space, color_space);
+    }
+}
+
+#[test]
+fn encoded_scrgb_resolves_white_without_automatic_headroom() {
+    let settings = SurfaceFormatSettings {
+        texture_format: TextureFormat::Rgba16Float,
+        color_space: SurfaceColorSpaceConfig::ExtendedSrgb,
+    };
+    assert!(settings.needs_display_info(HdrHeadroomConfig::None));
+    let display = DisplayHdrInfo {
+        luminance: Some(DisplayLuminance {
+            max_nits: Some(1000.0),
+            sdr_white_nits: Some(200.0),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for (display, expected_scale) in [(display, 2.5), (DisplayHdrInfo::default(), 203.0 / 80.0)] {
+        let resolved = resolve_surface_display_settings(
+            settings,
+            HdrHeadroomConfig::None,
+            &display,
+            SurfaceOutputLuminance::Scrgb,
+        );
+        assert_eq!(resolved.linear_output_scale, expected_scale);
+        assert!(resolved.needs_linear_output_scale());
+        assert_eq!(resolved.hdr_headroom, None);
+        let relative = resolve_surface_display_settings(
+            settings,
+            HdrHeadroomConfig::None,
+            &display,
+            SurfaceOutputLuminance::SdrRelative,
+        );
+        assert_eq!(relative.linear_output_scale, 1.0);
+        assert!(!relative.needs_linear_output_scale());
     }
 }

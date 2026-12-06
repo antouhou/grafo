@@ -4,7 +4,7 @@ use crate::render_backend::render_target::{
     SurfaceFormat, SurfaceFormatConfig, TextureFormat, DEFAULT_REFERENCE_WHITE_NITS,
 };
 use wgpu::{
-    DisplayHdrInfo, SurfaceCapabilities, SurfaceColorSpace as WgpuSurfaceColorSpace,
+    Backend, DisplayHdrInfo, SurfaceCapabilities, SurfaceColorSpace as WgpuSurfaceColorSpace,
     TextureFormat as WgpuTextureFormat,
 };
 
@@ -37,6 +37,24 @@ const PREFERRED_HDR_COLOR_SPACES: [SurfaceColorSpaceConfig; 5] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum SurfaceOutputLuminance {
+    SdrRelative,
+    /// scRGB reference white is 80 nits before transfer encoding.
+    Scrgb,
+    Unknown,
+}
+
+impl SurfaceOutputLuminance {
+    pub fn for_backend(backend: Backend) -> Self {
+        match backend {
+            Backend::Metal | Backend::BrowserWebGpu => Self::SdrRelative,
+            _ if cfg!(any(target_os = "windows", target_os = "android")) => Self::Scrgb,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct SurfaceFormatSettings {
     pub texture_format: TextureFormat,
     pub color_space: SurfaceColorSpaceConfig,
@@ -47,7 +65,9 @@ impl SurfaceFormatSettings {
         hdr_headroom_config == HdrHeadroomConfig::Auto
             || matches!(
                 self.color_space,
-                SurfaceColorSpaceConfig::Bt2100Pq(ReferenceWhiteConfig::Auto)
+                SurfaceColorSpaceConfig::ExtendedSrgbLinear
+                    | SurfaceColorSpaceConfig::ExtendedSrgb
+                    | SurfaceColorSpaceConfig::Bt2100Pq(ReferenceWhiteConfig::Auto)
                     | SurfaceColorSpaceConfig::Bt2100Hlg(ReferenceWhiteConfig::Auto)
             )
     }
@@ -57,6 +77,22 @@ impl SurfaceFormatSettings {
 pub(super) struct SurfaceDisplaySettings {
     pub format: SurfaceFormat,
     pub hdr_headroom: Option<f32>,
+    pub linear_output_scale: f32,
+}
+
+impl SurfaceDisplaySettings {
+    pub(super) fn needs_linear_output_scale(self) -> bool {
+        matches!(
+            self.format.color_space,
+            SurfaceColorSpace::ExtendedSrgbLinear | SurfaceColorSpace::ExtendedSrgb
+        ) && self.linear_output_scale != 1.0
+    }
+
+    /// Whether the presentation pipeline configuration differs; uniform values can update in place.
+    pub(super) fn has_changed(&self, other: &Self) -> bool {
+        self.format != other.format
+            || self.needs_linear_output_scale() != other.needs_linear_output_scale()
+    }
 }
 
 fn display_sdr_white_nits(display_hdr_info: &DisplayHdrInfo) -> f32 {
@@ -120,6 +156,7 @@ pub(super) fn resolve_surface_display_settings(
     format_settings: SurfaceFormatSettings,
     hdr_headroom_config: HdrHeadroomConfig,
     display_hdr_info: &DisplayHdrInfo,
+    output_luminance: SurfaceOutputLuminance,
 ) -> SurfaceDisplaySettings {
     let color_space = resolve_surface_color_space(format_settings.color_space, display_hdr_info);
     let hdr_headroom = match hdr_headroom_config {
@@ -136,6 +173,19 @@ pub(super) fn resolve_surface_display_settings(
             color_space,
         },
         hdr_headroom,
+        linear_output_scale: if matches!(
+            color_space,
+            SurfaceColorSpace::ExtendedSrgbLinear | SurfaceColorSpace::ExtendedSrgb
+        ) && output_luminance == SurfaceOutputLuminance::Scrgb
+            && display_hdr_info
+                .coarse
+                .and_then(|range| range.high_dynamic_range)
+                != Some(false)
+        {
+            display_sdr_white_nits(display_hdr_info) / 80.0
+        } else {
+            1.0
+        },
     }
 }
 

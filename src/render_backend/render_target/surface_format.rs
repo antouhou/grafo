@@ -1,7 +1,10 @@
 //! Surface texture formats and presentation color spaces.
 
-/// 203 is the default value used by macOS and Android. Windows usually supplies it
-/// via a system call.
+/// ITU-R BT.2408's nominal HDR reference white for graphics is 203 nits. Use that
+/// convention when the display cannot supply absolute SDR-white luminance:
+/// macOS EDR reports relative headroom, and wgpu's Android query reports no absolute white.
+/// Windows normally supplies the user's SDR white through a system query.
+/// See [ITU-R BT.2408](https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-BT.2408-8-2024-PDF-E.pdf).
 pub(crate) const DEFAULT_REFERENCE_WHITE_NITS: f32 = 203.0;
 
 /// Channel storage and encoding for a surface texture.
@@ -25,8 +28,8 @@ pub enum TextureFormat {
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub enum ReferenceWhiteConfig {
     /// Query the display's SDR white when the surface is created or its format changes.
-    /// Uses the default value of 203 nits when it is unavailable - it's the default reference value
-    /// of macOS/Android.
+    /// Falls back to ITU-R BT.2408's nominal HDR graphics white of 203 nits when
+    /// the display does not report it, including macOS EDR and the current Android query.
     /// Call `Surface::refresh_display_info` to query again after a display change.
     #[default]
     Auto,
@@ -42,8 +45,11 @@ pub enum SurfaceColorSpaceConfig {
     /// Standard dynamic range with Display P3 primaries and sRGB encoding.
     DisplayP3,
     /// Extended dynamic range with sRGB primaries and linear encoding, also called scRGB.
+    /// Matches SDR white on Windows HDR output, using 203 nits if it is unavailable.
+    /// Metal output uses the system's relative SDR white. Android uses the 203-nit fallback.
     ExtendedSrgbLinear,
     /// Extended dynamic range with sRGB primaries and extended sRGB encoding.
+    /// Uses the same reference-white conversion as linear scRGB, before encoding.
     ExtendedSrgb,
     /// Extended dynamic range with Display P3 primaries and extended sRGB encoding.
     ExtendedDisplayP3,

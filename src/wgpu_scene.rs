@@ -88,16 +88,17 @@ impl Surface {
     /// Returns `None` when no target is selected or finite, positive headroom is unavailable.
     /// Automatic values come from initialization or the last display refresh.
     /// PQ and HLG use the resolved output reference white. Other color spaces use SDR white.
-    /// Displays reporting only relative headroom use 203 nits for PQ and HLG conversion, which is
-    /// the default value on macOS/Android.
+    /// Displays reporting only relative headroom use ITU-R BT.2408's nominal HDR
+    /// graphics white of 203 nits for PQ and HLG conversion.
     pub fn hdr_headroom(&self) -> Option<f32> {
         self.resource().hdr_headroom()
     }
 
-    /// Refreshes automatic reference white and hdr headroom from the current display.
+    /// Refreshes automatic reference white, scRGB brightness, and HDR headroom from the current display.
     /// Call after the window changes displays or display luminance settings change.
-    /// Explicit settings are preserved. Unavailable automatic white uses 203 nits, which is the
-    /// default on macOS/Android. Unavailable automatic headroom disables automatic surface compression -
+    /// Explicit settings are preserved. Unavailable automatic white uses ITU-R BT.2408's
+    /// nominal HDR graphics white of 203 nits.
+    /// Unavailable automatic headroom disables automatic surface compression -
     /// the colors will be passed to the surface fully uncompressed.
     /// **IMPORTANT!** On macOS(Metal), call from the main thread. The next render uses the refreshed values.
     pub fn refresh_display_info(&mut self) -> Result<(), SurfaceError> {

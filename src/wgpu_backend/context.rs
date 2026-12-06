@@ -1,5 +1,7 @@
 use super::retained_output::{OutputColorFormat, RetainedOutputResources, SurfacePresentation};
-use super::surface_format::{resolve_surface_display_settings, surface_format_settings};
+use super::surface_format::{
+    resolve_surface_display_settings, surface_format_settings, SurfaceOutputLuminance,
+};
 use super::texture_manager::WgpuTextureManager;
 use super::{SurfaceError, WgpuBackend, WgpuBackendError, WgpuContext, WgpuSurfaceState};
 use crate::render_backend::render_target::{Surface, SurfaceFormatConfig, SurfaceOptions};
@@ -223,6 +225,8 @@ impl WgpuContext {
         options: SurfaceOptions,
     ) -> Result<Surface<WgpuSurfaceState>, BackendCreationError> {
         let capabilities = surface.get_capabilities(&self.adapter);
+        let backend = self.adapter.get_info().backend;
+        let output_luminance = SurfaceOutputLuminance::for_backend(backend);
         let format_settings = surface_format_settings(&capabilities, options.format_config)?;
         let display_hdr_info = if format_settings.needs_display_info(options.hdr_headroom_config) {
             surface.display_hdr_info(&self.adapter)
@@ -233,6 +237,7 @@ impl WgpuContext {
             format_settings,
             options.hdr_headroom_config,
             &display_hdr_info,
+            output_luminance,
         );
         let format = display_settings.format;
         let configuration = wgpu::SurfaceConfiguration {
@@ -256,10 +261,12 @@ impl WgpuContext {
             OutputColorFormat::for_surface(
                 format,
                 configuration.alpha_mode,
-                self.adapter.get_info().backend,
+                backend,
                 options.surface_auto_compression,
+                display_settings.needs_linear_output_scale(),
             ),
             display_settings.hdr_headroom,
+            display_settings.linear_output_scale,
         );
         Ok(Surface::from_resource(
             WgpuSurfaceState {
