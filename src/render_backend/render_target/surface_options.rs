@@ -14,11 +14,13 @@ pub enum CompressionCurve {
 /// Independent of the surface's texture format and color space selection.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub enum HdrHeadroomConfig {
-    /// Do not select a target headroom. If surface auto compression is set while this is set to `None`,
-    /// auto compression will be ignored and colors will be passed to the output as is.
+    /// Do not select a target headroom. If the surface auto compression is set while this is set to
+    /// `None`, auto compression will be ignored and the colors will be passed to the output as is.
     #[default]
     None,
-    /// Use the display's available HDR headroom relative to the output's reference white.
+    /// Use the display's available HDR headroom relative to the output's reference white. If
+    /// the operating system/display do not report the headroom and the surface auto compression has
+    /// been enabled, compression will be ignored and the colors will be passed to the output as is.
     Auto,
     /// Use the supplied target headroom independently of display brightness information.
     Explicit {
