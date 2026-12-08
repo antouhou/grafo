@@ -18,7 +18,7 @@ pub use gradient::types::{
 pub use group::GroupDrawCommandOptions;
 pub use shape::*;
 pub use text::*;
-pub use texture_sampling::{CubicFilter, TextureSampling};
+pub use texture_sampling::{CubicResampler, TextureMipmapMode, TextureSampling};
 pub use vertex::InstanceTransform as TransformInstance;
 pub use vertex::{CustomVertex, TextureUvTransform};
 
