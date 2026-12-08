@@ -28,6 +28,7 @@ fn shape_material(instance: &ShapeInstance) -> ShapeDrawMaterial {
                 .texture_id
                 .map_or(ShapeTextureBinding::None, ShapeTextureBinding::Managed)
         }),
+        texture_sampling: instance.textures.map(|texture| texture.sampling),
         under_fill_texture: None,
     }
 }

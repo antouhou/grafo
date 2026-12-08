@@ -1,5 +1,5 @@
 use super::IntermediateTextureId;
-use crate::core::PhysicalRect;
+use crate::core::{PhysicalRect, TextureSampling};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ShapeTextureBinding {
@@ -35,6 +35,7 @@ pub enum TextureSamplingCoordinates {
 pub struct ShapeTextureLayer {
     pub texture: ShapeTextureBinding,
     pub sampling_coordinates: TextureSamplingCoordinates,
+    pub sampling: TextureSampling,
 }
 
 /// Value parameters and texture IDs for one draw. Material resources stay in execution.
@@ -42,5 +43,7 @@ pub struct ShapeTextureLayer {
 pub struct ShapeDrawMaterial {
     pub has_gradient_fill: bool,
     pub texture_bindings: [ShapeTextureBinding; 2],
+    /// Background and foreground sampling, in the same order as `texture_bindings`.
+    pub texture_sampling: [TextureSampling; 2],
     pub under_fill_texture: Option<ShapeTextureLayer>,
 }

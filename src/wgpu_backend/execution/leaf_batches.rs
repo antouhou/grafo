@@ -3,7 +3,7 @@ use super::shapes::coverage::CoverageAllocation;
 use super::shapes::{
     ShapeBufferLocation, ShapeExecutionResources, ShapeGeometryType, ShapeShaderType, StencilAction,
 };
-use crate::commands::{DrawClip, ShapeDraw, ShapeDrawMaterial, ShapeTextureBinding};
+use crate::commands::{DrawClip, ShapeDraw, ShapeTextureBinding};
 use crate::core::UnsignedPhysicalRect;
 use crate::wgpu_backend::vertex::GeometryBufferRange;
 use std::sync::Arc;
@@ -78,12 +78,11 @@ impl DrawPass<'_, '_> {
     fn draw_batch(&mut self, batch: &LeafBatch) {
         self.set_scissor(batch.clip.scissor);
         let pipelines = &self.pipelines.shapes;
-        let material = ShapeDrawMaterial {
-            has_gradient_fill: false,
-            under_fill_texture: None,
-            texture_bindings: batch.texture_bindings,
+        let shader = if batch.texture_bindings == [ShapeTextureBinding::None; 2] {
+            ShapeShaderType::Solid
+        } else {
+            ShapeShaderType::Textured
         };
-        let shader = ShapeShaderType::from(material);
         if let Some(coverage) = &batch.coverage {
             let buffers = coverage.allocation.buffers();
             buffers.bind(self.render_pass);
@@ -98,7 +97,7 @@ impl DrawPass<'_, '_> {
             self.bind_shape_uniforms(None, batch.clip_mask.as_ref());
             draws::bind_aggregated_geometry_buffers(self.render_pass, self.buffers);
         }
-        self.bind_material_textures(material);
+        self.bind_material_textures(shader, &batch.texture_bindings);
         if batch.coverage.is_none() {
             self.render_pass
                 .set_vertex_buffer(1, self.buffers.instance_transform_buffer().slice(..));

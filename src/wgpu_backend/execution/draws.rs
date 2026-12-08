@@ -2,7 +2,7 @@ use super::render_pass::RenderPass;
 use super::shapes::coverage::{clipping::ClipCoverage, CoverageBuffers};
 use super::shapes::{ShapeDrawResources, ShapeGeometryType, ShapeShaderType, StencilAction};
 use super::textures::IntermediateTextureResources;
-use crate::commands::{IntermediateTextureId, ShapeDrawMaterial};
+use crate::commands::{IntermediateTextureId, ShapeDrawMaterial, ShapeTextureBinding};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{geometry, PhysicalRect, UnsignedPhysicalRect};
 use crate::wgpu_backend::resources::{Buffers, RendererPipelineResources, ShapePipelines};
@@ -112,14 +112,18 @@ impl DrawPass<'_, '_> {
         self.render_pass.set_scissor(scissor);
     }
 
-    pub(super) fn bind_material_textures(&mut self, material: ShapeDrawMaterial) {
-        if !ShapeShaderType::from(material).uses_texture_bindings() {
+    pub(super) fn bind_material_textures(
+        &mut self,
+        shader: ShapeShaderType,
+        texture_bindings: &[ShapeTextureBinding; 2],
+    ) {
+        if !shader.uses_texture_bindings() {
             return;
         }
         let pipelines = &self.pipelines.shapes;
         self.textures.bind_shape_texture_layers(
             self.render_pass,
-            &material.texture_bindings,
+            texture_bindings,
             &pipelines.texture_manager,
             &pipelines.layouts.background_texture,
             &pipelines.layouts.foreground_texture,
@@ -144,7 +148,7 @@ impl DrawPass<'_, '_> {
             let buffers = allocation.buffers();
             let mask = self.prepared_clip_mask.clone();
             self.bind_shape_uniforms(Some(buffers), mask.as_ref());
-            self.bind_material_textures(material);
+            self.bind_material_textures(shader, &material.texture_bindings);
             if let Some(binding) = resources.material_bind_group(material) {
                 self.render_pass.set_bind_group(3, binding, &[]);
             }
@@ -180,7 +184,7 @@ impl DrawPass<'_, '_> {
         let mask = self.prepared_clip_mask.clone();
         self.bind_shape_uniforms(None, mask.as_ref());
         bind_aggregated_geometry_buffers(self.render_pass, self.buffers);
-        self.bind_material_textures(material);
+        self.bind_material_textures(shader, &material.texture_bindings);
         if let Some(binding) = resources.material_bind_group(material) {
             self.render_pass.set_bind_group(3, binding, &[]);
         }

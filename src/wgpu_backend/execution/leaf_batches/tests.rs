@@ -3,7 +3,7 @@ use crate::commands::{
     DrawClip, ShapeDraw, ShapeDrawId, ShapeDrawMaterial, ShapeTextureBinding, ShapeTextureLayer,
     TextureSamplingCoordinates,
 };
-use crate::core::UnsignedPhysicalRect;
+use crate::core::{CubicResampler, TextureMipmapMode, TextureSampling, UnsignedPhysicalRect};
 use crate::wgpu_backend::execution::shapes::ShapeBufferLocation;
 use crate::wgpu_backend::vertex::GeometryBufferRange;
 
@@ -13,6 +13,7 @@ fn draw() -> ShapeDraw {
         material: ShapeDrawMaterial {
             has_gradient_fill: false,
             texture_bindings: [ShapeTextureBinding::Managed(1), ShapeTextureBinding::None],
+            texture_sampling: [TextureSampling::default(); 2],
             under_fill_texture: None,
         },
     }
@@ -42,15 +43,34 @@ fn batch(instance_index: usize) -> LeafBatch {
 }
 
 #[test]
-fn consecutive_instances_extend_the_pending_batch_in_order() {
-    let mut pending = batch(7);
-    for instance_index in 8..12 {
-        assert!(pending.try_append(&batch(instance_index)));
+fn texture_sampling_preserves_consecutive_instance_batching() {
+    let mut first = draw();
+    first.material.texture_bindings[1] = ShapeTextureBinding::Managed(2);
+    let mut pending = LeafBatch::new(first, clip(), location(7)).unwrap();
+    let sampling_modes = [
+        TextureSampling::Nearest {
+            mipmap: TextureMipmapMode::None,
+        },
+        TextureSampling::Linear {
+            mipmap: TextureMipmapMode::Linear,
+        },
+        TextureSampling::Cubic(CubicResampler::catmull_rom()),
+        TextureSampling::Anisotropic { max_anisotropy: 8 },
+    ];
+    let sampling_pairs = sampling_modes
+        .into_iter()
+        .zip(sampling_modes.into_iter().rev());
+    for (instance_index, (background_sampling, foreground_sampling)) in (8..12).zip(sampling_pairs)
+    {
+        let mut next = first;
+        next.material.texture_sampling = [background_sampling, foreground_sampling];
+        let next = LeafBatch::new(next, clip(), location(instance_index)).unwrap();
+        assert!(pending.try_append(&next));
     }
     assert_eq!(pending.first_instance_index, 7);
     assert_eq!(pending.instance_count, 5);
     assert_eq!(pending.geometry_range, location(7).geometry_range);
-    assert_eq!(pending.texture_bindings, draw().material.texture_bindings);
+    assert_eq!(pending.texture_bindings, first.material.texture_bindings);
     assert_eq!(pending.clip, clip());
 }
 
@@ -92,6 +112,7 @@ fn gradient_and_under_fill_materials_require_individual_draws() {
     under_fill.material.under_fill_texture = Some(ShapeTextureLayer {
         texture: ShapeTextureBinding::Managed(4),
         sampling_coordinates: TextureSamplingCoordinates::ShapeUv,
+        sampling: TextureSampling::default(),
     });
     for draw in [gradient, under_fill] {
         assert!(LeafBatch::new(draw, clip(), location(7)).is_none());

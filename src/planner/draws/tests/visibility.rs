@@ -147,6 +147,7 @@ fn texture_below_transparent_fill_keeps_the_rectangle_draw() {
     material.under_fill_texture = Some(ShapeTextureLayer {
         texture: ShapeTextureBinding::Intermediate(IntermediateTextureId::Planned(0)),
         sampling_coordinates: TextureSamplingCoordinates::ShapeUv,
+        sampling: Default::default(),
     });
     assert!(!should_skip_visible_draw(
         1,

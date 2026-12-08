@@ -1,4 +1,74 @@
 use super::*;
+use crate::{CubicResampler, ShapeTextureOptions, TextureMipmapMode, TextureSampling};
+
+#[test]
+fn texture_sampling_survives_backdrop_and_stencil_planning() {
+    let mut scene = Scene::new();
+    let handle = CachedShapeHandle::new(
+        &Shape::rounded_rect([(0.0, 0.0), (80.0, 80.0)], BorderRadii::new(5.0)),
+        &mut ShapeResources::new(),
+        None,
+    )
+    .unwrap();
+    let root_sampling = [
+        TextureSampling::Nearest {
+            mipmap: TextureMipmapMode::Nearest,
+        },
+        TextureSampling::Cubic(CubicResampler { b: 0.25, c: 0.75 }),
+    ];
+    let child_sampling = [
+        TextureSampling::Linear {
+            mipmap: TextureMipmapMode::Linear,
+        },
+        TextureSampling::Anisotropic { max_anisotropy: 8 },
+    ];
+    let make_shape = |sampling: [TextureSampling; 2]| {
+        DrawTreeNode::CachedShape(CachedShapeDrawData::new(
+            handle.clone(),
+            ShapeDrawOptions::new()
+                .background_texture(ShapeTextureOptions::new(5).sampling(sampling[0]))
+                .foreground_texture(ShapeTextureOptions::new(9).sampling(sampling[1])),
+        ))
+    };
+    let root = scene.add(None, make_shape(root_sampling));
+    let child = scene.add(Some(root), make_shape(child_sampling));
+    scene.attach_backdrop(root);
+    let mut output = RecordedCommands::default();
+    scene.plan(&mut DrawPlanner::default(), &mut output);
+    let sampling: Vec<_> = output
+        .instructions
+        .iter()
+        .filter_map(|command| match command.operation {
+            RenderOperation::DrawShape(draw) => {
+                Some((Operation::Draw(draw.id), draw.material.texture_sampling))
+            }
+            RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
+                geometry: ClipGeometry::Shape(draw),
+            }) => Some((
+                Operation::DrawAndIncrement(draw.id),
+                draw.material.texture_sampling,
+            )),
+            RenderOperation::DecrementStencil(ClipDraw {
+                geometry: ClipGeometry::Shape(draw),
+            }) => Some((
+                Operation::Decrement(draw.id),
+                draw.material.texture_sampling,
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sampling,
+        [
+            (
+                Operation::DrawAndIncrement(ShapeDrawId(root)),
+                root_sampling
+            ),
+            (Operation::Draw(ShapeDrawId(child)), child_sampling),
+            (Operation::Decrement(ShapeDrawId(root)), root_sampling),
+        ]
+    );
+}
 
 #[test]
 fn nested_clip_commands_are_preserved_for_perspective_descendants() {

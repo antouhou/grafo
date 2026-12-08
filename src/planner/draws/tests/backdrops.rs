@@ -121,6 +121,7 @@ fn capture_and_effect_precede_backdrop_draws_and_restore_clips() {
         assert_eq!(effect.effect_id, 42);
         assert_eq!(effect.parameters.bytes, &[1, 2, 3, 4]);
         let layer = draw.material.under_fill_texture.unwrap();
+        assert_eq!(layer.sampling, Default::default());
         assert_eq!(
             layer.texture,
             ShapeTextureBinding::Intermediate(effect.output)
