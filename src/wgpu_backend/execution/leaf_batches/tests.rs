@@ -1,7 +1,7 @@
 use super::{extend_disjoint_bounds, LeafBatch};
 use crate::commands::{
     DrawClip, ShapeDraw, ShapeDrawId, ShapeDrawMaterial, ShapeTextureBinding, ShapeTextureLayer,
-    TextureSampling,
+    TextureSamplingCoordinates,
 };
 use crate::core::UnsignedPhysicalRect;
 use crate::wgpu_backend::execution::shapes::ShapeBufferLocation;
@@ -91,7 +91,7 @@ fn gradient_and_under_fill_materials_require_individual_draws() {
     let mut under_fill = draw();
     under_fill.material.under_fill_texture = Some(ShapeTextureLayer {
         texture: ShapeTextureBinding::Managed(4),
-        sampling: TextureSampling::ShapeUv,
+        sampling_coordinates: TextureSamplingCoordinates::ShapeUv,
     });
     for draw in [gradient, under_fill] {
         assert!(LeafBatch::new(draw, clip(), location(7)).is_none());

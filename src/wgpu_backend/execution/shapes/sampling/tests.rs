@@ -1,5 +1,5 @@
 use super::super::pipelines::gradient_dither_range;
-use super::TextureSamplingUniform;
+use super::TextureSamplingCoordinatesUniform;
 use crate::wgpu_backend::gradient::GpuMaterialParams;
 use crate::wgpu_backend::pipeline::{Uniforms, SHAPE_SHADER};
 use naga::back::{pipeline_constants, PipelineConstants};
@@ -46,21 +46,24 @@ fn shape_material_uniforms_match_shader_layout() {
     );
     assert_uniform_layout(
         &shader,
-        "TextureSamplingParams",
-        mem::size_of::<TextureSamplingUniform>(),
+        "TextureSamplingCoordinatesParams",
+        mem::size_of::<TextureSamplingCoordinatesUniform>(),
         &[
-            ("origin", mem::offset_of!(TextureSamplingUniform, origin)),
+            (
+                "origin",
+                mem::offset_of!(TextureSamplingCoordinatesUniform, origin),
+            ),
             (
                 "inverse_size",
-                mem::offset_of!(TextureSamplingUniform, inverse_size),
+                mem::offset_of!(TextureSamplingCoordinatesUniform, inverse_size),
             ),
             (
                 "uses_target_coordinates",
-                mem::offset_of!(TextureSamplingUniform, uses_target_coordinates),
+                mem::offset_of!(TextureSamplingCoordinatesUniform, uses_target_coordinates),
             ),
             (
                 "_padding0",
-                mem::offset_of!(TextureSamplingUniform, padding),
+                mem::offset_of!(TextureSamplingCoordinatesUniform, padding),
             ),
         ],
     );
@@ -71,8 +74,8 @@ fn shape_material_uniforms_match_shader_layout() {
         &[
             ("gradient", mem::offset_of!(GpuMaterialParams, gradient)),
             (
-                "texture_sampling",
-                mem::offset_of!(GpuMaterialParams, texture_sampling),
+                "texture_sampling_coordinates",
+                mem::offset_of!(GpuMaterialParams, texture_sampling_coordinates),
             ),
         ],
     );

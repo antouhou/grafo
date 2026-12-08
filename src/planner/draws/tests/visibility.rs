@@ -1,5 +1,5 @@
 use crate::commands::{
-    IntermediateTextureId, ShapeTextureBinding, ShapeTextureLayer, TextureSampling,
+    IntermediateTextureId, ShapeTextureBinding, ShapeTextureLayer, TextureSamplingCoordinates,
 };
 use crate::core::effect::ContentEffectConfig;
 use crate::core::gradient::types::{
@@ -146,7 +146,7 @@ fn texture_below_transparent_fill_keeps_the_rectangle_draw() {
     let mut material = shape_material(&description.instance);
     material.under_fill_texture = Some(ShapeTextureLayer {
         texture: ShapeTextureBinding::Intermediate(IntermediateTextureId::Planned(0)),
-        sampling: TextureSampling::ShapeUv,
+        sampling_coordinates: TextureSamplingCoordinates::ShapeUv,
     });
     assert!(!should_skip_visible_draw(
         1,

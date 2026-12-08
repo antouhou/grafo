@@ -1,4 +1,6 @@
-use super::{ShapeDrawResources, ShapeExecutionResources, ShapeShaderType, TextureSamplingUniform};
+use super::{
+    ShapeDrawResources, ShapeExecutionResources, ShapeShaderType, TextureSamplingCoordinatesUniform,
+};
 use crate::commands::{ShapeDraw, ShapeDrawMaterial, ShapeTextureBinding, ShapeTextureLayer};
 use crate::core::slot_pool::SlotPool;
 use crate::wgpu_backend::execution::textures::IntermediateTextureResources;
@@ -141,13 +143,14 @@ impl ShapeDrawResources {
             }
             ShapeTextureBinding::Intermediate(texture_id) => textures.texture(texture_id),
         };
-        let sampling = TextureSamplingUniform::from(layer.sampling);
+        let sampling_coordinates =
+            TextureSamplingCoordinatesUniform::from(layer.sampling_coordinates);
         let gradient = has_gradient_fill.then(|| {
             self.gradient_material
                 .as_ref()
                 .expect("gradient material was uploaded")
         });
-        let params = GpuMaterialParams::for_texture_sampling(sampling);
+        let params = GpuMaterialParams::for_texture_sampling_coordinates(sampling_coordinates);
         let gradient_view = gradient.map(|material| material.ramp_view.as_ref().clone());
         let slot = materials.slots.acquire(TextureMaterialSlot::default);
         let buffer = uniforms::prepare_buffer(

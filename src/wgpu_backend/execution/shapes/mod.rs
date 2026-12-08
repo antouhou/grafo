@@ -14,7 +14,7 @@ use materials::TextureMaterialPool;
 pub(in crate::wgpu_backend) use pipelines::{
     ShapeGeometryType, ShapePipelineLayouts, ShapePipelineVariants, ShapeShaderType, StencilAction,
 };
-pub(crate) use sampling::TextureSamplingUniform;
+pub(crate) use sampling::TextureSamplingCoordinatesUniform;
 use std::sync::Arc;
 use wgpu::{BindGroup, BindGroupLayout, Device, Queue, Sampler};
 

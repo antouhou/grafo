@@ -1,5 +1,5 @@
 use super::*;
-use crate::commands::{ClipDraw, ClipGeometry, ShapeTextureBinding, TextureSampling};
+use crate::commands::{ClipDraw, ClipGeometry, ShapeTextureBinding, TextureSamplingCoordinates};
 use crate::core::effect::BackdropCaptureArea;
 use crate::planner::tests::RecordedCommands;
 use crate::{
@@ -125,7 +125,7 @@ fn capture_and_effect_precede_backdrop_draws_and_restore_clips() {
             layer.texture,
             ShapeTextureBinding::Intermediate(effect.output)
         );
-        let TextureSampling::TargetPixels(bounds) = layer.sampling else {
+        let TextureSamplingCoordinates::TargetPixels(bounds) = layer.sampling_coordinates else {
             panic!("physical sampling")
         };
         assert_eq!(bounds, capture.destination_bounds);

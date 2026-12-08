@@ -24,7 +24,7 @@ impl ShapeTextureBinding {
 
 /// Coordinates used to sample a shape material's texture.
 #[derive(Clone, Copy, Debug, Default)]
-pub enum TextureSampling {
+pub enum TextureSamplingCoordinates {
     #[default]
     ShapeUv,
     /// Full-resolution physical bounds, independent of the texture's resolution.
@@ -34,7 +34,7 @@ pub enum TextureSampling {
 #[derive(Clone, Copy, Debug)]
 pub struct ShapeTextureLayer {
     pub texture: ShapeTextureBinding,
-    pub sampling: TextureSampling,
+    pub sampling_coordinates: TextureSamplingCoordinates,
 }
 
 /// Value parameters and texture IDs for one draw. Material resources stay in execution.

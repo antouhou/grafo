@@ -75,7 +75,7 @@ struct GradientColorParams {
     _padding: f32,
 };
 
-struct TextureSamplingParams {
+struct TextureSamplingCoordinatesParams {
     origin: vec2<f32>,
     inverse_size: vec2<f32>,
     uses_target_coordinates: u32,
@@ -86,7 +86,7 @@ struct TextureSamplingParams {
 
 struct MaterialParams {
     gradient: GradientColorParams,
-    texture_sampling: TextureSamplingParams,
+    texture_sampling_coordinates: TextureSamplingCoordinatesParams,
 };
 
 @group(3) @binding(0) var<uniform> material_params: MaterialParams;
@@ -332,7 +332,7 @@ fn composite_under_fill_texture(
     fragment_position: vec4<f32>,
     shape_tex_coords: vec3<f32>,
 ) -> vec4<f32> {
-    let mapping = material_params.texture_sampling;
+    let mapping = material_params.texture_sampling_coordinates;
     let uses_target_coordinates = mapping.uses_target_coordinates != 0u;
     let position = select(shape_tex_coords.xy / shape_tex_coords.z, fragment_position.xy + uniforms.target_origin, uses_target_coordinates);
     let texture_coordinates = (position - mapping.origin) * mapping.inverse_size;

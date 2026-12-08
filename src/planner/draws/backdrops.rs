@@ -1,7 +1,7 @@
 use super::{DrawPlanner, DrawPlanningInput};
 use crate::commands::{
     CaptureConfig, EffectApplication, RenderOperation, ShapeTextureBinding, ShapeTextureLayer,
-    TextureSampling,
+    TextureSamplingCoordinates,
 };
 use crate::core::{geometry, UnsignedPhysicalRect};
 use crate::planner::commands::TraversalCommands;
@@ -44,7 +44,7 @@ impl DrawPlanner {
         }));
         Some(ShapeTextureLayer {
             texture: ShapeTextureBinding::Intermediate(filtered),
-            sampling: TextureSampling::TargetPixels(bounds),
+            sampling_coordinates: TextureSamplingCoordinates::TargetPixels(bounds),
         })
     }
 }
