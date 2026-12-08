@@ -10,6 +10,16 @@ use thiserror::Error;
 
 mod pixels;
 
+/// Mipmap allocation and generation for a source texture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextureMipmaps {
+    /// Stores only the original image.
+    #[default]
+    None,
+    /// Stores a full mip chain and regenerates it after every successful pixel upload.
+    Generate,
+}
+
 /// A texture upload failed in the backend or while reading its byte source.
 #[derive(Debug, Error)]
 pub enum TextureStreamError<BackendError, SourceError> {
@@ -20,7 +30,7 @@ pub enum TextureStreamError<BackendError, SourceError> {
 }
 
 /// Textures are addressed by ID. Dimensions are `(width, height)` in pixels.
-/// Allocation returns preserves any existing texture at that ID on failure.
+/// Allocation preserves any existing texture at that ID on failure.
 pub trait TextureManager {
     type Error;
 
@@ -33,6 +43,7 @@ pub trait TextureManager {
         texture_id: u64,
         size: (u32, u32),
         storage_format: TextureStorageFormat,
+        mipmaps: TextureMipmaps,
     ) -> Result<(), Self::Error>;
 
     /// Allocates a texture the size of `pixels` and initializes it, replacing the entry at this ID.
@@ -40,6 +51,7 @@ pub trait TextureManager {
         &self,
         texture_id: u64,
         storage_format: TextureStorageFormat,
+        mipmaps: TextureMipmaps,
         pixels: TexturePixels<'_>,
     ) -> Result<(), Self::Error>;
 
@@ -51,6 +63,7 @@ pub trait TextureManager {
         &self,
         texture_id: u64,
         storage_format: TextureStorageFormat,
+        mipmaps: TextureMipmaps,
         layout: TexturePixelLayout,
         source: Source,
     ) -> impl Future<Output = Result<(), TextureStreamError<Self::Error, SourceError>>>
@@ -59,8 +72,18 @@ pub trait TextureManager {
         Chunk: AsRef<[u8]>;
 
     /// Allocates an RGBA8 sRGB texture, replacing the entry at this ID.
-    fn allocate_texture(&self, texture_id: u64, size: (u32, u32)) -> Result<(), Self::Error> {
-        self.allocate_texture_with_format(texture_id, size, TextureStorageFormat::Rgba8Srgb)
+    fn allocate_texture(
+        &self,
+        texture_id: u64,
+        size: (u32, u32),
+        mipmaps: TextureMipmaps,
+    ) -> Result<(), Self::Error> {
+        self.allocate_texture_with_format(
+            texture_id,
+            size,
+            TextureStorageFormat::Rgba8Srgb,
+            mipmaps,
+        )
     }
 
     /// Allocates an RGBA8 sRGB texture and fills it from tightly packed rows.
@@ -70,14 +93,21 @@ pub trait TextureManager {
         &self,
         texture_id: u64,
         size: (u32, u32),
+        mipmaps: TextureMipmaps,
         bytes: &[u8],
     ) -> Result<(), Self::Error> {
         let pixels = TexturePixels::rgba8_srgb(bytes, size, AlphaMode::PremultipliedInLinearSpace);
-        self.allocate_texture_with_pixels(texture_id, TextureStorageFormat::Rgba8Srgb, pixels)
+        self.allocate_texture_with_pixels(
+            texture_id,
+            TextureStorageFormat::Rgba8Srgb,
+            mipmaps,
+            pixels,
+        )
     }
 
     /// Writes `pixels` at the given top-left destination in pixel coordinates.
     /// The rectangle must fit inside the allocated texture.
+    /// Regenerates the mipmaps when allocated with [`TextureMipmaps::Generate`].
     fn load_data_into_texture(
         &self,
         texture_id: u64,
@@ -90,6 +120,7 @@ pub trait TextureManager {
     /// `layout`, including padding between rows. The final row needs no trailing padding.
     /// Extra bytes are ignored without waiting for EOF. A source error, early EOF, or cancellation
     /// before completion preserves the previous texture contents.
+    /// When allocated with [`TextureMipmaps::Generate`], regenerates the mipmap data.
     fn stream_data_into_texture<Source, Chunk, SourceError>(
         &self,
         texture_id: u64,

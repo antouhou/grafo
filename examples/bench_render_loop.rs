@@ -12,7 +12,7 @@
 use futures::executor::block_on;
 use grafo::{
     AlphaMode, Color, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TextureManager,
-    TexturePixels, TransformInstance,
+    TextureMipmaps, TexturePixels, TransformInstance,
 };
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -76,7 +76,7 @@ fn load_textures_and_shapes(scene: &mut Scene) {
         let tex_id = TEXTURE_ID_BASE + i as u64;
         scene
             .texture_manager()
-            .allocate_texture(tex_id, (tex_w, tex_h))
+            .allocate_texture(tex_id, (tex_w, tex_h), TextureMipmaps::None)
             .expect("allocate benchmark texture");
         scene
             .texture_manager()

@@ -269,6 +269,7 @@ impl TextureUploadOperation {
                 depth_or_array_layers: 1,
             },
         );
+        manager.generate_mipmaps(&mut encoder, &destination.texture);
         Ok(TextureUpdateSubmission {
             commands: encoder.finish(),
             _commit_guard: commit_guard,

@@ -21,8 +21,8 @@ use grafo::{
     GradientUnits, HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine,
     PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene, Shape,
     ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SpreadMode,
-    StrokeGeometryOptions, TextSource, TextureManager, TexturePixelFormat, TexturePixelLayout,
-    TextureStorageFormat, TextureStreamError, TransformInstance,
+    StrokeGeometryOptions, TextSource, TextureManager, TextureMipmaps, TexturePixelFormat,
+    TexturePixelLayout, TextureStorageFormat, TextureStreamError, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -1357,6 +1357,7 @@ fn load_shared_resources(scene: &mut Scene) {
     block_on(manager.allocate_texture_with_stream(
         TRANSLUCENT_RED_TEXTURE_ID,
         TextureStorageFormat::Rgba8Srgb,
+        TextureMipmaps::Generate,
         red_layout,
         stream::iter(red_chunks),
     ))
@@ -1371,6 +1372,7 @@ fn load_shared_resources(scene: &mut Scene) {
     block_on(manager.allocate_texture_with_stream(
         TRANSLUCENT_RED_TEXTURE_ID,
         TextureStorageFormat::Rgba8Srgb,
+        TextureMipmaps::Generate,
         red_layout,
         interrupted_blue,
     ))
@@ -1383,6 +1385,7 @@ fn load_shared_resources(scene: &mut Scene) {
             HALF_GREEN_TEXTURE_ID,
             (4, 1),
             TextureStorageFormat::Rgba16Float,
+            TextureMipmaps::Generate,
         )
         .unwrap();
     let green = [[0.0_f32, 1.0, 0.0, 128.0 / 255.0]; 2];
@@ -1452,7 +1455,12 @@ fn load_shared_resources(scene: &mut Scene) {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(CHECKERBOARD_TEXTURE_ID, (4, 4), &checkerboard)
+        .allocate_texture_with_data(
+            CHECKERBOARD_TEXTURE_ID,
+            (4, 4),
+            TextureMipmaps::Generate,
+            &checkerboard,
+        )
         .unwrap();
     for pixel in checkerboard.as_chunks_mut::<4>().0 {
         pixel[3] = 128;
@@ -1460,15 +1468,30 @@ fn load_shared_resources(scene: &mut Scene) {
     color::premultiply_rgba8_srgb_inplace(&mut checkerboard);
     scene
         .texture_manager()
-        .allocate_texture_with_data(TRANSLUCENT_CHECKERBOARD_TEXTURE_ID, (4, 4), &checkerboard)
+        .allocate_texture_with_data(
+            TRANSLUCENT_CHECKERBOARD_TEXTURE_ID,
+            (4, 4),
+            TextureMipmaps::Generate,
+            &checkerboard,
+        )
         .unwrap();
     scene
         .texture_manager()
-        .allocate_texture_with_data(SOLID_GREEN_TEXTURE_ID, (1, 1), &[0, 255, 0, 255])
+        .allocate_texture_with_data(
+            SOLID_GREEN_TEXTURE_ID,
+            (1, 1),
+            TextureMipmaps::Generate,
+            &[0, 255, 0, 255],
+        )
         .unwrap();
     scene
         .texture_manager()
-        .allocate_texture_with_data(SOLID_RED_TEXTURE_ID, (1, 1), &[255, 0, 0, 255])
+        .allocate_texture_with_data(
+            SOLID_RED_TEXTURE_ID,
+            (1, 1),
+            TextureMipmaps::Generate,
+            &[255, 0, 0, 255],
+        )
         .unwrap();
 
     let mut padded_rows = [[[255u8, 0, 0, 255]; 19]; 18];
@@ -1482,7 +1505,7 @@ fn load_shared_resources(scene: &mut Scene) {
     }
     scene
         .texture_manager()
-        .allocate_texture(BANDED_20X20_TEXTURE_ID, (20, 20))
+        .allocate_texture(BANDED_20X20_TEXTURE_ID, (20, 20), TextureMipmaps::Generate)
         .unwrap();
     scene
         .texture_manager()
@@ -7518,7 +7541,7 @@ fn tile_93_stroke_paints(scene: &mut Scene) -> Vec<PixelExpectation> {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(93_000, (64, 16), &stripes)
+        .allocate_texture_with_data(93_000, (64, 16), TextureMipmaps::None, &stripes)
         .unwrap();
     scene
         .add_cached_shape(93_000, None, options.clone().fill(Fill::Gradient(gradient)))
@@ -7690,7 +7713,7 @@ fn tile_96_stroke_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(96_000, (16, 16), &checkerboard)
+        .allocate_texture_with_data(96_000, (16, 16), TextureMipmaps::None, &checkerboard)
         .unwrap();
     let options =
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
@@ -8061,7 +8084,12 @@ fn tile_80_color_preparation(scene: &mut Scene) -> Vec<PixelExpectation> {
     let transparent_texture_id = 100_001;
     scene
         .texture_manager()
-        .allocate_texture_with_data(transparent_texture_id, (1, 1), &[0; 4])
+        .allocate_texture_with_data(
+            transparent_texture_id,
+            (1, 1),
+            TextureMipmaps::None,
+            &[0; 4],
+        )
         .unwrap();
     scene
         .add_shape(
@@ -8211,7 +8239,7 @@ fn clipped_gray_tile(
     } else {
         scene
             .texture_manager()
-            .allocate_texture_with_data(90_011, (1, 1), &[170, 170, 170, 255])
+            .allocate_texture_with_data(90_011, (1, 1), TextureMipmaps::None, &[170, 170, 170, 255])
             .unwrap();
         ("TEXTURE CLIP", "t102_texture_clip_edge")
     };

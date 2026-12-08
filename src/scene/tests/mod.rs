@@ -10,8 +10,8 @@ use crate::render_backend::render_target::{
     PixelFormat, PixelLayout, Pixmap, PixmapMut, RenderTarget, RenderTargetError, Surface,
 };
 use crate::render_backend::texture_manager::{
-    AlphaMode, TextureManager, TexturePixelLayout, TexturePixels, TextureStorageFormat,
-    TextureStreamError, TextureUpdatePublisher,
+    AlphaMode, TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels,
+    TextureStorageFormat, TextureStreamError, TextureUpdatePublisher,
 };
 use crate::scene_state::SceneStateContext;
 use ahash::HashSet;
@@ -95,6 +95,7 @@ impl TextureManager for TestTextureManager {
         texture_id: u64,
         size: (u32, u32),
         _: TextureStorageFormat,
+        _: TextureMipmaps,
     ) -> Result<(), Self::Error> {
         if size.0 == 0 || size.1 == 0 {
             return Err(TestBackendError);
@@ -108,16 +109,18 @@ impl TextureManager for TestTextureManager {
         &self,
         texture_id: u64,
         storage_format: TextureStorageFormat,
+        mipmaps: TextureMipmaps,
         pixels: TexturePixels<'_>,
     ) -> Result<(), Self::Error> {
         pixels.validated_bytes().map_err(|_| TestBackendError)?;
-        self.allocate_texture_with_format(texture_id, pixels.layout.size, storage_format)
+        self.allocate_texture_with_format(texture_id, pixels.layout.size, storage_format, mipmaps)
     }
 
     async fn allocate_texture_with_stream<Source, Chunk, SourceError>(
         &self,
         texture_id: u64,
         storage_format: TextureStorageFormat,
+        mipmaps: TextureMipmaps,
         layout: TexturePixelLayout,
         source: Source,
     ) -> Result<(), TextureStreamError<Self::Error, SourceError>>
@@ -126,7 +129,7 @@ impl TextureManager for TestTextureManager {
         Chunk: AsRef<[u8]>,
     {
         consume_texture_stream(layout, source).await?;
-        self.allocate_texture_with_format(texture_id, layout.size, storage_format)
+        self.allocate_texture_with_format(texture_id, layout.size, storage_format, mipmaps)
             .map_err(TextureStreamError::Backend)
     }
 

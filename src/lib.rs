@@ -52,8 +52,8 @@ pub use render_backend::render_target::{
     SurfaceColorSpaceConfig, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions, TextureFormat,
 };
 pub use render_backend::texture_manager::{
-    AlphaMode, RgbEncoding, TextureManager, TexturePixelFormat, TexturePixelLayout, TexturePixels,
-    TextureStorageFormat, TextureStreamError,
+    AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
+    TexturePixels, TextureStorageFormat, TextureStreamError,
 };
 pub use render_backend::{PixelBufferError, RenderBackend, RenderContext};
 pub use scene_state::SceneError;

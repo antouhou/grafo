@@ -270,8 +270,8 @@ fn composite_texture_layers(
         return color_pma * coverage;
     }
 
-    // Explicit LOD permits sampling in non-uniform control flow. Shape textures
-    // have one mip level and contain premultiplied colors.
+    // Explicit LOD permits sampling the original image in non-uniform control flow.
+    // Shape textures contain premultiplied colors.
     let shape_uv = clamp(shape_tex_coords.xy / shape_tex_coords.z, vec2<f32>(0.0), vec2<f32>(1.0));
     let layer0_tex_coords = shape_uv * layer0_uv_transform.xy + layer0_uv_transform.zw;
     let layer1_tex_coords = shape_uv * layer1_uv_transform.xy + layer1_uv_transform.zw;

@@ -1,6 +1,9 @@
 use futures::executor::block_on;
 use grafo::core::color;
-use grafo::{AlphaMode, BorderRadii, Scene, Shape, SurfaceOptions, TextureManager, TexturePixels};
+use grafo::{
+    AlphaMode, BorderRadii, Scene, Shape, SurfaceOptions, TextureManager, TextureMipmaps,
+    TexturePixels,
+};
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
 use image::ImageReader;
@@ -191,7 +194,11 @@ impl ApplicationHandler for App {
                 let texture_id = 1;
                 scene
                     .texture_manager()
-                    .allocate_texture(texture_id, self.rust_logo_png_dimensions)
+                    .allocate_texture(
+                        texture_id,
+                        self.rust_logo_png_dimensions,
+                        TextureMipmaps::None,
+                    )
                     .expect("allocate Rust logo texture");
                 scene
                     .texture_manager()

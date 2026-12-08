@@ -1,13 +1,14 @@
 use super::{TextureTransferError, TextureUploadOperations, WgpuTextureManager};
 use crate::render_backend::texture_manager::{
-    AlphaMode, TextureManager, TexturePixelLayout, TextureStorageFormat, TextureStreamError,
-    TextureUpdatePublisher,
+    AlphaMode, TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels,
+    TextureStorageFormat, TextureStreamError, TextureUpdatePublisher,
 };
 use crate::wgpu_backend::texture_manager::TextureManagerError;
 use crate::wgpu_backend::WgpuBackendError;
 use futures::channel::oneshot;
 use futures::executor::block_on;
 use futures::stream;
+use futures::StreamExt;
 use std::future::{self, Future};
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -52,7 +53,9 @@ fn texture_manager() -> WgpuTextureManager {
 fn cancelled_streams_do_not_publish_changes_or_release_reused_ids() {
     for should_clear in [false, true] {
         let manager = texture_manager();
-        manager.allocate_texture(42, (2, 2)).unwrap();
+        manager
+            .allocate_texture(42, (2, 2), TextureMipmaps::Generate)
+            .unwrap();
         let layout = TexturePixelLayout::rgba8_srgb((1, 1), AlphaMode::Opaque);
         let (resume, resumed) = oneshot::channel();
         let source = stream::once(async {
@@ -73,7 +76,9 @@ fn cancelled_streams_do_not_publish_changes_or_release_reused_ids() {
             manager.remove_texture(42);
         }
         receiver.recv_timeout(Duration::from_secs(5)).unwrap();
-        manager.allocate_texture(42, (1, 1)).unwrap();
+        manager
+            .allocate_texture(42, (1, 1), TextureMipmaps::None)
+            .unwrap();
         let replacement_operation = manager.operations.begin(42).unwrap();
         let mut changes = manager.updates.subscribe();
         resume.send(()).unwrap();
@@ -102,12 +107,15 @@ fn submission_callbacks_can_remove_and_reallocate_the_destination() {
     let (finished_sender, finished) = mpsc::channel();
     let worker = thread::spawn(move || {
         let manager = texture_manager();
-        manager.allocate_texture(42, (2, 2)).unwrap();
+        manager
+            .allocate_texture(42, (2, 2), TextureMipmaps::Generate)
+            .unwrap();
         let operation = manager.operations.begin(42).unwrap();
         let patch = manager
             .create_texture(
                 (1, 1),
                 TextureStorageFormat::Rgba8Srgb,
+                TextureMipmaps::None,
                 TextureUsages::COPY_SRC,
             )
             .unwrap();
@@ -119,7 +127,9 @@ fn submission_callbacks_can_remove_and_reallocate_the_destination() {
         manager.queue.on_submitted_work_done(move || {
             assert!(callback_is_committing.load(Ordering::Acquire));
             callback_manager.remove_texture(42);
-            callback_manager.allocate_texture(42, (1, 1)).unwrap();
+            callback_manager
+                .allocate_texture(42, (1, 1), TextureMipmaps::None)
+                .unwrap();
             *callback_operation.lock().unwrap() =
                 Some(callback_manager.operations.begin(42).unwrap());
         });
@@ -162,4 +172,114 @@ fn failure_notification_wakes_work_waiting_for_input() {
         waiting.as_mut().poll(&mut context),
         Poll::Ready(Err(WgpuBackendError::DeviceLost))
     ));
+}
+
+#[test]
+fn mipmapped_uploads_and_partial_updates_keep_the_allocation_policy() {
+    let manager = texture_manager();
+    let mut changes = manager.updates.subscribe();
+    let mut changed_ids = Vec::new();
+    let bytes = [255_u8; 7 * 3 * 4];
+    let pixels = TexturePixels::rgba8_srgb(&bytes, (7, 3), AlphaMode::Straight);
+    for storage_format in [
+        TextureStorageFormat::Rgba8Srgb,
+        TextureStorageFormat::Rgba16Float,
+    ] {
+        for mipmaps in [TextureMipmaps::None, TextureMipmaps::Generate] {
+            manager
+                .allocate_texture_with_pixels(42, storage_format, mipmaps, pixels)
+                .unwrap();
+            let texture = manager.texture(42).unwrap();
+            assert_eq!(
+                texture.mip_level_count(),
+                if mipmaps == TextureMipmaps::Generate {
+                    3
+                } else {
+                    1
+                }
+            );
+            changes.drain_into(&mut changed_ids);
+            assert_eq!(changed_ids, [42]);
+
+            let patch = TexturePixels::rgba8_srgb(&[0, 255, 0, 128], (1, 1), AlphaMode::Straight);
+            manager.load_data_into_texture(42, (6, 2), patch).unwrap();
+            assert_eq!(manager.texture(42).unwrap(), texture);
+            changes.drain_into(&mut changed_ids);
+            assert_eq!(changed_ids, [42]);
+
+            let source = stream::iter(patch.bytes.chunks(1).map(Ok::<_, ()>));
+            block_on(manager.stream_data_into_texture(42, (0, 0), patch.layout, source)).unwrap();
+            assert_eq!(manager.texture(42).unwrap(), texture);
+            changes.drain_into(&mut changed_ids);
+            assert_eq!(changed_ids, [42]);
+
+            assert!(manager.load_data_into_texture(42, (7, 2), patch).is_err());
+            assert_eq!(manager.texture(42).unwrap(), texture);
+            changes.drain_into(&mut changed_ids);
+            assert!(changed_ids.is_empty());
+        }
+    }
+}
+
+#[test]
+fn streamed_mipmapped_replacement_preserves_old_texture_until_complete() {
+    let manager = texture_manager();
+    manager
+        .allocate_texture(42, (4, 4), TextureMipmaps::Generate)
+        .unwrap();
+    let original = manager.texture(42).unwrap();
+    let mut changes = manager.updates.subscribe();
+    let mut changed_ids = Vec::new();
+    let layout = TexturePixelLayout::rgba8_srgb((512, 513), AlphaMode::Opaque);
+    let bytes = vec![255_u8; 512 * 512 * 4];
+    let source = stream::iter([Ok(bytes.as_slice()), Err(())]);
+    assert!(matches!(
+        block_on(manager.allocate_texture_with_stream(
+            42,
+            TextureStorageFormat::Rgba16Float,
+            TextureMipmaps::Generate,
+            layout,
+            source
+        )),
+        Err(TextureStreamError::Source(()))
+    ));
+    assert_eq!(manager.texture(42).unwrap(), original);
+    changes.drain_into(&mut changed_ids);
+    assert!(changed_ids.is_empty());
+
+    let layout = TexturePixelLayout::rgba8_srgb((9, 1), AlphaMode::Opaque);
+    let bytes = [255_u8; 36];
+    let source = stream::iter(bytes.chunks(3).map(Ok::<_, ()>)).chain(stream::pending());
+    block_on(manager.allocate_texture_with_stream(
+        42,
+        TextureStorageFormat::Rgba16Float,
+        TextureMipmaps::Generate,
+        layout,
+        source,
+    ))
+    .unwrap();
+    assert_ne!(manager.texture(42).unwrap(), original);
+    assert_eq!(manager.texture(42).unwrap().mip_level_count(), 4);
+    changes.drain_into(&mut changed_ids);
+    assert_eq!(changed_ids, [42]);
+
+    manager
+        .allocate_texture_with_data(42, (1, 9), TextureMipmaps::None, &bytes)
+        .unwrap();
+    assert_eq!(manager.texture(42).unwrap().mip_level_count(), 1);
+    manager
+        .allocate_texture_with_data(42, (1, 9), TextureMipmaps::Generate, &bytes)
+        .unwrap();
+    assert_eq!(manager.texture(42).unwrap().mip_level_count(), 4);
+    manager
+        .allocate_texture(42, (1, 1), TextureMipmaps::Generate)
+        .unwrap();
+    manager
+        .load_data_into_texture(
+            42,
+            (0, 0),
+            TexturePixels::rgba8_srgb(&bytes[..4], (1, 1), AlphaMode::Opaque),
+        )
+        .unwrap();
+    assert_eq!(manager.texture(42).unwrap().mip_level_count(), 1);
 }

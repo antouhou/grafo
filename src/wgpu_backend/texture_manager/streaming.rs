@@ -3,7 +3,7 @@ use super::upload::stream::{feed_texture_stream, TextureBatchWriter};
 use super::upload::{TextureUpload, TextureUploadBatch};
 use super::{TextureManagerError, WgpuTextureManager};
 use crate::render_backend::texture_manager::{
-    TexturePixelLayout, TexturePixels, TextureStorageFormat, TextureStreamError,
+    TextureMipmaps, TexturePixelLayout, TexturePixels, TextureStorageFormat, TextureStreamError,
 };
 use crate::wgpu_backend::WgpuBackendError;
 use futures_core::Stream;
@@ -79,7 +79,12 @@ impl WgpuTextureManager {
         pixels
             .validated_bytes()
             .map_err(TextureManagerError::from)?;
-        let patch = self.create_texture(pixels.layout.size, storage, TextureUsages::COPY_SRC)?;
+        let patch = self.create_texture(
+            pixels.layout.size,
+            storage,
+            TextureMipmaps::None,
+            TextureUsages::COPY_SRC,
+        )?;
         self.upload_slice(&operation, &patch, storage, pixels)?;
         operation.commit_update(self, &patch, origin)
     }

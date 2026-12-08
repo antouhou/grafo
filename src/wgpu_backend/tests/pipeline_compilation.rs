@@ -4,7 +4,10 @@ use crate::core::BlendMode;
 use crate::render_backend::render_target::{
     CompressionCurve, SurfaceColorSpace, SurfaceFormat, TextureFormat as SurfaceTextureFormat,
 };
-use crate::render_backend::texture_manager::TextureUpdatePublisher;
+use crate::render_backend::texture_manager::{
+    AlphaMode, TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
+    TextureUpdatePublisher,
+};
 use crate::wgpu_backend::execution::effects::EffectRegistry;
 use crate::wgpu_backend::execution::shapes::{ShapeGeometryType, ShapeShaderType, StencilAction};
 use crate::wgpu_backend::pipeline;
@@ -297,12 +300,32 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
     }
 }
 
+fn validate_mipmap_pipelines(context: &WgpuContext, failures: &mut Vec<String>) {
+    for format in [
+        TextureStorageFormat::Rgba8Srgb,
+        TextureStorageFormat::Rgba16Float,
+    ] {
+        let scope = context.device.push_error_scope(ErrorFilter::Validation);
+        context
+            .texture_manager
+            .allocate_texture_with_pixels(
+                0,
+                format,
+                TextureMipmaps::Generate,
+                TexturePixels::rgba8_srgb(&[255; 16], (2, 2), AlphaMode::Opaque),
+            )
+            .unwrap();
+        collect_validation_error(scope, &format!("mipmap pipeline {format:?}"), failures);
+    }
+}
+
 fn validate_shader_pipelines(requires_16_byte_bindings: bool) {
     let context = validation_context(requires_16_byte_bindings);
     let mut failures = Vec::new();
     validate_render_pipelines(&context, &mut failures);
     validate_surface_pipelines(&context, &mut failures);
     validate_effect_pipelines(&context.device, &mut failures);
+    validate_mipmap_pipelines(&context, &mut failures);
     let scope = context.device.push_error_scope(ErrorFilter::Validation);
     pipeline::create_argb_row_packing_pipeline(&context.device);
     collect_validation_error(scope, "ARGB row packing compute pipeline", &mut failures);
