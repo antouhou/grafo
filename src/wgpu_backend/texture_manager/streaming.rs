@@ -25,12 +25,12 @@ impl TextureBatchWriter for WgpuTextureBatchWriter<'_> {
 }
 
 impl WgpuTextureManager {
-    pub(super) fn update_destination(
+    pub(super) fn update_storage_format(
         &self,
         texture_id: u64,
         origin: (u32, u32),
         size: (u32, u32),
-    ) -> Result<(Texture, TextureStorageFormat), WgpuBackendError> {
+    ) -> Result<TextureStorageFormat, WgpuBackendError> {
         self.ensure_available()?;
         let textures = self
             .texture_storage
@@ -39,18 +39,8 @@ impl WgpuTextureManager {
         let entry = textures
             .get(&texture_id)
             .ok_or(TextureManagerError::TextureNotFound(texture_id))?;
-        let texture_size = (entry.texture.width(), entry.texture.height());
-        if u64::from(origin.0) + u64::from(size.0) > u64::from(texture_size.0)
-            || u64::from(origin.1) + u64::from(size.1) > u64::from(texture_size.1)
-        {
-            return Err(TextureManagerError::OutOfBounds {
-                origin,
-                size,
-                texture_size,
-            }
-            .into());
-        }
-        Ok((entry.texture.clone(), entry.storage_format))
+        entry.validate_update(origin, size)?;
+        Ok(entry.storage_format)
     }
 
     pub(super) fn upload_slice(
@@ -85,14 +75,13 @@ impl WgpuTextureManager {
     ) -> Result<(), WgpuBackendError> {
         self.ensure_available()?;
         let operation = self.operations.begin(texture_id)?;
-        let (destination, storage) =
-            self.update_destination(texture_id, origin, pixels.layout.size)?;
+        let storage = self.update_storage_format(texture_id, origin, pixels.layout.size)?;
         pixels
             .validated_bytes()
             .map_err(TextureManagerError::from)?;
         let patch = self.create_texture(pixels.layout.size, storage, TextureUsages::COPY_SRC)?;
         self.upload_slice(&operation, &patch, storage, pixels)?;
-        operation.commit_update(self, &destination, &patch, origin)
+        operation.commit_update(self, &patch, origin)
     }
 
     pub(super) async fn upload_stream<Source, Chunk, SourceError>(

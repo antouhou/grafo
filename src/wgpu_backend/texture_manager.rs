@@ -8,7 +8,7 @@ use futures_core::Stream;
 use operations::TextureUploadOperations;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use thiserror::Error;
 pub use upload::transfer::TextureTransferError;
 use upload::transfer::TextureUploadQueue;
@@ -49,6 +49,28 @@ pub enum TextureManagerError {
 struct ManagedTexture {
     texture: Texture,
     storage_format: TextureStorageFormat,
+    // Physical replacements share this lock; removal ends the registration.
+    commit_lock: Arc<Mutex<()>>,
+}
+
+impl ManagedTexture {
+    fn validate_update(
+        &self,
+        origin: (u32, u32),
+        size: (u32, u32),
+    ) -> Result<(), TextureManagerError> {
+        let texture_size = (self.texture.width(), self.texture.height());
+        if u64::from(origin.0) + u64::from(size.0) > u64::from(texture_size.0)
+            || u64::from(origin.1) + u64::from(size.1) > u64::from(texture_size.1)
+        {
+            return Err(TextureManagerError::OutOfBounds {
+                origin,
+                size,
+                texture_size,
+            });
+        }
+        Ok(())
+    }
 }
 
 /// Allocates and updates GPU textures.
@@ -232,13 +254,7 @@ impl WgpuTextureManager {
         if let Some(pixels) = pixels {
             self.upload_slice(&operation, &texture, storage_format, pixels)?;
         }
-        operation.commit_allocation(
-            self,
-            ManagedTexture {
-                texture,
-                storage_format,
-            },
-        )
+        operation.commit_allocation(self, texture, storage_format)
     }
 
     /// Returns a cached bind group for the texture, creating it with the shape layout if needed.
@@ -292,6 +308,15 @@ impl WgpuTextureManager {
             .expect("texture storage lock poisoned")
             .get(&texture_id)
             .map(|entry| entry.texture.clone())
+    }
+
+    fn texture_commit_lock(&self, texture_id: u64) -> Arc<Mutex<()>> {
+        self.texture_storage
+            .read()
+            .expect("texture storage lock poisoned")
+            .get(&texture_id)
+            .map(|entry| Arc::clone(&entry.commit_lock))
+            .unwrap_or_default()
     }
 
     pub(crate) fn texture_dimensions(&self, texture_id: u64) -> Option<(u32, u32)> {
@@ -361,13 +386,7 @@ impl TextureManager for WgpuTextureManager {
         self.upload_stream(&operation, &texture, storage_format, layout, source)
             .await?;
         operation
-            .commit_allocation(
-                self,
-                ManagedTexture {
-                    texture,
-                    storage_format,
-                },
-            )
+            .commit_allocation(self, texture, storage_format)
             .map_err(TextureStreamError::Backend)
     }
 
@@ -384,13 +403,13 @@ impl TextureManager for WgpuTextureManager {
     {
         self.ensure_available()?;
         let operation = self.operations.begin(texture_id)?;
-        let (destination, storage) = self.update_destination(texture_id, origin, layout.size)?;
+        let storage = self.update_storage_format(texture_id, origin, layout.size)?;
         layout.required_byte_len()?;
         let patch = self.create_texture(layout.size, storage, TextureUsages::COPY_SRC)?;
         self.upload_stream(&operation, &patch, storage, layout, source)
             .await?;
         operation
-            .commit_update(self, &destination, &patch, origin)
+            .commit_update(self, &patch, origin)
             .map_err(TextureStreamError::Backend)
     }
 
