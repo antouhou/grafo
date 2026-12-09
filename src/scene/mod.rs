@@ -5,7 +5,9 @@ use crate::core::effect::{
 };
 use crate::core::shape::{Shape, ShapeDrawOptions};
 use crate::core::vertex::InstanceTransform;
-use crate::core::{GroupDrawCommandOptions, TextSource, UnsignedPhysicalRect};
+use crate::core::{
+    GroupDrawCommandOptions, TextSource, TextureSamplingError, UnsignedPhysicalRect,
+};
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
 use crate::render_backend::{RenderBackend, RenderContext};
@@ -40,6 +42,12 @@ pub enum DrawCommandError<E> {
     Scene(#[from] SceneError),
     #[error("Backend upload failed: {0}")]
     Backend(#[source] E),
+}
+
+impl<E> From<TextureSamplingError> for DrawCommandError<E> {
+    fn from(error: TextureSamplingError) -> Self {
+        Self::Scene(error.into())
+    }
 }
 
 /// Scene attachment or backend effect validation failed.
@@ -200,6 +208,8 @@ impl<B: RenderBackend> Scene<B> {
         geometry_id: Option<u64>,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
+        options.background_texture.validate()?;
+        options.foreground_texture.validate()?;
         self.queue_draw_command(
             NodeTarget::Insert {
                 parent: parent_shape_id,
@@ -226,6 +236,8 @@ impl<B: RenderBackend> Scene<B> {
         parent_shape_id: Option<usize>,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
+        options.background_texture.validate()?;
+        options.foreground_texture.validate()?;
         self.queue_text(
             NodeTarget::Insert {
                 parent: parent_shape_id,
@@ -244,6 +256,8 @@ impl<B: RenderBackend> Scene<B> {
         parent_shape_id: Option<usize>,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
+        options.background_texture.validate()?;
+        options.foreground_texture.validate()?;
         self.queue_draw_command(
             NodeTarget::Insert {
                 parent: parent_shape_id,
@@ -285,6 +299,8 @@ impl<B: RenderBackend> Scene<B> {
         geometry_id: Option<u64>,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
+        options.background_texture.validate()?;
+        options.foreground_texture.validate()?;
         self.queue_draw_command(
             NodeTarget::Replace { node_id },
             DrawCommand::Shape {
@@ -307,6 +323,8 @@ impl<B: RenderBackend> Scene<B> {
         source: impl TextSource,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
+        options.background_texture.validate()?;
+        options.foreground_texture.validate()?;
         self.queue_text(NodeTarget::Replace { node_id }, source, options)
     }
 
@@ -320,6 +338,8 @@ impl<B: RenderBackend> Scene<B> {
         cache_key: u64,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
+        options.background_texture.validate()?;
+        options.foreground_texture.validate()?;
         self.queue_draw_command(
             NodeTarget::Replace { node_id },
             DrawCommand::CachedShape { cache_key, options },

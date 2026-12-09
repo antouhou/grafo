@@ -6,7 +6,7 @@ use crate::core::cache::CachedTessellation;
 use crate::core::gradient::types::Fill;
 use crate::core::shape::boundary::RoundedRectBoundary;
 use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
-use crate::core::{BlendMode, Color, TextureSampling};
+use crate::core::{BlendMode, Color, TextureSampling, TextureSamplingError};
 use lyon::geom::euclid::default::Transform3D;
 use lyon::path::{Builder, Path, PathEvent, Winding};
 pub use lyon::path::{FillRule, LineCap};
@@ -570,6 +570,23 @@ pub struct ShapeTextureOptions {
 }
 
 impl ShapeTextureOptions {
+    /// Returns an error for invalid cubic coefficients or anisotropy.
+    pub fn validate(&self) -> Result<(), TextureSamplingError> {
+        match self.sampling {
+            TextureSampling::Cubic(resampler)
+                if !(0.0..=1.0).contains(&resampler.b) || !(0.0..=1.0).contains(&resampler.c) =>
+            {
+                Err(TextureSamplingError::InvalidCubicCoefficients)
+            }
+            TextureSampling::Anisotropic { max_anisotropy }
+                if !(1..=16).contains(&max_anisotropy) =>
+            {
+                Err(TextureSamplingError::InvalidMaxAnisotropy)
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub fn new(texture_id: u64) -> Self {
         Self {
             texture_id: Some(texture_id),

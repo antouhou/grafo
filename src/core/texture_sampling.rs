@@ -1,3 +1,14 @@
+use thiserror::Error;
+
+/// Invalid texture sampling parameters.
+#[derive(Debug, Error)]
+pub enum TextureSamplingError {
+    #[error("cubic coefficients B and C must be finite and between 0 and 1")]
+    InvalidCubicCoefficients,
+    #[error("maximum anisotropy must be between 1 and 16")]
+    InvalidMaxAnisotropy,
+}
+
 /// Cubic reconstruction filter for texture samples.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CubicResampler {
@@ -51,7 +62,7 @@ pub enum TextureSampling {
     Cubic(CubicResampler),
     /// Filters the projected texture footprint with bounded anisotropy.
     Anisotropic {
-        /// Maximum anisotropy ratio.
+        /// Maximum anisotropy ratio, must be between 1 and 16, inclusive.
         max_anisotropy: u16,
     },
 }

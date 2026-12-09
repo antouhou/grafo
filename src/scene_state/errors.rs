@@ -1,4 +1,5 @@
 use crate::core::shape::{ShapeTessellationError, StrokeGeometryError};
+use crate::core::TextureSamplingError;
 use lyon::tessellation::TessellationError;
 use thiserror::Error;
 
@@ -8,6 +9,8 @@ pub enum SceneError {
     Tessellation(#[from] TessellationError),
     #[error("Invalid stroke geometry: {0}")]
     InvalidStrokeGeometry(#[from] StrokeGeometryError),
+    #[error("Invalid texture sampling: {0}")]
+    InvalidTextureSampling(#[from] TextureSamplingError),
     #[error("Invalid shape ID: {0}")]
     InvalidShapeId(usize),
     #[error("Stroke draw {0} can't have any nodes attached to it")]
