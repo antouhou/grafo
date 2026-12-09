@@ -101,16 +101,6 @@ impl ShapeShaderType {
         }
     }
 
-    fn index(self) -> usize {
-        match self {
-            Self::Solid => 0,
-            Self::Textured(layers) => 1 + layers as usize,
-            Self::Gradient(layers) => 5 + layers as usize,
-            Self::UnderFillTexture(layers) => 9 + layers as usize,
-            Self::GradientUnderFillTexture(layers) => 13 + layers as usize,
-        }
-    }
-
     fn vertex_entry_point(self, geometry_type: ShapeGeometryType, is_solid: bool) -> &'static str {
         let uses_coverage = geometry_type != ShapeGeometryType::Tessellated;
         match (uses_coverage, is_solid, self.uses_gradient()) {
@@ -310,16 +300,59 @@ impl ShapePipelineCompiler {
 }
 
 #[derive(Default)]
+struct TextureLayerPipelines {
+    none: OnceLock<RenderPipeline>,
+    background: OnceLock<RenderPipeline>,
+    foreground: OnceLock<RenderPipeline>,
+    both: OnceLock<RenderPipeline>,
+}
+
+impl TextureLayerPipelines {
+    fn slot(&self, layers: ShapeTextureLayers) -> &OnceLock<RenderPipeline> {
+        match layers {
+            ShapeTextureLayers::None => &self.none,
+            ShapeTextureLayers::Background => &self.background,
+            ShapeTextureLayers::Foreground => &self.foreground,
+            ShapeTextureLayers::Both => &self.both,
+        }
+    }
+}
+
+#[derive(Default)]
 struct MaterialPipelines {
-    material_pipelines: [[OnceLock<RenderPipeline>; 2]; 17],
+    solid: OnceLock<RenderPipeline>,
+    textured: TextureLayerPipelines,
+    gradient: TextureLayerPipelines,
+    under_fill_texture: TextureLayerPipelines,
+    gradient_under_fill_texture: TextureLayerPipelines,
+}
+
+impl MaterialPipelines {
+    fn slot(&self, shader: ShapeShaderType) -> &OnceLock<RenderPipeline> {
+        match shader {
+            ShapeShaderType::Solid => &self.solid,
+            ShapeShaderType::Textured(layers) => self.textured.slot(layers),
+            ShapeShaderType::Gradient(layers) => self.gradient.slot(layers),
+            ShapeShaderType::UnderFillTexture(layers) => self.under_fill_texture.slot(layers),
+            ShapeShaderType::GradientUnderFillTexture(layers) => {
+                self.gradient_under_fill_texture.slot(layers)
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct StencilPipelines {
+    keep: MaterialPipelines,
+    increment: MaterialPipelines,
     decrement: OnceLock<RenderPipeline>,
 }
 
 #[derive(Default)]
 struct GeometryPipelines {
-    tessellated: MaterialPipelines,
-    coverage_interior: MaterialPipelines,
-    coverage_boundary: MaterialPipelines,
+    tessellated: StencilPipelines,
+    coverage_interior: StencilPipelines,
+    coverage_boundary: StencilPipelines,
 }
 
 #[derive(Default)]
@@ -371,11 +404,9 @@ impl ShapePipelines {
             ShapeGeometryType::CoverageBoundary => &geometry_pipelines.coverage_boundary,
         };
         let (slot, shader) = match stencil {
+            StencilAction::Keep => (pipelines.keep.slot(shader), shader),
+            StencilAction::Increment => (pipelines.increment.slot(shader), shader),
             StencilAction::Decrement => (&pipelines.decrement, ShapeShaderType::Solid),
-            _ => (
-                &pipelines.material_pipelines[shader.index()][stencil as usize],
-                shader,
-            ),
         };
         slot.get_or_init(|| {
             self.variants.compiler.create(

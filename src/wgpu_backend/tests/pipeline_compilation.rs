@@ -21,7 +21,11 @@ use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 use crate::wgpu_backend::WgpuContext;
 use naga::front::wgsl;
 use naga::{Expression, SampleLevel};
-use std::sync::{atomic::AtomicBool, Arc};
+use std::{
+    collections::HashSet,
+    ptr,
+    sync::{atomic::AtomicBool, Arc},
+};
 use wgpu::hal::{api::Noop, Instance as HalInstance};
 use wgpu::{
     Backend, BackendOptions, Backends, CompositeAlphaMode, Device, DeviceDescriptor,
@@ -158,6 +162,7 @@ fn collect_validation_error(scope: ErrorScopeGuard, name: &str, failures: &mut V
 }
 
 fn validate_shape_geometry(shapes: &ShapePipelines, geometry: ShapeGeometryType) {
+    let mut pipeline_slots = HashSet::new();
     for layers in [
         ShapeTextureLayers::None,
         ShapeTextureLayers::Background,
@@ -176,8 +181,14 @@ fn validate_shape_geometry(shapes: &ShapePipelines, geometry: ShapeGeometryType)
             ShapeShaderType::GradientUnderFillTexture(layers),
         ] {
             for uses_clip_mask in [false, true] {
-                shapes.get(geometry, shader, StencilAction::Keep, uses_clip_mask);
-                shapes.get(geometry, shader, StencilAction::Increment, uses_clip_mask);
+                for stencil in [StencilAction::Keep, StencilAction::Increment] {
+                    let pipeline = shapes.get(geometry, shader, stencil, uses_clip_mask);
+                    assert!(pipeline_slots.insert(ptr::from_ref(pipeline)));
+                    assert!(ptr::eq(
+                        pipeline,
+                        shapes.get(geometry, shader, stencil, uses_clip_mask),
+                    ));
+                }
             }
         }
     }

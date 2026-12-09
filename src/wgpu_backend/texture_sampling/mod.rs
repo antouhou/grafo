@@ -33,14 +33,6 @@ impl Default for TextureSamplerKey {
 }
 
 impl TextureSamplerKey {
-    fn index(self) -> usize {
-        match self {
-            Self::Nearest { mipmap } => mipmap as usize,
-            Self::Linear { mipmap } => 3 + mipmap as usize,
-            Self::Anisotropic { max_anisotropy } => 5 + usize::from(max_anisotropy - 1),
-        }
-    }
-
     pub(crate) fn descriptor(self) -> SamplerDescriptor<'static> {
         let (filter, mipmap, anisotropy_clamp) = match self {
             Self::Nearest { mipmap } => (FilterMode::Nearest, mipmap, 1),
@@ -75,13 +67,43 @@ impl TextureSamplerKey {
 }
 
 #[derive(Default)]
+struct MipmapSamplers {
+    none: OnceLock<Sampler>,
+    nearest: OnceLock<Sampler>,
+    linear: OnceLock<Sampler>,
+}
+
+impl MipmapSamplers {
+    fn slot(&self, mode: TextureMipmapMode) -> &OnceLock<Sampler> {
+        match mode {
+            TextureMipmapMode::None => &self.none,
+            TextureMipmapMode::Nearest => &self.nearest,
+            TextureMipmapMode::Linear => &self.linear,
+        }
+    }
+}
+
+#[derive(Default)]
 pub(crate) struct TextureSamplers {
-    samplers: [OnceLock<Sampler>; 21],
+    nearest: MipmapSamplers,
+    linear: MipmapSamplers,
+    anisotropic: [OnceLock<Sampler>; 16],
 }
 
 impl TextureSamplers {
+    fn slot(&self, key: TextureSamplerKey) -> &OnceLock<Sampler> {
+        match key {
+            TextureSamplerKey::Nearest { mipmap } => self.nearest.slot(mipmap),
+            TextureSamplerKey::Linear { mipmap } => self.linear.slot(mipmap),
+            TextureSamplerKey::Anisotropic { max_anisotropy } => {
+                &self.anisotropic[usize::from(max_anisotropy - 1)]
+            }
+        }
+    }
+
     pub(crate) fn get(&self, device: &Device, key: TextureSamplerKey) -> &Sampler {
-        self.samplers[key.index()].get_or_init(|| device.create_sampler(&key.descriptor()))
+        self.slot(key)
+            .get_or_init(|| device.create_sampler(&key.descriptor()))
     }
 }
 
