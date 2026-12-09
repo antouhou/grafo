@@ -1,3 +1,4 @@
+use crate::commands::ShapeTextureSource;
 use crate::core::vertex::{CustomVertex, InstanceTransform};
 use crate::wgpu_backend::pipeline;
 use crate::wgpu_backend::resources::ShapePipelines;
@@ -44,12 +45,41 @@ pub(in crate::wgpu_backend) enum StencilAction {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::wgpu_backend) enum ShapeTextureLayers {
+    None,
+    Background,
+    Foreground,
+    Both,
+}
+
+impl From<[ShapeTextureSource; 2]> for ShapeTextureLayers {
+    fn from(sources: [ShapeTextureSource; 2]) -> Self {
+        match sources.map(|source| source.is_present()) {
+            [false, false] => Self::None,
+            [true, false] => Self::Background,
+            [false, true] => Self::Foreground,
+            [true, true] => Self::Both,
+        }
+    }
+}
+
+impl ShapeTextureLayers {
+    fn has_background(self) -> bool {
+        matches!(self, Self::Background | Self::Both)
+    }
+
+    fn has_foreground(self) -> bool {
+        matches!(self, Self::Foreground | Self::Both)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::wgpu_backend) enum ShapeShaderType {
     Solid,
-    Textured,
-    Gradient,
-    UnderFillTexture,
-    GradientUnderFillTexture,
+    Textured(ShapeTextureLayers),
+    Gradient(ShapeTextureLayers),
+    UnderFillTexture(ShapeTextureLayers),
+    GradientUnderFillTexture(ShapeTextureLayers),
 }
 
 impl ShapeShaderType {
@@ -58,7 +88,27 @@ impl ShapeShaderType {
     }
 
     fn uses_gradient(self) -> bool {
-        matches!(self, Self::Gradient | Self::GradientUnderFillTexture)
+        matches!(self, Self::Gradient(_) | Self::GradientUnderFillTexture(_))
+    }
+
+    fn texture_layers(self) -> ShapeTextureLayers {
+        match self {
+            Self::Solid => ShapeTextureLayers::None,
+            Self::Textured(layers)
+            | Self::Gradient(layers)
+            | Self::UnderFillTexture(layers)
+            | Self::GradientUnderFillTexture(layers) => layers,
+        }
+    }
+
+    fn index(self) -> usize {
+        match self {
+            Self::Solid => 0,
+            Self::Textured(layers) => 1 + layers as usize,
+            Self::Gradient(layers) => 5 + layers as usize,
+            Self::UnderFillTexture(layers) => 9 + layers as usize,
+            Self::GradientUnderFillTexture(layers) => 13 + layers as usize,
+        }
     }
 
     fn vertex_entry_point(self, geometry_type: ShapeGeometryType, is_solid: bool) -> &'static str {
@@ -79,10 +129,10 @@ impl ShapeShaderType {
         } else {
             match self {
                 Self::Solid => "fs_solid",
-                Self::Textured => "fs_main",
-                Self::Gradient => "fs_main_gradient",
-                Self::UnderFillTexture => "fs_texture_material",
-                Self::GradientUnderFillTexture => "fs_texture_material_gradient",
+                Self::Textured(_) => "fs_main",
+                Self::Gradient(_) => "fs_main_gradient",
+                Self::UnderFillTexture(_) => "fs_texture_material",
+                Self::GradientUnderFillTexture(_) => "fs_texture_material_gradient",
             }
         }
     }
@@ -125,9 +175,9 @@ impl ShapePipelineLayouts {
         is_solid: bool,
     ) -> PipelineLayout {
         let material_layout = match shader {
-            ShapeShaderType::Gradient => Some(&self.gradient),
-            ShapeShaderType::UnderFillTexture => Some(&self.under_fill),
-            ShapeShaderType::GradientUnderFillTexture => Some(&self.gradient_under_fill),
+            ShapeShaderType::Gradient(_) => Some(&self.gradient),
+            ShapeShaderType::UnderFillTexture(_) => Some(&self.under_fill),
+            ShapeShaderType::GradientUnderFillTexture(_) => Some(&self.gradient_under_fill),
             _ => None,
         };
         let bind_group_layouts = [
@@ -221,6 +271,14 @@ impl ShapePipelineCompiler {
                                 f64::from(geometry_type == ShapeGeometryType::CoverageBoundary),
                             ),
                             ("uses_clip_mask", f64::from(uses_clip_mask)),
+                            (
+                                "uses_background_texture",
+                                f64::from(shader.texture_layers().has_background()),
+                            ),
+                            (
+                                "uses_foreground_texture",
+                                f64::from(shader.texture_layers().has_foreground()),
+                            ),
                             ("gradient_dither_range", gradient_dither_range(self.format)),
                         ],
                         ..Default::default()
@@ -253,7 +311,7 @@ impl ShapePipelineCompiler {
 
 #[derive(Default)]
 struct MaterialPipelines {
-    material_pipelines: [[OnceLock<RenderPipeline>; 2]; 5],
+    material_pipelines: [[OnceLock<RenderPipeline>; 2]; 17],
     decrement: OnceLock<RenderPipeline>,
 }
 
@@ -315,7 +373,7 @@ impl ShapePipelines {
         let (slot, shader) = match stencil {
             StencilAction::Decrement => (&pipelines.decrement, ShapeShaderType::Solid),
             _ => (
-                &pipelines.material_pipelines[shader as usize][stencil as usize],
+                &pipelines.material_pipelines[shader.index()][stencil as usize],
                 shader,
             ),
         };

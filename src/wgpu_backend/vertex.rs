@@ -122,7 +122,6 @@ impl InstanceTransform {
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
 pub struct InstanceMetadata {
     pub coverage_translation: [f32; 2],
-    pub texture_flags: f32,
     pub texture_uv_transform_layer0: TextureUvTransform,
     pub texture_uv_transform_layer1: TextureUvTransform,
     pub paint_transform: [[f32; 3]; 3],
@@ -132,7 +131,6 @@ impl Default for InstanceMetadata {
     fn default() -> Self {
         Self {
             coverage_translation: [0.0; 2],
-            texture_flags: 0.0,
             texture_uv_transform_layer0: TextureUvTransform::IDENTITY,
             texture_uv_transform_layer1: TextureUvTransform::IDENTITY,
             paint_transform: encode_paint_transform(Transform3D::identity()),
@@ -143,16 +141,11 @@ impl Default for InstanceMetadata {
 impl InstanceMetadata {
     pub(crate) const STRIDE: BufferAddress = mem::size_of::<Self>() as BufferAddress;
 
-    const ATTRIBUTES: [VertexAttribute; 7] = [
+    const ATTRIBUTES: [VertexAttribute; 6] = [
         VertexAttribute {
             format: VertexFormat::Float32x2,
             offset: mem::offset_of!(Self, coverage_translation) as BufferAddress,
             shader_location: 13,
-        },
-        VertexAttribute {
-            format: VertexFormat::Float32,
-            offset: mem::offset_of!(Self, texture_flags) as BufferAddress,
-            shader_location: 9,
         },
         VertexAttribute {
             format: VertexFormat::Float32x4,

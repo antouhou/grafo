@@ -2,10 +2,11 @@ use super::render_pass::RenderPass;
 use super::shapes::coverage::{clipping::ClipCoverage, CoverageBuffers};
 use super::shapes::{ShapeDrawResources, ShapeGeometryType, ShapeShaderType, StencilAction};
 use super::textures::IntermediateTextureResources;
-use crate::commands::{IntermediateTextureId, ShapeDrawMaterial, ShapeTextureBinding};
+use crate::commands::{IntermediateTextureId, ShapeDrawMaterial};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{geometry, PhysicalRect, UnsignedPhysicalRect};
 use crate::wgpu_backend::resources::{Buffers, RendererPipelineResources, ShapePipelines};
+use crate::wgpu_backend::texture_sampling::{shape_texture_bindings, ShapeTextureBinding};
 use crate::wgpu_backend::vertex::{GeometryBufferRange, InstanceColor, InstanceMetadata};
 use std::sync::Arc;
 use wgpu::{BindGroup, Buffer, Device, IndexFormat, RenderPipeline};
@@ -148,7 +149,7 @@ impl DrawPass<'_, '_> {
             let buffers = allocation.buffers();
             let mask = self.prepared_clip_mask.clone();
             self.bind_shape_uniforms(Some(buffers), mask.as_ref());
-            self.bind_material_textures(shader, &material.texture_bindings);
+            self.bind_material_textures(shader, &shape_texture_bindings(material));
             if let Some(binding) = resources.material_bind_group(material) {
                 self.render_pass.set_bind_group(3, binding, &[]);
             }
@@ -184,7 +185,7 @@ impl DrawPass<'_, '_> {
         let mask = self.prepared_clip_mask.clone();
         self.bind_shape_uniforms(None, mask.as_ref());
         bind_aggregated_geometry_buffers(self.render_pass, self.buffers);
-        self.bind_material_textures(shader, &material.texture_bindings);
+        self.bind_material_textures(shader, &shape_texture_bindings(material));
         if let Some(binding) = resources.material_bind_group(material) {
             self.render_pass.set_bind_group(3, binding, &[]);
         }

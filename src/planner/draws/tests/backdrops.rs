@@ -1,5 +1,5 @@
 use super::*;
-use crate::commands::{ClipDraw, ClipGeometry, ShapeTextureBinding, TextureSamplingCoordinates};
+use crate::commands::{ClipDraw, ClipGeometry, ShapeTextureSource, TextureSamplingCoordinates};
 use crate::core::effect::BackdropCaptureArea;
 use crate::planner::tests::RecordedCommands;
 use crate::{
@@ -123,8 +123,8 @@ fn capture_and_effect_precede_backdrop_draws_and_restore_clips() {
         let layer = draw.material.under_fill_texture.unwrap();
         assert_eq!(layer.sampling, Default::default());
         assert_eq!(
-            layer.texture,
-            ShapeTextureBinding::Intermediate(effect.output)
+            layer.source,
+            ShapeTextureSource::Intermediate(effect.output)
         );
         let TextureSamplingCoordinates::TargetPixels(bounds) = layer.sampling_coordinates else {
             panic!("physical sampling")
@@ -288,13 +288,10 @@ fn commands_borrow_parameters_after_planner_is_dropped() {
         panic!("backdrop draw")
     };
     assert_eq!(draw.id, ShapeDrawId(1));
+    assert_eq!(draw.material.texture_sources, [ShapeTextureSource::None; 2]);
     assert_eq!(
-        draw.material.texture_bindings,
-        [ShapeTextureBinding::None; 2]
-    );
-    assert_eq!(
-        draw.material.under_fill_texture.unwrap().texture,
-        ShapeTextureBinding::Intermediate(command.output)
+        draw.material.under_fill_texture.unwrap().source,
+        ShapeTextureSource::Intermediate(command.output)
     );
     let _: RenderCommand = output.instructions[0];
 }

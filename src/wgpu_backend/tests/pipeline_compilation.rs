@@ -9,7 +9,9 @@ use crate::render_backend::texture_manager::{
     TextureUpdatePublisher,
 };
 use crate::wgpu_backend::execution::effects::EffectRegistry;
-use crate::wgpu_backend::execution::shapes::{ShapeGeometryType, ShapeShaderType, StencilAction};
+use crate::wgpu_backend::execution::shapes::{
+    ShapeGeometryType, ShapeShaderType, ShapeTextureLayers, StencilAction,
+};
 use crate::wgpu_backend::pipeline;
 use crate::wgpu_backend::resources::{RendererPipelineResources, ShapePipelines};
 use crate::wgpu_backend::retained_output::{
@@ -17,6 +19,8 @@ use crate::wgpu_backend::retained_output::{
 };
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 use crate::wgpu_backend::WgpuContext;
+use naga::front::wgsl;
+use naga::{Expression, SampleLevel};
 use std::sync::{atomic::AtomicBool, Arc};
 use wgpu::hal::{api::Noop, Instance as HalInstance};
 use wgpu::{
@@ -62,6 +66,35 @@ const BLEND_MODES: [(BlendMode, bool); 28] = [
     (BlendMode::Color, true),
     (BlendMode::Luminosity, true),
 ];
+
+#[test]
+fn shape_images_use_implicit_hardware_lod() {
+    let shader = wgsl::parse_str(pipeline::SHAPE_SHADER).unwrap();
+    for function in shader
+        .functions
+        .iter()
+        .map(|(_, function)| function)
+        .chain(shader.entry_points.iter().map(|entry| &entry.function))
+    {
+        for (_, expression) in function.expressions.iter() {
+            assert!(
+                !matches!(expression, Expression::Derivative { .. }),
+                "shape shaders must leave image derivatives to hardware sampling"
+            );
+            if let Expression::ImageSample { image, level, .. } = expression {
+                let Expression::GlobalVariable(image) = function.expressions[*image] else {
+                    continue;
+                };
+                if matches!(
+                    shader.global_variables[image].name.as_deref(),
+                    Some("t_shape_layer0" | "t_shape_layer1" | "t_under_fill")
+                ) {
+                    assert!(matches!(level, SampleLevel::Auto));
+                }
+            }
+        }
+    }
+}
 
 fn validation_context(requires_16_byte_bindings: bool) -> WgpuContext {
     let instance = Instance::new(InstanceDescriptor {
@@ -125,16 +158,27 @@ fn collect_validation_error(scope: ErrorScopeGuard, name: &str, failures: &mut V
 }
 
 fn validate_shape_geometry(shapes: &ShapePipelines, geometry: ShapeGeometryType) {
-    for shader in [
-        ShapeShaderType::Solid,
-        ShapeShaderType::Textured,
-        ShapeShaderType::Gradient,
-        ShapeShaderType::UnderFillTexture,
-        ShapeShaderType::GradientUnderFillTexture,
+    for layers in [
+        ShapeTextureLayers::None,
+        ShapeTextureLayers::Background,
+        ShapeTextureLayers::Foreground,
+        ShapeTextureLayers::Both,
     ] {
-        for uses_clip_mask in [false, true] {
-            shapes.get(geometry, shader, StencilAction::Keep, uses_clip_mask);
-            shapes.get(geometry, shader, StencilAction::Increment, uses_clip_mask);
+        let color_shader_type = if layers == ShapeTextureLayers::None {
+            ShapeShaderType::Solid
+        } else {
+            ShapeShaderType::Textured(layers)
+        };
+        for shader in [
+            color_shader_type,
+            ShapeShaderType::Gradient(layers),
+            ShapeShaderType::UnderFillTexture(layers),
+            ShapeShaderType::GradientUnderFillTexture(layers),
+        ] {
+            for uses_clip_mask in [false, true] {
+                shapes.get(geometry, shader, StencilAction::Keep, uses_clip_mask);
+                shapes.get(geometry, shader, StencilAction::Increment, uses_clip_mask);
+            }
         }
     }
     for uses_clip_mask in [false, true] {

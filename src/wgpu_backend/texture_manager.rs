@@ -1,3 +1,4 @@
+use super::texture_sampling::{TextureSamplerKey, TextureSamplers};
 use super::WgpuBackendError;
 use crate::render_backend::texture_manager::{
     TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels, TextureStorageFormat,
@@ -13,8 +14,8 @@ use thiserror::Error;
 pub use upload::transfer::TextureTransferError;
 use upload::transfer::TextureUploadQueue;
 use wgpu::{
-    Extent3d, MipmapFilterMode, RenderPipeline, Sampler, Texture, TextureDescriptor,
-    TextureDimension, TextureFormat, TextureUsages, TextureViewDescriptor,
+    Extent3d, RenderPipeline, Sampler, Texture, TextureDescriptor, TextureDimension, TextureFormat,
+    TextureUsages, TextureViewDescriptor,
 };
 
 mod mipmaps;
@@ -75,7 +76,7 @@ impl ManagedTexture {
 }
 
 struct TextureResources {
-    sampler: Sampler,
+    samplers: TextureSamplers,
     rgba8_srgb_mipmap_pipeline: OnceLock<RenderPipeline>,
     rgba16_float_mipmap_pipeline: OnceLock<RenderPipeline>,
 }
@@ -126,7 +127,7 @@ pub struct WgpuTextureManager {
     is_device_lost: Arc<AtomicBool>,
 }
 
-type BindGroupCache = HashMap<u64, Arc<wgpu::BindGroup>>;
+type BindGroupCache = HashMap<u64, HashMap<TextureSamplerKey, Arc<wgpu::BindGroup>>>;
 
 impl WgpuTextureManager {
     pub(crate) fn new(
@@ -135,7 +136,6 @@ impl WgpuTextureManager {
         updates: TextureUpdatePublisher,
         is_device_lost: Arc<AtomicBool>,
     ) -> Self {
-        let sampler = Self::create_sampler(&device);
         let operations = TextureUploadOperations::default();
         let uploads = Arc::new(TextureUploadQueue::new(
             Arc::clone(&device),
@@ -147,7 +147,7 @@ impl WgpuTextureManager {
             device,
             queue,
             resources: Arc::new(TextureResources {
-                sampler,
+                samplers: TextureSamplers::default(),
                 rgba8_srgb_mipmap_pipeline: OnceLock::new(),
                 rgba16_float_mipmap_pipeline: OnceLock::new(),
             }),
@@ -164,7 +164,10 @@ impl WgpuTextureManager {
     pub fn size(&self) -> (usize, usize) {
         let texture_storage = self.texture_storage.read().unwrap();
         let bind_group_cache = self.shape_bind_group_cache.read().unwrap();
-        (texture_storage.len(), bind_group_cache.len())
+        (
+            texture_storage.len(),
+            bind_group_cache.values().map(HashMap::len).sum(),
+        )
     }
 
     /// Releases cached bindings and spare storage while preserving all loaded textures.
@@ -183,16 +186,8 @@ impl WgpuTextureManager {
         self.updates.clear_caches();
     }
 
-    fn create_sampler(device: &wgpu::Device) -> wgpu::Sampler {
-        device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: wgpu::AddressMode::ClampToEdge,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            address_mode_w: wgpu::AddressMode::ClampToEdge,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: MipmapFilterMode::Linear,
-            ..Default::default()
-        })
+    pub(crate) fn sampler(&self, key: TextureSamplerKey) -> &Sampler {
+        self.resources.samplers.get(&self.device, key)
     }
 
     fn ensure_available(&self) -> Result<(), WgpuBackendError> {
@@ -292,15 +287,17 @@ impl WgpuTextureManager {
         &self,
         layout: &wgpu::BindGroupLayout,
         texture_id: u64,
+        sampler: TextureSamplerKey,
     ) -> Result<Arc<wgpu::BindGroup>, TextureManagerError> {
-        if let Some(bg) = self
+        if let Some(bind_group) = self
             .shape_bind_group_cache
             .read()
             .unwrap()
             .get(&texture_id)
+            .and_then(|bindings| bindings.get(&sampler))
             .cloned()
         {
-            return Ok(bg);
+            return Ok(bind_group);
         }
 
         // Hold storage through cache insertion so replacement cannot leave a stale binding.
@@ -318,7 +315,7 @@ impl WgpuTextureManager {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.resources.sampler),
+                    resource: wgpu::BindingResource::Sampler(self.sampler(sampler)),
                 },
             ],
             label: Some("shape_texture_bind_group_cached"),
@@ -327,7 +324,9 @@ impl WgpuTextureManager {
         self.shape_bind_group_cache
             .write()
             .unwrap()
-            .insert(texture_id, bind_group.clone());
+            .entry(texture_id)
+            .or_default()
+            .insert(sampler, bind_group.clone());
 
         Ok(bind_group)
     }

@@ -1,14 +1,18 @@
 use super::{TextureTransferError, TextureUploadOperations, WgpuTextureManager};
+use crate::core::{TextureMipmapMode, TextureSampling};
 use crate::render_backend::texture_manager::{
     AlphaMode, TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels,
     TextureStorageFormat, TextureStreamError, TextureUpdatePublisher,
 };
+use crate::wgpu_backend::pipeline;
 use crate::wgpu_backend::texture_manager::TextureManagerError;
+use crate::wgpu_backend::texture_sampling::TextureSamplerKey;
 use crate::wgpu_backend::WgpuBackendError;
 use futures::channel::oneshot;
 use futures::executor::block_on;
 use futures::stream;
 use futures::StreamExt;
+use std::collections::HashSet;
 use std::future::{self, Future};
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -47,6 +51,112 @@ fn texture_manager() -> WgpuTextureManager {
         TextureUpdatePublisher::default(),
         Arc::new(AtomicBool::new(false)),
     )
+}
+
+#[test]
+fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
+    let manager = texture_manager();
+    let layout = pipeline::create_shape_texture_bind_group_layout(&manager.device, "sampling_test");
+    let mut sampler_keys = Vec::new();
+    for mipmap in [
+        TextureMipmapMode::None,
+        TextureMipmapMode::Nearest,
+        TextureMipmapMode::Linear,
+    ] {
+        sampler_keys.push(TextureSamplerKey::Nearest { mipmap });
+        sampler_keys.push(TextureSamplerKey::Linear { mipmap });
+    }
+    for max_anisotropy in 2..=16 {
+        sampler_keys.push(TextureSamplerKey::Anisotropic { max_anisotropy });
+    }
+    for storage_format in [
+        TextureStorageFormat::Rgba8Srgb,
+        TextureStorageFormat::Rgba16Float,
+    ] {
+        manager
+            .allocate_texture_with_format(43, (1, 1), storage_format, TextureMipmaps::None)
+            .unwrap();
+        let other_binding = manager
+            .get_or_create_shape_bind_group(&layout, 43, TextureSamplerKey::default())
+            .unwrap();
+        for mipmaps in [TextureMipmaps::None, TextureMipmaps::Generate] {
+            manager
+                .allocate_texture_with_format(42, (4, 4), storage_format, mipmaps)
+                .unwrap();
+            let bindings: Vec<_> = sampler_keys
+                .iter()
+                .map(|&sampler| {
+                    manager
+                        .get_or_create_shape_bind_group(&layout, 42, sampler)
+                        .unwrap()
+                })
+                .collect();
+            assert_eq!(manager.size(), (2, 22));
+            let unique_bindings: HashSet<_> = bindings.iter().map(Arc::as_ptr).collect();
+            assert_eq!(unique_bindings.len(), bindings.len());
+            assert!(manager
+                .allocate_texture(42, (0, 1), TextureMipmaps::None)
+                .is_err());
+            manager
+                .load_data_into_texture(
+                    42,
+                    (1, 1),
+                    TexturePixels::rgba8_srgb(&[255; 4], (1, 1), AlphaMode::Opaque),
+                )
+                .unwrap();
+            for (&sampler, binding) in sampler_keys.iter().zip(&bindings) {
+                assert!(Arc::ptr_eq(
+                    binding,
+                    &manager
+                        .get_or_create_shape_bind_group(&layout, 42, sampler)
+                        .unwrap()
+                ));
+            }
+            let linear_mips = manager
+                .get_or_create_shape_bind_group(
+                    &layout,
+                    42,
+                    TextureSamplerKey::Linear {
+                        mipmap: TextureMipmapMode::Linear,
+                    },
+                )
+                .unwrap();
+            assert!(Arc::ptr_eq(
+                &linear_mips,
+                &manager
+                    .get_or_create_shape_bind_group(
+                        &layout,
+                        42,
+                        TextureSampling::Anisotropic { max_anisotropy: 1 }.into()
+                    )
+                    .unwrap()
+            ));
+
+            manager
+                .allocate_texture_with_format(42, (1, 1), storage_format, TextureMipmaps::None)
+                .unwrap();
+            assert_eq!(manager.size(), (2, 1));
+            for (&sampler, previous) in sampler_keys.iter().zip(&bindings) {
+                let replacement = manager
+                    .get_or_create_shape_bind_group(&layout, 42, sampler)
+                    .unwrap();
+                assert!(!Arc::ptr_eq(previous, &replacement));
+            }
+            manager.remove_texture(42);
+            assert_eq!(manager.size(), (1, 1));
+            assert!(manager
+                .get_or_create_shape_bind_group(&layout, 42, TextureSamplerKey::default())
+                .is_err());
+            assert!(Arc::ptr_eq(
+                &other_binding,
+                &manager
+                    .get_or_create_shape_bind_group(&layout, 43, TextureSamplerKey::default())
+                    .unwrap()
+            ));
+        }
+    }
+    manager.clear();
+    assert_eq!(manager.size(), (0, 0));
 }
 
 #[test]

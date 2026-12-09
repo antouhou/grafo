@@ -5,7 +5,7 @@
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
 use crate::core::{BlendMode, MathRect, PhysicalRect, Size, UnsignedPhysicalRect};
 pub use material::{
-    ShapeDrawMaterial, ShapeTextureBinding, ShapeTextureLayer, TextureSamplingCoordinates,
+    ShapeDrawMaterial, ShapeTextureLayer, ShapeTextureSource, TextureSamplingCoordinates,
 };
 pub use textures::IntermediateTextureId;
 

@@ -12,7 +12,8 @@ use coverage::clipping::cache::ClipCoverageCache;
 use coverage::{CoverageCache, PathCoverage};
 use materials::TextureMaterialPool;
 pub(in crate::wgpu_backend) use pipelines::{
-    ShapeGeometryType, ShapePipelineLayouts, ShapePipelineVariants, ShapeShaderType, StencilAction,
+    ShapeGeometryType, ShapePipelineLayouts, ShapePipelineVariants, ShapeShaderType,
+    ShapeTextureLayers, StencilAction,
 };
 pub(crate) use sampling::TextureSamplingCoordinatesUniform;
 use std::sync::Arc;
@@ -94,9 +95,9 @@ impl ShapeExecutionResources {
         if material.has_gradient_fill
             || material.under_fill_texture.is_some()
             || material
-                .texture_bindings
+                .texture_sources
                 .iter()
-                .any(|binding| binding.is_present())
+                .any(|source| source.is_present())
         {
             return false;
         }

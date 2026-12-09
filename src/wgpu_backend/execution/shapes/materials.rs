@@ -1,12 +1,14 @@
 use super::{
-    ShapeDrawResources, ShapeExecutionResources, ShapeShaderType, TextureSamplingCoordinatesUniform,
+    ShapeDrawResources, ShapeExecutionResources, ShapeShaderType, ShapeTextureLayers,
+    TextureSamplingCoordinatesUniform,
 };
-use crate::commands::{ShapeDraw, ShapeDrawMaterial, ShapeTextureBinding, ShapeTextureLayer};
+use crate::commands::{ShapeDraw, ShapeDrawMaterial, ShapeTextureLayer, ShapeTextureSource};
 use crate::core::slot_pool::SlotPool;
 use crate::wgpu_backend::execution::textures::IntermediateTextureResources;
 use crate::wgpu_backend::execution::uniforms;
 use crate::wgpu_backend::gradient::{GpuGradientColorParams, GpuMaterialParams};
 use crate::wgpu_backend::resources::ShapePipelines;
+use crate::wgpu_backend::texture_sampling::TextureSamplerKey;
 use std::mem;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindingResource, Buffer,
@@ -15,23 +17,23 @@ use wgpu::{
 
 impl From<ShapeDrawMaterial> for ShapeShaderType {
     fn from(material: ShapeDrawMaterial) -> Self {
+        let layers = ShapeTextureLayers::from(material.texture_sources);
         match (
             material.has_gradient_fill,
             material.under_fill_texture.is_some(),
         ) {
-            (true, true) => Self::GradientUnderFillTexture,
-            (false, true) => Self::UnderFillTexture,
-            (true, false) => Self::Gradient,
-            (false, false) if material.texture_bindings == [ShapeTextureBinding::None; 2] => {
-                Self::Solid
-            }
-            (false, false) => Self::Textured,
+            (true, true) => Self::GradientUnderFillTexture(layers),
+            (false, true) => Self::UnderFillTexture(layers),
+            (true, false) => Self::Gradient(layers),
+            (false, false) if layers == ShapeTextureLayers::None => Self::Solid,
+            (false, false) => Self::Textured(layers),
         }
     }
 }
 
 struct TextureMaterialBinding {
     texture: Texture,
+    sampler: TextureSamplerKey,
     gradient_view: Option<TextureView>,
     bind_group: BindGroup,
 }
@@ -74,6 +76,7 @@ fn create_material_binding(
     layout: &BindGroupLayout,
     params_buffer: &Buffer,
     sampler: &Sampler,
+    gradient_sampler: &Sampler,
     texture_view: &TextureView,
     gradient_view: Option<&TextureView>,
 ) -> BindGroup {
@@ -101,7 +104,7 @@ fn create_material_binding(
             },
             BindGroupEntry {
                 binding: 2,
-                resource: BindingResource::Sampler(sampler),
+                resource: BindingResource::Sampler(gradient_sampler),
             },
             shared_entries[1].clone(),
             shared_entries[2].clone(),
@@ -132,19 +135,20 @@ impl ShapeDrawResources {
         textures: &IntermediateTextureResources,
     ) {
         let managed_texture;
-        let texture = match layer.texture {
-            ShapeTextureBinding::None => unreachable!("under-fill materials have a texture"),
-            ShapeTextureBinding::Managed(texture_id) => {
+        let texture = match layer.source {
+            ShapeTextureSource::None => unreachable!("under-fill materials have a texture"),
+            ShapeTextureSource::Managed(texture_id) => {
                 managed_texture = pipelines
                     .texture_manager
                     .texture(texture_id)
                     .expect("material commands reference registered textures");
                 &managed_texture
             }
-            ShapeTextureBinding::Intermediate(texture_id) => textures.texture(texture_id),
+            ShapeTextureSource::Intermediate(texture_id) => textures.texture(texture_id),
         };
         let sampling_coordinates =
             TextureSamplingCoordinatesUniform::from(layer.sampling_coordinates);
+        let sampler = TextureSamplerKey::from(layer.sampling);
         let gradient = has_gradient_fill.then(|| {
             self.gradient_material
                 .as_ref()
@@ -169,11 +173,11 @@ impl ShapeDrawResources {
                 mem::size_of::<GpuGradientColorParams>() as u64,
             );
         }
-        if let Some(binding) = slot
-            .binding
-            .as_ref()
-            .filter(|binding| binding.texture == *texture && binding.gradient_view == gradient_view)
-        {
+        if let Some(binding) = slot.binding.as_ref().filter(|binding| {
+            binding.texture == *texture
+                && binding.sampler == sampler
+                && binding.gradient_view == gradient_view
+        }) {
             self.texture_material_bind_group = Some(binding.bind_group.clone());
             return;
         }
@@ -189,6 +193,7 @@ impl ShapeDrawResources {
             device,
             layout,
             buffer,
+            pipelines.texture_manager.sampler(sampler),
             &pipelines.linear_clamp_sampler,
             &view,
             gradient_view.as_ref(),
@@ -196,6 +201,7 @@ impl ShapeDrawResources {
         self.texture_material_bind_group = Some(binding.clone());
         slot.binding = Some(TextureMaterialBinding {
             texture: texture.clone(),
+            sampler,
             gradient_view,
             bind_group: binding,
         });

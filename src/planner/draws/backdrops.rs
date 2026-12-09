@@ -1,6 +1,6 @@
 use super::{DrawPlanner, DrawPlanningInput};
 use crate::commands::{
-    CaptureConfig, EffectApplication, RenderOperation, ShapeTextureBinding, ShapeTextureLayer,
+    CaptureConfig, EffectApplication, RenderOperation, ShapeTextureLayer, ShapeTextureSource,
     TextureSamplingCoordinates,
 };
 use crate::core::{geometry, TextureSampling, UnsignedPhysicalRect};
@@ -43,7 +43,7 @@ impl DrawPlanner {
             output: filtered,
         }));
         Some(ShapeTextureLayer {
-            texture: ShapeTextureBinding::Intermediate(filtered),
+            source: ShapeTextureSource::Intermediate(filtered),
             sampling_coordinates: TextureSamplingCoordinates::TargetPixels(bounds),
             sampling: TextureSampling::default(),
         })
