@@ -53,7 +53,7 @@ impl ApplicationHandler for App {
 
             @fragment
             fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-                let color = textureSample(t_input, s_input, uv);
+                let color = textureSample(t_input_0, s_input, uv);
                 return color * params.opacity;
             }
         "#;

@@ -30,11 +30,6 @@ pub(in crate::wgpu_backend::execution) fn execute_effect(
     let source = &mut textures.work_textures[index];
     let width = source.color_texture.width();
     let height = source.color_texture.height();
-    let source_bind_group = source.input_bind_group(
-        context.device,
-        context.registry.input_bind_group_layout(),
-        context.sampler,
-    );
     let output = apply_effect_passes(
         context.registry,
         context.device,
@@ -45,7 +40,7 @@ pub(in crate::wgpu_backend::execution) fn execute_effect(
         EffectPassRunConfig {
             effect_id: command.effect_id,
             params: command.parameters.bytes,
-            source_bind_group,
+            source_texture: source,
             effect_sampler: context.sampler,
             composite_bind_group_layout: context.composite_layout,
             create_composite_bind_group,

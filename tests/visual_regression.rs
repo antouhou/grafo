@@ -514,7 +514,7 @@ fn read_pixel_rgba(pixel_buffer: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
 const CACHED_SHAPE_MASK_EFFECT_RED_MASK: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let coverage = textureSample(t_input, s_input, uv).a;
+    let coverage = textureSample(t_input_0, s_input, uv).a;
     return vec4<f32>(coverage, 0.0, 0.0, coverage);
 }
 "#;
@@ -1760,8 +1760,8 @@ const LOOKAHEAD_UV: vec2<f32> = vec2<f32>(0.4, 0.0);
 
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let base = textureSample(t_input, s_input, uv);
-    let lookahead = textureSample(t_input, s_input, uv + LOOKAHEAD_UV);
+    let base = textureSample(t_input_0, s_input, uv);
+    let lookahead = textureSample(t_input_0, s_input, uv + LOOKAHEAD_UV);
     // Keep alpha opaque so cleared capture pixels darken the output.
     return vec4<f32>(0.5 * (base.rgb + lookahead.rgb), 1.0);
 }

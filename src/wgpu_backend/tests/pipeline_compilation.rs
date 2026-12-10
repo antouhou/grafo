@@ -29,7 +29,7 @@ use wgpu::{
 const PASSTHROUGH_FRAGMENT: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    return textureSample(t_input, s_input, uv);
+    return textureSample(t_input_0, s_input, uv);
 }
 "#;
 

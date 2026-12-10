@@ -4,6 +4,7 @@ use crate::wgpu_backend::errors::{EffectResourceError, EffectShaderError};
 use naga::front::wgsl;
 use naga::valid::Validator;
 use naga::{AddressSpace, ShaderStage};
+use std::fmt::Write;
 use wgpu::{
     BindGroupLayout, BlendState, ColorTargetState, ColorWrites, Device, FragmentState,
     MultisampleState, PipelineLayout, PipelineLayoutDescriptor, PrimitiveState, PrimitiveTopology,
@@ -14,10 +15,6 @@ use wgpu::{
 /// Effect and composite passes share this shader.
 pub(crate) const FULLSCREEN_TRIANGLE_VS: &str =
     include_str!("../../../../shaders/fullscreen_triangle_vs.wgsl");
-
-/// Input texture bindings prepended to the user's effect fragment shader.
-pub(crate) const EFFECT_FS_PREAMBLE: &str =
-    include_str!("../../../../shaders/effect_fs_preamble.wgsl");
 
 fn create_effect_pass_pipeline(
     device: &Device,
@@ -61,6 +58,7 @@ pub(crate) struct LoadedEffectPass {
     pipeline_layout: PipelineLayout,
     /// The compiled render pipeline for this pass's fullscreen triangle.
     pub pipeline: RenderPipeline,
+    pub input_bind_group_layout: BindGroupLayout,
     /// Whether this pass references user parameters at `@group(1)`.
     pub has_params: bool,
 }
@@ -85,13 +83,29 @@ pub(crate) struct LoadedEffect {
 }
 
 /// Combines the built-in vertex shader, input bindings, and user fragment shader into one module.
-pub(crate) fn build_effect_wgsl(user_fragment_source: &str) -> String {
-    format!("{FULLSCREEN_TRIANGLE_VS}\n{EFFECT_FS_PREAMBLE}\n{user_fragment_source}")
+pub(crate) fn build_effect_wgsl(user_fragment_source: &str, input_count: u32) -> String {
+    let mut source = String::from(FULLSCREEN_TRIANGLE_VS);
+    source.push('\n');
+    for input_index in 0..input_count {
+        writeln!(
+            source,
+            "@group(0) @binding({input_index}) var t_input_{input_index}: texture_2d<f32>;"
+        )
+        .expect("writing to a String cannot fail");
+    }
+    writeln!(
+        source,
+        "@group(0) @binding({input_count}) var s_input: sampler;"
+    )
+    .expect("writing to a String cannot fail");
+    source.push_str(user_fragment_source);
+    source
 }
 
 /// Validates the complete effect module and detects its parameter uniform.
 fn validate_effect_shader(
     source: &str,
+    input_count: u32,
     validator: &mut Validator,
 ) -> Result<bool, EffectShaderError> {
     let module =
@@ -110,7 +124,15 @@ fn validate_effect_shader(
         let Some(binding) = &variable.binding else {
             continue;
         };
-        if binding.group == 0 && matches!(variable.name.as_deref(), Some("t_input" | "s_input")) {
+        let is_generated_input = binding.group == 0
+            && match variable.name.as_deref() {
+                Some("s_input") => binding.binding == input_count,
+                Some(name) if binding.binding < input_count => {
+                    name == format!("t_input_{}", binding.binding)
+                }
+                _ => false,
+            };
+        if is_generated_input {
             continue;
         }
         if binding.group != 1 || binding.binding != 0 || variable.space != AddressSpace::Uniform {
@@ -130,7 +152,7 @@ fn validate_effect_shader(
 /// Compiles one or more WGSL passes into an effect.
 ///
 /// Each entry in `passes` describes a WGSL fragment shader for one pass.
-/// Passes execute sequentially; each reads the previous pass's output via `t_input`.
+/// Passes execute sequentially; each reads the previous pass's output via `t_input_0`.
 /// All registered effects use the same input layout at group 0.
 /// Passes that use user parameters share the uniform layout at group 1.
 ///
@@ -148,12 +170,13 @@ pub(crate) fn compile_effect(
         ));
     }
 
+    let input_count = 1;
     let validated_passes = passes
         .iter()
         .enumerate()
         .map(|(pass_index, pass)| {
-            let source = build_effect_wgsl(pass.source);
-            let has_params = validate_effect_shader(&source, validator)
+            let source = build_effect_wgsl(pass.source, input_count);
+            let has_params = validate_effect_shader(&source, input_count, validator)
                 .map_err(|reason| EffectResourceError::InvalidShader { pass_index, reason })?;
             Ok((source, has_params))
         })
@@ -195,6 +218,7 @@ pub(crate) fn compile_effect(
             shader,
             pipeline_layout,
             pipeline,
+            input_bind_group_layout: input_bind_group_layout.clone(),
             has_params: pass_has_params,
         });
     }

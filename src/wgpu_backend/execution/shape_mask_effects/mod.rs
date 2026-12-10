@@ -254,11 +254,6 @@ impl ShapeMaskEffectExecutionResources<'_> {
                 .get_mut(&key.mask_key)
                 .expect("mask was completed before its effect")
                 .texture;
-            let source_bind_group = mask_texture.input_bind_group(
-                self.device,
-                self.registry.input_bind_group_layout(),
-                self.sampler,
-            );
             let output = apply_effect_passes(
                 self.registry,
                 self.device,
@@ -269,7 +264,7 @@ impl ShapeMaskEffectExecutionResources<'_> {
                 EffectPassRunConfig {
                     effect_id: command.effect_id,
                     params: command.parameters.bytes,
-                    source_bind_group,
+                    source_texture: mask_texture,
                     effect_sampler: self.sampler,
                     composite_bind_group_layout: self.composite_layout,
                     create_composite_bind_group: true,
