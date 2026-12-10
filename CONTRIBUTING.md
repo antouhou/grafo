@@ -56,7 +56,7 @@ into those tests.
 - Do not add a new visual grid tile or a case for every little tiny fix and regression. This is a big regression
 test, and is meant for visual examination that nothing has regressed.
 - Validate main crate shaders and pipelines creation. Don't create new modules for new shaders and pipelines, put all 
-- shader validation tests into the [`./src/wgpu_backend/tests/pipeline_compilation.rs`].
+- shader validation tests into the [`./src/wgpu_backend/tests/pipeline_compilation.rs`]. Keep in mind that this test should only validate that the shader compiles and that the pipeline is created. Do not test anything else in there.
 
 ## Performance
 - After making changes that can affect performance, run [`./examples/ui_bench`]. You can read more about it in its 
