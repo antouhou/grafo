@@ -185,7 +185,10 @@ impl<B: RenderBackend> Scene<B> {
     /// Individual member overrides survive changes to or removal of the group's effect.
     /// The group fill is inherited by descendants without an explicit fill. Its paint transform
     /// applies only to that inherited fill. Invalid local-gradient paint transforms are rejected.
-    #[cfg_attr(not(test), expect(dead_code, reason = "Kept as reference and for tests"))]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "Kept as reference and for tests")
+    )]
     pub(crate) fn add_group(
         &mut self,
         parent_node_id: Option<usize>,
