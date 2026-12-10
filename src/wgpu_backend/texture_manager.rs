@@ -1,22 +1,24 @@
+use super::texture_sampling::{TextureSamplerKey, TextureSamplers};
 use super::WgpuBackendError;
 use crate::render_backend::texture_manager::{
-    TextureManager, TexturePixelLayout, TexturePixels, TextureStorageFormat, TextureStreamError,
-    TextureUpdatePublisher,
+    TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels, TextureStorageFormat,
+    TextureStreamError, TextureUpdatePublisher,
 };
 use crate::render_backend::PixelBufferError;
 use futures_core::Stream;
 use operations::TextureUploadOperations;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use thiserror::Error;
 pub use upload::transfer::TextureTransferError;
 use upload::transfer::TextureUploadQueue;
 use wgpu::{
-    Extent3d, MipmapFilterMode, Texture, TextureDescriptor, TextureDimension, TextureFormat,
+    Extent3d, RenderPipeline, Sampler, Texture, TextureDescriptor, TextureDimension, TextureFormat,
     TextureUsages, TextureViewDescriptor,
 };
 
+mod mipmaps;
 mod operations;
 mod streaming;
 mod upload;
@@ -49,6 +51,34 @@ pub enum TextureManagerError {
 struct ManagedTexture {
     texture: Texture,
     storage_format: TextureStorageFormat,
+    // Physical replacements share this lock; removal ends the registration.
+    commit_lock: Arc<Mutex<()>>,
+}
+
+impl ManagedTexture {
+    fn validate_update(
+        &self,
+        origin: (u32, u32),
+        size: (u32, u32),
+    ) -> Result<(), TextureManagerError> {
+        let texture_size = (self.texture.width(), self.texture.height());
+        if u64::from(origin.0) + u64::from(size.0) > u64::from(texture_size.0)
+            || u64::from(origin.1) + u64::from(size.1) > u64::from(texture_size.1)
+        {
+            return Err(TextureManagerError::OutOfBounds {
+                origin,
+                size,
+                texture_size,
+            });
+        }
+        Ok(())
+    }
+}
+
+struct TextureResources {
+    samplers: TextureSamplers,
+    rgba8_srgb_mipmap_pipeline: OnceLock<RenderPipeline>,
+    rgba16_float_mipmap_pipeline: OnceLock<RenderPipeline>,
 }
 
 /// Allocates and updates GPU textures.
@@ -66,14 +96,14 @@ struct ManagedTexture {
 /// # Examples
 ///
 /// ```rust,no_run
-/// use grafo::{AlphaMode, Scene, TextureManager, TexturePixels, WgpuBackendError};
+/// use grafo::{AlphaMode, Scene, TextureManager, TextureMipmaps, TexturePixels, WgpuBackendError};
 /// # fn example(scene: &Scene) -> Result<(), WgpuBackendError> {
 /// let texture_manager = scene.texture_manager();
 /// let texture_id = 42;
 /// let texture_dimensions = (256, 256);
 /// let mut data = vec![255u8; 256 * 256 * 4];
 ///
-/// texture_manager.allocate_texture_with_data(texture_id, texture_dimensions, &data)?;
+/// texture_manager.allocate_texture_with_data(texture_id, texture_dimensions, TextureMipmaps::None, &data)?;
 ///
 /// data.fill(128);
 /// let pixels = TexturePixels::rgba8_srgb(&data, texture_dimensions, AlphaMode::Straight);
@@ -86,7 +116,7 @@ struct ManagedTexture {
 pub struct WgpuTextureManager {
     device: Arc<wgpu::Device>,
     queue: Arc<wgpu::Queue>,
-    sampler: Arc<wgpu::Sampler>,
+    resources: Arc<TextureResources>,
     // Operations needing both locks acquire storage before the bind-group cache.
     texture_storage: Arc<RwLock<HashMap<u64, ManagedTexture>>>,
     /// Both shape texture layers use the same layout across scenes and MSAA settings.
@@ -97,7 +127,7 @@ pub struct WgpuTextureManager {
     is_device_lost: Arc<AtomicBool>,
 }
 
-type BindGroupCache = HashMap<u64, Arc<wgpu::BindGroup>>;
+type BindGroupCache = HashMap<u64, HashMap<TextureSamplerKey, Arc<wgpu::BindGroup>>>;
 
 impl WgpuTextureManager {
     pub(crate) fn new(
@@ -106,7 +136,6 @@ impl WgpuTextureManager {
         updates: TextureUpdatePublisher,
         is_device_lost: Arc<AtomicBool>,
     ) -> Self {
-        let sampler = Self::create_sampler(&device);
         let operations = TextureUploadOperations::default();
         let uploads = Arc::new(TextureUploadQueue::new(
             Arc::clone(&device),
@@ -117,7 +146,11 @@ impl WgpuTextureManager {
         Self {
             device,
             queue,
-            sampler: Arc::new(sampler),
+            resources: Arc::new(TextureResources {
+                samplers: TextureSamplers::default(),
+                rgba8_srgb_mipmap_pipeline: OnceLock::new(),
+                rgba16_float_mipmap_pipeline: OnceLock::new(),
+            }),
             texture_storage: Arc::new(RwLock::new(HashMap::new())),
             shape_bind_group_cache: Arc::new(RwLock::new(HashMap::new())),
             updates,
@@ -131,7 +164,10 @@ impl WgpuTextureManager {
     pub fn size(&self) -> (usize, usize) {
         let texture_storage = self.texture_storage.read().unwrap();
         let bind_group_cache = self.shape_bind_group_cache.read().unwrap();
-        (texture_storage.len(), bind_group_cache.len())
+        (
+            texture_storage.len(),
+            bind_group_cache.values().map(HashMap::len).sum(),
+        )
     }
 
     /// Releases cached bindings and spare storage while preserving all loaded textures.
@@ -150,16 +186,8 @@ impl WgpuTextureManager {
         self.updates.clear_caches();
     }
 
-    fn create_sampler(device: &wgpu::Device) -> wgpu::Sampler {
-        device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: wgpu::AddressMode::ClampToEdge,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            address_mode_w: wgpu::AddressMode::ClampToEdge,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: MipmapFilterMode::Linear,
-            ..Default::default()
-        })
+    pub(crate) fn sampler(&self, key: TextureSamplerKey) -> &Sampler {
+        self.resources.samplers.get(&self.device, key)
     }
 
     fn ensure_available(&self) -> Result<(), WgpuBackendError> {
@@ -190,6 +218,7 @@ impl WgpuTextureManager {
         &self,
         size: (u32, u32),
         storage_format: TextureStorageFormat,
+        mipmaps: TextureMipmaps,
         usage: TextureUsages,
     ) -> Result<Texture, WgpuBackendError> {
         self.ensure_available()?;
@@ -201,14 +230,24 @@ impl WgpuTextureManager {
                 height: size.1,
                 depth_or_array_layers: 1,
             },
-            mip_level_count: 1,
+            mip_level_count: match mipmaps {
+                TextureMipmaps::None => 1,
+                TextureMipmaps::Generate => size.0.max(size.1).ilog2() + 1,
+            },
             sample_count: 1,
             dimension: TextureDimension::D2,
             format: match storage_format {
                 TextureStorageFormat::Rgba8Srgb => TextureFormat::Rgba8UnormSrgb,
                 TextureStorageFormat::Rgba16Float => TextureFormat::Rgba16Float,
             },
-            usage: usage | TextureUsages::COPY_DST,
+            usage: usage
+                | TextureUsages::COPY_DST
+                | match mipmaps {
+                    TextureMipmaps::None => TextureUsages::empty(),
+                    TextureMipmaps::Generate => {
+                        TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT
+                    }
+                },
             view_formats: &[],
         }))
     }
@@ -218,6 +257,7 @@ impl WgpuTextureManager {
         texture_id: u64,
         size: (u32, u32),
         storage_format: TextureStorageFormat,
+        mipmaps: TextureMipmaps,
         pixels: Option<TexturePixels<'_>>,
     ) -> Result<(), WgpuBackendError> {
         self.ensure_available()?;
@@ -228,17 +268,18 @@ impl WgpuTextureManager {
                 .map_err(TextureManagerError::from)?;
         }
         let operation = self.operations.begin(texture_id)?;
-        let texture = self.create_texture(size, storage_format, TextureUsages::TEXTURE_BINDING)?;
+        let texture = self.create_texture(
+            size,
+            storage_format,
+            mipmaps,
+            TextureUsages::TEXTURE_BINDING,
+        )?;
         if let Some(pixels) = pixels {
             self.upload_slice(&operation, &texture, storage_format, pixels)?;
+            operation.check()?;
+            self.submit_mipmaps(&texture);
         }
-        operation.commit_allocation(
-            self,
-            ManagedTexture {
-                texture,
-                storage_format,
-            },
-        )
+        operation.commit_allocation(self, texture, storage_format)
     }
 
     /// Returns a cached bind group for the texture, creating it with the shape layout if needed.
@@ -246,15 +287,17 @@ impl WgpuTextureManager {
         &self,
         layout: &wgpu::BindGroupLayout,
         texture_id: u64,
+        sampler: TextureSamplerKey,
     ) -> Result<Arc<wgpu::BindGroup>, TextureManagerError> {
-        if let Some(bg) = self
+        if let Some(bind_group) = self
             .shape_bind_group_cache
             .read()
             .unwrap()
             .get(&texture_id)
+            .and_then(|bindings| bindings.get(&sampler))
             .cloned()
         {
-            return Ok(bg);
+            return Ok(bind_group);
         }
 
         // Hold storage through cache insertion so replacement cannot leave a stale binding.
@@ -272,7 +315,7 @@ impl WgpuTextureManager {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    resource: wgpu::BindingResource::Sampler(self.sampler(sampler)),
                 },
             ],
             label: Some("shape_texture_bind_group_cached"),
@@ -281,7 +324,9 @@ impl WgpuTextureManager {
         self.shape_bind_group_cache
             .write()
             .unwrap()
-            .insert(texture_id, bind_group.clone());
+            .entry(texture_id)
+            .or_default()
+            .insert(sampler, bind_group.clone());
 
         Ok(bind_group)
     }
@@ -292,6 +337,15 @@ impl WgpuTextureManager {
             .expect("texture storage lock poisoned")
             .get(&texture_id)
             .map(|entry| entry.texture.clone())
+    }
+
+    fn texture_commit_lock(&self, texture_id: u64) -> Arc<Mutex<()>> {
+        self.texture_storage
+            .read()
+            .expect("texture storage lock poisoned")
+            .get(&texture_id)
+            .map(|entry| Arc::clone(&entry.commit_lock))
+            .unwrap_or_default()
     }
 
     pub(crate) fn texture_dimensions(&self, texture_id: u64) -> Option<(u32, u32)> {
@@ -319,17 +373,31 @@ impl TextureManager for WgpuTextureManager {
         texture_id: u64,
         texture_dimensions: (u32, u32),
         storage_format: TextureStorageFormat,
+        mipmaps: TextureMipmaps,
     ) -> Result<(), Self::Error> {
-        self.allocate(texture_id, texture_dimensions, storage_format, None)
+        self.allocate(
+            texture_id,
+            texture_dimensions,
+            storage_format,
+            mipmaps,
+            None,
+        )
     }
 
     fn allocate_texture_with_pixels(
         &self,
         texture_id: u64,
         storage_format: TextureStorageFormat,
+        mipmaps: TextureMipmaps,
         pixels: TexturePixels<'_>,
     ) -> Result<(), Self::Error> {
-        self.allocate(texture_id, pixels.layout.size, storage_format, Some(pixels))
+        self.allocate(
+            texture_id,
+            pixels.layout.size,
+            storage_format,
+            mipmaps,
+            Some(pixels),
+        )
     }
 
     fn load_data_into_texture(
@@ -345,6 +413,7 @@ impl TextureManager for WgpuTextureManager {
         &self,
         texture_id: u64,
         storage_format: TextureStorageFormat,
+        mipmaps: TextureMipmaps,
         layout: TexturePixelLayout,
         source: Source,
     ) -> Result<(), TextureStreamError<Self::Error, SourceError>>
@@ -356,18 +425,18 @@ impl TextureManager for WgpuTextureManager {
         self.validate_dimensions(layout.size)?;
         layout.required_byte_len()?;
         let operation = self.operations.begin(texture_id)?;
-        let texture =
-            self.create_texture(layout.size, storage_format, TextureUsages::TEXTURE_BINDING)?;
+        let texture = self.create_texture(
+            layout.size,
+            storage_format,
+            mipmaps,
+            TextureUsages::TEXTURE_BINDING,
+        )?;
         self.upload_stream(&operation, &texture, storage_format, layout, source)
             .await?;
+        operation.check()?;
+        self.submit_mipmaps(&texture);
         operation
-            .commit_allocation(
-                self,
-                ManagedTexture {
-                    texture,
-                    storage_format,
-                },
-            )
+            .commit_allocation(self, texture, storage_format)
             .map_err(TextureStreamError::Backend)
     }
 
@@ -384,13 +453,18 @@ impl TextureManager for WgpuTextureManager {
     {
         self.ensure_available()?;
         let operation = self.operations.begin(texture_id)?;
-        let (destination, storage) = self.update_destination(texture_id, origin, layout.size)?;
+        let storage = self.update_storage_format(texture_id, origin, layout.size)?;
         layout.required_byte_len()?;
-        let patch = self.create_texture(layout.size, storage, TextureUsages::COPY_SRC)?;
+        let patch = self.create_texture(
+            layout.size,
+            storage,
+            TextureMipmaps::None,
+            TextureUsages::COPY_SRC,
+        )?;
         self.upload_stream(&operation, &patch, storage, layout, source)
             .await?;
         operation
-            .commit_update(self, &destination, &patch, origin)
+            .commit_update(self, &patch, origin)
             .map_err(TextureStreamError::Backend)
     }
 

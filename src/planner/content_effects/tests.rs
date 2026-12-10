@@ -1,6 +1,6 @@
 use crate::commands::{
     CaptureSource, ClipDraw, ClipGeometry, IntermediateTextureId, RenderOperation,
-    ShapeTextureBinding, Target, TextureComposite,
+    ShapeTextureSource, Target, TextureComposite,
 };
 use crate::core::effect::{BackdropEffectConfig, ContentEffectConfig};
 use crate::core::shape::{CachedShapeHandle, ShapeResources};
@@ -89,8 +89,8 @@ fn validate_dependencies(plan: &RecordedCommands) {
                     }) => draw
                         .material
                         .under_fill_texture
-                        .and_then(|layer| match layer.texture {
-                            ShapeTextureBinding::Intermediate(texture) => Some(texture),
+                        .and_then(|layer| match layer.source {
+                            ShapeTextureSource::Intermediate(texture) => Some(texture),
                             _ => None,
                         }),
                     _ => None,

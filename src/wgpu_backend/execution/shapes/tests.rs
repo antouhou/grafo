@@ -1,4 +1,4 @@
-use super::preparation::{self, InstanceTextureData};
+use super::preparation;
 use super::{ShapeBufferLocation, ShapeDrawResources, ShapeExecutionResources};
 use crate::commands::ShapeDrawId;
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
@@ -60,14 +60,13 @@ fn insert_draw(resources: &mut ShapeExecutionResources, id: usize, shape: &Shape
             &mut resources.instance_metadata,
             Some(InstanceTransform::translation(id as f32, 0.0)),
             [id as f32; 4],
-            InstanceTextureData {
-                texture_presence: [true; 2],
-                texture_uv_transforms: [TextureUvTransform {
-                    scale: [id as f32; 2],
-                    offset: [0.0; 2],
-                }; 2],
-            },
+            [TextureUvTransform {
+                scale: [id as f32; 2],
+                offset: [0.0; 2],
+            }; 2],
         );
+        resources.instance_metadata[instance_index].texture_cubic_coefficients =
+            [id as f32 * 0.01; 4];
         ShapeBufferLocation {
             geometry_range,
             instance_index,
@@ -105,7 +104,7 @@ fn assert_draw_data(resources: &ShapeExecutionResources, id: usize, shape: &Shap
         [id as f32, 0.0, 0.0, 1.0]
     );
     let metadata = resources.instance_metadata[location.instance_index];
-    assert_eq!(metadata.texture_flags, 3.0);
+    assert_eq!(metadata.texture_cubic_coefficients, [id as f32 * 0.01; 4]);
     for transform in [
         metadata.texture_uv_transform_layer0,
         metadata.texture_uv_transform_layer1,

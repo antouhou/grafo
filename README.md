@@ -263,8 +263,8 @@ Shapes composite up to two texture layers over the instance color using premulti
 
 Set the layers with `ShapeDrawCommandOptions::background_texture` and
 `ShapeDrawCommandOptions::foreground_texture`. Each accepts `ShapeTextureOptions`
-with a texture ID and fit mode. Use `background_texture_id` and `foreground_texture_id`
-to set just the IDs.
+with a texture ID, fit mode, and sampling method. Use `background_texture_id` and
+`foreground_texture_id` to set just the IDs.
 
 Composition from bottom to top:
 

@@ -1,6 +1,6 @@
 use crate::commands::{
     CaptureSource, ClipDraw, ClipGeometry, DrawClip, RenderCommand, RenderOperation, ShapeDraw,
-    ShapeDrawId, ShapeDrawMaterial, ShapeTextureBinding, TextureComposite,
+    ShapeDrawId, ShapeDrawMaterial, ShapeTextureSource, TextureComposite,
 };
 use crate::core::shape::ShapeInstance;
 use crate::core::{BlendMode, MathRect};
@@ -23,11 +23,12 @@ mod rectangles;
 fn shape_material(instance: &ShapeInstance) -> ShapeDrawMaterial {
     ShapeDrawMaterial {
         has_gradient_fill: instance.has_gradient_fill(),
-        texture_bindings: instance.textures.map(|texture| {
+        texture_sources: instance.textures.map(|texture| {
             texture
                 .texture_id
-                .map_or(ShapeTextureBinding::None, ShapeTextureBinding::Managed)
+                .map_or(ShapeTextureSource::None, ShapeTextureSource::Managed)
         }),
+        texture_sampling: instance.textures.map(|texture| texture.sampling),
         under_fill_texture: None,
     }
 }
@@ -50,9 +51,9 @@ fn should_skip_visible_draw(
         material.has_gradient_fill
             || material.under_fill_texture.is_some()
             || material
-                .texture_bindings
+                .texture_sources
                 .iter()
-                .any(|texture| texture.is_present())
+                .any(|source| source.is_present())
     }) {
         return false;
     }

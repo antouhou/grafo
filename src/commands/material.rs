@@ -1,15 +1,15 @@
 use super::IntermediateTextureId;
-use crate::core::PhysicalRect;
+use crate::core::{PhysicalRect, TextureSampling};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum ShapeTextureBinding {
+pub enum ShapeTextureSource {
     #[default]
     None,
     Managed(u64),
     Intermediate(IntermediateTextureId),
 }
 
-impl ShapeTextureBinding {
+impl ShapeTextureSource {
     pub fn is_present(&self) -> bool {
         !matches!(self, Self::None)
     }
@@ -24,7 +24,7 @@ impl ShapeTextureBinding {
 
 /// Coordinates used to sample a shape material's texture.
 #[derive(Clone, Copy, Debug, Default)]
-pub enum TextureSampling {
+pub enum TextureSamplingCoordinates {
     #[default]
     ShapeUv,
     /// Full-resolution physical bounds, independent of the texture's resolution.
@@ -33,7 +33,8 @@ pub enum TextureSampling {
 
 #[derive(Clone, Copy, Debug)]
 pub struct ShapeTextureLayer {
-    pub texture: ShapeTextureBinding,
+    pub source: ShapeTextureSource,
+    pub sampling_coordinates: TextureSamplingCoordinates,
     pub sampling: TextureSampling,
 }
 
@@ -41,6 +42,8 @@ pub struct ShapeTextureLayer {
 #[derive(Clone, Copy, Debug)]
 pub struct ShapeDrawMaterial {
     pub has_gradient_fill: bool,
-    pub texture_bindings: [ShapeTextureBinding; 2],
+    pub texture_sources: [ShapeTextureSource; 2],
+    /// Background and foreground sampling, in the same order as `texture_sources`.
+    pub texture_sampling: [TextureSampling; 2],
     pub under_fill_texture: Option<ShapeTextureLayer>,
 }

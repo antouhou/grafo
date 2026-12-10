@@ -3,7 +3,7 @@ use crate::expectations::PixelExpectation;
 use crate::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
 use grafo::{
     BackdropEffectConfig, BlendMode, BorderRadii, Color, ContentEffectConfig, Scene, Shape,
-    ShapeDrawOptions, ShapeMaskEffectConfig, TextureManager, TransformInstance,
+    ShapeDrawOptions, ShapeMaskEffectConfig, TextureManager, TextureMipmaps, TransformInstance,
 };
 use reference::{EXPECTED, MODES, SAMPLES};
 
@@ -399,7 +399,12 @@ pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
     scene.load_effect(MASK_EFFECT, &[SHAPE_DROP_WGSL]).unwrap();
     scene
         .texture_manager()
-        .allocate_texture_with_data(FOREGROUND_TEXTURE, (1, 1), &[0, 255, 0, 255])
+        .allocate_texture_with_data(
+            FOREGROUND_TEXTURE,
+            (1, 1),
+            TextureMipmaps::None,
+            &[0, 255, 0, 255],
+        )
         .unwrap();
     let root = scene.add_group(None, Default::default()).unwrap();
     let mut expectations = Vec::new();

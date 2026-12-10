@@ -6,7 +6,7 @@ use crate::core::cache::CachedTessellation;
 use crate::core::gradient::types::Fill;
 use crate::core::shape::boundary::RoundedRectBoundary;
 use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
-use crate::core::{BlendMode, Color};
+use crate::core::{BlendMode, Color, TextureSampling, TextureSamplingError};
 use lyon::geom::euclid::default::Transform3D;
 use lyon::path::{Builder, Path, PathEvent, Winding};
 pub use lyon::path::{FillRule, LineCap};
@@ -561,22 +561,47 @@ impl ShapeTextureFitMode {
     }
 }
 
-#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Hash)]
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct ShapeTextureOptions {
     pub texture_id: Option<u64>,
     pub fit_mode: ShapeTextureFitMode,
+    /// Defaults to linear texel filtering without mipmaps.
+    pub sampling: TextureSampling,
 }
 
 impl ShapeTextureOptions {
+    /// Returns an error for invalid cubic coefficients or anisotropy.
+    pub fn validate(&self) -> Result<(), TextureSamplingError> {
+        match self.sampling {
+            TextureSampling::Cubic(resampler)
+                if !(0.0..=1.0).contains(&resampler.b) || !(0.0..=1.0).contains(&resampler.c) =>
+            {
+                Err(TextureSamplingError::InvalidCubicCoefficients)
+            }
+            TextureSampling::Anisotropic { max_anisotropy }
+                if !(1..=16).contains(&max_anisotropy) =>
+            {
+                Err(TextureSamplingError::InvalidMaxAnisotropy)
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub fn new(texture_id: u64) -> Self {
         Self {
             texture_id: Some(texture_id),
             fit_mode: ShapeTextureFitMode::Stretch,
+            sampling: TextureSampling::default(),
         }
     }
 
     pub fn fit_mode(mut self, fit_mode: ShapeTextureFitMode) -> Self {
         self.fit_mode = fit_mode;
+        self
+    }
+
+    pub fn sampling(mut self, sampling: TextureSampling) -> Self {
+        self.sampling = sampling;
         self
     }
 }
@@ -735,6 +760,29 @@ impl ShapeDrawOptions {
         foreground_texture_fit_mode: ShapeTextureFitMode,
     ) -> Self {
         self.foreground_texture.fit_mode = foreground_texture_fit_mode;
+        self
+    }
+
+    /// Sets sampling for both texture layers.
+    pub fn texture_sampling(mut self, texture_sampling: TextureSampling) -> Self {
+        self.background_texture.sampling = texture_sampling;
+        self.foreground_texture.sampling = texture_sampling;
+        self
+    }
+
+    pub fn background_texture_sampling(
+        mut self,
+        background_texture_sampling: TextureSampling,
+    ) -> Self {
+        self.background_texture.sampling = background_texture_sampling;
+        self
+    }
+
+    pub fn foreground_texture_sampling(
+        mut self,
+        foreground_texture_sampling: TextureSampling,
+    ) -> Self {
+        self.foreground_texture.sampling = foreground_texture_sampling;
         self
     }
 

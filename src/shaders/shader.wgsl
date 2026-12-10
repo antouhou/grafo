@@ -13,9 +13,7 @@ struct VertexInput {
     @location(7) paint_col0: vec3<f32>,
     @location(8) paint_col1: vec3<f32>,
     @location(12) paint_col2: vec3<f32>,
-    // Bits 0 and 1 activate texture layers 0 and 1, respectively
-    // Zero skips texture sampling and uses only the solid fill
-    @location(9) texture_flags: f32,
+    @location(9) texture_cubic_coefficients: vec4<f32>,
     // Per-layer UV transform. XY is scale and ZW is offset.
     @location(10) texture_uv_transform_layer0: vec4<f32>,
     @location(11) texture_uv_transform_layer1: vec4<f32>,
@@ -26,7 +24,7 @@ struct VertexOutput {
     @location(0) color: vec4<f32>,
     @location(1) @interpolate(flat) layer0_uv_transform: vec4<f32>,
     @location(2) @interpolate(flat) layer1_uv_transform: vec4<f32>,
-    @location(4) @interpolate(flat) texture_flags: f32,
+    @location(4) @interpolate(flat) texture_cubic_coefficients: vec4<f32>,
     @location(5) shape_tex_coords: vec3<f32>,
     @location(8) @interpolate(flat) coverage_start: u32,
     @location(9) @interpolate(flat) coverage_origin: vec2<f32>,
@@ -37,7 +35,7 @@ struct GradientVertexOutput {
     @location(0) color: vec4<f32>,
     @location(1) @interpolate(flat) layer0_uv_transform: vec4<f32>,
     @location(2) @interpolate(flat) layer1_uv_transform: vec4<f32>,
-    @location(4) @interpolate(flat) texture_flags: f32,
+    @location(4) @interpolate(flat) texture_cubic_coefficients: vec4<f32>,
     // Homogeneous position in the fill owner's paint coordinates
     @location(5) paint_position: vec3<f32>,
     // Screen position in pixels after the transform
@@ -75,7 +73,7 @@ struct GradientColorParams {
     _padding: f32,
 };
 
-struct TextureSamplingParams {
+struct TextureSamplingCoordinatesParams {
     origin: vec2<f32>,
     inverse_size: vec2<f32>,
     uses_target_coordinates: u32,
@@ -86,7 +84,7 @@ struct TextureSamplingParams {
 
 struct MaterialParams {
     gradient: GradientColorParams,
-    texture_sampling: TextureSamplingParams,
+    texture_sampling_coordinates: TextureSamplingCoordinatesParams,
 };
 
 @group(3) @binding(0) var<uniform> material_params: MaterialParams;
@@ -225,7 +223,7 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     output.color = input.color;
     output.layer0_uv_transform = input.texture_uv_transform_layer0;
     output.layer1_uv_transform = input.texture_uv_transform_layer1;
-    output.texture_flags = input.texture_flags;
+    output.texture_cubic_coefficients = input.texture_cubic_coefficients;
     output.shape_tex_coords = vec3<f32>(input.tex_coords, 1.0);
     output.coverage_start = 0xffffffffu;
     output.coverage_origin = vec2<f32>(0.0);
@@ -240,7 +238,7 @@ fn vs_main_gradient(input: VertexInput) -> GradientVertexOutput {
     output.color = input.color;
     output.layer0_uv_transform = input.texture_uv_transform_layer0;
     output.layer1_uv_transform = input.texture_uv_transform_layer1;
-    output.texture_flags = input.texture_flags;
+    output.texture_cubic_coefficients = input.texture_cubic_coefficients;
     output.shape_tex_coords = vec3<f32>(input.tex_coords, 1.0);
     output.coverage_start = 0xffffffffu;
     output.coverage_origin = vec2<f32>(0.0);
@@ -257,62 +255,100 @@ fn texture_footprint_coverage(texture_coordinates: vec2<f32>) -> f32 {
     return select(0.0, 1.0, is_inside);
 }
 
+// Layer presence is fixed for every draw using this pipeline.
+override uses_background_texture: bool = false;
+override uses_foreground_texture: bool = false;
+override uses_background_cubic: bool = false;
+override uses_foreground_cubic: bool = false;
+
+const MAX_FINITE_F16: f32 = 65504.0;
+
+fn cubic_weights(fraction: f32, coefficients: vec2<f32>) -> vec4<f32> {
+    let b = coefficients.x / 6.0;
+    let c = coefficients.y;
+    let constant = vec4<f32>(b, 1.0 - 2.0 * b, b, 0.0);
+    let linear = vec4<f32>(-3.0 * b - c, 0.0, 3.0 * b + c, 0.0);
+    let quadratic = vec4<f32>(3.0 * b + 2.0 * c, -3.0 + 12.0 * b + c, 3.0 - 15.0 * b - 2.0 * c, -c);
+    let cubic = vec4<f32>(-b - c, 2.0 - 9.0 * b - c, -2.0 + 9.0 * b + c, b + c);
+    return ((cubic * fraction + quadratic) * fraction + linear) * fraction + constant;
+}
+
+fn sample_cubic(image: texture_2d<f32>, image_sampler: sampler, coordinates: vec2<f32>, coefficients: vec2<f32>) -> vec4<f32> {
+    let dimensions = vec2<f32>(textureDimensions(image, 0));
+    let texel_position = coordinates * dimensions - 0.5;
+    let fraction = fract(texel_position);
+    let first_texel = floor(texel_position) - 1.0;
+    let weights_x = cubic_weights(fraction.x, coefficients);
+    let weights_y = cubic_weights(fraction.y, coefficients);
+    var color = vec4<f32>(0.0);
+    for (var y = 0u; y < 4u; y += 1u) {
+        var row = vec4<f32>(0.0);
+        for (var x = 0u; x < 4u; x += 1u) {
+            let sample_coordinates = (first_texel + vec2<f32>(f32(x), f32(y)) + 0.5) / dimensions;
+            row += weights_x[x] * textureSampleLevel(image, image_sampler, sample_coordinates, 0.0);
+        }
+        color += weights_y[y] * row;
+    }
+    if color.a <= 0.0 { return vec4<f32>(0.0); }
+    // Preserve extended RGB when bounding reconstruction overshoot in alpha.
+    let alpha = min(color.a, 1.0);
+    let rgb = clamp(color.rgb * (alpha / color.a), vec3<f32>(-MAX_FINITE_F16), vec3<f32>(MAX_FINITE_F16));
+    return vec4<f32>(rgb, alpha);
+}
+
+fn under_fill_texture_coordinates(fragment_position: vec4<f32>, shape_position: vec3<f32>) -> vec2<f32> {
+    let mapping = material_params.texture_sampling_coordinates;
+    let uses_target_coordinates = mapping.uses_target_coordinates != 0u;
+    let position = select(shape_position.xy / shape_position.z, fragment_position.xy + uniforms.target_origin, uses_target_coordinates);
+    return (position - mapping.origin) * mapping.inverse_size;
+}
+
 fn composite_texture_layers(
     color_pma: vec4<f32>,
     shape_tex_coords: vec3<f32>,
     layer0_uv_transform: vec4<f32>,
     layer1_uv_transform: vec4<f32>,
-    coverage: f32,
-    texture_flags: f32,
+    texture_cubic_coefficients: vec4<f32>,
 ) -> vec4<f32> {
-    let flags = u32(texture_flags);
-    if (flags == 0u) {
-        return color_pma * coverage;
+    if !uses_background_texture && !uses_foreground_texture {
+        return color_pma;
     }
 
-    // Explicit LOD permits sampling in non-uniform control flow. Shape textures
-    // have one mip level and contain premultiplied colors.
-    let shape_uv = clamp(shape_tex_coords.xy / shape_tex_coords.z, vec2<f32>(0.0), vec2<f32>(1.0));
-    let layer0_tex_coords = shape_uv * layer0_uv_transform.xy + layer0_uv_transform.zw;
-    let layer1_tex_coords = shape_uv * layer1_uv_transform.xy + layer1_uv_transform.zw;
+    let shape_uv = shape_tex_coords.xy / shape_tex_coords.z;
+    // Clamp only the fit mask. Sampling needs extrapolated helper-lane coordinates.
+    let footprint_uv = clamp(shape_uv, vec2<f32>(0.0), vec2<f32>(1.0));
     var base_pma = color_pma;
-    if ((flags & 1u) != 0u) {
-        let layer0_pma = textureSampleLevel(t_shape_layer0, s_shape_layer0, layer0_tex_coords, 0.0)
-            * texture_footprint_coverage(layer0_tex_coords);
-        base_pma = layer0_pma + color_pma * (1.0 - layer0_pma.a);
+    if uses_background_texture {
+        let coordinates = shape_uv * layer0_uv_transform.xy + layer0_uv_transform.zw;
+        var texture_pma: vec4<f32>;
+        if uses_background_cubic {
+            texture_pma = sample_cubic(t_shape_layer0, s_shape_layer0, coordinates, texture_cubic_coefficients.xy);
+        } else {
+            texture_pma = textureSample(t_shape_layer0, s_shape_layer0, coordinates);
+        }
+        texture_pma *= texture_footprint_coverage(footprint_uv * layer0_uv_transform.xy + layer0_uv_transform.zw);
+        base_pma = texture_pma + color_pma * (1.0 - texture_pma.a);
     }
 
-    var final_pma = base_pma;
-    if ((flags & 2u) != 0u) {
-        let layer1_pma = textureSampleLevel(t_shape_layer1, s_shape_layer1, layer1_tex_coords, 0.0)
-            * texture_footprint_coverage(layer1_tex_coords);
-        final_pma = layer1_pma + base_pma * (1.0 - layer1_pma.a);
+    if uses_foreground_texture {
+        let coordinates = shape_uv * layer1_uv_transform.xy + layer1_uv_transform.zw;
+        var texture_pma: vec4<f32>;
+        if uses_foreground_cubic {
+            texture_pma = sample_cubic(t_shape_layer1, s_shape_layer1, coordinates, texture_cubic_coefficients.zw);
+        } else {
+            texture_pma = textureSample(t_shape_layer1, s_shape_layer1, coordinates);
+        }
+        texture_pma *= texture_footprint_coverage(footprint_uv * layer1_uv_transform.xy + layer1_uv_transform.zw);
+        return texture_pma + base_pma * (1.0 - texture_pma.a);
     }
-
-    // Scale alpha and RGB together to preserve premultiplication at AA edges.
-    return final_pma * coverage;
-}
-
-fn compute_fragment_color(
-    color: vec4<f32>,
-    shape_tex_coords: vec3<f32>,
-    layer0_uv_transform: vec4<f32>,
-    layer1_uv_transform: vec4<f32>,
-    coverage: f32,
-    texture_flags: f32,
-) -> vec4<f32> {
-    // Instance colors arrive as linear premultiplied RGBA.
-    return composite_texture_layers(
-        color, shape_tex_coords, layer0_uv_transform, layer1_uv_transform, coverage, texture_flags,
-    );
+    return base_pma;
 }
 
 fn compute_gradient_fragment_color(
     shape_tex_coords: vec3<f32>,
     layer0_uv_transform: vec4<f32>,
     layer1_uv_transform: vec4<f32>,
-    coverage: f32,
-    texture_flags: f32,
+    texture_cubic_coefficients: vec4<f32>,
     paint_position: vec3<f32>,
     screen_pos: vec2<f32>,
     dither_coords: vec2<f32>,
@@ -321,46 +357,34 @@ fn compute_gradient_fragment_color(
         evaluate_gradient(paint_position.xy / paint_position.z, screen_pos),
         dither_coords,
     );
-
-    return composite_texture_layers(
-        fill_pma, shape_tex_coords, layer0_uv_transform, layer1_uv_transform, coverage, texture_flags,
-    );
+    return composite_texture_layers(fill_pma, shape_tex_coords, layer0_uv_transform, layer1_uv_transform, texture_cubic_coefficients);
 }
 
 fn composite_under_fill_texture(
     fill_pma: vec4<f32>,
-    fragment_position: vec4<f32>,
-    shape_tex_coords: vec3<f32>,
+    coordinates: vec2<f32>,
 ) -> vec4<f32> {
-    let mapping = material_params.texture_sampling;
-    let uses_target_coordinates = mapping.uses_target_coordinates != 0u;
-    let position = select(shape_tex_coords.xy / shape_tex_coords.z, fragment_position.xy + uniforms.target_origin, uses_target_coordinates);
-    let texture_coordinates = (position - mapping.origin) * mapping.inverse_size;
-    let footprint = select(texture_footprint_coverage(texture_coordinates), 1.0, uses_target_coordinates);
-    let texture_pma = textureSampleLevel(t_under_fill, s_under_fill, texture_coordinates, 0.0) * footprint;
+    let uses_target_coordinates = material_params.texture_sampling_coordinates.uses_target_coordinates != 0u;
+    let footprint = select(texture_footprint_coverage(coordinates), 1.0, uses_target_coordinates);
+    let texture_pma = textureSample(t_under_fill, s_under_fill, coordinates) * footprint;
     return fill_pma + texture_pma * (1.0 - fill_pma.a);
 }
 
+// Implicit sampling must run before coverage or clipping can discard fragments.
 @fragment
 fn fs_main(
     @builtin(position) fragment_position: vec4<f32>,
     @location(0) color: vec4<f32>,
     @location(1) @interpolate(flat) layer0_uv_transform: vec4<f32>,
     @location(2) @interpolate(flat) layer1_uv_transform: vec4<f32>,
-    @location(4) @interpolate(flat) texture_flags: f32,
+    @location(4) @interpolate(flat) texture_cubic_coefficients: vec4<f32>,
     @location(5) shape_tex_coords: vec3<f32>,
     @location(8) @interpolate(flat) coverage_start: u32,
     @location(9) @interpolate(flat) coverage_origin: vec2<f32>,
 ) -> @location(0) vec4<f32> {
+    let color_pma = composite_texture_layers(color, shape_tex_coords, layer0_uv_transform, layer1_uv_transform, texture_cubic_coefficients);
     let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position) * resolve_clip_coverage(fragment_position.xy, uniforms.target_origin);
-    return compute_fragment_color(
-        color,
-        shape_tex_coords,
-        layer0_uv_transform,
-        layer1_uv_transform,
-        pixel_coverage,
-        texture_flags,
-    );
+    return color_pma * pixel_coverage;
 }
 
 @fragment
@@ -369,24 +393,19 @@ fn fs_main_gradient(
     @location(0) color: vec4<f32>,
     @location(1) @interpolate(flat) layer0_uv_transform: vec4<f32>,
     @location(2) @interpolate(flat) layer1_uv_transform: vec4<f32>,
-    @location(4) @interpolate(flat) texture_flags: f32,
+    @location(4) @interpolate(flat) texture_cubic_coefficients: vec4<f32>,
     @location(5) paint_position: vec3<f32>,
     @location(6) screen_pos: vec2<f32>,
     @location(7) shape_tex_coords: vec3<f32>,
     @location(8) @interpolate(flat) coverage_start: u32,
     @location(9) @interpolate(flat) coverage_origin: vec2<f32>,
 ) -> @location(0) vec4<f32> {
-    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position) * resolve_clip_coverage(fragment_position.xy, uniforms.target_origin);
-    return compute_gradient_fragment_color(
-        shape_tex_coords,
-        layer0_uv_transform,
-        layer1_uv_transform,
-        pixel_coverage,
-        texture_flags,
-        paint_position,
-        screen_pos,
-        fragment_position.xy + uniforms.target_origin,
+    let color_pma = compute_gradient_fragment_color(
+        shape_tex_coords, layer0_uv_transform, layer1_uv_transform, texture_cubic_coefficients,
+        paint_position, screen_pos, fragment_position.xy + uniforms.target_origin,
     );
+    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position) * resolve_clip_coverage(fragment_position.xy, uniforms.target_origin);
+    return color_pma * pixel_coverage;
 }
 
 // Used by stencil-only passes that write no color. Color work is skipped entirely;
@@ -408,14 +427,16 @@ fn fs_texture_material(
     @location(0) color: vec4<f32>,
     @location(1) @interpolate(flat) layer0_uv_transform: vec4<f32>,
     @location(2) @interpolate(flat) layer1_uv_transform: vec4<f32>,
-    @location(4) @interpolate(flat) texture_flags: f32,
+    @location(4) @interpolate(flat) texture_cubic_coefficients: vec4<f32>,
     @location(5) shape_tex_coords: vec3<f32>,
     @location(8) @interpolate(flat) coverage_start: u32,
     @location(9) @interpolate(flat) coverage_origin: vec2<f32>,
 ) -> @location(0) vec4<f32> {
+    let coordinates = under_fill_texture_coordinates(fragment_position, shape_tex_coords);
+    let base_pma = composite_under_fill_texture(color, coordinates);
+    let color_pma = composite_texture_layers(base_pma, shape_tex_coords, layer0_uv_transform, layer1_uv_transform, texture_cubic_coefficients);
     let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position) * resolve_clip_coverage(fragment_position.xy, uniforms.target_origin);
-    let base_pma = composite_under_fill_texture(color, fragment_position, shape_tex_coords);
-    return composite_texture_layers(base_pma, shape_tex_coords, layer0_uv_transform, layer1_uv_transform, pixel_coverage, texture_flags);
+    return color_pma * pixel_coverage;
 }
 
 @fragment
@@ -424,15 +445,17 @@ fn fs_texture_material_gradient(
     @location(0) color: vec4<f32>,
     @location(1) @interpolate(flat) layer0_uv_transform: vec4<f32>,
     @location(2) @interpolate(flat) layer1_uv_transform: vec4<f32>,
-    @location(4) @interpolate(flat) texture_flags: f32,
+    @location(4) @interpolate(flat) texture_cubic_coefficients: vec4<f32>,
     @location(5) paint_position: vec3<f32>,
     @location(6) screen_pos: vec2<f32>,
     @location(7) shape_tex_coords: vec3<f32>,
     @location(8) @interpolate(flat) coverage_start: u32,
     @location(9) @interpolate(flat) coverage_origin: vec2<f32>,
 ) -> @location(0) vec4<f32> {
-    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position) * resolve_clip_coverage(fragment_position.xy, uniforms.target_origin);
+    let coordinates = under_fill_texture_coordinates(fragment_position, shape_tex_coords);
     let fill_pma = apply_gradient_bayer_dither(evaluate_gradient(paint_position.xy / paint_position.z, screen_pos), fragment_position.xy + uniforms.target_origin);
-    let base_pma = composite_under_fill_texture(fill_pma, fragment_position, shape_tex_coords);
-    return composite_texture_layers(base_pma, shape_tex_coords, layer0_uv_transform, layer1_uv_transform, pixel_coverage, texture_flags);
+    let base_pma = composite_under_fill_texture(fill_pma, coordinates);
+    let color_pma = composite_texture_layers(base_pma, shape_tex_coords, layer0_uv_transform, layer1_uv_transform, texture_cubic_coefficients);
+    let pixel_coverage = resolve_path_coverage(coverage_start, coverage_origin, fragment_position) * resolve_clip_coverage(fragment_position.xy, uniforms.target_origin);
+    return color_pma * pixel_coverage;
 }

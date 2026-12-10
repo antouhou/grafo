@@ -18,6 +18,9 @@ pub use gradient::types::{
 pub use group::GroupDrawCommandOptions;
 pub use shape::*;
 pub use text::*;
+pub use texture_sampling::{
+    CubicResampler, TextureMipmapMode, TextureSampling, TextureSamplingError,
+};
 pub use vertex::InstanceTransform as TransformInstance;
 pub use vertex::{CustomVertex, TextureUvTransform};
 
@@ -32,5 +35,6 @@ pub(crate) mod math;
 pub(crate) mod shape;
 pub(crate) mod slot_pool;
 mod text;
+mod texture_sampling;
 pub(crate) mod util;
 pub(crate) mod vertex;

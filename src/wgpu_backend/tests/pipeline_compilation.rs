@@ -4,7 +4,10 @@ use crate::core::BlendMode;
 use crate::render_backend::render_target::{
     CompressionCurve, SurfaceColorSpace, SurfaceFormat, TextureFormat as SurfaceTextureFormat,
 };
-use crate::render_backend::texture_manager::TextureUpdatePublisher;
+use crate::render_backend::texture_manager::{
+    AlphaMode, TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
+    TextureUpdatePublisher,
+};
 use crate::wgpu_backend::execution::effects::EffectRegistry;
 use crate::wgpu_backend::execution::shapes::{ShapeGeometryType, ShapeShaderType, StencilAction};
 use crate::wgpu_backend::pipeline;
@@ -13,6 +16,7 @@ use crate::wgpu_backend::retained_output::{
     OutputColorFormat, RetainedOutput, RetainedOutputResources, SurfacePresentation,
 };
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
+use crate::wgpu_backend::texture_sampling::{ShapeTextureSamplingModes, TextureSamplingMode};
 use crate::wgpu_backend::WgpuContext;
 use std::sync::{atomic::AtomicBool, Arc};
 use wgpu::hal::{api::Noop, Instance as HalInstance};
@@ -121,17 +125,47 @@ fn collect_validation_error(scope: ErrorScopeGuard, name: &str, failures: &mut V
     }
 }
 
+fn validate_shape_variant(
+    shapes: &ShapePipelines,
+    geometry: ShapeGeometryType,
+    shader_type: ShapeShaderType,
+) {
+    for uses_clip_mask in [false, true] {
+        for stencil in [StencilAction::Keep, StencilAction::Increment] {
+            shapes.get(geometry, shader_type, stencil, uses_clip_mask);
+        }
+    }
+}
+
 fn validate_shape_geometry(shapes: &ShapePipelines, geometry: ShapeGeometryType) {
-    for shader in [
-        ShapeShaderType::Solid,
-        ShapeShaderType::Textured,
-        ShapeShaderType::Gradient,
-        ShapeShaderType::UnderFillTexture,
-        ShapeShaderType::GradientUnderFillTexture,
-    ] {
-        for uses_clip_mask in [false, true] {
-            shapes.get(geometry, shader, StencilAction::Keep, uses_clip_mask);
-            shapes.get(geometry, shader, StencilAction::Increment, uses_clip_mask);
+    let sampling_choices = [
+        None,
+        Some(TextureSamplingMode::Hardware),
+        Some(TextureSamplingMode::Cubic),
+    ];
+    for background in sampling_choices {
+        for foreground in sampling_choices {
+            for has_under_fill in [false, true] {
+                let sampling_modes = ShapeTextureSamplingModes {
+                    background,
+                    foreground,
+                };
+                let color_shader_type = if has_under_fill {
+                    ShapeShaderType::UnderFillTexture(sampling_modes)
+                } else if background.is_some() || foreground.is_some() {
+                    ShapeShaderType::Textured(sampling_modes)
+                } else {
+                    ShapeShaderType::Solid
+                };
+                let gradient_shader_type = if has_under_fill {
+                    ShapeShaderType::GradientUnderFillTexture(sampling_modes)
+                } else {
+                    ShapeShaderType::Gradient(sampling_modes)
+                };
+                for shader_type in [color_shader_type, gradient_shader_type] {
+                    validate_shape_variant(shapes, geometry, shader_type);
+                }
+            }
         }
     }
     for uses_clip_mask in [false, true] {
@@ -297,12 +331,32 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
     }
 }
 
+fn validate_mipmap_pipelines(context: &WgpuContext, failures: &mut Vec<String>) {
+    for format in [
+        TextureStorageFormat::Rgba8Srgb,
+        TextureStorageFormat::Rgba16Float,
+    ] {
+        let scope = context.device.push_error_scope(ErrorFilter::Validation);
+        context
+            .texture_manager
+            .allocate_texture_with_pixels(
+                0,
+                format,
+                TextureMipmaps::Generate,
+                TexturePixels::rgba8_srgb(&[255; 16], (2, 2), AlphaMode::Opaque),
+            )
+            .unwrap();
+        collect_validation_error(scope, &format!("mipmap pipeline {format:?}"), failures);
+    }
+}
+
 fn validate_shader_pipelines(requires_16_byte_bindings: bool) {
     let context = validation_context(requires_16_byte_bindings);
     let mut failures = Vec::new();
     validate_render_pipelines(&context, &mut failures);
     validate_surface_pipelines(&context, &mut failures);
     validate_effect_pipelines(&context.device, &mut failures);
+    validate_mipmap_pipelines(&context, &mut failures);
     let scope = context.device.push_error_scope(ErrorFilter::Validation);
     pipeline::create_argb_row_packing_pipeline(&context.device);
     collect_validation_error(scope, "ARGB row packing compute pipeline", &mut failures);

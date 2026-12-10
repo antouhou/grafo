@@ -8,7 +8,8 @@ use grafo::{
     Fill, Gradient, GradientStop, GradientStopOffset, LinearGradientDesc, LinearGradientLine,
     PixelFormat, PixelLayout, Pixmap, PixmapMut, Scene, SceneContext, SceneCreationError,
     SceneError, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode,
-    ShapeTextureOptions, TextureManager, TexturePixels, TransformInstance, WgpuBackendError,
+    ShapeTextureOptions, TextureManager, TextureMipmaps, TexturePixels, TransformInstance,
+    WgpuBackendError,
 };
 use grafo_test_scenes::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
 use grafo_test_scenes::{
@@ -1143,6 +1144,7 @@ fn retained_texture_fits_follow_allocation_dimensions() {
                         .allocate_texture_with_data(
                             texture_id,
                             size,
+                            TextureMipmaps::None,
                             &fitted_texture_data(fit_mode, size),
                         )
                         .unwrap();
@@ -1157,6 +1159,7 @@ fn retained_texture_fits_follow_allocation_dimensions() {
                     .allocate_texture_with_data(
                         texture_id,
                         (8, 16),
+                        TextureMipmaps::None,
                         &fitted_texture_data(fit_mode, (8, 16)),
                     )
                     .unwrap();
@@ -1250,7 +1253,7 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
             match mutation {
                 TextureMutation::Allocate(data) => {
                     manager
-                        .allocate_texture_with_data(texture_id, (1, 1), &data)
+                        .allocate_texture_with_data(texture_id, (1, 1), TextureMipmaps::None, &data)
                         .unwrap();
                 }
                 TextureMutation::Upload(data) => {
@@ -1492,6 +1495,7 @@ fn original_size_texture_fit_uses_physical_pixels_on_hidpi() {
         .allocate_texture_with_data(
             green_texture_id,
             (20, 20),
+            TextureMipmaps::None,
             &green_texture_with_transparent_border_20x20,
         )
         .unwrap();
@@ -1559,7 +1563,7 @@ fn cover_and_contain_texture_fit_preserve_aspect_ratio() {
         .collect::<Vec<_>>();
     scene
         .texture_manager()
-        .allocate_texture_with_data(texture_id, (20, 10), &texture_data)
+        .allocate_texture_with_data(texture_id, (20, 10), TextureMipmaps::None, &texture_data)
         .unwrap();
 
     scene

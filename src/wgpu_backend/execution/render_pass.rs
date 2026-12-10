@@ -1,7 +1,7 @@
-use crate::commands::ShapeTextureBinding;
 use crate::core::UnsignedPhysicalRect;
 #[cfg(feature = "render_metrics")]
 use crate::wgpu_backend::metrics::PipelineSwitchCounts;
+use crate::wgpu_backend::texture_sampling::ShapeTextureBinding;
 use smallvec::SmallVec;
 use std::ops::Range;
 use wgpu::{
@@ -40,7 +40,7 @@ pub(in crate::wgpu_backend) struct RenderPass<'encoder> {
     bind_groups: [Option<BindGroupState>; 4],
     vertex_buffers: [Option<BufferBindingState>; 4],
     index_buffer: Option<(BufferBindingState, IndexFormat)>,
-    texture_sources: [Option<ShapeTextureBinding>; 2],
+    texture_bindings: [Option<ShapeTextureBinding>; 2],
     scissor: Option<UnsignedPhysicalRect>,
     stencil_reference: Option<u32>,
     #[cfg(feature = "render_metrics")]
@@ -55,7 +55,7 @@ impl<'encoder> RenderPass<'encoder> {
             bind_groups: Default::default(),
             vertex_buffers: Default::default(),
             index_buffer: None,
-            texture_sources: [None; 2],
+            texture_bindings: [None; 2],
             scissor: None,
             stencil_reference: None,
             #[cfg(feature = "render_metrics")]
@@ -98,22 +98,22 @@ impl<'encoder> RenderPass<'encoder> {
             }
         }
         if matches!(index, 1 | 2) {
-            self.texture_sources[index as usize - 1] = None;
+            self.texture_bindings[index as usize - 1] = None;
         }
     }
 
-    pub fn texture_is_bound(&self, layer: usize, source: ShapeTextureBinding) -> bool {
-        self.texture_sources[layer] == Some(source)
+    pub fn texture_binding_matches(&self, layer: usize, binding: ShapeTextureBinding) -> bool {
+        self.texture_bindings[layer] == Some(binding)
     }
 
     pub fn set_texture_bind_group(
         &mut self,
         layer: usize,
-        source: ShapeTextureBinding,
+        binding: ShapeTextureBinding,
         group: &BindGroup,
     ) {
         self.set_bind_group(layer as u32 + 1, group, &[]);
-        self.texture_sources[layer] = Some(source);
+        self.texture_bindings[layer] = Some(binding);
     }
 
     pub fn set_vertex_buffer(&mut self, slot: u32, slice: BufferSlice<'_>) {

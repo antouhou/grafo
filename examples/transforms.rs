@@ -3,7 +3,7 @@ use futures::executor::block_on;
 use grafo::core::color;
 use grafo::{
     Color, Scene, SceneContext, Shape, ShapeDrawOptions, Surface, SurfaceOptions, TextureManager,
-    TransformInstance,
+    TextureMipmaps, TransformInstance,
 };
 use lyon::algorithms::hit_test::hit_test_path;
 use lyon::algorithms::math::point as algo_point;
@@ -190,6 +190,7 @@ impl ApplicationHandler for App {
             .allocate_texture_with_data(
                 rust_logo_texture_id,
                 rust_logo_png_dimensions,
+                TextureMipmaps::None,
                 &rust_logo_png_bytes,
             )
             .expect("allocate Rust logo texture");

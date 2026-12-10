@@ -14,7 +14,7 @@ use materials::TextureMaterialPool;
 pub(in crate::wgpu_backend) use pipelines::{
     ShapeGeometryType, ShapePipelineLayouts, ShapePipelineVariants, ShapeShaderType, StencilAction,
 };
-pub(crate) use sampling::TextureSamplingUniform;
+pub(crate) use sampling::TextureSamplingCoordinatesUniform;
 use std::sync::Arc;
 use wgpu::{BindGroup, BindGroupLayout, Device, Queue, Sampler};
 
@@ -94,9 +94,9 @@ impl ShapeExecutionResources {
         if material.has_gradient_fill
             || material.under_fill_texture.is_some()
             || material
-                .texture_bindings
+                .texture_sources
                 .iter()
-                .any(|binding| binding.is_present())
+                .any(|source| source.is_present())
         {
             return false;
         }

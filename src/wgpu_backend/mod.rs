@@ -38,6 +38,7 @@ mod surface_format;
 #[cfg(test)]
 mod tests;
 pub mod texture_manager;
+mod texture_sampling;
 mod types;
 mod vertex;
 

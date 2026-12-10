@@ -1,10 +1,13 @@
 use super::blending::snapshots::BlendDestinationSnapshots;
 use super::draws::DrawPass;
 use super::shapes::{ShapeGeometryType, ShapeShaderType, StencilAction};
-use crate::commands::{DrawClip, ShapeTextureBinding, TextureComposite, TexturePlacement};
+use crate::commands::{DrawClip, ShapeTextureSource, TextureComposite, TexturePlacement};
 use crate::core::slot_pool::SlotPool;
 use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
 use crate::core::BlendMode;
+use crate::wgpu_backend::texture_sampling::{
+    ShapeTextureBinding, ShapeTextureSamplingModes, TextureSamplingMode,
+};
 use crate::wgpu_backend::vertex::{InstanceColor, InstanceMetadata};
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
@@ -64,7 +67,6 @@ impl CompositeExecutionResources {
             color: InstanceColor::zeroed(),
             metadata: InstanceMetadata {
                 coverage_translation: [0.0; 2],
-                texture_flags: 1.0,
                 texture_uv_transform_layer0: sampling,
                 texture_uv_transform_layer1: TextureUvTransform::IDENTITY,
                 ..Default::default()
@@ -167,7 +169,10 @@ impl DrawPass<'_, '_> {
         let pipelines = &self.pipelines.shapes;
         self.render_pass.set_pipeline(pipelines.get(
             ShapeGeometryType::Tessellated,
-            ShapeShaderType::Textured,
+            ShapeShaderType::Textured(ShapeTextureSamplingModes {
+                background: Some(TextureSamplingMode::Hardware),
+                ..Default::default()
+            }),
             StencilAction::Keep,
             self.prepared_clip_mask.is_some(),
         ));
@@ -175,12 +180,15 @@ impl DrawPass<'_, '_> {
         self.bind_shape_uniforms(None, mask.as_ref());
         self.render_pass.set_texture_bind_group(
             1,
-            ShapeTextureBinding::None,
+            ShapeTextureBinding::default(),
             &pipelines.default_shape_texture_bind_groups[1],
         );
         self.render_pass.set_texture_bind_group(
             0,
-            ShapeTextureBinding::Intermediate(command.source),
+            ShapeTextureBinding {
+                source: ShapeTextureSource::Intermediate(command.source),
+                ..Default::default()
+            },
             self.textures.bind_group(command.source),
         );
         self.render_pass

@@ -1,7 +1,7 @@
 use crate::core::gradient::types::{
     GradientData, GradientGeometry, GradientRamp, GradientRampCacheKey, GradientUnits, SpreadMode,
 };
-use crate::wgpu_backend::execution::shapes::TextureSamplingUniform;
+use crate::wgpu_backend::execution::shapes::TextureSamplingCoordinatesUniform;
 use half::f16;
 use lru::LruCache;
 use std::hash::Hash;
@@ -129,14 +129,14 @@ impl GpuGradientColorParams {
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct GpuMaterialParams {
     pub gradient: GpuGradientColorParams,
-    pub texture_sampling: TextureSamplingUniform,
+    pub texture_sampling_coordinates: TextureSamplingCoordinatesUniform,
 }
 
 impl Default for GpuMaterialParams {
     fn default() -> Self {
         Self {
             gradient: GpuGradientColorParams::none(),
-            texture_sampling: TextureSamplingUniform::default(),
+            texture_sampling_coordinates: TextureSamplingCoordinatesUniform::default(),
         }
     }
 }
@@ -145,17 +145,22 @@ impl GpuMaterialParams {
     pub fn from_gradient_data(data: &GradientData) -> Self {
         Self {
             gradient: GpuGradientColorParams::from_gradient_data(data),
-            texture_sampling: TextureSamplingUniform::default(),
+            texture_sampling_coordinates: TextureSamplingCoordinatesUniform::default(),
         }
     }
 
-    pub fn with_texture_sampling(mut self, sampling_uniform: TextureSamplingUniform) -> Self {
-        self.texture_sampling = sampling_uniform;
+    pub fn with_texture_sampling_coordinates(
+        mut self,
+        sampling_coordinates: TextureSamplingCoordinatesUniform,
+    ) -> Self {
+        self.texture_sampling_coordinates = sampling_coordinates;
         self
     }
 
-    pub fn for_texture_sampling(sampling_uniform: TextureSamplingUniform) -> Self {
-        Self::default().with_texture_sampling(sampling_uniform)
+    pub fn for_texture_sampling_coordinates(
+        sampling_coordinates: TextureSamplingCoordinatesUniform,
+    ) -> Self {
+        Self::default().with_texture_sampling_coordinates(sampling_coordinates)
     }
 }
 

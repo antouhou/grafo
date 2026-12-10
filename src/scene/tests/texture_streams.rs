@@ -1,6 +1,6 @@
 use super::TestTextureManager;
 use crate::render_backend::texture_manager::{
-    AlphaMode, TextureManager, TexturePixelLayout, TextureStorageFormat,
+    AlphaMode, TextureManager, TextureMipmaps, TexturePixelLayout, TextureStorageFormat,
 };
 use futures::executor::block_on;
 use futures::stream;
@@ -10,8 +10,13 @@ fn upload_texture_streams<Manager: TextureManager>(manager: &Manager) {
     let pixels: Rc<[u8]> = Rc::from([12, 34, 56, 255, 78, 90, 123, 255]);
     let layout = TexturePixelLayout::rgba8_srgb((2, 1), AlphaMode::PremultipliedInLinearSpace);
     let source = stream::once(async { Ok::<_, Rc<()>>(Rc::clone(&pixels)) });
-    let allocation =
-        manager.allocate_texture_with_stream(42, TextureStorageFormat::Rgba8Srgb, layout, source);
+    let allocation = manager.allocate_texture_with_stream(
+        42,
+        TextureStorageFormat::Rgba8Srgb,
+        TextureMipmaps::None,
+        layout,
+        source,
+    );
     assert!(block_on(allocation).is_ok());
     assert!(manager.is_texture_loaded(42));
 

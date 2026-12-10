@@ -2,7 +2,9 @@
 //! Run with `cargo run --example multi_texture`.
 
 use grafo::core::color;
-use grafo::{Color, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TextureManager};
+use grafo::{
+    Color, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TextureManager, TextureMipmaps,
+};
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -70,7 +72,7 @@ impl ApplicationHandler for App {
             }
         }
         tex_mgr
-            .allocate_texture_with_data(self.bg_tex_id, (w, h), &bg)
+            .allocate_texture_with_data(self.bg_tex_id, (w, h), TextureMipmaps::None, &bg)
             .expect("allocate checkerboard texture");
 
         // White circle with a soft edge on a transparent foreground.
@@ -96,7 +98,7 @@ impl ApplicationHandler for App {
         }
         color::premultiply_rgba8_srgb_inplace(&mut fg);
         tex_mgr
-            .allocate_texture_with_data(self.fg_tex_id, (w, h), &fg)
+            .allocate_texture_with_data(self.fg_tex_id, (w, h), TextureMipmaps::None, &fg)
             .expect("allocate circle texture");
 
         scene

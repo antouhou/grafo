@@ -1,16 +1,16 @@
 use super::{
     BindGroupCache, ManagedTexture, TextureManagerError, TextureTransferError, WgpuTextureManager,
 };
-use crate::render_backend::texture_manager::TextureUpdatePublisher;
+use crate::render_backend::texture_manager::{TextureStorageFormat, TextureUpdatePublisher};
 use crate::wgpu_backend::WgpuBackendError;
 use futures_util::future::{self, Either};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::pin;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::task::{Poll, Waker};
 use tokio::sync::SetOnce;
-use wgpu::{CommandEncoderDescriptor, Extent3d, Origin3d, Texture};
+use wgpu::{CommandBuffer, CommandEncoderDescriptor, Extent3d, Origin3d, Queue, Texture};
 
 #[derive(Default)]
 struct CancellationState {
@@ -42,6 +42,17 @@ impl TextureUploadCancellation {
 }
 
 type PendingUploads = HashMap<u64, Arc<TextureUploadCancellation>>;
+
+struct TextureUpdateSubmission<'commit> {
+    commands: CommandBuffer,
+    _commit_guard: MutexGuard<'commit, ()>,
+}
+
+impl TextureUpdateSubmission<'_> {
+    fn submit(self, queue: &Queue) {
+        queue.submit([self.commands]);
+    }
+}
 
 #[derive(Clone, Default)]
 pub(super) struct TextureUploadOperations {
@@ -186,8 +197,11 @@ impl TextureUploadOperation {
     pub(super) fn commit_allocation(
         mut self,
         manager: &WgpuTextureManager,
-        texture: ManagedTexture,
+        texture: Texture,
+        storage_format: TextureStorageFormat,
     ) -> Result<(), WgpuBackendError> {
+        let commit_lock = manager.texture_commit_lock(self.texture_id);
+        let _commit_guard = commit_lock.lock().expect("texture commit lock poisoned");
         let mut pending = self
             .operations
             .pending
@@ -199,29 +213,48 @@ impl TextureUploadOperation {
         let mut bind_group_cache = manager.shape_bind_group_cache.write().unwrap();
         // Invalidate old bindings while both locks exclude concurrent cache insertion.
         bind_group_cache.remove(&self.texture_id);
-        texture_storage.insert(self.texture_id, texture);
+        texture_storage.insert(
+            self.texture_id,
+            ManagedTexture {
+                texture,
+                storage_format,
+                commit_lock: Arc::clone(&commit_lock),
+            },
+        );
         manager.updates.publish(self.texture_id);
         pending.remove(&self.texture_id);
         self.is_finished = true;
         Ok(())
     }
 
-    pub(super) fn commit_update(
-        mut self,
+    fn encode_update<'commit>(
+        &self,
         manager: &WgpuTextureManager,
-        destination: &Texture,
         patch: &Texture,
         origin: (u32, u32),
-    ) -> Result<(), WgpuBackendError> {
+        commit_guard: MutexGuard<'commit, ()>,
+    ) -> Result<TextureUpdateSubmission<'commit>, WgpuBackendError> {
+        let _pending = self
+            .operations
+            .pending
+            .lock()
+            .expect("pending uploads lock poisoned");
         self.check()?;
         manager.ensure_available()?;
-        // GPU callbacks can cancel other uploads, so submission must run without the pending lock.
+        let storage = manager
+            .texture_storage
+            .read()
+            .expect("texture storage lock poisoned");
+        let destination = storage
+            .get(&self.texture_id)
+            .ok_or(TextureManagerError::TextureNotFound(self.texture_id))?;
+        destination.validate_update(origin, (patch.width(), patch.height()))?;
         let mut encoder = manager
             .device
             .create_command_encoder(&CommandEncoderDescriptor {
                 label: Some("commit_texture_upload"),
             });
-        let mut target = destination.as_image_copy();
+        let mut target = destination.texture.as_image_copy();
         target.origin = Origin3d {
             x: origin.0,
             y: origin.1,
@@ -236,7 +269,24 @@ impl TextureUploadOperation {
                 depth_or_array_layers: 1,
             },
         );
-        manager.queue.submit([encoder.finish()]);
+        manager.generate_mipmaps(&mut encoder, &destination.texture);
+        Ok(TextureUpdateSubmission {
+            commands: encoder.finish(),
+            _commit_guard: commit_guard,
+        })
+    }
+
+    pub(super) fn commit_update(
+        mut self,
+        manager: &WgpuTextureManager,
+        patch: &Texture,
+        origin: (u32, u32),
+    ) -> Result<(), WgpuBackendError> {
+        let commit_lock = manager.texture_commit_lock(self.texture_id);
+        let commit_guard = commit_lock.lock().expect("texture commit lock poisoned");
+        let submission = self.encode_update(manager, patch, origin, commit_guard)?;
+        // Registry locks are released, but texture commit ownership lasts through submission.
+        submission.submit(&manager.queue);
 
         let mut pending = self
             .operations

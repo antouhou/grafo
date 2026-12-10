@@ -6,6 +6,7 @@ use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
 use crate::core::{Fill, Viewport};
 use crate::wgpu_backend::resources::ShapePipelines;
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
+use crate::wgpu_backend::texture_sampling;
 use crate::wgpu_backend::types::GeometryBufferError;
 use crate::wgpu_backend::vertex::{
     encode_paint_transform, GeometryBufferRange, InstanceColor, InstanceMetadata,
@@ -13,12 +14,6 @@ use crate::wgpu_backend::vertex::{
 use crate::ShapeTextureFitMode;
 use ahash::HashMap;
 use wgpu::{Device, Queue};
-
-#[derive(Copy, Clone)]
-pub(crate) struct InstanceTextureData {
-    pub(crate) texture_presence: [bool; 2],
-    pub(crate) texture_uv_transforms: [TextureUvTransform; 2],
-}
 
 /// Prepares linear premultiplied RGBA for instance color uploads.
 pub(super) fn prepare_solid_fill_color(fill: Option<&Fill>) -> [f32; 4] {
@@ -93,18 +88,15 @@ pub(crate) fn append_instance_data(
     temp_instance_metadata: &mut Vec<InstanceMetadata>,
     transform: Option<InstanceTransform>,
     color: [f32; 4],
-    texture_data: InstanceTextureData,
+    texture_uv_transforms: [TextureUvTransform; 2],
 ) -> usize {
     let instance_index = temp_instance_transforms.len();
     temp_instance_transforms.push(transform.unwrap_or_else(InstanceTransform::identity));
     temp_instance_colors.push(InstanceColor { color });
-    let texture_flags = (texture_data.texture_presence[0] as u32)
-        | ((texture_data.texture_presence[1] as u32) << 1);
     temp_instance_metadata.push(InstanceMetadata {
         coverage_translation: [0.0; 2],
-        texture_flags: texture_flags as f32,
-        texture_uv_transform_layer0: texture_data.texture_uv_transforms[0],
-        texture_uv_transform_layer1: texture_data.texture_uv_transforms[1],
+        texture_uv_transform_layer0: texture_uv_transforms[0],
+        texture_uv_transform_layer1: texture_uv_transforms[1],
         ..Default::default()
     });
     instance_index
@@ -269,14 +261,14 @@ impl ShapeExecutionResources {
                 &mut self.instance_metadata,
                 cached_shape_data.transform,
                 color,
-                InstanceTextureData {
-                    texture_presence: cached_shape_data
-                        .textures
-                        .each_ref()
-                        .map(|texture| texture.texture_id.is_some()),
-                    texture_uv_transforms,
-                },
+                texture_uv_transforms,
             );
+            let [background, foreground] = cached_shape_data
+                .textures
+                .each_ref()
+                .map(|texture| texture_sampling::cubic_coefficients(texture.sampling));
+            self.instance_metadata[instance_index].texture_cubic_coefficients =
+                [background[0], background[1], foreground[0], foreground[1]];
             if let Some(coverage) = &resources.path_coverage {
                 self.instance_metadata[instance_index].coverage_translation = coverage.translation;
             }

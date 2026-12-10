@@ -21,8 +21,9 @@ use grafo::{
     GradientUnits, HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine,
     PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene, Shape,
     ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SpreadMode,
-    StrokeGeometryOptions, TextSource, TextureManager, TexturePixelFormat, TexturePixelLayout,
-    TextureStorageFormat, TextureStreamError, TransformInstance,
+    StrokeGeometryOptions, TextSource, TextureManager, TextureMipmapMode, TextureMipmaps,
+    TexturePixelFormat, TexturePixelLayout, TextureSampling, TextureStorageFormat,
+    TextureStreamError, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -1357,6 +1358,7 @@ fn load_shared_resources(scene: &mut Scene) {
     block_on(manager.allocate_texture_with_stream(
         TRANSLUCENT_RED_TEXTURE_ID,
         TextureStorageFormat::Rgba8Srgb,
+        TextureMipmaps::Generate,
         red_layout,
         stream::iter(red_chunks),
     ))
@@ -1371,6 +1373,7 @@ fn load_shared_resources(scene: &mut Scene) {
     block_on(manager.allocate_texture_with_stream(
         TRANSLUCENT_RED_TEXTURE_ID,
         TextureStorageFormat::Rgba8Srgb,
+        TextureMipmaps::Generate,
         red_layout,
         interrupted_blue,
     ))
@@ -1383,6 +1386,7 @@ fn load_shared_resources(scene: &mut Scene) {
             HALF_GREEN_TEXTURE_ID,
             (4, 1),
             TextureStorageFormat::Rgba16Float,
+            TextureMipmaps::Generate,
         )
         .unwrap();
     let green = [[0.0_f32, 1.0, 0.0, 128.0 / 255.0]; 2];
@@ -1452,7 +1456,12 @@ fn load_shared_resources(scene: &mut Scene) {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(CHECKERBOARD_TEXTURE_ID, (4, 4), &checkerboard)
+        .allocate_texture_with_data(
+            CHECKERBOARD_TEXTURE_ID,
+            (4, 4),
+            TextureMipmaps::Generate,
+            &checkerboard,
+        )
         .unwrap();
     for pixel in checkerboard.as_chunks_mut::<4>().0 {
         pixel[3] = 128;
@@ -1460,15 +1469,30 @@ fn load_shared_resources(scene: &mut Scene) {
     color::premultiply_rgba8_srgb_inplace(&mut checkerboard);
     scene
         .texture_manager()
-        .allocate_texture_with_data(TRANSLUCENT_CHECKERBOARD_TEXTURE_ID, (4, 4), &checkerboard)
+        .allocate_texture_with_data(
+            TRANSLUCENT_CHECKERBOARD_TEXTURE_ID,
+            (4, 4),
+            TextureMipmaps::Generate,
+            &checkerboard,
+        )
         .unwrap();
     scene
         .texture_manager()
-        .allocate_texture_with_data(SOLID_GREEN_TEXTURE_ID, (1, 1), &[0, 255, 0, 255])
+        .allocate_texture_with_data(
+            SOLID_GREEN_TEXTURE_ID,
+            (1, 1),
+            TextureMipmaps::Generate,
+            &[0, 255, 0, 255],
+        )
         .unwrap();
     scene
         .texture_manager()
-        .allocate_texture_with_data(SOLID_RED_TEXTURE_ID, (1, 1), &[255, 0, 0, 255])
+        .allocate_texture_with_data(
+            SOLID_RED_TEXTURE_ID,
+            (1, 1),
+            TextureMipmaps::Generate,
+            &[255, 0, 0, 255],
+        )
         .unwrap();
 
     let mut padded_rows = [[[255u8, 0, 0, 255]; 19]; 18];
@@ -1482,7 +1506,7 @@ fn load_shared_resources(scene: &mut Scene) {
     }
     scene
         .texture_manager()
-        .allocate_texture(BANDED_20X20_TEXTURE_ID, (20, 20))
+        .allocate_texture(BANDED_20X20_TEXTURE_ID, (20, 20), TextureMipmaps::Generate)
         .unwrap();
     scene
         .texture_manager()
@@ -7518,7 +7542,7 @@ fn tile_93_stroke_paints(scene: &mut Scene) -> Vec<PixelExpectation> {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(93_000, (64, 16), &stripes)
+        .allocate_texture_with_data(93_000, (64, 16), TextureMipmaps::None, &stripes)
         .unwrap();
     scene
         .add_cached_shape(93_000, None, options.clone().fill(Fill::Gradient(gradient)))
@@ -7690,7 +7714,7 @@ fn tile_96_stroke_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(96_000, (16, 16), &checkerboard)
+        .allocate_texture_with_data(96_000, (16, 16), TextureMipmaps::None, &checkerboard)
         .unwrap();
     let options =
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
@@ -8061,7 +8085,12 @@ fn tile_80_color_preparation(scene: &mut Scene) -> Vec<PixelExpectation> {
     let transparent_texture_id = 100_001;
     scene
         .texture_manager()
-        .allocate_texture_with_data(transparent_texture_id, (1, 1), &[0; 4])
+        .allocate_texture_with_data(
+            transparent_texture_id,
+            (1, 1),
+            TextureMipmaps::None,
+            &[0; 4],
+        )
         .unwrap();
     scene
         .add_shape(
@@ -8211,7 +8240,7 @@ fn clipped_gray_tile(
     } else {
         scene
             .texture_manager()
-            .allocate_texture_with_data(90_011, (1, 1), &[170, 170, 170, 255])
+            .allocate_texture_with_data(90_011, (1, 1), TextureMipmaps::None, &[170, 170, 170, 255])
             .unwrap();
         ("TEXTURE CLIP", "t102_texture_clip_edge")
     };
@@ -8540,6 +8569,382 @@ fn tile_107_msaa_destination_in(scene: &mut Scene) -> Vec<PixelExpectation> {
     msaa_clip_tile(scene, 107, true)
 }
 
+fn tile_115_texture_filters(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let (origin_x, origin_y) = tile_origin(115);
+    add_tile_caption(scene, "TEX FILTERS", (origin_x + 40.0, origin_y + 4.0));
+    scene
+        .load_shape(
+            Shape::rect([(0.0, 0.0), (30.0, 26.0)]),
+            115_000,
+            Some(115_000),
+        )
+        .unwrap();
+    let mut expectations = Vec::new();
+    for row in 0..2 {
+        for column in 0..2 {
+            let sampling = if column == 0 {
+                TextureSampling::Nearest {
+                    mipmap: TextureMipmapMode::None,
+                }
+            } else {
+                TextureSampling::Linear {
+                    mipmap: TextureMipmapMode::None,
+                }
+            };
+            let x = origin_x + 6.0 + column as f32 * 38.0;
+            let y = origin_y + 14.0 + row as f32 * 30.0;
+            let options = ShapeDrawOptions::new()
+                .color(Color::rgb(0, 0, 255))
+                .transform(TransformInstance::translation(x, y));
+            let options = if row == 0 {
+                options.background_texture(
+                    ShapeTextureOptions::new(CHECKERBOARD_TEXTURE_ID).sampling(sampling),
+                )
+            } else {
+                options.foreground_texture(
+                    ShapeTextureOptions::new(TRANSLUCENT_CHECKERBOARD_TEXTURE_ID)
+                        .sampling(sampling),
+                )
+            };
+            scene.add_cached_shape(115_000, None, options).unwrap();
+            let white_weight = if column == 0 { 1.0 } else { 0.746_153_83 };
+            let color = if row == 0 {
+                Color::from_linear_rgba(white_weight, white_weight, white_weight, 1.0)
+            } else {
+                let foreground = white_weight * (128.0 / 255.0);
+                Color::from_linear_rgba(foreground, foreground, foreground + 127.0 / 255.0, 1.0)
+            };
+            let [red, green, blue, alpha] = color.to_rgba8();
+            expectations.push(
+                PixelExpectation::new(
+                    x as u32 + 4,
+                    y as u32 + 4,
+                    red,
+                    green,
+                    blue,
+                    alpha,
+                    "t115_texel_filter",
+                )
+                .with_tolerance(3),
+            );
+        }
+    }
+    expectations
+}
+
+fn mipmap_sampling_tile(
+    scene: &mut Scene,
+    tile_number: u32,
+    mipmaps: TextureMipmaps,
+) -> Vec<PixelExpectation> {
+    let (origin_x, origin_y) = tile_origin(tile_number);
+    let caption = if mipmaps == TextureMipmaps::Generate {
+        "MIP FILTERS"
+    } else {
+        "ONE LEVEL"
+    };
+    add_tile_caption(scene, caption, (origin_x + 40.0, origin_y + 4.0));
+    let texture_id = u64::from(tile_number) * 1_000;
+    let mut pixels = [0_u8; 64 * 64 * 4];
+    for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let value = if index % 16 < 4 { 255 } else { 0 };
+        *pixel = [value, value, value, 255];
+    }
+    scene
+        .texture_manager()
+        .allocate_texture_with_data(texture_id, (64, 64), mipmaps, &pixels)
+        .unwrap();
+    scene
+        .load_shape(
+            Shape::rect([(0.0, 0.0), (30.0, 11.0)]),
+            texture_id,
+            Some(texture_id),
+        )
+        .unwrap();
+    let mut expectations = Vec::new();
+    for (row, mipmap) in [
+        TextureMipmapMode::None,
+        TextureMipmapMode::Nearest,
+        TextureMipmapMode::Linear,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for column in 0..2 {
+            let sampling = if column == 0 {
+                TextureSampling::Nearest { mipmap }
+            } else {
+                TextureSampling::Linear { mipmap }
+            };
+            let x = origin_x + 6.0 + column as f32 * 38.0;
+            let y = origin_y + 14.0 + row as f32 * 20.0;
+            scene
+                .add_cached_shape(
+                    texture_id,
+                    None,
+                    ShapeDrawOptions::new()
+                        .transform(TransformInstance::translation(x, y))
+                        .background_texture(
+                            ShapeTextureOptions::new(texture_id).sampling(sampling),
+                        ),
+                )
+                .unwrap();
+            let value = match (mipmaps, mipmap) {
+                (TextureMipmaps::Generate, TextureMipmapMode::Nearest) => 188,
+                (TextureMipmaps::Generate, TextureMipmapMode::Linear) => 222,
+                _ => 255,
+            };
+            expectations.push(PixelExpectation::opaque_approx(
+                x as u32,
+                y as u32 + 5,
+                value,
+                value,
+                value,
+                4,
+                "hardware_mip_selection",
+            ));
+        }
+    }
+
+    // Repeat single-pixel images so the final mip is visible as a continuous strip.
+    let smallest_texture_id = texture_id + 1;
+    for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let value = if index % 64 < 32 { 255 } else { 0 };
+        *pixel = [value, value, value, 255];
+    }
+    scene
+        .texture_manager()
+        .allocate_texture_with_data(smallest_texture_id, (64, 64), mipmaps, &pixels)
+        .unwrap();
+    scene
+        .load_shape(
+            Shape::rect([(0.0, 0.0), (1.0, 1.0)]),
+            smallest_texture_id,
+            Some(smallest_texture_id),
+        )
+        .unwrap();
+    for row in 0..4 {
+        for column in 0..64 {
+            scene
+                .add_cached_shape(
+                    smallest_texture_id,
+                    None,
+                    ShapeDrawOptions::new()
+                        .transform(TransformInstance::translation(
+                            origin_x + 8.0 + column as f32,
+                            origin_y + 70.0 + row as f32,
+                        ))
+                        .background_texture(
+                            ShapeTextureOptions::new(smallest_texture_id).sampling(
+                                TextureSampling::Nearest {
+                                    mipmap: TextureMipmapMode::Nearest,
+                                },
+                            ),
+                        ),
+                )
+                .unwrap();
+        }
+    }
+    let value = if mipmaps == TextureMipmaps::Generate {
+        188
+    } else {
+        0
+    };
+    expectations.push(PixelExpectation::opaque_approx(
+        origin_x as u32 + 8,
+        origin_y as u32 + 70,
+        value,
+        value,
+        value,
+        4,
+        "single_pixel_image_selects_final_mip",
+    ));
+    expectations
+}
+
+fn tile_117_anisotropic_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let (origin_x, origin_y) = tile_origin(117);
+    add_tile_caption(scene, "ANISOTROPY", (origin_x + 40.0, origin_y + 4.0));
+    let mut pixels = vec![0_u8; 256 * 256 * 4];
+    for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let value = if (index % 256 / 8) % 2 == 0 { 255 } else { 0 };
+        *pixel = [value, value, value, 255];
+    }
+    scene
+        .texture_manager()
+        .allocate_texture_with_data(117_000, (256, 256), TextureMipmaps::Generate, &pixels)
+        .unwrap();
+    for (row, max_anisotropy) in [1, 8, 16].into_iter().enumerate() {
+        let mut perspective = TransformInstance::identity();
+        perspective.col0[3] = 0.004;
+        scene
+            .add_shape(
+                Shape::rect([(0.0, 0.0), (80.0, 14.0)]),
+                None,
+                Some(117_000),
+                ShapeDrawOptions::new()
+                    .transform(perspective.then(&TransformInstance::translation(
+                        origin_x + 9.0,
+                        origin_y + 15.0 + row as f32 * 21.0,
+                    )))
+                    .background_texture(
+                        ShapeTextureOptions::new(117_000)
+                            .sampling(TextureSampling::Anisotropic { max_anisotropy }),
+                    ),
+            )
+            .unwrap();
+    }
+    Vec::new()
+}
+
+fn tile_119_clipped_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let (origin_x, origin_y) = tile_origin(119);
+    add_tile_caption(scene, "MIXED CLIP", (origin_x + 40.0, origin_y + 4.0));
+    let parent = scene
+        .add_shape(
+            Shape::rounded_rect(
+                [
+                    (origin_x + 7.25, origin_y + 14.25),
+                    (origin_x + 72.25, origin_y + 72.25),
+                ],
+                BorderRadii::new(10.0),
+            ),
+            None,
+            None,
+            ShapeDrawOptions::new().color(Color::rgb(0, 80, 180)),
+        )
+        .unwrap();
+    let gradient = Gradient::linear(LinearGradientDesc {
+        common: two_stop_common((255, 200, 0), (0, 160, 220), SpreadMode::Pad),
+        line: LinearGradientLine {
+            start: [0.0, 0.0],
+            end: [64.0, 0.0],
+        },
+    })
+    .unwrap();
+    let mut perspective = TransformInstance::identity();
+    perspective.col0[3] = 0.005;
+    let child = scene
+        .add_shape(
+            Shape::rect([(0.0, 0.0), (80.0, 64.0)]),
+            Some(parent),
+            None,
+            ShapeDrawOptions::new()
+                .fill(Fill::Gradient(gradient))
+                .transform(
+                    perspective
+                        .then(&TransformInstance::rotation_z_deg(-8.0))
+                        .then(&TransformInstance::translation(
+                            origin_x + 2.0,
+                            origin_y + 22.0,
+                        )),
+                )
+                .background_texture(
+                    ShapeTextureOptions::new(TRANSLUCENT_CHECKERBOARD_TEXTURE_ID)
+                        .fit_mode(ShapeTextureFitMode::Cover)
+                        .sampling(TextureSampling::Nearest {
+                            mipmap: TextureMipmapMode::None,
+                        }),
+                )
+                .foreground_texture(
+                    ShapeTextureOptions::new(HALF_GREEN_TEXTURE_ID)
+                        .fit_mode(ShapeTextureFitMode::Contain)
+                        .sampling(TextureSampling::Linear {
+                            mipmap: TextureMipmapMode::Linear,
+                        }),
+                ),
+        )
+        .unwrap();
+    scene
+        .set_backdrop_effect(
+            child,
+            PASSTHROUGH_EFFECT_ID,
+            &[],
+            BackdropEffectConfig::default(),
+        )
+        .unwrap();
+    vec![PixelExpectation::opaque(
+        origin_x as u32 + 4,
+        origin_y as u32 + 40,
+        255,
+        255,
+        255,
+        "t119_clipped_sampling_outside",
+    )]
+}
+
+fn tile_100_hdr_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let (origin_x, origin_y) = tile_origin(100);
+    add_tile_caption(scene, "HDR FILTERS", (origin_x + 40.0, origin_y + 4.0));
+    let mut pixels = vec![[0.0_f32; 4]; 64 * 64];
+    for (index, pixel) in pixels.iter_mut().enumerate() {
+        *pixel = if index % 2 == 0 {
+            [2.0, 0.0, 0.0, 0.25]
+        } else {
+            [0.0, 0.0, 2.0, 0.25]
+        };
+    }
+    scene
+        .texture_manager()
+        .allocate_texture_with_pixels(
+            100_000,
+            TextureStorageFormat::Rgba16Float,
+            TextureMipmaps::Generate,
+            TexturePixelLayout {
+                format: TexturePixelFormat::Rgba32Float,
+                encoding: RgbEncoding::LinearSrgb,
+                alpha: AlphaMode::Straight,
+                size: (64, 64),
+                bytes_per_row: 64 * 16,
+            }
+            .pixels(bytemuck::cast_slice(&pixels)),
+        )
+        .unwrap();
+    let mut expectations = Vec::new();
+    for (row, sampling) in [
+        TextureSampling::Nearest {
+            mipmap: TextureMipmapMode::None,
+        },
+        TextureSampling::Linear {
+            mipmap: TextureMipmapMode::Linear,
+        },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let y = origin_y + 16.0 + row as f32 * 30.0;
+        scene
+            .add_shape(
+                Shape::rect([(origin_x + 8.0, y), (origin_x + 72.0, y + 20.0)]),
+                None,
+                None,
+                ShapeDrawOptions::new()
+                    .color(Color::from_linear_rgba(0.0, 0.25, 0.0, 1.0))
+                    .background_texture(ShapeTextureOptions::new(100_000).sampling(sampling)),
+            )
+            .unwrap();
+        let [red, green, blue, alpha] = if row == 0 {
+            Color::from_linear_rgba(0.5, 0.1875, 0.0, 1.0)
+        } else {
+            Color::from_linear_rgba(0.25, 0.1875, 0.25, 1.0)
+        }
+        .to_rgba8();
+        expectations.push(
+            PixelExpectation::new(
+                origin_x as u32 + 12,
+                y as u32 + 10,
+                red,
+                green,
+                blue,
+                alpha,
+                "t100_hdr_sampling",
+            )
+            .with_tolerance(3),
+        );
+    }
+    expectations
+}
+
 fn hdr_blend_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
     let mut expectations = Vec::new();
     // Partial alpha keeps straight HDR colors representable in the SDR grid.
@@ -8801,6 +9206,12 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(tile_106_msaa_reference(scene));
     expectations.extend(tile_107_msaa_destination_in(scene));
     expectations.extend(hdr_blend_tiles(scene));
+    expectations.extend(tile_115_texture_filters(scene));
+    expectations.extend(mipmap_sampling_tile(scene, 116, TextureMipmaps::Generate));
+    expectations.extend(tile_117_anisotropic_sampling(scene));
+    expectations.extend(mipmap_sampling_tile(scene, 118, TextureMipmaps::None));
+    expectations.extend(tile_119_clipped_sampling(scene));
+    expectations.extend(tile_100_hdr_sampling(scene));
 
     expectations
 }
