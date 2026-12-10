@@ -258,7 +258,7 @@ impl ShapeMaskEffectExecutionResources<'_> {
                 self.registry,
                 self.device,
                 self.queue,
-                &mut self.effects.parameters,
+                self.effects,
                 encoder,
                 &mut self.textures.pool,
                 EffectPassRunConfig {

@@ -56,7 +56,6 @@ fn prepare_sample_binding<'a>(
 pub(crate) struct PooledTexture {
     pub texture_id: u64,
     descriptor: TextureDescriptorKey,
-    input_binding: Option<BindGroup>,
     composite_binding: Option<TextureSampleBinding>,
     pub color_texture: Texture,
     pub color_view: TextureView,
@@ -74,22 +73,12 @@ impl PooledTexture {
             .bind_group
     }
 
-    /// All effect inputs use the registry's fixed layout and the backend's shared sampler.
-    pub(crate) fn input_bind_group(
-        &mut self,
-        device: &Device,
-        layout: &BindGroupLayout,
-        sampler: &Sampler,
-    ) -> &BindGroup {
-        self.input_binding.get_or_insert_with(|| {
-            create_texture_sample_bind_group(
-                device,
-                layout,
-                self.resolve_view.as_ref().unwrap_or(&self.color_view),
-                sampler,
-                Some("pooled_texture_input"),
-            )
-        })
+    pub(crate) fn sampling_texture(&self) -> &Texture {
+        self.resolve_texture.as_ref().unwrap_or(&self.color_texture)
+    }
+
+    pub(crate) fn sampling_view(&self) -> &TextureView {
+        self.resolve_view.as_ref().unwrap_or(&self.color_view)
     }
 
     pub(crate) fn composite_bind_group(
@@ -281,7 +270,6 @@ impl OffscreenTexturePool {
                 sample_count,
                 with_depth,
             },
-            input_binding: None,
             composite_binding: None,
             color_texture,
             color_view,

@@ -38,6 +38,9 @@ pub enum EffectResourceError {
     /// The referenced effect_id has not been loaded.
     #[error("Effect {0} has not been loaded")]
     EffectNotLoaded(u64),
+    /// The input textures exceed the device's binding limits.
+    #[error("Effect requests {requested} input textures, exceeding the device limit of {maximum}")]
+    TooManyInputs { requested: u32, maximum: u32 },
     /// Invalid effect parameters or configuration.
     #[error("Invalid effect parameters: {0}")]
     InvalidParams(String),

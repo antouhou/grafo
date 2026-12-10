@@ -25,7 +25,7 @@ pub(crate) struct FrameCache<K, V> {
 
 impl<K, V> FrameCache<K, V>
 where
-    K: Eq + Hash + Clone,
+    K: Eq + Hash,
 {
     pub(crate) fn new() -> Self {
         Self {
@@ -38,10 +38,17 @@ where
     where
         V: Clone,
     {
-        self.get_mut(cache_key).cloned()
+        if let Some(value) = self.current_frame.get(cache_key) {
+            return Some(value.clone());
+        }
+        let (key, value) = self.previous_frame.remove_entry(cache_key)?;
+        Some(self.current_frame.entry(key).or_insert(value).clone())
     }
 
-    pub(crate) fn get_mut(&mut self, cache_key: &K) -> Option<&mut V> {
+    pub(crate) fn get_mut(&mut self, cache_key: &K) -> Option<&mut V>
+    where
+        K: Clone,
+    {
         match self.current_frame.entry(cache_key.clone()) {
             Entry::Occupied(entry) => Some(entry.into_mut()),
             Entry::Vacant(entry) => {

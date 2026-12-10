@@ -9,22 +9,45 @@ use wgpu::{BindGroupLayout, Device, TextureFormat};
 /// Registered shaders and reusable validation storage, owned by execution.
 pub(crate) struct EffectRegistry {
     pub(super) loaded: HashMap<u64, LoadedEffect>,
-    input_bind_group_layout: BindGroupLayout,
+    input_bind_group_layouts: HashMap<u32, BindGroupLayout>,
+    maximum_input_count: u32,
     validator: Validator,
 }
 
 impl EffectRegistry {
     pub(in crate::wgpu_backend) fn clear_caches(&mut self) {
         self.loaded.shrink_to_fit();
+        self.input_bind_group_layouts.shrink_to_fit();
         self.validator = Validator::new(ValidationFlags::all(), Capabilities::default());
     }
 
     pub(crate) fn new(device: &Device) -> Self {
+        let limits = device.limits();
         Self {
             loaded: HashMap::new(),
-            input_bind_group_layout: create_effect_input_bind_group_layout(device),
+            input_bind_group_layouts: HashMap::new(),
+            maximum_input_count: limits
+                .max_sampled_textures_per_shader_stage
+                .min(limits.max_bindings_per_bind_group.saturating_sub(1)),
             validator: Validator::new(ValidationFlags::all(), Capabilities::default()),
         }
+    }
+
+    pub(super) fn prepare_input_bind_group_layout(
+        &mut self,
+        device: &Device,
+        input_count: u32,
+    ) -> Result<&BindGroupLayout, EffectResourceError> {
+        if input_count > self.maximum_input_count {
+            return Err(EffectResourceError::TooManyInputs {
+                requested: input_count,
+                maximum: self.maximum_input_count,
+            });
+        }
+        Ok(self
+            .input_bind_group_layouts
+            .entry(input_count)
+            .or_insert_with(|| create_effect_input_bind_group_layout(device, input_count)))
     }
 
     /// Returns whether compilation replaced the registration. Failure preserves it.
@@ -45,11 +68,12 @@ impl EffectRegistry {
         }) {
             return Ok(false);
         }
+        let input_bind_group_layout = self.prepare_input_bind_group_layout(device, 1)?.clone();
         let effect = compile_effect(
             device,
             passes,
             format,
-            &self.input_bind_group_layout,
+            &input_bind_group_layout,
             &mut self.validator,
         )?;
         self.loaded.insert(effect_id, effect);

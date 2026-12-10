@@ -17,28 +17,33 @@ pub(crate) fn backdrop_layer_params(
     ]
 }
 
-/// Creates the layout for the input texture and sampler at group 0.
-pub(crate) fn create_effect_input_bind_group_layout(device: &Device) -> BindGroupLayout {
+/// Creates the layout for input textures followed by their shared sampler at group 0.
+pub(crate) fn create_effect_input_bind_group_layout(
+    device: &Device,
+    input_count: u32,
+) -> BindGroupLayout {
+    let mut entries = Vec::with_capacity(input_count as usize + 1);
+    for binding in 0..input_count {
+        entries.push(BindGroupLayoutEntry {
+            binding,
+            visibility: ShaderStages::FRAGMENT,
+            ty: BindingType::Texture {
+                multisampled: false,
+                view_dimension: TextureViewDimension::D2,
+                sample_type: TextureSampleType::Float { filterable: true },
+            },
+            count: None,
+        });
+    }
+    entries.push(BindGroupLayoutEntry {
+        binding: input_count,
+        visibility: ShaderStages::FRAGMENT,
+        ty: BindingType::Sampler(SamplerBindingType::Filtering),
+        count: None,
+    });
     device.create_bind_group_layout(&BindGroupLayoutDescriptor {
         label: Some("effect_input_bgl"),
-        entries: &[
-            BindGroupLayoutEntry {
-                binding: 0,
-                visibility: ShaderStages::FRAGMENT,
-                ty: BindingType::Texture {
-                    multisampled: false,
-                    view_dimension: TextureViewDimension::D2,
-                    sample_type: TextureSampleType::Float { filterable: true },
-                },
-                count: None,
-            },
-            BindGroupLayoutEntry {
-                binding: 1,
-                visibility: ShaderStages::FRAGMENT,
-                ty: BindingType::Sampler(SamplerBindingType::Filtering),
-                count: None,
-            },
-        ],
+        entries: &entries,
     })
 }
 

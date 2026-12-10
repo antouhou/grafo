@@ -4,8 +4,9 @@ pub(crate) use composite::{
     compile_texture_blit_pipeline, CompositePipelineResources,
 };
 pub(in crate::wgpu_backend) use instructions::EffectContext;
-pub(crate) use parameters::{EffectExecutionResources, EffectParameterPool};
+pub(crate) use parameters::EffectExecutionResources;
 pub(crate) use registry::EffectRegistry;
+use std::iter;
 pub(crate) use textures::{OffscreenTexturePool, PooledTexture};
 use wgpu::{
     BindGroup, BindGroupLayout, Color, CommandEncoder, Device, LoadOp, Operations, Queue,
@@ -14,6 +15,7 @@ use wgpu::{
 
 mod bindings;
 mod composite;
+mod input_bindings;
 pub(in crate::wgpu_backend::execution) mod instructions;
 mod parameters;
 mod registry;
@@ -41,7 +43,7 @@ impl AppliedEffectOutput {
 pub(crate) struct EffectPassRunConfig<'a> {
     pub(crate) effect_id: u64,
     pub(crate) params: &'a [u8],
-    pub(crate) source_texture: &'a mut PooledTexture,
+    pub(crate) source_texture: &'a PooledTexture,
     pub(crate) effect_sampler: &'a Sampler,
     pub(crate) composite_bind_group_layout: &'a BindGroupLayout,
     pub(crate) create_composite_bind_group: bool,
@@ -55,7 +57,7 @@ pub(crate) fn apply_effect_passes(
     registry: &EffectRegistry,
     device: &Device,
     queue: &Queue,
-    parameters: &mut EffectParameterPool,
+    resources: &mut EffectExecutionResources,
     encoder: &mut CommandEncoder,
     texture_pool: &mut OffscreenTexturePool,
     config: EffectPassRunConfig<'_>,
@@ -68,9 +70,13 @@ pub(crate) fn apply_effect_passes(
     let parameter_binding = loaded_effect
         .params_bind_group_layout
         .as_ref()
-        .map(|layout| parameters.prepare(device, queue, layout, config.params));
+        .map(|layout| {
+            resources
+                .parameters
+                .prepare(device, queue, layout, config.params)
+        });
 
-    let mut effect_texture_a = texture_pool.acquire_color_only(
+    let effect_texture_a = texture_pool.acquire_color_only(
         device,
         config.width,
         config.height,
@@ -78,7 +84,7 @@ pub(crate) fn apply_effect_passes(
         1,
     );
 
-    let mut effect_texture_b = if number_of_passes > 1 {
+    let effect_texture_b = if number_of_passes > 1 {
         Some(texture_pool.acquire_color_only(
             device,
             config.width,
@@ -92,27 +98,31 @@ pub(crate) fn apply_effect_passes(
 
     for (pass_index, effect_pass) in loaded_effect.passes.iter().enumerate() {
         let (input_texture, output_view) = if pass_index == 0 {
-            (&mut *config.source_texture, &effect_texture_a.color_view)
+            (config.source_texture, &effect_texture_a.color_view)
         } else if pass_index % 2 == 0 {
             (
                 effect_texture_b
-                    .as_mut()
+                    .as_ref()
                     .expect("multiple passes allocate a second texture"),
                 &effect_texture_a.color_view,
             )
         } else {
             (
-                &mut effect_texture_a,
+                &effect_texture_a,
                 &effect_texture_b
                     .as_ref()
                     .expect("multiple passes allocate a second texture")
                     .color_view,
             )
         };
-        let input_bind_group = input_texture.input_bind_group(
+        let input_bind_group = resources.input_bindings.prepare(
             device,
             &effect_pass.input_bind_group_layout,
             config.effect_sampler,
+            iter::once((
+                input_texture.sampling_texture(),
+                input_texture.sampling_view(),
+            )),
         );
 
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
@@ -133,7 +143,7 @@ pub(crate) fn apply_effect_passes(
         });
 
         pass.set_pipeline(&effect_pass.pipeline);
-        pass.set_bind_group(0, input_bind_group, &[]);
+        pass.set_bind_group(0, &input_bind_group, &[]);
 
         if effect_pass.has_params {
             if let Some(binding) = parameter_binding {

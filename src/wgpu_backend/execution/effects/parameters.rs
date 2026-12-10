@@ -1,4 +1,5 @@
 use super::bindings::{create_backdrop_layer_composite_bind_group, create_params_bind_group};
+use super::input_bindings::EffectInputBindings;
 use crate::core::slot_pool::SlotPool;
 use crate::wgpu_backend::execution::shapes::coverage::{
     CoverageBuffers, CoverageBuilder, CoverageGeometry,
@@ -171,6 +172,7 @@ impl BackdropCompositePool {
 /// Persistent GPU allocations, independent of draw queue attachment lifetimes.
 #[derive(Default)]
 pub(crate) struct EffectExecutionResources {
+    pub(super) input_bindings: EffectInputBindings,
     pub(crate) coverage_builder: CoverageBuilder,
     pub(crate) coverage_geometry: CoverageGeometry,
     pub(crate) coverage_indices: Vec<u32>,
@@ -191,6 +193,7 @@ impl EffectExecutionResources {
     }
 
     pub(crate) fn finish_render(&mut self) {
+        self.input_bindings.finish_render();
         self.parameters.finish_render();
         self.backdrop_composites.slots.truncate_unused();
         self.mask_coverage_buffers.truncate_unused();

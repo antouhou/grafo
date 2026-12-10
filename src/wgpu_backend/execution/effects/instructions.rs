@@ -27,14 +27,14 @@ pub(in crate::wgpu_backend::execution) fn execute_effect(
     let PlannedTexture::Work(index) = textures.planned[index] else {
         unreachable!("effect input must be a completed texture")
     };
-    let source = &mut textures.work_textures[index];
+    let source = &textures.work_textures[index];
     let width = source.color_texture.width();
     let height = source.color_texture.height();
     let output = apply_effect_passes(
         context.registry,
         context.device,
         context.queue,
-        &mut resources.parameters,
+        resources,
         encoder,
         &mut textures.pool,
         EffectPassRunConfig {
