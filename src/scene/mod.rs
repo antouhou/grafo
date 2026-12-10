@@ -172,6 +172,12 @@ impl<B: RenderBackend> Scene<B> {
         self.state.remove_shape(cache_key);
     }
 
+    /// Note: This is for convenience helper for internal purposes only for now - used to group text
+    /// glyphs. Since the scene is a tree already, you don't need to do anything to group members or
+    /// attach effects to the subtree - adding children to a node already creates a subtree.
+    ///
+    /// Going to keep it private until I come up with a better API.
+    ///
     /// Adds a structural group. Doesn't draw or clip anything by itself, but will propagate effects
     /// set to it to all its descendants. Individual group members can override effects. If you are
     /// looking for an effect over the composited result of a subtree, set it on the root of the
@@ -179,7 +185,11 @@ impl<B: RenderBackend> Scene<B> {
     /// Individual member overrides survive changes to or removal of the group's effect.
     /// The group fill is inherited by descendants without an explicit fill. Its paint transform
     /// applies only to that inherited fill. Invalid local-gradient paint transforms are rejected.
-    pub fn add_group(
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "Kept as reference and for tests")
+    )]
+    pub(crate) fn add_group(
         &mut self,
         parent_node_id: Option<usize>,
         options: GroupDrawCommandOptions,

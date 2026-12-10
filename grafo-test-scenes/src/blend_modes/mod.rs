@@ -54,7 +54,7 @@ fn color([red, green, blue, alpha]: [u8; 4]) -> Color {
 
 fn add_rectangle(
     scene: &mut Scene,
-    parent: usize,
+    parent: Option<usize>,
     bounds: [(f32, f32); 2],
     fill: Color,
     mode: BlendMode,
@@ -62,43 +62,44 @@ fn add_rectangle(
     scene
         .add_shape(
             Shape::rect(bounds),
-            Some(parent),
+            parent,
             None,
             ShapeDrawOptions::new().color(fill).blend_mode(mode),
         )
         .unwrap()
 }
 
-fn add_caption(scene: &mut Scene, parent: usize, text: &str, x: f32, y: f32) {
+fn add_caption(scene: &mut Scene, text: &str, x: f32, y: f32) {
     scene
         .add_shape(
             caption_font::shape(text),
-            Some(parent),
+            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(180, 180, 180))
+                .clips_children(false)
                 .transform(TransformInstance::translation(x, y)),
         )
         .unwrap();
 }
 
-fn add_blend_mode_grid(scene: &mut Scene, root: usize, expectations: &mut Vec<PixelExpectation>) {
+fn add_blend_mode_grid(scene: &mut Scene, expectations: &mut Vec<PixelExpectation>) {
     for (mode_index, (mode, name)) in MODES.into_iter().enumerate() {
         let origin_x = (mode_index % 7) as f32 * 104.0;
         let origin_y = (mode_index / 7) as f32 * 96.0;
-        add_caption(scene, root, name, origin_x + 4.0, origin_y + 4.0);
+        add_caption(scene, name, origin_x + 4.0, origin_y + 4.0);
         for (sample_index, (source, destination)) in SAMPLES.into_iter().enumerate() {
             let x = origin_x + 4.0 + (sample_index % 3) as f32 * 32.0;
             let y = origin_y + 16.0 + (sample_index / 3) as f32 * 24.0;
             let bounds = [(x, y), (x + 28.0, y + 20.0)];
             add_rectangle(
                 scene,
-                root,
+                None,
                 bounds,
                 color(destination),
                 BlendMode::SourceOver,
             );
-            let source = add_rectangle(scene, root, bounds, color(source), mode);
+            let source = add_rectangle(scene, None, bounds, color(source), mode);
             if sample_index == 1 {
                 scene
                     .set_subtree_effect(
@@ -118,11 +119,11 @@ fn add_blend_mode_grid(scene: &mut Scene, root: usize, expectations: &mut Vec<Pi
     }
 }
 
-fn add_capture_rectangle_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpectation> {
-    add_caption(scene, root, "CAPTURE RECTANGLE", 4.0, 392.0);
+fn add_capture_rectangle_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
+    add_caption(scene, "CAPTURE RECTANGLE", 4.0, 392.0);
     add_rectangle(
         scene,
-        root,
+        None,
         [(4.0, 408.0), (140.0, 492.0)],
         Color::rgb(0, 0, 255),
         BlendMode::SourceOver,
@@ -131,7 +132,7 @@ fn add_capture_rectangle_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpect
         let source = scene
             .add_shape(
                 Shape::rounded_rect([(12.0, top), (132.0, top + 28.0)], BorderRadii::new(12.0)),
-                Some(root),
+                None,
                 None,
                 ShapeDrawOptions::new()
                     .color(Color::TRANSPARENT)
@@ -141,7 +142,7 @@ fn add_capture_rectangle_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpect
         for left in [24.0, 96.0] {
             add_rectangle(
                 scene,
-                source,
+                Some(source),
                 [(left, top + 6.0), (left + 24.0, top + 22.0)],
                 Color::rgb(0, 255, 0),
                 BlendMode::SourceOver,
@@ -159,11 +160,11 @@ fn add_capture_rectangle_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpect
     ]
 }
 
-fn add_padded_source_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpectation> {
-    add_caption(scene, root, "PADDED SOURCE", 148.0, 392.0);
+fn add_padded_source_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
+    add_caption(scene, "PADDED SOURCE", 148.0, 392.0);
     add_rectangle(
         scene,
-        root,
+        None,
         [(148.0, 408.0), (284.0, 492.0)],
         Color::rgb(255, 0, 0),
         BlendMode::SourceOver,
@@ -171,7 +172,7 @@ fn add_padded_source_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpectatio
     let source = scene
         .add_shape(
             Shape::rounded_rect([(172.0, 424.0), (260.0, 464.0)], BorderRadii::new(12.0)),
-            Some(root),
+            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(0, 0, 255))
@@ -195,12 +196,12 @@ fn add_padded_source_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpectatio
     ]
 }
 
-fn add_nested_targets_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpectation> {
-    add_caption(scene, root, "NESTED TARGET", 296.0, 392.0);
+fn add_nested_targets_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
+    add_caption(scene, "NESTED TARGET", 296.0, 392.0);
     let outer = scene
         .add_shape(
             Shape::rounded_rect([(296.0, 408.0), (472.0, 492.0)], BorderRadii::new(12.0)),
-            Some(root),
+            None,
             None,
             ShapeDrawOptions::new().color(color(SAMPLES[0].1)),
         )
@@ -215,7 +216,7 @@ fn add_nested_targets_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpectati
         .unwrap();
     let inner = add_rectangle(
         scene,
-        clip,
+        Some(clip),
         [(288.0, 432.0), (480.0, 464.0)],
         color(SAMPLES[7].0),
         BlendMode::Multiply,
@@ -249,18 +250,18 @@ fn add_nested_targets_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpectati
     ]
 }
 
-fn add_masked_backdrop_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpectation> {
-    add_caption(scene, root, "MASK BACKDROP", 488.0, 392.0);
+fn add_masked_backdrop_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
+    add_caption(scene, "MASK BACKDROP", 488.0, 392.0);
     add_rectangle(
         scene,
-        root,
+        None,
         [(488.0, 408.0), (600.0, 492.0)],
         Color::WHITE,
         BlendMode::SourceOver,
     );
     let source = add_rectangle(
         scene,
-        root,
+        None,
         [(512.0, 424.0), (552.0, 464.0)],
         Color::TRANSPARENT,
         BlendMode::Difference,
@@ -288,14 +289,11 @@ fn add_masked_backdrop_tile(scene: &mut Scene, root: usize) -> Vec<PixelExpectat
     ]
 }
 
-fn add_foreground_binding_tile(
-    scene: &mut Scene,
-    root: usize,
-) -> (Vec<PixelExpectation>, usize, usize) {
-    add_caption(scene, root, "BINDINGS", 612.0, 392.0);
+fn add_foreground_binding_tile(scene: &mut Scene) -> (Vec<PixelExpectation>, usize, usize) {
+    add_caption(scene, "BINDINGS", 612.0, 392.0);
     let destination = add_rectangle(
         scene,
-        root,
+        None,
         RETAINED_DESTINATION_BOUNDS,
         color(SAMPLES[0].1),
         BlendMode::SourceOver,
@@ -304,7 +302,7 @@ fn add_foreground_binding_tile(
         scene
             .add_shape(
                 Shape::rect(bounds),
-                Some(root),
+                None,
                 None,
                 ShapeDrawOptions::new().foreground_texture_id(FOREGROUND_TEXTURE),
             )
@@ -313,7 +311,7 @@ fn add_foreground_binding_tile(
     add_foreground_rectangle(scene, [(616.0, 412.0), (640.0, 420.0)]);
     let source = add_rectangle(
         scene,
-        root,
+        None,
         RETAINED_SOURCE_BOUNDS,
         color(SAMPLES[0].0),
         BlendMode::Overlay,
@@ -330,7 +328,7 @@ fn add_foreground_binding_tile(
     )
 }
 
-fn add_sampled_destination_tiles(scene: &mut Scene, root: usize) -> Vec<PixelExpectation> {
+fn add_sampled_destination_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
     let mut expectations = Vec::new();
     for (index, (caption, blend)) in [
         ("MSAA REFERENCE", None),
@@ -344,7 +342,7 @@ fn add_sampled_destination_tiles(scene: &mut Scene, root: usize) -> Vec<PixelExp
     .enumerate()
     {
         let origin_x = index as f32 * 144.0;
-        add_caption(scene, root, caption, origin_x + 4.0, 508.0);
+        add_caption(scene, caption, origin_x + 4.0, 508.0);
         let mut transform =
             TransformInstance::affine_2d(0.75, 0.0, 0.0, 0.75, origin_x + 12.25, 528.25);
         transform.col0[3] = -0.03125;
@@ -357,7 +355,7 @@ fn add_sampled_destination_tiles(scene: &mut Scene, root: usize) -> Vec<PixelExp
         let parent = scene
             .add_shape(
                 triangle,
-                Some(root),
+                None,
                 None,
                 ShapeDrawOptions::new()
                     .color(Color::rgb(255, 0, 0))
@@ -367,7 +365,7 @@ fn add_sampled_destination_tiles(scene: &mut Scene, root: usize) -> Vec<PixelExp
         if let Some((mode, fill)) = blend {
             add_rectangle(
                 scene,
-                parent,
+                Some(parent),
                 [(origin_x + 4.0, 520.0), (origin_x + 76.0, 592.0)],
                 fill,
                 mode,
@@ -406,17 +404,16 @@ pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
             &[0, 255, 0, 255],
         )
         .unwrap();
-    let root = scene.add_group(None, Default::default()).unwrap();
     let mut expectations = Vec::new();
-    add_blend_mode_grid(scene, root, &mut expectations);
-    expectations.extend(add_capture_rectangle_tile(scene, root));
-    expectations.extend(add_padded_source_tile(scene, root));
-    expectations.extend(add_nested_targets_tile(scene, root));
-    expectations.extend(add_masked_backdrop_tile(scene, root));
+    add_blend_mode_grid(scene, &mut expectations);
+    expectations.extend(add_capture_rectangle_tile(scene));
+    expectations.extend(add_padded_source_tile(scene));
+    expectations.extend(add_nested_targets_tile(scene));
+    expectations.extend(add_masked_backdrop_tile(scene));
     let (foreground_expectations, source_node, destination_node) =
-        add_foreground_binding_tile(scene, root);
+        add_foreground_binding_tile(scene);
     expectations.extend(foreground_expectations);
-    expectations.extend(add_sampled_destination_tiles(scene, root));
+    expectations.extend(add_sampled_destination_tiles(scene));
     BlendModesScene {
         expectations,
         source_node,

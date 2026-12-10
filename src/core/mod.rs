@@ -15,7 +15,7 @@ pub use gradient::types::{
     GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod,
     LinearGradientDesc, LinearGradientLine, RadialGradientDesc, RadialGradientSize, SpreadMode,
 };
-pub use group::GroupDrawCommandOptions;
+pub(crate) use group::GroupDrawCommandOptions;
 pub use shape::*;
 pub use text::*;
 pub use texture_sampling::{

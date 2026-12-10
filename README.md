@@ -157,18 +157,17 @@ Queue the cached shape twice to draw both its interior and its stroke:
 ```rust
 use grafo::{Color, DrawMode, Shape, ShapeDrawOptions, StrokeGeometryOptions};
 
-let group = scene.add_group(None, Default::default()).unwrap();
 let shape = Shape::rect([(10.0, 10.0), (110.0, 70.0)])
     .with_stroke(StrokeGeometryOptions::new(4.0));
 scene.load_shape(shape, 42, None).unwrap();
-scene.add_cached_shape(
+let fill = scene.add_cached_shape(
     42,
-    Some(group),
-    ShapeDrawOptions::new().color(Color::WHITE),
+    None,
+    ShapeDrawOptions::new().color(Color::WHITE).clips_children(false),
 ).unwrap();
 let stroke = scene.add_cached_shape(
     42,
-    Some(group),
+    Some(fill),
     ShapeDrawOptions::new()
         .draw_mode(DrawMode::Stroke)
         .color(Color::BLACK),
@@ -178,7 +177,6 @@ let stroke = scene.add_cached_shape(
 `DrawMode::Fill` is the default. Stroke mode draws nothing if the shape has no stroke
 mesh. Stroke draws must be leaf nodes. Inserting descendants beneath one or replacing
 a non-leaf node with a stroke draw returns `SceneError::StrokeDrawMustBeLeaf`.
-Attach effects to either draw's ID independently, or use their group for shared effects.
 
 ### Shape hierarchy and overflow
 

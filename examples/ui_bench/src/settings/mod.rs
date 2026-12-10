@@ -86,25 +86,33 @@ impl MainMenu {
         assets: &Assets,
         parent: usize,
     ) -> Result<Self, BenchmarkError> {
-        let root = scene.add_group(Some(parent), Default::default())?;
         let mut controls = Layer::default();
         let mut builder = LayerBuilder::new(scene, fonts, &mut controls);
+        let power_button_position = [
+            POWER_BUTTON_LEFT + (44.0 - CHIP_SIZE) * 0.5,
+            HEADER_TOP + (44.0 - CHIP_SIZE) * 0.5,
+        ];
+        let root = builder.add(
+            assets.chip,
+            Some(parent),
+            interface::shape_options(power_button_position, Color::rgb(105, 43, 55))
+                .clips_children(false),
+        )?;
+        let inset = (CHIP_SIZE - ICON_SIZE) * 0.5;
+        icon(
+            &mut builder,
+            assets.icons[0],
+            root,
+            [
+                power_button_position[0] + inset,
+                power_button_position[1] + inset,
+            ],
+        )?;
         builder.label(
             "Quick settings",
             Some(root),
             [CONTENT_LEFT, font::centered_y(HEADER_TOP, 44.0, 23.0)],
             (23.0, TEXT),
-        )?;
-        icon_chip(
-            &mut builder,
-            assets,
-            assets.icons[0],
-            root,
-            [
-                POWER_BUTTON_LEFT + (44.0 - CHIP_SIZE) * 0.5,
-                HEADER_TOP + (44.0 - CHIP_SIZE) * 0.5,
-            ],
-            Color::rgb(105, 43, 55),
         )?;
         for (index, label) in ["Volume", "Brightness"].iter().enumerate() {
             let y = HEADER_TOP + 52.0 + index as f32 * 54.0;
@@ -224,18 +232,17 @@ impl PowerMenu {
         assets: &Assets,
         parent: usize,
     ) -> Result<Self, BenchmarkError> {
-        let root = scene.add_group(Some(parent), Default::default())?;
         let mut layer = Layer::default();
         let mut builder = LayerBuilder::new(scene, fonts, &mut layer);
-        let back = builder.shape(
+        let root = builder.add(
             assets.row,
-            Some(root),
-            [CONTENT_LEFT, HEADER_TOP],
-            Color::rgb(66, 77, 94),
+            Some(parent),
+            interface::shape_options([CONTENT_LEFT, HEADER_TOP], Color::rgb(66, 77, 94))
+                .clips_children(false),
         )?;
         builder.label(
             "<   Back",
-            Some(back),
+            Some(root),
             [
                 CONTENT_LEFT + 18.0,
                 font::centered_y(HEADER_TOP, 44.0, 18.0),
