@@ -1,23 +1,32 @@
 @group(0) @binding(0) var source_texture: texture_2d<f32>;
 
+struct MipmapVertexOutput {
+    @builtin(position) position: vec4<f32>,
+    @location(0) @interpolate(flat) source_size: vec2<f32>,
+    @location(1) @interpolate(flat) scale: vec2<f32>,
+};
+
 @vertex
-fn vertex_main(@builtin(vertex_index) vertex_index: u32) -> @builtin(position) vec4<f32> {
+fn vertex_main(@builtin(vertex_index) vertex_index: u32) -> MipmapVertexOutput {
     let positions = array<vec2<f32>, 3>(
         vec2<f32>(-1.0, -1.0),
         vec2<f32>(3.0, -1.0),
         vec2<f32>(-1.0, 3.0),
     );
-    return vec4<f32>(positions[vertex_index], 0.0, 1.0);
+    let source_size = textureDimensions(source_texture);
+    let destination_size = max(source_size / vec2<u32>(2u), vec2<u32>(1u));
+    var output: MipmapVertexOutput;
+    output.position = vec4<f32>(positions[vertex_index], 0.0, 1.0);
+    output.source_size = vec2<f32>(source_size);
+    output.scale = output.source_size / vec2<f32>(destination_size);
+    return output;
 }
 
 @fragment
-fn fragment_main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let source_size = textureDimensions(source_texture);
-    let destination_size = max(source_size / vec2<u32>(2u), vec2<u32>(1u));
-    let scale = vec2<f32>(source_size) / vec2<f32>(destination_size);
-    let pixel = floor(position.xy);
-    let minimum = pixel * scale;
-    let maximum = min((pixel + vec2<f32>(1.0)) * scale, vec2<f32>(source_size));
+fn fragment_main(input: MipmapVertexOutput) -> @location(0) vec4<f32> {
+    let pixel = floor(input.position.xy);
+    let minimum = pixel * input.scale;
+    let maximum = min((pixel + vec2<f32>(1.0)) * input.scale, input.source_size);
     let first = vec2<i32>(floor(minimum));
     let end = vec2<i32>(ceil(maximum));
     var color = vec4<f32>(0.0);
