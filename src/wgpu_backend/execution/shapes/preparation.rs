@@ -6,6 +6,7 @@ use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
 use crate::core::{Fill, Viewport};
 use crate::wgpu_backend::resources::ShapePipelines;
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
+use crate::wgpu_backend::texture_sampling;
 use crate::wgpu_backend::types::GeometryBufferError;
 use crate::wgpu_backend::vertex::{
     encode_paint_transform, GeometryBufferRange, InstanceColor, InstanceMetadata,
@@ -262,6 +263,12 @@ impl ShapeExecutionResources {
                 color,
                 texture_uv_transforms,
             );
+            let [background, foreground] = cached_shape_data
+                .textures
+                .each_ref()
+                .map(|texture| texture_sampling::cubic_coefficients(texture.sampling));
+            self.instance_metadata[instance_index].texture_cubic_coefficients =
+                [background[0], background[1], foreground[0], foreground[1]];
             if let Some(coverage) = &resources.path_coverage {
                 self.instance_metadata[instance_index].coverage_translation = coverage.translation;
             }

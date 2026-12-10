@@ -1,6 +1,5 @@
 use super::{
-    ShapeDrawResources, ShapeExecutionResources, ShapeShaderType, ShapeTextureLayers,
-    TextureSamplingCoordinatesUniform,
+    ShapeDrawResources, ShapeExecutionResources, ShapeShaderType, TextureSamplingCoordinatesUniform,
 };
 use crate::commands::{ShapeDraw, ShapeDrawMaterial, ShapeTextureLayer, ShapeTextureSource};
 use crate::core::slot_pool::SlotPool;
@@ -8,7 +7,7 @@ use crate::wgpu_backend::execution::textures::IntermediateTextureResources;
 use crate::wgpu_backend::execution::uniforms;
 use crate::wgpu_backend::gradient::{GpuGradientColorParams, GpuMaterialParams};
 use crate::wgpu_backend::resources::ShapePipelines;
-use crate::wgpu_backend::texture_sampling::TextureSamplerKey;
+use crate::wgpu_backend::texture_sampling::{ShapeTextureSamplingModes, TextureSamplerKey};
 use std::mem;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindingResource, Buffer,
@@ -17,16 +16,16 @@ use wgpu::{
 
 impl From<ShapeDrawMaterial> for ShapeShaderType {
     fn from(material: ShapeDrawMaterial) -> Self {
-        let layers = ShapeTextureLayers::from(material.texture_sources);
+        let sampling_modes = ShapeTextureSamplingModes::from(material);
         match (
             material.has_gradient_fill,
             material.under_fill_texture.is_some(),
         ) {
-            (true, true) => Self::GradientUnderFillTexture(layers),
-            (false, true) => Self::UnderFillTexture(layers),
-            (true, false) => Self::Gradient(layers),
-            (false, false) if layers == ShapeTextureLayers::None => Self::Solid,
-            (false, false) => Self::Textured(layers),
+            (true, true) => Self::GradientUnderFillTexture(sampling_modes),
+            (false, true) => Self::UnderFillTexture(sampling_modes),
+            (true, false) => Self::Gradient(sampling_modes),
+            (false, false) if sampling_modes == ShapeTextureSamplingModes::default() => Self::Solid,
+            (false, false) => Self::Textured(sampling_modes),
         }
     }
 }

@@ -65,6 +65,8 @@ fn insert_draw(resources: &mut ShapeExecutionResources, id: usize, shape: &Shape
                 offset: [0.0; 2],
             }; 2],
         );
+        resources.instance_metadata[instance_index].texture_cubic_coefficients =
+            [id as f32 * 0.01; 4];
         ShapeBufferLocation {
             geometry_range,
             instance_index,
@@ -102,6 +104,7 @@ fn assert_draw_data(resources: &ShapeExecutionResources, id: usize, shape: &Shap
         [id as f32, 0.0, 0.0, 1.0]
     );
     let metadata = resources.instance_metadata[location.instance_index];
+    assert_eq!(metadata.texture_cubic_coefficients, [id as f32 * 0.01; 4]);
     for transform in [
         metadata.texture_uv_transform_layer0,
         metadata.texture_uv_transform_layer1,

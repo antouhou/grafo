@@ -1,6 +1,9 @@
-use super::{ShapeTextureBinding, TextureSamplerKey, TextureSamplers};
-use crate::commands::ShapeTextureSource;
-use crate::core::{TextureMipmapMode, TextureSampling};
+use super::{
+    ShapeTextureBinding, ShapeTextureSamplingModes, TextureSamplerKey, TextureSamplers,
+    TextureSamplingMode,
+};
+use crate::commands::{IntermediateTextureId, ShapeDrawMaterial, ShapeTextureSource};
+use crate::core::{CubicResampler, TextureMipmapMode, TextureSampling};
 use std::{collections::HashSet, ptr};
 use wgpu::{FilterMode, MipmapFilterMode};
 
@@ -77,5 +80,38 @@ fn texture_binding_includes_sampler_and_ignores_unused_sampling() {
             TextureSampling::Anisotropic { max_anisotropy: 16 }
         ),
         ShapeTextureBinding::default(),
+    );
+}
+
+#[test]
+fn sampling_modes_respect_layer_sampling_and_intermediate_ownership() {
+    let cubic = TextureSampling::Cubic(CubicResampler::mitchell());
+    let material = ShapeDrawMaterial {
+        has_gradient_fill: true,
+        texture_sources: [
+            ShapeTextureSource::Intermediate(IntermediateTextureId::Planned(1)),
+            ShapeTextureSource::Managed(2),
+        ],
+        texture_sampling: [cubic; 2],
+        under_fill_texture: None,
+    };
+    let expected = ShapeTextureSamplingModes {
+        background: Some(TextureSamplingMode::Hardware),
+        foreground: Some(TextureSamplingMode::Cubic),
+    };
+    assert_eq!(ShapeTextureSamplingModes::from(material), expected);
+    let bindings = super::shape_texture_bindings(material);
+    assert_eq!(bindings[0].sampler, TextureSamplerKey::default());
+    assert_eq!(
+        bindings[1].sampler,
+        TextureSamplerKey::Nearest {
+            mipmap: TextureMipmapMode::None
+        }
+    );
+    let mut absent = material;
+    absent.texture_sources = [ShapeTextureSource::None; 2];
+    assert_eq!(
+        ShapeTextureSamplingModes::from(absent),
+        ShapeTextureSamplingModes::default()
     );
 }

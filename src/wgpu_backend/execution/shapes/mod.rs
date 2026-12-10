@@ -12,8 +12,7 @@ use coverage::clipping::cache::ClipCoverageCache;
 use coverage::{CoverageCache, PathCoverage};
 use materials::TextureMaterialPool;
 pub(in crate::wgpu_backend) use pipelines::{
-    ShapeGeometryType, ShapePipelineLayouts, ShapePipelineVariants, ShapeShaderType,
-    ShapeTextureLayers, StencilAction,
+    ShapeGeometryType, ShapePipelineLayouts, ShapePipelineVariants, ShapeShaderType, StencilAction,
 };
 pub(crate) use sampling::TextureSamplingCoordinatesUniform;
 use std::sync::Arc;

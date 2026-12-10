@@ -100,7 +100,8 @@ fn unused_sampling_and_equivalent_samplers_do_not_split_batches() {
     let mut pending = LeafBatch::new(first, clip(), location(7)).unwrap();
     assert!(pending.try_append(&LeafBatch::new(next, clip(), location(8)).unwrap()));
 
-    let first = draw();
+    let mut first = draw();
+    first.material.texture_sampling[0] = TextureSampling::Cubic(CubicResampler::mitchell());
     let mut pending = LeafBatch::new(first, clip(), location(7)).unwrap();
     for (instance_index, resampler) in [
         (8, CubicResampler::mitchell()),
@@ -111,6 +112,29 @@ fn unused_sampling_and_equivalent_samplers_do_not_split_batches() {
         assert!(
             pending.try_append(&LeafBatch::new(next, clip(), location(instance_index)).unwrap())
         );
+    }
+}
+
+#[test]
+fn cubic_and_hardware_sampling_require_different_batches() {
+    for layer in 0..2 {
+        for hardware in [
+            TextureSampling::default(),
+            TextureSampling::Nearest {
+                mipmap: TextureMipmapMode::None,
+            },
+        ] {
+            let mut first = draw();
+            first.material.texture_sources[1] = ShapeTextureSource::Managed(2);
+            first.material.texture_sampling[layer] = hardware;
+            let mut next = first;
+            next.material.texture_sampling[layer] =
+                TextureSampling::Cubic(CubicResampler::mitchell());
+            let mut pending = LeafBatch::new(first, clip(), location(7)).unwrap();
+            assert!(!pending.try_append(&LeafBatch::new(next, clip(), location(8)).unwrap()));
+            assert_eq!(pending.instance_count, 1);
+            assert!(pending.try_append(&LeafBatch::new(first, clip(), location(8)).unwrap()));
+        }
     }
 }
 

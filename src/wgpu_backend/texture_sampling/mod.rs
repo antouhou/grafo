@@ -3,6 +3,51 @@ use crate::core::{TextureMipmapMode, TextureSampling};
 use std::sync::OnceLock;
 use wgpu::{AddressMode, Device, FilterMode, MipmapFilterMode, Sampler, SamplerDescriptor};
 
+pub(crate) fn cubic_coefficients(sampling: TextureSampling) -> [f32; 2] {
+    match sampling {
+        TextureSampling::Cubic(resampler) => [resampler.b, resampler.c],
+        _ => [0.0; 2],
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TextureSamplingMode {
+    Hardware,
+    Cubic,
+}
+
+impl From<TextureSampling> for TextureSamplingMode {
+    fn from(sampling: TextureSampling) -> Self {
+        match sampling {
+            TextureSampling::Cubic(_) => Self::Cubic,
+            TextureSampling::Nearest { .. }
+            | TextureSampling::Linear { .. }
+            | TextureSampling::Anisotropic { .. } => Self::Hardware,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ShapeTextureSamplingModes {
+    pub background: Option<TextureSamplingMode>,
+    pub foreground: Option<TextureSamplingMode>,
+}
+
+impl From<ShapeDrawMaterial> for ShapeTextureSamplingModes {
+    fn from(material: ShapeDrawMaterial) -> Self {
+        // Background and foreground intermediates use the fixed composite sampler.
+        let [background, foreground] = [0, 1].map(|layer| match material.texture_sources[layer] {
+            ShapeTextureSource::None => None,
+            ShapeTextureSource::Managed(_) => Some(material.texture_sampling[layer].into()),
+            ShapeTextureSource::Intermediate(_) => Some(TextureSamplingMode::Hardware),
+        });
+        Self {
+            background,
+            foreground,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum TextureSamplerKey {
     Nearest { mipmap: TextureMipmapMode },
@@ -15,7 +60,9 @@ impl From<TextureSampling> for TextureSamplerKey {
         match sampling {
             TextureSampling::Nearest { mipmap } => Self::Nearest { mipmap },
             TextureSampling::Linear { mipmap } => Self::Linear { mipmap },
-            TextureSampling::Cubic(_) => Self::default(),
+            TextureSampling::Cubic(_) => Self::Nearest {
+                mipmap: TextureMipmapMode::None,
+            },
             TextureSampling::Anisotropic { max_anisotropy: 1 } => Self::Linear {
                 mipmap: TextureMipmapMode::Linear,
             },

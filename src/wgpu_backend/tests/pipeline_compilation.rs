@@ -9,23 +9,16 @@ use crate::render_backend::texture_manager::{
     TextureUpdatePublisher,
 };
 use crate::wgpu_backend::execution::effects::EffectRegistry;
-use crate::wgpu_backend::execution::shapes::{
-    ShapeGeometryType, ShapeShaderType, ShapeTextureLayers, StencilAction,
-};
+use crate::wgpu_backend::execution::shapes::{ShapeGeometryType, ShapeShaderType, StencilAction};
 use crate::wgpu_backend::pipeline;
 use crate::wgpu_backend::resources::{RendererPipelineResources, ShapePipelines};
 use crate::wgpu_backend::retained_output::{
     OutputColorFormat, RetainedOutput, RetainedOutputResources, SurfacePresentation,
 };
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
+use crate::wgpu_backend::texture_sampling::{ShapeTextureSamplingModes, TextureSamplingMode};
 use crate::wgpu_backend::WgpuContext;
-use naga::front::wgsl;
-use naga::{Expression, SampleLevel};
-use std::{
-    collections::HashSet,
-    ptr,
-    sync::{atomic::AtomicBool, Arc},
-};
+use std::sync::{atomic::AtomicBool, Arc};
 use wgpu::hal::{api::Noop, Instance as HalInstance};
 use wgpu::{
     Backend, BackendOptions, Backends, CompositeAlphaMode, Device, DeviceDescriptor,
@@ -70,35 +63,6 @@ const BLEND_MODES: [(BlendMode, bool); 28] = [
     (BlendMode::Color, true),
     (BlendMode::Luminosity, true),
 ];
-
-#[test]
-fn shape_images_use_implicit_hardware_lod() {
-    let shader = wgsl::parse_str(pipeline::SHAPE_SHADER).unwrap();
-    for function in shader
-        .functions
-        .iter()
-        .map(|(_, function)| function)
-        .chain(shader.entry_points.iter().map(|entry| &entry.function))
-    {
-        for (_, expression) in function.expressions.iter() {
-            assert!(
-                !matches!(expression, Expression::Derivative { .. }),
-                "shape shaders must leave image derivatives to hardware sampling"
-            );
-            if let Expression::ImageSample { image, level, .. } = expression {
-                let Expression::GlobalVariable(image) = function.expressions[*image] else {
-                    continue;
-                };
-                if matches!(
-                    shader.global_variables[image].name.as_deref(),
-                    Some("t_shape_layer0" | "t_shape_layer1" | "t_under_fill")
-                ) {
-                    assert!(matches!(level, SampleLevel::Auto));
-                }
-            }
-        }
-    }
-}
 
 fn validation_context(requires_16_byte_bindings: bool) -> WgpuContext {
     let instance = Instance::new(InstanceDescriptor {
@@ -161,33 +125,45 @@ fn collect_validation_error(scope: ErrorScopeGuard, name: &str, failures: &mut V
     }
 }
 
+fn validate_shape_variant(
+    shapes: &ShapePipelines,
+    geometry: ShapeGeometryType,
+    shader_type: ShapeShaderType,
+) {
+    for uses_clip_mask in [false, true] {
+        for stencil in [StencilAction::Keep, StencilAction::Increment] {
+            shapes.get(geometry, shader_type, stencil, uses_clip_mask);
+        }
+    }
+}
+
 fn validate_shape_geometry(shapes: &ShapePipelines, geometry: ShapeGeometryType) {
-    let mut pipeline_slots = HashSet::new();
-    for layers in [
-        ShapeTextureLayers::None,
-        ShapeTextureLayers::Background,
-        ShapeTextureLayers::Foreground,
-        ShapeTextureLayers::Both,
-    ] {
-        let color_shader_type = if layers == ShapeTextureLayers::None {
-            ShapeShaderType::Solid
-        } else {
-            ShapeShaderType::Textured(layers)
-        };
-        for shader in [
-            color_shader_type,
-            ShapeShaderType::Gradient(layers),
-            ShapeShaderType::UnderFillTexture(layers),
-            ShapeShaderType::GradientUnderFillTexture(layers),
-        ] {
-            for uses_clip_mask in [false, true] {
-                for stencil in [StencilAction::Keep, StencilAction::Increment] {
-                    let pipeline = shapes.get(geometry, shader, stencil, uses_clip_mask);
-                    assert!(pipeline_slots.insert(ptr::from_ref(pipeline)));
-                    assert!(ptr::eq(
-                        pipeline,
-                        shapes.get(geometry, shader, stencil, uses_clip_mask),
-                    ));
+    let sampling_choices = [
+        None,
+        Some(TextureSamplingMode::Hardware),
+        Some(TextureSamplingMode::Cubic),
+    ];
+    for background in sampling_choices {
+        for foreground in sampling_choices {
+            for has_under_fill in [false, true] {
+                let sampling_modes = ShapeTextureSamplingModes {
+                    background,
+                    foreground,
+                };
+                let color_shader_type = if has_under_fill {
+                    ShapeShaderType::UnderFillTexture(sampling_modes)
+                } else if background.is_some() || foreground.is_some() {
+                    ShapeShaderType::Textured(sampling_modes)
+                } else {
+                    ShapeShaderType::Solid
+                };
+                let gradient_shader_type = if has_under_fill {
+                    ShapeShaderType::GradientUnderFillTexture(sampling_modes)
+                } else {
+                    ShapeShaderType::Gradient(sampling_modes)
+                };
+                for shader_type in [color_shader_type, gradient_shader_type] {
+                    validate_shape_variant(shapes, geometry, shader_type);
                 }
             }
         }

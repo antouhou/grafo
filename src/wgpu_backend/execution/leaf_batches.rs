@@ -1,12 +1,13 @@
 use super::draws::{self, DrawPass};
 use super::shapes::coverage::CoverageAllocation;
 use super::shapes::{
-    ShapeBufferLocation, ShapeExecutionResources, ShapeGeometryType, ShapeShaderType,
-    ShapeTextureLayers, StencilAction,
+    ShapeBufferLocation, ShapeExecutionResources, ShapeGeometryType, ShapeShaderType, StencilAction,
 };
 use crate::commands::{DrawClip, ShapeDraw};
 use crate::core::UnsignedPhysicalRect;
-use crate::wgpu_backend::texture_sampling::{shape_texture_bindings, ShapeTextureBinding};
+use crate::wgpu_backend::texture_sampling::{
+    shape_texture_bindings, ShapeTextureBinding, ShapeTextureSamplingModes,
+};
 use crate::wgpu_backend::vertex::GeometryBufferRange;
 use std::sync::Arc;
 use wgpu::Buffer;
@@ -31,6 +32,7 @@ pub(super) struct LeafBatch {
     clip: DrawClip,
     geometry_range: GeometryBufferRange,
     texture_bindings: [ShapeTextureBinding; 2],
+    texture_sampling_modes: ShapeTextureSamplingModes,
     first_instance_index: u32,
     instance_count: u32,
 }
@@ -46,6 +48,7 @@ impl LeafBatch {
             clip,
             geometry_range: location.geometry_range,
             texture_bindings: shape_texture_bindings(draw.material),
+            texture_sampling_modes: draw.material.into(),
             first_instance_index: location.instance_index as u32,
             instance_count: 1,
         })
@@ -55,6 +58,7 @@ impl LeafBatch {
         if next.clip_mask != self.clip_mask
             || next.clip != self.clip
             || next.texture_bindings != self.texture_bindings
+            || next.texture_sampling_modes != self.texture_sampling_modes
             || next.geometry_range != self.geometry_range
             || next.first_instance_index != self.first_instance_index + self.instance_count
         {
@@ -80,11 +84,11 @@ impl DrawPass<'_, '_> {
     fn draw_batch(&mut self, batch: &LeafBatch) {
         self.set_scissor(batch.clip.scissor);
         let pipelines = &self.pipelines.shapes;
-        let layers = ShapeTextureLayers::from(batch.texture_bindings.map(|binding| binding.source));
-        let shader = if layers == ShapeTextureLayers::None {
+        let sampling_modes = batch.texture_sampling_modes;
+        let shader_type = if sampling_modes == ShapeTextureSamplingModes::default() {
             ShapeShaderType::Solid
         } else {
-            ShapeShaderType::Textured(layers)
+            ShapeShaderType::Textured(sampling_modes)
         };
         if let Some(coverage) = &batch.coverage {
             let buffers = coverage.allocation.buffers();
@@ -93,14 +97,14 @@ impl DrawPass<'_, '_> {
         } else {
             self.render_pass.set_pipeline(pipelines.get(
                 ShapeGeometryType::Tessellated,
-                shader,
+                shader_type,
                 StencilAction::Keep,
                 batch.clip_mask.is_some(),
             ));
             self.bind_shape_uniforms(None, batch.clip_mask.as_ref());
             draws::bind_aggregated_geometry_buffers(self.render_pass, self.buffers);
         }
-        self.bind_material_textures(shader, &batch.texture_bindings);
+        self.bind_material_textures(shader_type, &batch.texture_bindings);
         if batch.coverage.is_none() {
             self.render_pass
                 .set_vertex_buffer(1, self.buffers.instance_transform_buffer().slice(..));
@@ -110,7 +114,7 @@ impl DrawPass<'_, '_> {
             color_buffer_slot,
             self.buffers.instance_color_buffer().slice(..),
         );
-        if batch.coverage.is_some() || shader.uses_texture_bindings() {
+        if batch.coverage.is_some() || shader_type.uses_texture_bindings() {
             let metadata_buffer_slot = if batch.coverage.is_some() { 1 } else { 3 };
             self.render_pass.set_vertex_buffer(
                 metadata_buffer_slot,
@@ -127,7 +131,7 @@ impl DrawPass<'_, '_> {
                 |boundary| {
                     pipelines.get(
                         ShapeGeometryType::coverage(boundary),
-                        shader,
+                        shader_type,
                         StencilAction::Keep,
                         batch.clip_mask.is_some(),
                     )

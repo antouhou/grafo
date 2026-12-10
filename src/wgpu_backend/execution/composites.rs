@@ -1,11 +1,13 @@
 use super::blending::snapshots::BlendDestinationSnapshots;
 use super::draws::DrawPass;
-use super::shapes::{ShapeGeometryType, ShapeShaderType, ShapeTextureLayers, StencilAction};
+use super::shapes::{ShapeGeometryType, ShapeShaderType, StencilAction};
 use crate::commands::{DrawClip, ShapeTextureSource, TextureComposite, TexturePlacement};
 use crate::core::slot_pool::SlotPool;
 use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
 use crate::core::BlendMode;
-use crate::wgpu_backend::texture_sampling::ShapeTextureBinding;
+use crate::wgpu_backend::texture_sampling::{
+    ShapeTextureBinding, ShapeTextureSamplingModes, TextureSamplingMode,
+};
 use crate::wgpu_backend::vertex::{InstanceColor, InstanceMetadata};
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
@@ -167,7 +169,10 @@ impl DrawPass<'_, '_> {
         let pipelines = &self.pipelines.shapes;
         self.render_pass.set_pipeline(pipelines.get(
             ShapeGeometryType::Tessellated,
-            ShapeShaderType::Textured(ShapeTextureLayers::Background),
+            ShapeShaderType::Textured(ShapeTextureSamplingModes {
+                background: Some(TextureSamplingMode::Hardware),
+                ..Default::default()
+            }),
             StencilAction::Keep,
             self.prepared_clip_mask.is_some(),
         ));

@@ -1,7 +1,7 @@
-use crate::commands::ShapeTextureSource;
 use crate::core::vertex::{CustomVertex, InstanceTransform};
 use crate::wgpu_backend::pipeline;
 use crate::wgpu_backend::resources::ShapePipelines;
+use crate::wgpu_backend::texture_sampling::{ShapeTextureSamplingModes, TextureSamplingMode};
 use crate::wgpu_backend::vertex::{InstanceColor, InstanceMetadata};
 use smallvec::{smallvec, SmallVec};
 use std::sync::{Arc, OnceLock};
@@ -45,41 +45,12 @@ pub(in crate::wgpu_backend) enum StencilAction {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::wgpu_backend) enum ShapeTextureLayers {
-    None,
-    Background,
-    Foreground,
-    Both,
-}
-
-impl From<[ShapeTextureSource; 2]> for ShapeTextureLayers {
-    fn from(sources: [ShapeTextureSource; 2]) -> Self {
-        match sources.map(|source| source.is_present()) {
-            [false, false] => Self::None,
-            [true, false] => Self::Background,
-            [false, true] => Self::Foreground,
-            [true, true] => Self::Both,
-        }
-    }
-}
-
-impl ShapeTextureLayers {
-    fn has_background(self) -> bool {
-        matches!(self, Self::Background | Self::Both)
-    }
-
-    fn has_foreground(self) -> bool {
-        matches!(self, Self::Foreground | Self::Both)
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::wgpu_backend) enum ShapeShaderType {
     Solid,
-    Textured(ShapeTextureLayers),
-    Gradient(ShapeTextureLayers),
-    UnderFillTexture(ShapeTextureLayers),
-    GradientUnderFillTexture(ShapeTextureLayers),
+    Textured(ShapeTextureSamplingModes),
+    Gradient(ShapeTextureSamplingModes),
+    UnderFillTexture(ShapeTextureSamplingModes),
+    GradientUnderFillTexture(ShapeTextureSamplingModes),
 }
 
 impl ShapeShaderType {
@@ -91,13 +62,13 @@ impl ShapeShaderType {
         matches!(self, Self::Gradient(_) | Self::GradientUnderFillTexture(_))
     }
 
-    fn texture_layers(self) -> ShapeTextureLayers {
+    fn texture_sampling_modes(self) -> ShapeTextureSamplingModes {
         match self {
-            Self::Solid => ShapeTextureLayers::None,
-            Self::Textured(layers)
-            | Self::Gradient(layers)
-            | Self::UnderFillTexture(layers)
-            | Self::GradientUnderFillTexture(layers) => layers,
+            Self::Solid => ShapeTextureSamplingModes::default(),
+            Self::Textured(sampling_modes)
+            | Self::Gradient(sampling_modes)
+            | Self::UnderFillTexture(sampling_modes)
+            | Self::GradientUnderFillTexture(sampling_modes) => sampling_modes,
         }
     }
 
@@ -161,10 +132,10 @@ impl ShapePipelineLayouts {
     fn create_pipeline_layout(
         &self,
         device: &Device,
-        shader: ShapeShaderType,
+        shader_type: ShapeShaderType,
         is_solid: bool,
     ) -> PipelineLayout {
-        let material_layout = match shader {
+        let material_layout = match shader_type {
             ShapeShaderType::Gradient(_) => Some(&self.gradient),
             ShapeShaderType::UnderFillTexture(_) => Some(&self.under_fill),
             ShapeShaderType::GradientUnderFillTexture(_) => Some(&self.gradient_under_fill),
@@ -232,14 +203,15 @@ impl ShapePipelineCompiler {
         &self,
         layouts: &ShapePipelineLayouts,
         geometry_type: ShapeGeometryType,
-        shader: ShapeShaderType,
+        shader_type: ShapeShaderType,
         stencil: StencilAction,
         uses_clip_mask: bool,
     ) -> RenderPipeline {
-        let is_solid = shader == ShapeShaderType::Solid;
-        let layout = layouts.create_pipeline_layout(&self.device, shader, is_solid);
-        let vertex_entry_point = shader.vertex_entry_point(geometry_type, is_solid);
-        let fragment_entry_point = shader.fragment_entry_point(stencil);
+        let is_solid = shader_type == ShapeShaderType::Solid;
+        let sampling_modes = shader_type.texture_sampling_modes();
+        let layout = layouts.create_pipeline_layout(&self.device, shader_type, is_solid);
+        let vertex_entry_point = shader_type.vertex_entry_point(geometry_type, is_solid);
+        let fragment_entry_point = shader_type.fragment_entry_point(stencil);
         let vertex_buffer_layouts = vertex_buffer_layouts(geometry_type, is_solid);
         self.device
             .create_render_pipeline(&RenderPipelineDescriptor {
@@ -263,11 +235,23 @@ impl ShapePipelineCompiler {
                             ("uses_clip_mask", f64::from(uses_clip_mask)),
                             (
                                 "uses_background_texture",
-                                f64::from(shader.texture_layers().has_background()),
+                                f64::from(sampling_modes.background.is_some()),
                             ),
                             (
                                 "uses_foreground_texture",
-                                f64::from(shader.texture_layers().has_foreground()),
+                                f64::from(sampling_modes.foreground.is_some()),
+                            ),
+                            (
+                                "uses_background_cubic",
+                                f64::from(
+                                    sampling_modes.background == Some(TextureSamplingMode::Cubic),
+                                ),
+                            ),
+                            (
+                                "uses_foreground_cubic",
+                                f64::from(
+                                    sampling_modes.foreground == Some(TextureSamplingMode::Cubic),
+                                ),
                             ),
                             ("gradient_dither_range", gradient_dither_range(self.format)),
                         ],
@@ -300,20 +284,58 @@ impl ShapePipelineCompiler {
 }
 
 #[derive(Default)]
+struct TextureSamplingPipelines {
+    hardware: OnceLock<RenderPipeline>,
+    cubic: OnceLock<RenderPipeline>,
+}
+
+impl TextureSamplingPipelines {
+    fn slot(&self, mode: TextureSamplingMode) -> &OnceLock<RenderPipeline> {
+        match mode {
+            TextureSamplingMode::Hardware => &self.hardware,
+            TextureSamplingMode::Cubic => &self.cubic,
+        }
+    }
+}
+
+#[derive(Default)]
+struct TextureLayerPairPipelines {
+    both_hardware: OnceLock<RenderPipeline>,
+    front_cubic: OnceLock<RenderPipeline>,
+    back_cubic: OnceLock<RenderPipeline>,
+    both_cubic: OnceLock<RenderPipeline>,
+}
+
+impl TextureLayerPairPipelines {
+    fn slot(
+        &self,
+        background: TextureSamplingMode,
+        foreground: TextureSamplingMode,
+    ) -> &OnceLock<RenderPipeline> {
+        match (background, foreground) {
+            (TextureSamplingMode::Hardware, TextureSamplingMode::Hardware) => &self.both_hardware,
+            (TextureSamplingMode::Hardware, TextureSamplingMode::Cubic) => &self.front_cubic,
+            (TextureSamplingMode::Cubic, TextureSamplingMode::Hardware) => &self.back_cubic,
+            (TextureSamplingMode::Cubic, TextureSamplingMode::Cubic) => &self.both_cubic,
+        }
+    }
+}
+
+#[derive(Default)]
 struct TextureLayerPipelines {
     none: OnceLock<RenderPipeline>,
-    background: OnceLock<RenderPipeline>,
-    foreground: OnceLock<RenderPipeline>,
-    both: OnceLock<RenderPipeline>,
+    background: TextureSamplingPipelines,
+    foreground: TextureSamplingPipelines,
+    both: TextureLayerPairPipelines,
 }
 
 impl TextureLayerPipelines {
-    fn slot(&self, layers: ShapeTextureLayers) -> &OnceLock<RenderPipeline> {
-        match layers {
-            ShapeTextureLayers::None => &self.none,
-            ShapeTextureLayers::Background => &self.background,
-            ShapeTextureLayers::Foreground => &self.foreground,
-            ShapeTextureLayers::Both => &self.both,
+    fn slot(&self, sampling_modes: ShapeTextureSamplingModes) -> &OnceLock<RenderPipeline> {
+        match (sampling_modes.background, sampling_modes.foreground) {
+            (None, None) => &self.none,
+            (Some(background), None) => self.background.slot(background),
+            (None, Some(foreground)) => self.foreground.slot(foreground),
+            (Some(background), Some(foreground)) => self.both.slot(background, foreground),
         }
     }
 }
@@ -328,14 +350,16 @@ struct MaterialPipelines {
 }
 
 impl MaterialPipelines {
-    fn slot(&self, shader: ShapeShaderType) -> &OnceLock<RenderPipeline> {
-        match shader {
+    fn slot(&self, shader_type: ShapeShaderType) -> &OnceLock<RenderPipeline> {
+        match shader_type {
             ShapeShaderType::Solid => &self.solid,
-            ShapeShaderType::Textured(layers) => self.textured.slot(layers),
-            ShapeShaderType::Gradient(layers) => self.gradient.slot(layers),
-            ShapeShaderType::UnderFillTexture(layers) => self.under_fill_texture.slot(layers),
-            ShapeShaderType::GradientUnderFillTexture(layers) => {
-                self.gradient_under_fill_texture.slot(layers)
+            ShapeShaderType::Textured(sampling_modes) => self.textured.slot(sampling_modes),
+            ShapeShaderType::Gradient(sampling_modes) => self.gradient.slot(sampling_modes),
+            ShapeShaderType::UnderFillTexture(sampling_modes) => {
+                self.under_fill_texture.slot(sampling_modes)
+            }
+            ShapeShaderType::GradientUnderFillTexture(sampling_modes) => {
+                self.gradient_under_fill_texture.slot(sampling_modes)
             }
         }
     }
@@ -389,7 +413,7 @@ impl ShapePipelines {
     pub(in crate::wgpu_backend) fn get(
         &self,
         geometry_type: ShapeGeometryType,
-        shader: ShapeShaderType,
+        shader_type: ShapeShaderType,
         stencil: StencilAction,
         uses_clip_mask: bool,
     ) -> &RenderPipeline {
@@ -403,16 +427,16 @@ impl ShapePipelines {
             ShapeGeometryType::CoverageInterior => &geometry_pipelines.coverage_interior,
             ShapeGeometryType::CoverageBoundary => &geometry_pipelines.coverage_boundary,
         };
-        let (slot, shader) = match stencil {
-            StencilAction::Keep => (pipelines.keep.slot(shader), shader),
-            StencilAction::Increment => (pipelines.increment.slot(shader), shader),
+        let (slot, shader_type) = match stencil {
+            StencilAction::Keep => (pipelines.keep.slot(shader_type), shader_type),
+            StencilAction::Increment => (pipelines.increment.slot(shader_type), shader_type),
             StencilAction::Decrement => (&pipelines.decrement, ShapeShaderType::Solid),
         };
         slot.get_or_init(|| {
             self.variants.compiler.create(
                 &self.layouts,
                 geometry_type,
-                shader,
+                shader_type,
                 stencil,
                 uses_clip_mask,
             )
