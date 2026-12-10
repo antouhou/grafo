@@ -1,5 +1,5 @@
 use crate::BenchmarkError;
-use grafo::{Scene, ShapeMaskEffectConfig};
+use grafo::{EffectPass, Scene, ShapeMaskEffectConfig};
 
 const EFFECT: u64 = 1;
 const OFFSET: [f32; 2] = [6.0, 8.0];
@@ -18,7 +18,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 "#;
 
 pub fn attach(scene: &mut Scene, node: usize, width: f32) -> Result<(), BenchmarkError> {
-    scene.load_effect(EFFECT, &[SHADER])?;
+    scene.load_effect(EFFECT, &[EffectPass { source: SHADER }])?;
     // Normalize both axes by width so resizing the mask needs no uniform update.
     let parameters = [
         OFFSET[0] / (width + OFFSET[0]),

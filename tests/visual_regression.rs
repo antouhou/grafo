@@ -4,12 +4,12 @@
 use futures::executor::block_on;
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
-    ColorInterpolation, ContentEffectConfig, DrawCommandError, EffectError, EffectResourceError,
-    Fill, Gradient, GradientStop, GradientStopOffset, LinearGradientDesc, LinearGradientLine,
-    PixelFormat, PixelLayout, Pixmap, PixmapMut, Scene, SceneContext, SceneCreationError,
-    SceneError, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode,
-    ShapeTextureOptions, TextureManager, TextureMipmaps, TexturePixels, TransformInstance,
-    WgpuBackendError,
+    ColorInterpolation, ContentEffectConfig, DrawCommandError, EffectError, EffectPass,
+    EffectResourceError, Fill, Gradient, GradientStop, GradientStopOffset, LinearGradientDesc,
+    LinearGradientLine, PixelFormat, PixelLayout, Pixmap, PixmapMut, Scene, SceneContext,
+    SceneCreationError, SceneError, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    ShapeTextureFitMode, ShapeTextureOptions, TextureManager, TextureMipmaps, TexturePixels,
+    TransformInstance, WgpuBackendError,
 };
 use grafo_test_scenes::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
 use grafo_test_scenes::{
@@ -296,7 +296,12 @@ fn projected_rect_addition_and_removal_update_retained_pixels() {
         return;
     };
     scene
-        .load_effect(9_301, &[CACHED_SHAPE_MASK_EFFECT_RED_MASK])
+        .load_effect(
+            9_301,
+            &[EffectPass {
+                source: CACHED_SHAPE_MASK_EFFECT_RED_MASK,
+            }],
+        )
         .unwrap();
     let mut transform = TransformInstance::identity();
     transform.col3[3] = -1.0;
@@ -390,7 +395,12 @@ fn rejected_rasterization_changes_preserve_shape_mask_effect_pixels() {
         return;
     };
     scene
-        .load_effect(9_302, &[CONSTANT_BLUE_SHAPE_MASK_EFFECT])
+        .load_effect(
+            9_302,
+            &[EffectPass {
+                source: CONSTANT_BLUE_SHAPE_MASK_EFFECT,
+            }],
+        )
         .unwrap();
     let node = scene
         .add_shape(
@@ -438,10 +448,20 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
     };
     scene.set_msaa_samples(4);
     scene
-        .load_effect(9_101, &[SHAPE_DROP_WGSL])
+        .load_effect(
+            9_101,
+            &[EffectPass {
+                source: SHAPE_DROP_WGSL,
+            }],
+        )
         .expect("to load the MSAA shape mask effect");
     scene
-        .load_effect(9_102, &[PASSTHROUGH_WGSL])
+        .load_effect(
+            9_102,
+            &[EffectPass {
+                source: PASSTHROUGH_WGSL,
+            }],
+        )
         .expect("to load the MSAA backdrop effect");
 
     scene
@@ -512,13 +532,20 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
         "@fragment fn effect_main() -> @location(0) vec4<f32> { return vec3<f32>(1.0); }",
     ] {
         assert!(matches!(
-            scene.load_effect(9_201, &[source]),
+            scene.load_effect(9_201, &[EffectPass { source }]),
             Err(EffectError::Backend(WgpuBackendError::Effect(
                 EffectResourceError::InvalidShader { pass_index: 0, .. }
             )))
         ));
     }
-    scene.load_effect(9_201, &[PASSTHROUGH_WGSL]).unwrap();
+    scene
+        .load_effect(
+            9_201,
+            &[EffectPass {
+                source: PASSTHROUGH_WGSL,
+            }],
+        )
+        .unwrap();
     let shape_id = scene
         .add_shape(
             Shape::rect([(8.0, 8.0), (24.0, 24.0)]),
@@ -537,7 +564,15 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
 
     for _ in 0..2 {
         assert!(matches!(
-            scene.load_effect(9_201, &[PASSTHROUGH_WGSL, ""]),
+            scene.load_effect(
+                9_201,
+                &[
+                    EffectPass {
+                        source: PASSTHROUGH_WGSL
+                    },
+                    EffectPass { source: "" }
+                ]
+            ),
             Err(EffectError::Backend(WgpuBackendError::Effect(
                 EffectResourceError::InvalidShader { pass_index: 1, .. }
             )))
@@ -555,7 +590,12 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
         return;
     };
     scene
-        .load_effect(8_101, &[CACHED_SHAPE_MASK_EFFECT_RED_MASK])
+        .load_effect(
+            8_101,
+            &[EffectPass {
+                source: CACHED_SHAPE_MASK_EFFECT_RED_MASK,
+            }],
+        )
         .unwrap();
     scene
         .load_shape(Shape::rect([(0.0, 0.0), (24.0, 24.0)]), 8_102, Some(8_103))
@@ -627,7 +667,14 @@ fn cached_shape_mask_effects_composite_with_solid_shapes() {
     let Some(mut scene) = create_headless_scene_with_size_and_scale((96, 48), 1.0) else {
         return;
     };
-    scene.load_effect(8_151, &[PASSTHROUGH_WGSL]).unwrap();
+    scene
+        .load_effect(
+            8_151,
+            &[EffectPass {
+                source: PASSTHROUGH_WGSL,
+            }],
+        )
+        .unwrap();
     scene
         .load_shape(Shape::rect([(0.0, 0.0), (24.0, 24.0)]), 8_152, Some(8_153))
         .unwrap();
@@ -692,7 +739,14 @@ fn cached_shape_mask_effect_is_invalidated_by_normal_pipeline_recreation() {
     let Some(mut scene) = create_headless_scene_with_size_and_scale((64, 64), 1.0) else {
         return;
     };
-    scene.load_effect(8_161, &[SHAPE_DROP_WGSL]).unwrap();
+    scene
+        .load_effect(
+            8_161,
+            &[EffectPass {
+                source: SHAPE_DROP_WGSL,
+            }],
+        )
+        .unwrap();
     let shape_id = scene
         .add_shape(
             Shape::rect([(16.0, 16.0), (48.0, 48.0)]),
@@ -887,7 +941,14 @@ fn texture_materials_follow_scene_changes_across_queue_rebuilds() {
     let Some(mut scene) = create_headless_scene_with_size_and_scale((64, 32), 1.0) else {
         return;
     };
-    scene.load_effect(9_301, &[PASSTHROUGH_WGSL]).unwrap();
+    scene
+        .load_effect(
+            9_301,
+            &[EffectPass {
+                source: PASSTHROUGH_WGSL,
+            }],
+        )
+        .unwrap();
     let mut pixels = Vec::new();
     for samples in [1, 4, 1] {
         scene.set_msaa_samples(samples);
@@ -1087,7 +1148,14 @@ fn retained_texture_fits_follow_allocation_dimensions() {
         return;
     };
     let texture_id = 9_410;
-    scene.load_effect(9_410, &[PASSTHROUGH_WGSL]).unwrap();
+    scene
+        .load_effect(
+            9_410,
+            &[EffectPass {
+                source: PASSTHROUGH_WGSL,
+            }],
+        )
+        .unwrap();
     let manager = scene.texture_manager().clone();
     let mut pixels = Vec::new();
     for samples in [1, 4] {
@@ -1176,7 +1244,14 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
         return;
     };
     let texture_id = 9_402;
-    scene.load_effect(9_402, &[PASSTHROUGH_WGSL]).unwrap();
+    scene
+        .load_effect(
+            9_402,
+            &[EffectPass {
+                source: PASSTHROUGH_WGSL,
+            }],
+        )
+        .unwrap();
     let manager = scene.texture_manager().clone();
     let mut pixels = Vec::new();
     for samples in [1, 4] {
@@ -1285,7 +1360,14 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
     let Some(mut scene) = create_headless_scene_with_size_and_scale((96, 96), 1.0) else {
         return;
     };
-    scene.load_effect(9_401, &[SHAPE_DROP_WGSL]).unwrap();
+    scene
+        .load_effect(
+            9_401,
+            &[EffectPass {
+                source: SHAPE_DROP_WGSL,
+            }],
+        )
+        .unwrap();
     scene
         .load_shape(
             Shape::builder()
@@ -1688,7 +1770,9 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     scene
         .load_effect(
             AVERAGE_WITH_RIGHT_NEIGHBOR_EFFECT_ID,
-            &[AVERAGE_WITH_RIGHT_NEIGHBOR_WGSL],
+            &[EffectPass {
+                source: AVERAGE_WITH_RIGHT_NEIGHBOR_WGSL,
+            }],
         )
         .expect("Failed to compile deterministic backdrop test effect");
 
@@ -2121,7 +2205,17 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
     scene
         .load_effect(
             effect_id,
-            &[PASSTHROUGH_WGSL, PASSTHROUGH_WGSL, PASSTHROUGH_WGSL],
+            &[
+                EffectPass {
+                    source: PASSTHROUGH_WGSL,
+                },
+                EffectPass {
+                    source: PASSTHROUGH_WGSL,
+                },
+                EffectPass {
+                    source: PASSTHROUGH_WGSL,
+                },
+            ],
         )
         .unwrap();
     scene

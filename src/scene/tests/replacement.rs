@@ -4,7 +4,7 @@ use super::{
 };
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, LineJoin, Shape,
+    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectPass, LineJoin, Shape,
     ShapeDrawOptions, ShapeMaskEffectConfig, StrokeGeometryError, StrokeGeometryOptions,
     UnsignedPhysicalRect,
 };
@@ -572,7 +572,9 @@ fn clip_damage_is_bounded_and_deferred_before_backdrop_expansion_and_planning() 
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((8, 8), (18, 18)));
 
-    scene.load_effect(7, &["backdrop"]).unwrap();
+    scene
+        .load_effect(7, &[EffectPass { source: "backdrop" }])
+        .unwrap();
     let backdrop = shape(&mut scene, [(2.0, 20.0), (4.0, 24.0)], 0);
     scene
         .set_backdrop_effect(

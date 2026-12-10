@@ -1,4 +1,5 @@
 use super::bindings::create_effect_params_bind_group_layout;
+use crate::core::EffectPass;
 use crate::wgpu_backend::errors::{EffectResourceError, EffectShaderError};
 use naga::front::wgsl;
 use naga::valid::Validator;
@@ -128,7 +129,7 @@ fn validate_effect_shader(
 
 /// Compiles one or more WGSL passes into an effect.
 ///
-/// Each entry in `pass_sources` is a WGSL fragment shader for one pass.
+/// Each entry in `passes` describes a WGSL fragment shader for one pass.
 /// Passes execute sequentially; each reads the previous pass's output via `t_input`.
 /// All registered effects use the same input layout at group 0.
 /// Passes that use user parameters share the uniform layout at group 1.
@@ -136,22 +137,22 @@ fn validate_effect_shader(
 /// For single-pass effects, pass a one-element slice.
 pub(crate) fn compile_effect(
     device: &Device,
-    pass_sources: &[&str],
+    passes: &[EffectPass<'_>],
     format: TextureFormat,
     input_bind_group_layout: &BindGroupLayout,
     validator: &mut Validator,
 ) -> Result<LoadedEffect, EffectResourceError> {
-    if pass_sources.is_empty() {
+    if passes.is_empty() {
         return Err(EffectResourceError::InvalidParams(
             "At least one effect pass is required".into(),
         ));
     }
 
-    let validated_passes = pass_sources
+    let validated_passes = passes
         .iter()
         .enumerate()
-        .map(|(pass_index, fragment_source)| {
-            let source = build_effect_wgsl(fragment_source);
+        .map(|(pass_index, pass)| {
+            let source = build_effect_wgsl(pass.source);
             let has_params = validate_effect_shader(&source, validator)
                 .map_err(|reason| EffectResourceError::InvalidShader { pass_index, reason })?;
             Ok((source, has_params))
@@ -166,7 +167,7 @@ pub(crate) fn compile_effect(
         None
     };
 
-    let mut passes = Vec::with_capacity(pass_sources.len());
+    let mut compiled_passes = Vec::with_capacity(passes.len());
 
     for (pass_index, (full_wgsl, pass_has_params)) in validated_passes.into_iter().enumerate() {
         let shader_label = format!("effect_pass{pass_index}_shader");
@@ -190,7 +191,7 @@ pub(crate) fn compile_effect(
 
         let pipeline = create_effect_pass_pipeline(device, &shader, &pipeline_layout, format);
 
-        passes.push(LoadedEffectPass {
+        compiled_passes.push(LoadedEffectPass {
             shader,
             pipeline_layout,
             pipeline,
@@ -199,11 +200,11 @@ pub(crate) fn compile_effect(
     }
 
     Ok(LoadedEffect {
-        pass_sources: pass_sources
+        pass_sources: passes
             .iter()
-            .map(|source| Box::<str>::from(*source))
+            .map(|pass| Box::<str>::from(pass.source))
             .collect(),
-        passes,
+        passes: compiled_passes,
         params_bind_group_layout,
     })
 }

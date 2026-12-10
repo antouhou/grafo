@@ -2,8 +2,9 @@ use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
 use grafo::{
-    BackdropEffectConfig, BlendMode, BorderRadii, Color, ContentEffectConfig, Scene, Shape,
-    ShapeDrawOptions, ShapeMaskEffectConfig, TextureManager, TextureMipmaps, TransformInstance,
+    BackdropEffectConfig, BlendMode, BorderRadii, Color, ContentEffectConfig, EffectPass, Scene,
+    Shape, ShapeDrawOptions, ShapeMaskEffectConfig, TextureManager, TextureMipmaps,
+    TransformInstance,
 };
 use reference::{EXPECTED, MODES, SAMPLES};
 
@@ -392,9 +393,21 @@ fn add_sampled_destination_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
     scene
-        .load_effect(PASSTHROUGH_EFFECT, &[PASSTHROUGH_WGSL])
+        .load_effect(
+            PASSTHROUGH_EFFECT,
+            &[EffectPass {
+                source: PASSTHROUGH_WGSL,
+            }],
+        )
         .unwrap();
-    scene.load_effect(MASK_EFFECT, &[SHAPE_DROP_WGSL]).unwrap();
+    scene
+        .load_effect(
+            MASK_EFFECT,
+            &[EffectPass {
+                source: SHAPE_DROP_WGSL,
+            }],
+        )
+        .unwrap();
     scene
         .texture_manager()
         .allocate_texture_with_data(

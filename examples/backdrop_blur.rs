@@ -2,7 +2,7 @@
 //! Uses the same two-pass Gaussian blur shader as the `gaussian_blur` example.
 
 use futures::executor::block_on;
-use grafo::{BackdropEffectConfig, BorderRadii, Scene, Shape, SurfaceOptions};
+use grafo::{BackdropEffectConfig, BorderRadii, EffectPass, Scene, Shape, SurfaceOptions};
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
@@ -46,7 +46,17 @@ impl ApplicationHandler for App {
             Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");
 
         scene
-            .load_effect(BLUR_EFFECT, &[HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL])
+            .load_effect(
+                BLUR_EFFECT,
+                &[
+                    EffectPass {
+                        source: HORIZONTAL_BLUR_WGSL,
+                    },
+                    EffectPass {
+                        source: VERTICAL_BLUR_WGSL,
+                    },
+                ],
+            )
             .expect("Failed to compile blur effect");
 
         self.window = Some(window);

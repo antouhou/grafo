@@ -1,7 +1,7 @@
 //! Contracts shared by the scene coordinator and backend implementations.
 
 use crate::commands::{RenderCommand, ShapeDrawId};
-use crate::core::{ShapeInstance, Viewport};
+use crate::core::{EffectPass, ShapeInstance, Viewport};
 use crate::UnsignedPhysicalRect;
 pub use pixel_buffer::PixelBufferError;
 use render_target::{RenderTarget, RenderTargetError};
@@ -52,7 +52,11 @@ pub trait RenderBackend {
     fn viewport(&self) -> Viewport;
 
     /// Returns true when sources changed and existing attachments must be removed.
-    fn load_effect(&mut self, effect_id: u64, pass_sources: &[&str]) -> Result<bool, Self::Error>;
+    fn load_effect(
+        &mut self,
+        effect_id: u64,
+        passes: &[EffectPass<'_>],
+    ) -> Result<bool, Self::Error>;
 
     fn validate_effect_params(&self, effect_id: u64, params: &[u8]) -> Result<(), Self::Error>;
 

@@ -1,7 +1,7 @@
 use super::{scene, surface, Scene, TestBackend};
 use crate::commands::{RenderOperation, Target};
 use crate::core::{
-    BlendMode, Color, ContentEffectConfig, PhysicalRect, Shape, ShapeDrawOptions,
+    BlendMode, Color, ContentEffectConfig, EffectPass, PhysicalRect, Shape, ShapeDrawOptions,
     ShapeMaskEffectConfig, TransformInstance, UnsignedPhysicalRect,
 };
 use crate::scene_state::types::DrawTreeNode;
@@ -17,7 +17,14 @@ fn remove_effect(scene: &mut Scene<TestBackend>, node_id: usize, removal: Effect
     match removal {
         EffectRemoval::Direct => scene.remove_subtree_effect(node_id),
         EffectRemoval::Unload => scene.unload_effect(8),
-        EffectRemoval::Reload => scene.load_effect(8, &["replacement"]).unwrap(),
+        EffectRemoval::Reload => scene
+            .load_effect(
+                8,
+                &[EffectPass {
+                    source: "replacement",
+                }],
+            )
+            .unwrap(),
     }
 }
 

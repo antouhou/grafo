@@ -16,14 +16,14 @@ use grafo::lyon::math::Box2D;
 use grafo::lyon::path::{Path, PathEvent, Winding};
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
-    ColorInterpolation, ConicGradientDesc, ContentEffectConfig, DrawMode, Fill, GlyphContent,
-    Gradient, GradientCommonDesc, GradientStop, GradientStopOffset, GradientStopPositions,
-    GradientUnits, HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine,
-    PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene, Shape,
-    ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SpreadMode,
-    StrokeGeometryOptions, TextSource, TextureManager, TextureMipmapMode, TextureMipmaps,
-    TexturePixelFormat, TexturePixelLayout, TextureSampling, TextureStorageFormat,
-    TextureStreamError, TransformInstance,
+    ColorInterpolation, ConicGradientDesc, ContentEffectConfig, DrawMode, EffectPass, Fill,
+    GlyphContent, Gradient, GradientCommonDesc, GradientStop, GradientStopOffset,
+    GradientStopPositions, GradientUnits, HueInterpolationMethod, LineCap, LinearGradientDesc,
+    LinearGradientLine, PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding,
+    Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode,
+    ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource, TextureManager,
+    TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout, TextureSampling,
+    TextureStorageFormat, TextureStreamError, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -235,7 +235,12 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
     let options =
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
     scene
-        .load_effect(90_001, &[LEFT_CAPTURE_MARGIN_WGSL])
+        .load_effect(
+            90_001,
+            &[EffectPass {
+                source: LEFT_CAPTURE_MARGIN_WGSL,
+            }],
+        )
         .unwrap();
     scene
         .add_shape(
@@ -1335,10 +1340,20 @@ fn tile_69_gradient_automatic_stop_after_decreasing_stop(
 
 fn load_shared_resources(scene: &mut Scene) {
     scene
-        .load_effect(WAVE_DISTORTION_EFFECT_ID, &[WAVE_DISTORTION_WGSL])
+        .load_effect(
+            WAVE_DISTORTION_EFFECT_ID,
+            &[EffectPass {
+                source: WAVE_DISTORTION_WGSL,
+            }],
+        )
         .expect("Failed to compile wave distortion effect");
     scene
-        .load_effect(COLOR_CHANNEL_EFFECT_ID, &[ROTATE_COLOR_CHANNELS_WGSL])
+        .load_effect(
+            COLOR_CHANNEL_EFFECT_ID,
+            &[EffectPass {
+                source: ROTATE_COLOR_CHANNELS_WGSL,
+            }],
+        )
         .unwrap();
     let manager = scene.texture_manager();
     // Repeat a fragmented row to upload 2 MiB before the first render.
@@ -1423,18 +1438,48 @@ fn load_shared_resources(scene: &mut Scene) {
     });
 
     scene
-        .load_effect(BLUR_EFFECT_ID, &[HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL])
+        .load_effect(
+            BLUR_EFFECT_ID,
+            &[
+                EffectPass {
+                    source: HORIZONTAL_BLUR_WGSL,
+                },
+                EffectPass {
+                    source: VERTICAL_BLUR_WGSL,
+                },
+            ],
+        )
         .expect("Failed to compile blur effect");
     scene
-        .load_effect(PASSTHROUGH_EFFECT_ID, &[PASSTHROUGH_WGSL])
+        .load_effect(
+            PASSTHROUGH_EFFECT_ID,
+            &[EffectPass {
+                source: PASSTHROUGH_WGSL,
+            }],
+        )
         .expect("Failed to compile passthrough effect");
     scene
-        .load_effect(SHAPE_DROP_EFFECT_ID, &[SHAPE_DROP_WGSL])
+        .load_effect(
+            SHAPE_DROP_EFFECT_ID,
+            &[EffectPass {
+                source: SHAPE_DROP_WGSL,
+            }],
+        )
         .expect("Failed to compile cached shape mask effect");
     scene
         .load_effect(
             DROP_SHADOW_EFFECT_ID,
-            &[HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL, SHADOW_TINT_WGSL],
+            &[
+                EffectPass {
+                    source: HORIZONTAL_BLUR_WGSL,
+                },
+                EffectPass {
+                    source: VERTICAL_BLUR_WGSL,
+                },
+                EffectPass {
+                    source: SHADOW_TINT_WGSL,
+                },
+            ],
         )
         .expect("Failed to compile visual drop shadow effect");
 
@@ -5890,10 +5935,25 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
     let tint_effect_id = 72_001;
     let nested_effect_id = 72_002;
     scene
-        .load_effect(tint_effect_id, &[SHADOW_TINT_WGSL])
+        .load_effect(
+            tint_effect_id,
+            &[EffectPass {
+                source: SHADOW_TINT_WGSL,
+            }],
+        )
         .unwrap();
     scene
-        .load_effect(nested_effect_id, &[PASSTHROUGH_WGSL, PASSTHROUGH_WGSL])
+        .load_effect(
+            nested_effect_id,
+            &[
+                EffectPass {
+                    source: PASSTHROUGH_WGSL,
+                },
+                EffectPass {
+                    source: PASSTHROUGH_WGSL,
+                },
+            ],
+        )
         .unwrap();
 
     let outer = scene
@@ -6004,7 +6064,12 @@ fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> 
     let (origin_x, origin_y) = tile_origin(71);
     let effect_id = 73_001;
     scene
-        .load_effect(effect_id, &[PADDED_BACKDROP_SAMPLING_WGSL])
+        .load_effect(
+            effect_id,
+            &[EffectPass {
+                source: PADDED_BACKDROP_SAMPLING_WGSL,
+            }],
+        )
         .unwrap();
     let group_bounds = [
         (origin_x, origin_y + 4.0),
@@ -7166,13 +7231,33 @@ pub fn build_nested_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     scene
-        .load_effect(PASSTHROUGH_EFFECT_ID, &[PASSTHROUGH_WGSL])
+        .load_effect(
+            PASSTHROUGH_EFFECT_ID,
+            &[EffectPass {
+                source: PASSTHROUGH_WGSL,
+            }],
+        )
         .unwrap();
     scene
-        .load_effect(WAVE_DISTORTION_EFFECT_ID, &[WAVE_DISTORTION_WGSL])
+        .load_effect(
+            WAVE_DISTORTION_EFFECT_ID,
+            &[EffectPass {
+                source: WAVE_DISTORTION_WGSL,
+            }],
+        )
         .unwrap();
     scene
-        .load_effect(BLUR_EFFECT_ID, &[HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL])
+        .load_effect(
+            BLUR_EFFECT_ID,
+            &[
+                EffectPass {
+                    source: HORIZONTAL_BLUR_WGSL,
+                },
+                EffectPass {
+                    source: VERTICAL_BLUR_WGSL,
+                },
+            ],
+        )
         .unwrap();
     tile_83_nested_target_restoration(scene)
 }
@@ -8232,7 +8317,14 @@ fn clipped_gray_tile(
 ) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(tile_number);
     let (title, label) = if uses_backdrop {
-        scene.load_effect(90_011, &[CONSTANT_GRAY_WGSL]).unwrap();
+        scene
+            .load_effect(
+                90_011,
+                &[EffectPass {
+                    source: CONSTANT_GRAY_WGSL,
+                }],
+            )
+            .unwrap();
         ("FILTER CLIP", "t101_backdrop_clip_edge")
     } else {
         scene
@@ -8335,7 +8427,14 @@ fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y:
         )
         .unwrap();
     // Composite the cleared or translucent image over a visible checkerboard.
-    scene.load_effect(90_012, &[PASSTHROUGH_WGSL]).unwrap();
+    scene
+        .load_effect(
+            90_012,
+            &[EffectPass {
+                source: PASSTHROUGH_WGSL,
+            }],
+        )
+        .unwrap();
     scene
         .set_subtree_effect(layer, 90_012, &[], ContentEffectConfig::default())
         .unwrap();

@@ -3,7 +3,7 @@
 
 use futures::executor::block_on;
 use grafo::{
-    Color, ContentEffectConfig, Scene, SceneContext, Shape, ShapeDrawOptions, Surface,
+    Color, ContentEffectConfig, EffectPass, Scene, SceneContext, Shape, ShapeDrawOptions, Surface,
     SurfaceOptions,
 };
 use std::sync::Arc;
@@ -59,7 +59,12 @@ impl ApplicationHandler for App {
         "#;
 
         scene
-            .load_effect(OPACITY_EFFECT, &[opacity_wgsl])
+            .load_effect(
+                OPACITY_EFFECT,
+                &[EffectPass {
+                    source: opacity_wgsl,
+                }],
+            )
             .expect("Failed to compile opacity effect");
 
         self.window = Some(window);
