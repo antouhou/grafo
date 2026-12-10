@@ -30,7 +30,7 @@ mod content;
 /// WGSL fragment shader source for one pass of an effect.
 ///
 /// Passes run in order. The first pass receives the effect attachment's input;
-/// each later pass receives the preceding pass's output through `t_input`.
+/// each later pass receives the preceding pass's output through `t_input_0`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EffectPass<'source> {
     /// WGSL fragment shader with an `effect_main` entry point.

@@ -41,7 +41,7 @@ impl AppliedEffectOutput {
 pub(crate) struct EffectPassRunConfig<'a> {
     pub(crate) effect_id: u64,
     pub(crate) params: &'a [u8],
-    pub(crate) source_bind_group: &'a BindGroup,
+    pub(crate) source_texture: &'a mut PooledTexture,
     pub(crate) effect_sampler: &'a Sampler,
     pub(crate) composite_bind_group_layout: &'a BindGroupLayout,
     pub(crate) create_composite_bind_group: bool,
@@ -91,27 +91,29 @@ pub(crate) fn apply_effect_passes(
     };
 
     for (pass_index, effect_pass) in loaded_effect.passes.iter().enumerate() {
-        let (input_bind_group, output_view) = if pass_index == 0 {
-            (config.source_bind_group, &effect_texture_a.color_view)
+        let (input_texture, output_view) = if pass_index == 0 {
+            (&mut *config.source_texture, &effect_texture_a.color_view)
         } else if pass_index % 2 == 0 {
             (
-                effect_texture_b.as_mut().unwrap().input_bind_group(
-                    device,
-                    registry.input_bind_group_layout(),
-                    config.effect_sampler,
-                ),
+                effect_texture_b
+                    .as_mut()
+                    .expect("multiple passes allocate a second texture"),
                 &effect_texture_a.color_view,
             )
         } else {
             (
-                effect_texture_a.input_bind_group(
-                    device,
-                    registry.input_bind_group_layout(),
-                    config.effect_sampler,
-                ),
-                &effect_texture_b.as_ref().unwrap().color_view,
+                &mut effect_texture_a,
+                &effect_texture_b
+                    .as_ref()
+                    .expect("multiple passes allocate a second texture")
+                    .color_view,
             )
         };
+        let input_bind_group = input_texture.input_bind_group(
+            device,
+            &effect_pass.input_bind_group_layout,
+            config.effect_sampler,
+        );
 
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some(config.label),

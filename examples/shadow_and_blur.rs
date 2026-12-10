@@ -62,8 +62,8 @@ fn sd_rounded_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
 
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let original = textureSample(t_input, s_input, uv);
-    let pixel_pos = uv * vec2<f32>(textureDimensions(t_input));
+    let original = textureSample(t_input_0, s_input, uv);
+    let pixel_pos = uv * vec2<f32>(textureDimensions(t_input_0));
     let center = (params.box_min + params.box_max) * 0.5 + params.offset;
     let half = (params.box_max - params.box_min) * 0.5;
     let sigma = max(params.sigma, 0.0001);

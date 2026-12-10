@@ -74,10 +74,6 @@ impl EffectRegistry {
         self.loaded[&effect_id].passes.len()
     }
 
-    pub(crate) fn input_bind_group_layout(&self) -> &BindGroupLayout {
-        &self.input_bind_group_layout
-    }
-
     pub(crate) fn validate_params(
         &self,
         effect_id: u64,

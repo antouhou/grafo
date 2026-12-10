@@ -111,7 +111,7 @@ struct Params {
 
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let texture_size = vec2<f32>(textureDimensions(t_input));
+    let texture_size = vec2<f32>(textureDimensions(t_input_0));
     let sigma = max(params.sigma, 0.0001);
     let radius = min(i32(ceil(sigma * 3.0)), 48);
     let source_uv = uv - params.offset / texture_size;
@@ -120,7 +120,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     for (var x = -radius; x <= radius; x++) {
         let weight = exp(-f32(x * x) / (2.0 * sigma * sigma));
         let sample_uv = source_uv + vec2<f32>(f32(x), 0.0) / texture_size;
-        coverage += textureSample(t_input, s_input, sample_uv).a * weight;
+        coverage += textureSample(t_input_0, s_input, sample_uv).a * weight;
         total_weight += weight;
     }
     // Pass only the horizontally blurred coverage forward; the color is applied in pass 2.
@@ -139,7 +139,7 @@ struct Params {
 
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let texture_size = vec2<f32>(textureDimensions(t_input));
+    let texture_size = vec2<f32>(textureDimensions(t_input_0));
     let sigma = max(params.sigma, 0.0001);
     let radius = min(i32(ceil(sigma * 3.0)), 48);
     var coverage = 0.0;
@@ -147,7 +147,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     for (var y = -radius; y <= radius; y++) {
         let weight = exp(-f32(y * y) / (2.0 * sigma * sigma));
         let sample_uv = uv + vec2<f32>(0.0, f32(y)) / texture_size;
-        coverage += textureSample(t_input, s_input, sample_uv).a * weight;
+        coverage += textureSample(t_input_0, s_input, sample_uv).a * weight;
         total_weight += weight;
     }
     return params.shadow_color * (coverage / max(total_weight, 0.0001));
