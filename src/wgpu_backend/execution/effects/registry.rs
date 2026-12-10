@@ -1,5 +1,6 @@
 use super::bindings::create_effect_input_bind_group_layout;
 use super::shaders::{compile_effect, LoadedEffect};
+use crate::core::EffectPass;
 use crate::wgpu_backend::errors::EffectResourceError;
 use ahash::{HashMap, HashMapExt};
 use naga::valid::{Capabilities, ValidationFlags, Validator};
@@ -32,21 +33,21 @@ impl EffectRegistry {
         device: &Device,
         format: TextureFormat,
         effect_id: u64,
-        pass_sources: &[&str],
+        passes: &[EffectPass<'_>],
     ) -> Result<bool, EffectResourceError> {
         if self.loaded.get(&effect_id).is_some_and(|effect| {
-            effect.pass_sources.len() == pass_sources.len()
+            effect.pass_sources.len() == passes.len()
                 && effect
                     .pass_sources
                     .iter()
-                    .zip(pass_sources)
-                    .all(|(stored, requested)| stored.as_ref() == *requested)
+                    .zip(passes)
+                    .all(|(stored, requested)| stored.as_ref() == requested.source)
         }) {
             return Ok(false);
         }
         let effect = compile_effect(
             device,
-            pass_sources,
+            passes,
             format,
             &self.input_bind_group_layout,
             &mut self.validator,

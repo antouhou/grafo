@@ -2,7 +2,7 @@ use super::texture_manager::WgpuTextureManager;
 use super::{WgpuBackend, WgpuBackendError, WgpuSurfaceState};
 use crate::commands::{RenderCommand, ShapeDrawId};
 use crate::core::shape::ShapeInstance;
-use crate::core::Viewport;
+use crate::core::{EffectPass, Viewport};
 use crate::render_backend::render_target::{PixelFormat, RenderTarget};
 use crate::render_backend::RenderBackend;
 use crate::UnsignedPhysicalRect;
@@ -73,9 +73,13 @@ impl RenderBackend for WgpuBackend {
         self.viewport
     }
 
-    fn load_effect(&mut self, effect_id: u64, pass_sources: &[&str]) -> Result<bool, Self::Error> {
+    fn load_effect(
+        &mut self,
+        effect_id: u64,
+        passes: &[EffectPass<'_>],
+    ) -> Result<bool, Self::Error> {
         self.effect_registry
-            .load(&self.device, self.render_format, effect_id, pass_sources)
+            .load(&self.device, self.render_format, effect_id, passes)
             .map_err(WgpuBackendError::Effect)
     }
 

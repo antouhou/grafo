@@ -4,7 +4,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BorderRadii, Color, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SurfaceOptions,
+    BorderRadii, Color, EffectPass, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    SurfaceOptions,
 };
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -185,7 +186,14 @@ impl ApplicationHandler for App {
         scene
             .load_effect(
                 BOX_SHADOW_EFFECT,
-                &[BOX_SHADOW_HORIZONTAL_WGSL, BOX_SHADOW_VERTICAL_WGSL],
+                &[
+                    EffectPass {
+                        source: BOX_SHADOW_HORIZONTAL_WGSL,
+                    },
+                    EffectPass {
+                        source: BOX_SHADOW_VERTICAL_WGSL,
+                    },
+                ],
             )
             .expect("Failed to compile box shadow effect");
 

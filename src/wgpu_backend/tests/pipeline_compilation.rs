@@ -1,6 +1,6 @@
 use crate::commands::TexturePlacement;
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
-use crate::core::BlendMode;
+use crate::core::{BlendMode, EffectPass};
 use crate::render_backend::render_target::{
     CompressionCurve, SurfaceColorSpace, SurfaceFormat, TextureFormat as SurfaceTextureFormat,
 };
@@ -324,7 +324,14 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
     for format in [TextureFormat::Bgra8UnormSrgb, TextureFormat::Rgba16Float] {
         let scope = device.push_error_scope(ErrorFilter::Validation);
         registry
-            .load(device, format, 0, &[PASSTHROUGH_FRAGMENT])
+            .load(
+                device,
+                format,
+                0,
+                &[EffectPass {
+                    source: PASSTHROUGH_FRAGMENT,
+                }],
+            )
             .unwrap();
         registry.recreate_pipelines(device, format);
         collect_validation_error(scope, &format!("effect pipelines {format:?}"), failures);

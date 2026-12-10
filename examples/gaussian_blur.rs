@@ -3,7 +3,7 @@
 
 use futures::executor::block_on;
 use grafo::{
-    Color, ContentEffectConfig, Scene, SceneContext, Shape, ShapeDrawOptions, Surface,
+    Color, ContentEffectConfig, EffectPass, Scene, SceneContext, Shape, ShapeDrawOptions, Surface,
     SurfaceOptions,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
@@ -47,7 +47,17 @@ impl ApplicationHandler for App {
             Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");
 
         scene
-            .load_effect(BLUR_EFFECT, &[HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL])
+            .load_effect(
+                BLUR_EFFECT,
+                &[
+                    EffectPass {
+                        source: HORIZONTAL_BLUR_WGSL,
+                    },
+                    EffectPass {
+                        source: VERTICAL_BLUR_WGSL,
+                    },
+                ],
+            )
             .expect("Failed to compile blur effect");
 
         self.window = Some(window);

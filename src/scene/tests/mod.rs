@@ -3,8 +3,8 @@ use crate::commands::{
     ClipDraw, ClipGeometry, RenderCommand, RenderOperation, ShapeDrawId, Target,
 };
 use crate::core::{
-    Color, ContentEffectConfig, Shape, ShapeDrawOptions, ShapeInstance, ShapeMaskEffectConfig,
-    UnsignedPhysicalRect, Viewport,
+    Color, ContentEffectConfig, EffectPass, Shape, ShapeDrawOptions, ShapeInstance,
+    ShapeMaskEffectConfig, UnsignedPhysicalRect, Viewport,
 };
 use crate::render_backend::render_target::{
     PixelFormat, PixelLayout, Pixmap, PixmapMut, RenderTarget, RenderTargetError, Surface,
@@ -251,7 +251,7 @@ impl RenderBackend for TestBackend {
         }
     }
 
-    fn load_effect(&mut self, _: u64, _: &[&str]) -> Result<bool, TestBackendError> {
+    fn load_effect(&mut self, _: u64, _: &[EffectPass<'_>]) -> Result<bool, TestBackendError> {
         Ok(true)
     }
 
@@ -386,8 +386,22 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
         )
         .unwrap();
     if with_effects {
-        scene.load_effect(7, &["shape mask effect"]).unwrap();
-        scene.load_effect(8, &["content effect"]).unwrap();
+        scene
+            .load_effect(
+                7,
+                &[EffectPass {
+                    source: "shape mask effect",
+                }],
+            )
+            .unwrap();
+        scene
+            .load_effect(
+                8,
+                &[EffectPass {
+                    source: "content effect",
+                }],
+            )
+            .unwrap();
         scene
             .set_subtree_effect(id, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
             .unwrap();

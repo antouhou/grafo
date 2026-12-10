@@ -1,7 +1,8 @@
 use super::super::{Scene, TestBackend, TestSurface};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, Shape, ShapeDrawOptions, UnsignedPhysicalRect,
+    BackdropCaptureArea, BackdropEffectConfig, EffectPass, Shape, ShapeDrawOptions,
+    UnsignedPhysicalRect,
 };
 use crate::render_backend::render_target::Surface;
 use crate::scene_state::SceneStateContext;
@@ -185,7 +186,14 @@ fn removed_backdrops_do_not_leave_dependencies_when_node_ids_are_reused() {
         .set_backdrop_effect(node, 7, &[1, 2, 3, 4], oversized)
         .unwrap();
     scene.render(&mut surface).unwrap();
-    scene.load_effect(7, &["changed shader"]).unwrap();
+    scene
+        .load_effect(
+            7,
+            &[EffectPass {
+                source: "changed shader",
+            }],
+        )
+        .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((512, 8), (536, 32)));
 

@@ -3,8 +3,8 @@ use crate::commands::RenderOperation;
 use crate::core::effect::{ContentEffectConfig, ShapeMaskEffectBounds};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropEffectConfig, Color, MathRect, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
-    UnsignedPhysicalRect,
+    BackdropEffectConfig, Color, EffectPass, MathRect, Shape, ShapeDrawOptions,
+    ShapeMaskEffectConfig, UnsignedPhysicalRect,
 };
 use crate::scene::Scene;
 use crate::scene_state::effects::ShapeMaskEffectInstance;
@@ -125,7 +125,14 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
             ShapeDrawOptions::new().color(Color::WHITE),
         )
         .unwrap();
-    scene.load_effect(7, &["shape mask effect"]).unwrap();
+    scene
+        .load_effect(
+            7,
+            &[EffectPass {
+                source: "shape mask effect",
+            }],
+        )
+        .unwrap();
     scene.render(&mut surface).unwrap();
     let unrepresentable = ShapeMaskEffectConfig::new().outset(f32::MAX);
     assert!(scene
@@ -219,7 +226,14 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
         if unload {
             scene.unload_effect(7);
         } else {
-            scene.load_effect(7, &["replacement shader"]).unwrap();
+            scene
+                .load_effect(
+                    7,
+                    &[EffectPass {
+                        source: "replacement shader",
+                    }],
+                )
+                .unwrap();
         }
         scene.render(&mut surface).unwrap();
         assert_eq!(scene.backend.root_scissor, Some(large));
@@ -374,7 +388,14 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
             .unwrap();
         scene.render(&mut surface).unwrap();
         assert_eq!(scene.backend.root_scissor, Some(smaller_bounds));
-        scene.load_effect(7, &["replacement shader"]).unwrap();
+        scene
+            .load_effect(
+                7,
+                &[EffectPass {
+                    source: "replacement shader",
+                }],
+            )
+            .unwrap();
         scene.render(&mut surface).unwrap();
         assert_eq!(scene.backend.root_scissor, Some(smaller_bounds));
         scene

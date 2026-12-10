@@ -6,7 +6,7 @@ use crate::core::effect::{
 use crate::core::shape::{Shape, ShapeDrawOptions};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    GroupDrawCommandOptions, TextSource, TextureSamplingError, UnsignedPhysicalRect,
+    EffectPass, GroupDrawCommandOptions, TextSource, TextureSamplingError, UnsignedPhysicalRect,
 };
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
@@ -450,15 +450,16 @@ impl<B: RenderBackend> Scene<B> {
         ));
     }
 
-    /// Loads shader passes. Changed sources detach old instances and invalidate cached results.
+    /// Loads effect passes in order.
+    /// Changed sources detach old instances and invalidate cached results.
     pub fn load_effect(
         &mut self,
         effect_id: u64,
-        pass_sources: &[&str],
+        passes: &[EffectPass<'_>],
     ) -> Result<(), EffectError<B::Error>> {
         if self
             .backend
-            .load_effect(effect_id, pass_sources)
+            .load_effect(effect_id, passes)
             .map_err(EffectError::Backend)?
         {
             self.remove_effect_attachments(effect_id);

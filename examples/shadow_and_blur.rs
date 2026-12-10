@@ -3,8 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BackdropEffectConfig, BorderRadii, Color, ContentEffectConfig, Scene, SceneContext, Shape,
-    ShapeDrawOptions, Surface, SurfaceOptions,
+    BackdropEffectConfig, BorderRadii, Color, ContentEffectConfig, EffectPass, Scene, SceneContext,
+    Shape, ShapeDrawOptions, Surface, SurfaceOptions,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -115,10 +115,25 @@ impl ApplicationHandler for App {
             Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");
 
         scene
-            .load_effect(BOX_SHADOW_EFFECT, &[BOX_SHADOW_WGSL])
+            .load_effect(
+                BOX_SHADOW_EFFECT,
+                &[EffectPass {
+                    source: BOX_SHADOW_WGSL,
+                }],
+            )
             .expect("Failed to compile box shadow effect");
         scene
-            .load_effect(BLUR_EFFECT, &[HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL])
+            .load_effect(
+                BLUR_EFFECT,
+                &[
+                    EffectPass {
+                        source: HORIZONTAL_BLUR_WGSL,
+                    },
+                    EffectPass {
+                        source: VERTICAL_BLUR_WGSL,
+                    },
+                ],
+            )
             .expect("Failed to compile blur effect");
 
         self.window = Some(window);

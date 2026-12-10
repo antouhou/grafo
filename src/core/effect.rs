@@ -27,6 +27,16 @@ use thiserror::Error;
 pub(crate) mod backdrops;
 mod content;
 
+/// WGSL fragment shader source for one pass of an effect.
+///
+/// Passes run in order. The first pass receives the effect attachment's input;
+/// each later pass receives the preceding pass's output through `t_input`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EffectPass<'source> {
+    /// WGSL fragment shader with an `effect_main` entry point.
+    pub source: &'source str,
+}
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub(crate) enum TextureSizeError {
     #[error("Texture dimensions exceed the supported maximum")]
