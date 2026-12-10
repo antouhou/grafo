@@ -226,10 +226,10 @@ fn srgb_to_hwb_interpolation(red: f64, green: f64, blue: f64) -> (Option<f64>, f
 /// ```
 /// `Color` stores HDR values in extended sRGB. Implement [`From`] for your
 /// own type to supply its conversion to encoded extended sRGB with straight alpha.
-/// Shape, group, and gradient stop color builders accept these types through `Into<Color>`.
+/// Shape and gradient stop color builders accept these types through `Into<Color>`.
 ///
 /// ```
-/// use grafo::{Color, GradientStop, GroupDrawCommandOptions, ShapeDrawOptions};
+/// use grafo::{Color, GradientStop, ShapeDrawOptions};
 ///
 /// struct LinearRgb([f32; 3]);
 ///
@@ -242,7 +242,6 @@ fn srgb_to_hwb_interpolation(red: f64, green: f64, blue: f64) -> (Option<f64>, f
 ///
 /// # fn main() {
 /// let shape_options = ShapeDrawOptions::new().color(LinearRgb([0.5, 0.25, 1.5]));
-/// let group_options = GroupDrawCommandOptions::new().color(LinearRgb([0.1, 0.2, 0.3]));
 /// let stop = GradientStop::auto(LinearRgb([0.25, 0.5, 1.0]));
 /// # }
 /// ```

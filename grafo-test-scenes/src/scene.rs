@@ -162,24 +162,15 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     let second_positions = [(10.0, 46.0), (30.0, 46.0), (58.0, 46.0)];
-    let group = scene.add_group(Some(parent), Default::default()).unwrap();
-    scene
-        .set_backdrop_effect(
-            group,
-            COLOR_CHANNEL_EFFECT_ID,
-            &[],
-            BackdropEffectConfig::default(),
-        )
-        .unwrap();
     let container = scene
         .add_shape(
             Shape::rect([(6.0, 42.0), (65.0, 71.0)]),
-            Some(group),
+            Some(parent),
             None,
             ShapeDrawOptions::new().transform(transform),
         )
         .unwrap();
-    scene
+    let text = scene
         .add_text(
             RepeatedOutline {
                 key: "visual-regression-ring",
@@ -188,6 +179,14 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
             },
             Some(container),
             ShapeDrawOptions::new().transform(transform),
+        )
+        .unwrap();
+    scene
+        .set_backdrop_effect(
+            text,
+            COLOR_CHANNEL_EFFECT_ID,
+            &[],
+            BackdropEffectConfig::default(),
         )
         .unwrap();
     scene
@@ -254,11 +253,10 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
             options.clone().clips_children(false),
         )
         .unwrap();
-    let children = scene.add_group(Some(group), Default::default()).unwrap();
     scene
         .add_shape(
             Shape::rect([(20.0, 8.0), (32.0, 32.0)]),
-            Some(children),
+            Some(group),
             None,
             options.clone().color(Color::rgb(255, 0, 0)),
         )
@@ -266,7 +264,7 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
     let panel = scene
         .add_shape(
             Shape::rect([(32.0, 8.0), (64.0, 32.0)]),
-            Some(children),
+            Some(group),
             None,
             options.clone(),
         )
@@ -307,11 +305,10 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
         },
     })
     .unwrap();
-    let children = scene.add_group(Some(parent), Default::default()).unwrap();
     let inner = scene
         .add_shape(
             Shape::rounded_rect([(12.0, 48.0), (68.0, 70.0)], BorderRadii::new(4.0)),
-            Some(children),
+            Some(parent),
             None,
             options.fill(Fill::Gradient(gradient)),
         )
@@ -9072,7 +9069,6 @@ fn hdr_blend_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
 pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     let mut expectations: Vec<PixelExpectation> = Vec::new();
 
-    scene.add_group(None, Default::default()).unwrap();
     let canvas_root = Shape::rect([(0.0, 0.0), (CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32)]);
     scene
         .add_shape(

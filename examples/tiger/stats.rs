@@ -114,18 +114,18 @@ impl StatsOverlay {
         let panel_height = self.text.lines().count() as f32 * 20.0 + 18.0;
         let left = (viewport.0 as f32 - panel_width - 16.0).floor().max(8.0);
         let top = (viewport.1 as f32 - panel_height - 16.0).floor().max(8.0);
-        let group = scene.add_group(None, Default::default())?;
-        self.node_id = Some(group);
-        scene.add_cached_shape(
+        let panel = scene.add_cached_shape(
             PANEL_CACHE_KEY,
-            Some(group),
+            None,
             ShapeDrawOptions::new()
                 .color(Color::rgba(20, 25, 32, 240))
+                .clips_children(false)
                 .transform(
                     TransformInstance::scale(panel_width, panel_height)
                         .then(&TransformInstance::translation(left, top)),
                 ),
         )?;
+        self.node_id = Some(panel);
         for (row, line) in self.text.lines().enumerate() {
             for (column, character) in line.bytes().enumerate() {
                 if character == b' ' {
@@ -133,7 +133,7 @@ impl StatsOverlay {
                 }
                 scene.add_cached_shape(
                     FONT_CACHE_START + u64::from(character),
-                    Some(group),
+                    Some(panel),
                     ShapeDrawOptions::new()
                         .color(Color::rgb(235, 240, 245))
                         .transform(TransformInstance::scale(2.0, 2.0).then(
