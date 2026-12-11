@@ -1,6 +1,6 @@
 use crate::commands::TexturePlacement;
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
-use crate::core::{BlendMode, EffectPass};
+use crate::core::{BlendMode, EffectInput, EffectInputSource, EffectPass};
 use crate::render_backend::render_target::{
     CompressionCurve, SurfaceColorSpace, SurfaceFormat, TextureFormat as SurfaceTextureFormat,
 };
@@ -25,6 +25,22 @@ use wgpu::{
     DownlevelFlags, ErrorFilter, ErrorScopeGuard, Instance, InstanceDescriptor, Limits,
     NoopBackendOptions, TextureFormat,
 };
+
+/// A procedural pass with no texture inputs.
+const PROCEDURAL_FRAGMENT: &str = r#"
+@fragment
+fn effect_main() -> @location(0) vec4<f32> {
+    return vec4<f32>(0.0, 0.0, 1.0, 1.0);
+}
+"#;
+
+const MULTI_INPUT_FRAGMENT: &str = r#"
+@fragment
+fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+    return (textureSample(image, s_input, uv) + textureSample(tint, s_input, uv)
+        + textureSample(combined, s_input, uv) + textureSample(repeated, s_input, uv)) / 4.0;
+}
+"#;
 
 const PASSTHROUGH_FRAGMENT: &str = r#"
 @fragment
@@ -330,7 +346,45 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
                 0,
                 &[EffectPass {
                     source: PASSTHROUGH_FRAGMENT,
+                    inputs: &[EffectInput {
+                        name: "t_input_0",
+                        source: EffectInputSource::Source,
+                    }],
                 }],
+            )
+            .unwrap();
+        registry
+            .load(
+                device,
+                format,
+                1,
+                &[
+                    EffectPass {
+                        source: PROCEDURAL_FRAGMENT,
+                        inputs: &[],
+                    },
+                    EffectPass {
+                        source: MULTI_INPUT_FRAGMENT,
+                        inputs: &[
+                            EffectInput {
+                                name: "image",
+                                source: EffectInputSource::Source,
+                            },
+                            EffectInput {
+                                name: "tint",
+                                source: EffectInputSource::PassOutput(0),
+                            },
+                            EffectInput {
+                                name: "combined",
+                                source: EffectInputSource::PassOutput(0),
+                            },
+                            EffectInput {
+                                name: "repeated",
+                                source: EffectInputSource::PassOutput(0),
+                            },
+                        ],
+                    },
+                ],
             )
             .unwrap();
         registry.recreate_pipelines(device, format);

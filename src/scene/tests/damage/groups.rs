@@ -1,8 +1,8 @@
 use super::super::{Scene, TestBackend, TestSurface};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectPass, Shape,
-    ShapeDrawOptions, ShapeMaskEffectConfig, UnsignedPhysicalRect,
+    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectInput, EffectInputSource,
+    EffectPass, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, UnsignedPhysicalRect,
 };
 use crate::render_backend::render_target::Surface;
 use crate::scene_state::SceneStateContext;
@@ -245,6 +245,10 @@ fn group_shader_removal_damages_the_previous_output() {
                     8,
                     &[EffectPass {
                         source: "changed group shader",
+                        inputs: &[EffectInput {
+                            name: "t_input_0",
+                            source: EffectInputSource::Source,
+                        }],
                     }],
                 )
                 .unwrap();

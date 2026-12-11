@@ -50,6 +50,6 @@ pub(in crate::wgpu_backend::execution) fn execute_effect(
             label: "planned_effect",
         },
     );
-    let (texture, _) = output.into_final_output(&mut textures.work_textures);
+    let (texture, _) = output.into_final_output();
     textures.insert_planned(command.output, texture);
 }

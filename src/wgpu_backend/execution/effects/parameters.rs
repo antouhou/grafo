@@ -1,5 +1,7 @@
 use super::bindings::{create_backdrop_layer_composite_bind_group, create_params_bind_group};
 use super::input_bindings::EffectInputBindings;
+use super::pass_textures::EffectPassTextures;
+use super::PooledTexture;
 use crate::core::slot_pool::SlotPool;
 use crate::wgpu_backend::execution::shapes::coverage::{
     CoverageBuffers, CoverageBuilder, CoverageGeometry,
@@ -173,6 +175,7 @@ impl BackdropCompositePool {
 #[derive(Default)]
 pub(crate) struct EffectExecutionResources {
     pub(super) input_bindings: EffectInputBindings,
+    pub(super) pass_textures: EffectPassTextures,
     pub(crate) coverage_builder: CoverageBuilder,
     pub(crate) coverage_geometry: CoverageGeometry,
     pub(crate) coverage_indices: Vec<u32>,
@@ -192,8 +195,9 @@ impl EffectExecutionResources {
         self.mask_coverage_buffers.reset();
     }
 
-    pub(crate) fn finish_render(&mut self) {
+    pub(crate) fn finish_render(&mut self, textures_to_recycle: &mut Vec<PooledTexture>) {
         self.input_bindings.finish_render();
+        self.pass_textures.recycle_submitted(textures_to_recycle);
         self.parameters.finish_render();
         self.backdrop_composites.slots.truncate_unused();
         self.mask_coverage_buffers.truncate_unused();

@@ -1,0 +1,87 @@
+use super::EffectPassTextures;
+use crate::core::EffectInputSource;
+use crate::wgpu_backend::execution::effects::OffscreenTexturePool;
+use pollster::block_on;
+use wgpu::{
+    BackendOptions, Backends, Device, DeviceDescriptor, Instance, InstanceDescriptor,
+    NoopBackendOptions, RequestAdapterOptions, TextureFormat,
+};
+
+fn device() -> Device {
+    let instance = Instance::new(InstanceDescriptor {
+        backends: Backends::NOOP,
+        backend_options: BackendOptions {
+            noop: NoopBackendOptions::enabled(),
+            ..Default::default()
+        },
+        ..InstanceDescriptor::new_without_display_handle()
+    });
+    let adapter = block_on(instance.request_adapter(&RequestAdapterOptions::default())).unwrap();
+    block_on(adapter.request_device(&DeviceDescriptor::default()))
+        .unwrap()
+        .0
+}
+
+#[test]
+fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation() {
+    let device = device();
+    let mut pool = OffscreenTexturePool::new();
+    let original = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
+    let mut textures = EffectPassTextures::default();
+    textures.begin(5);
+    let first = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
+    let first_id = first.texture_id;
+    textures.store(0, first);
+    let second = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
+    let second_id = second.texture_id;
+    textures.store(1, second);
+    let unused = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
+    let unused_id = unused.texture_id;
+    textures.store(2, unused);
+    textures.release(&[2]);
+    let output = textures.take_reusable().unwrap();
+    assert_eq!(output.texture_id, unused_id);
+    assert_eq!(
+        textures
+            .input(EffectInputSource::Source, &original)
+            .texture_id,
+        original.texture_id
+    );
+    assert_eq!(
+        textures
+            .input(EffectInputSource::PassOutput(0), &original)
+            .texture_id,
+        first_id
+    );
+    assert_eq!(
+        textures
+            .input(EffectInputSource::PassOutput(1), &original)
+            .texture_id,
+        second_id
+    );
+    textures.store(3, output);
+    textures.release(&[0, 1]);
+    let output = textures.take_reusable().unwrap();
+    assert_ne!(output.texture_id, unused_id);
+    textures.store(4, output);
+    textures.release(&[3]);
+    let result = textures.finish();
+    assert_eq!(textures.retained.len(), 2);
+    assert!(textures
+        .retained
+        .iter()
+        .all(|texture| texture.texture_id != result.texture_id));
+
+    textures.begin(1);
+    assert!(textures.take_reusable().is_none());
+    let next_output = pool.acquire_color_only(&device, 8, 8, TextureFormat::Rgba8Unorm, 1);
+    textures.store(0, next_output);
+    let next_result = textures.finish();
+    let mut submitted = Vec::new();
+    textures.recycle_submitted(&mut submitted);
+    assert_eq!(submitted.len(), 2);
+    assert!(submitted
+        .iter()
+        .all(|texture| texture.texture_id != next_result.texture_id));
+    assert!(textures.retained.is_empty());
+}

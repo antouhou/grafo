@@ -4,9 +4,9 @@ use super::{
 };
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectPass, LineJoin, Shape,
-    ShapeDrawOptions, ShapeMaskEffectConfig, StrokeGeometryError, StrokeGeometryOptions,
-    UnsignedPhysicalRect,
+    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectInput, EffectInputSource,
+    EffectPass, LineJoin, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, StrokeGeometryError,
+    StrokeGeometryOptions, UnsignedPhysicalRect,
 };
 use crate::scene_state::effects::EffectConfig;
 use crate::scene_state::types::DrawTreeNode;
@@ -573,7 +573,16 @@ fn clip_damage_is_bounded_and_deferred_before_backdrop_expansion_and_planning() 
     assert_eq!(scene.backend.root_scissor, rect((8, 8), (18, 18)));
 
     scene
-        .load_effect(7, &[EffectPass { source: "backdrop" }])
+        .load_effect(
+            7,
+            &[EffectPass {
+                source: "backdrop",
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
+            }],
+        )
         .unwrap();
     let backdrop = shape(&mut scene, [(2.0, 20.0), (4.0, 24.0)], 0);
     scene

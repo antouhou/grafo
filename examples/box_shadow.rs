@@ -4,8 +4,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BorderRadii, Color, EffectPass, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
-    SurfaceOptions,
+    BorderRadii, Color, EffectInput, EffectInputSource, EffectPass, Scene, Shape, ShapeDrawOptions,
+    ShapeMaskEffectConfig, SurfaceOptions,
 };
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -189,9 +189,17 @@ impl ApplicationHandler for App {
                 &[
                     EffectPass {
                         source: BOX_SHADOW_HORIZONTAL_WGSL,
+                        inputs: &[EffectInput {
+                            name: "t_input_0",
+                            source: EffectInputSource::Source,
+                        }],
                     },
                     EffectPass {
                         source: BOX_SHADOW_VERTICAL_WGSL,
+                        inputs: &[EffectInput {
+                            name: "t_input_0",
+                            source: EffectInputSource::PassOutput(0),
+                        }],
                     },
                 ],
             )

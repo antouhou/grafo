@@ -3,8 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    Color, ContentEffectConfig, EffectPass, Scene, SceneContext, Shape, ShapeDrawOptions, Surface,
-    SurfaceOptions,
+    Color, ContentEffectConfig, EffectInput, EffectInputSource, EffectPass, Scene, SceneContext,
+    Shape, ShapeDrawOptions, Surface, SurfaceOptions,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -52,9 +52,17 @@ impl ApplicationHandler for App {
                 &[
                     EffectPass {
                         source: HORIZONTAL_BLUR_WGSL,
+                        inputs: &[EffectInput {
+                            name: "t_input_0",
+                            source: EffectInputSource::Source,
+                        }],
                     },
                     EffectPass {
                         source: VERTICAL_BLUR_WGSL,
+                        inputs: &[EffectInput {
+                            name: "t_input_0",
+                            source: EffectInputSource::PassOutput(0),
+                        }],
                     },
                 ],
             )

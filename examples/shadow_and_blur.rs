@@ -3,8 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BackdropEffectConfig, BorderRadii, Color, ContentEffectConfig, EffectPass, Scene, SceneContext,
-    Shape, ShapeDrawOptions, Surface, SurfaceOptions,
+    BackdropEffectConfig, BorderRadii, Color, ContentEffectConfig, EffectInput, EffectInputSource,
+    EffectPass, Scene, SceneContext, Shape, ShapeDrawOptions, Surface, SurfaceOptions,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -119,6 +119,10 @@ impl ApplicationHandler for App {
                 BOX_SHADOW_EFFECT,
                 &[EffectPass {
                     source: BOX_SHADOW_WGSL,
+                    inputs: &[EffectInput {
+                        name: "t_input_0",
+                        source: EffectInputSource::Source,
+                    }],
                 }],
             )
             .expect("Failed to compile box shadow effect");
@@ -128,9 +132,17 @@ impl ApplicationHandler for App {
                 &[
                     EffectPass {
                         source: HORIZONTAL_BLUR_WGSL,
+                        inputs: &[EffectInput {
+                            name: "t_input_0",
+                            source: EffectInputSource::Source,
+                        }],
                     },
                     EffectPass {
                         source: VERTICAL_BLUR_WGSL,
+                        inputs: &[EffectInput {
+                            name: "t_input_0",
+                            source: EffectInputSource::PassOutput(0),
+                        }],
                     },
                 ],
             )

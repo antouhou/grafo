@@ -4,12 +4,12 @@
 use futures::executor::block_on;
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
-    ColorInterpolation, ContentEffectConfig, DrawCommandError, EffectError, EffectPass,
-    EffectResourceError, Fill, Gradient, GradientStop, GradientStopOffset, LinearGradientDesc,
-    LinearGradientLine, PixelFormat, PixelLayout, Pixmap, PixmapMut, Scene, SceneContext,
-    SceneCreationError, SceneError, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
-    ShapeTextureFitMode, ShapeTextureOptions, TextureManager, TextureMipmaps, TexturePixels,
-    TransformInstance, WgpuBackendError,
+    ColorInterpolation, ContentEffectConfig, DrawCommandError, EffectError, EffectInput,
+    EffectInputSource, EffectPass, EffectResourceError, Fill, Gradient, GradientStop,
+    GradientStopOffset, LinearGradientDesc, LinearGradientLine, PixelFormat, PixelLayout, Pixmap,
+    PixmapMut, Scene, SceneContext, SceneCreationError, SceneError, Shape, ShapeDrawOptions,
+    ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, TextureManager,
+    TextureMipmaps, TexturePixels, TransformInstance, WgpuBackendError,
 };
 use grafo_test_scenes::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
 use grafo_test_scenes::{
@@ -300,6 +300,10 @@ fn projected_rect_addition_and_removal_update_retained_pixels() {
             9_301,
             &[EffectPass {
                 source: CACHED_SHAPE_MASK_EFFECT_RED_MASK,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -399,6 +403,10 @@ fn rejected_rasterization_changes_preserve_shape_mask_effect_pixels() {
             9_302,
             &[EffectPass {
                 source: CONSTANT_BLUE_SHAPE_MASK_EFFECT,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -452,6 +460,10 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
             9_101,
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .expect("to load the MSAA shape mask effect");
@@ -460,6 +472,10 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
             9_102,
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .expect("to load the MSAA backdrop effect");
@@ -532,7 +548,16 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
         "@fragment fn effect_main() -> @location(0) vec4<f32> { return vec3<f32>(1.0); }",
     ] {
         assert!(matches!(
-            scene.load_effect(9_201, &[EffectPass { source }]),
+            scene.load_effect(
+                9_201,
+                &[EffectPass {
+                    source,
+                    inputs: &[EffectInput {
+                        name: "t_input_0",
+                        source: EffectInputSource::Source
+                    }],
+                }]
+            ),
             Err(EffectError::Backend(WgpuBackendError::Effect(
                 EffectResourceError::InvalidShader { pass_index: 0, .. }
             )))
@@ -543,6 +568,10 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
             9_201,
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -568,9 +597,19 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
                 9_201,
                 &[
                     EffectPass {
-                        source: PASSTHROUGH_WGSL
+                        source: PASSTHROUGH_WGSL,
+                        inputs: &[EffectInput {
+                            name: "t_input_0",
+                            source: EffectInputSource::Source
+                        }],
                     },
-                    EffectPass { source: "" }
+                    EffectPass {
+                        source: "",
+                        inputs: &[EffectInput {
+                            name: "t_input_0",
+                            source: EffectInputSource::PassOutput(0)
+                        }],
+                    }
                 ]
             ),
             Err(EffectError::Backend(WgpuBackendError::Effect(
@@ -594,6 +633,10 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
             8_101,
             &[EffectPass {
                 source: CACHED_SHAPE_MASK_EFFECT_RED_MASK,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -672,6 +715,10 @@ fn cached_shape_mask_effects_composite_with_solid_shapes() {
             8_151,
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -744,6 +791,10 @@ fn cached_shape_mask_effect_is_invalidated_by_normal_pipeline_recreation() {
             8_161,
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -946,6 +997,10 @@ fn texture_materials_follow_scene_changes_across_queue_rebuilds() {
             9_301,
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -1153,6 +1208,10 @@ fn retained_texture_fits_follow_allocation_dimensions() {
             9_410,
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -1249,6 +1308,10 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
             9_402,
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -1365,6 +1428,10 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
             9_401,
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -1772,6 +1839,10 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             AVERAGE_WITH_RIGHT_NEIGHBOR_EFFECT_ID,
             &[EffectPass {
                 source: AVERAGE_WITH_RIGHT_NEIGHBOR_WGSL,
+                inputs: &[EffectInput {
+                    name: "t_input_0",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .expect("Failed to compile deterministic backdrop test effect");
@@ -2208,12 +2279,24 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
             &[
                 EffectPass {
                     source: PASSTHROUGH_WGSL,
+                    inputs: &[EffectInput {
+                        name: "t_input_0",
+                        source: EffectInputSource::Source,
+                    }],
                 },
                 EffectPass {
                     source: PASSTHROUGH_WGSL,
+                    inputs: &[EffectInput {
+                        name: "t_input_0",
+                        source: EffectInputSource::PassOutput(0),
+                    }],
                 },
                 EffectPass {
                     source: PASSTHROUGH_WGSL,
+                    inputs: &[EffectInput {
+                        name: "t_input_0",
+                        source: EffectInputSource::PassOutput(1),
+                    }],
                 },
             ],
         )

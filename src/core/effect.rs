@@ -11,11 +11,9 @@
 //!   The result is drawn through the shape beneath its fill.
 //!
 //! These descriptions contain effect IDs, configuration, and parameter bytes.
-//! `Scene::load_effect()` delegates WGSL compilation to execution, which owns
-//! the pipelines and uploaded parameters.
+//! `Scene::load_effect()` loads an effect definition.
 //! `set_subtree_effect()`, `set_backdrop_effect()`, and `set_shape_mask_effect()`
-//! attach a loaded effect to a draw tree node. Nodes share the compiled pipelines
-//! and can supply different parameters.
+//! attach a loaded effect to a draw tree node. Each attachment can supply its own parameters.
 
 use crate::core::geometry;
 use crate::core::vertex::InstanceTransform;
@@ -27,14 +25,66 @@ use thiserror::Error;
 pub(crate) mod backdrops;
 mod content;
 
-/// WGSL fragment shader source for one pass of an effect.
-///
-/// Passes run in order. The first pass receives the effect attachment's input;
-/// each later pass receives the preceding pass's output through `t_input_0`.
+/// Pixels supplied to a named shader input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EffectPass<'source> {
+pub enum EffectInputSource {
+    /// The attachment's original content, backdrop, or shape-mask capture.
+    Source,
+    /// The output of an earlier pass, indexed from zero.
+    PassOutput(usize),
+}
+
+/// A texture input exposed to the shader under its WGSL name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EffectInput<'a> {
+    /// A WGSL identifier, unique within this pass.
+    /// `s_input`, `vs_triangle`, `TriangleOutput`, and `effect_main` are reserved.
+    pub name: &'a str,
+    pub source: EffectInputSource,
+}
+
+/// A WGSL fragment shader and its named texture inputs.
+///
+/// Passes execute in order, and the last pass produces the effect's result.
+/// Each input is available in WGSL as a `texture_2d<f32>` under its declared name.
+/// Use the shared `s_input` sampler to sample inputs.
+/// Empty input lists are allowed. `PassOutput` may reference only earlier passes.
+/// `Source` always reads the original capture, including in later passes.
+/// Repeating a source under distinct names is allowed.
+///
+/// ```
+/// use grafo::{EffectInput, EffectInputSource, EffectPass};
+///
+/// let passes = [
+///     EffectPass {
+///         source: r#"
+///             @fragment
+///             fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+///                 return textureSample(image, s_input, uv) * 0.5;
+///             }
+///         "#,
+///         inputs: &[EffectInput { name: "image", source: EffectInputSource::Source }],
+///     },
+///     EffectPass {
+///         source: r#"
+///             @fragment
+///             fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+///                 return mix(textureSample(original, s_input, uv),
+///                     textureSample(processed, s_input, uv), 0.5);
+///             }
+///         "#,
+///         inputs: &[
+///             EffectInput { name: "original", source: EffectInputSource::Source },
+///             EffectInput { name: "processed", source: EffectInputSource::PassOutput(0) },
+///         ],
+///     },
+/// ];
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EffectPass<'a> {
     /// WGSL fragment shader with an `effect_main` entry point.
-    pub source: &'source str,
+    pub source: &'a str,
+    pub inputs: &'a [EffectInput<'a>],
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]

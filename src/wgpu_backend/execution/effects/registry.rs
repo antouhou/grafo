@@ -36,9 +36,9 @@ impl EffectRegistry {
     pub(super) fn prepare_input_bind_group_layout(
         &mut self,
         device: &Device,
-        input_count: u32,
+        input_count: usize,
     ) -> Result<&BindGroupLayout, EffectResourceError> {
-        if input_count > self.maximum_input_count {
+        if input_count > self.maximum_input_count as usize {
             return Err(EffectResourceError::TooManyInputs {
                 requested: input_count,
                 maximum: self.maximum_input_count,
@@ -46,8 +46,8 @@ impl EffectRegistry {
         }
         Ok(self
             .input_bind_group_layouts
-            .entry(input_count)
-            .or_insert_with(|| create_effect_input_bind_group_layout(device, input_count)))
+            .entry(input_count as u32)
+            .or_insert_with(|| create_effect_input_bind_group_layout(device, input_count as u32)))
     }
 
     /// Returns whether compilation replaced the registration. Failure preserves it.
@@ -58,22 +58,25 @@ impl EffectRegistry {
         effect_id: u64,
         passes: &[EffectPass<'_>],
     ) -> Result<bool, EffectResourceError> {
-        if self.loaded.get(&effect_id).is_some_and(|effect| {
-            effect.pass_sources.len() == passes.len()
-                && effect
-                    .pass_sources
-                    .iter()
-                    .zip(passes)
-                    .all(|(stored, requested)| stored.as_ref() == requested.source)
-        }) {
+        if self
+            .loaded
+            .get(&effect_id)
+            .is_some_and(|effect| effect.matches(passes))
+        {
             return Ok(false);
         }
-        let input_bind_group_layout = self.prepare_input_bind_group_layout(device, 1)?.clone();
+        let input_bind_group_layouts = passes
+            .iter()
+            .map(|pass| {
+                self.prepare_input_bind_group_layout(device, pass.inputs.len())
+                    .cloned()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let effect = compile_effect(
             device,
             passes,
             format,
-            &input_bind_group_layout,
+            &input_bind_group_layouts,
             &mut self.validator,
         )?;
         self.loaded.insert(effect_id, effect);
