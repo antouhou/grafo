@@ -192,7 +192,7 @@ fn removed_backdrops_do_not_leave_dependencies_when_node_ids_are_reused() {
             &[EffectPass {
                 source: "changed shader",
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],

@@ -9,12 +9,12 @@ use std::fmt::Write;
 const PASSTHROUGH: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    return textureSample(t_input_0, s_input, uv);
+    return textureSample(image, s_input, uv);
 }
 "#;
 
 const INPUTS: &[EffectInput<'_>] = &[EffectInput {
-    name: "t_input_0",
+    name: "image",
     source: EffectInputSource::Source,
 }];
 
@@ -299,12 +299,12 @@ fn unsupported_resource_bindings_are_rejected() {
         (
             0,
             2,
-            "@group(0) @binding(2) var t_input_1: texture_2d<f32>;",
+            "@group(0) @binding(2) var extra_image: texture_2d<f32>;",
         ),
         (
             0,
             0,
-            "@group(0) @binding(0) var t_input_00: texture_2d<f32>;",
+            "@group(0) @binding(0) var image_copy: texture_2d<f32>;",
         ),
         (0, 1, "@group(0) @binding(1) var extra_sampler: sampler;"),
     ] {

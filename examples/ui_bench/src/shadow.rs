@@ -10,9 +10,9 @@ const SHADER: &str = r#"
 
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let size = vec2<f32>(textureDimensions(t_input_0));
+    let size = vec2<f32>(textureDimensions(mask));
     let offset = shadow.xy * vec2<f32>(1.0, size.x / size.y);
-    let coverage = textureSample(t_input_0, s_input, uv - offset).a;
+    let coverage = textureSample(mask, s_input, uv - offset).a;
     return vec4<f32>(0.0, 0.0, 0.0, coverage * shadow.z);
 }
 "#;
@@ -23,7 +23,7 @@ pub fn attach(scene: &mut Scene, node: usize, width: f32) -> Result<(), Benchmar
         &[EffectPass {
             source: SHADER,
             inputs: &[EffectInput {
-                name: "t_input_0",
+                name: "mask",
                 source: EffectInputSource::Source,
             }],
         }],

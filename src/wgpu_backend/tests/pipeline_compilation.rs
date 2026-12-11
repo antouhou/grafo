@@ -45,7 +45,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 const PASSTHROUGH_FRAGMENT: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    return textureSample(t_input_0, s_input, uv);
+    return textureSample(image, s_input, uv);
 }
 "#;
 
@@ -347,7 +347,7 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
                 &[EffectPass {
                     source: PASSTHROUGH_FRAGMENT,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::Source,
                     }],
                 }],

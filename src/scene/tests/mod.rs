@@ -392,7 +392,7 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
                 &[EffectPass {
                     source: "shape mask effect",
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::Source,
                     }],
                 }],
@@ -404,7 +404,7 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
                 &[EffectPass {
                     source: "content effect",
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::Source,
                     }],
                 }],

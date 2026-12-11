@@ -578,7 +578,7 @@ fn clip_damage_is_bounded_and_deferred_before_backdrop_expansion_and_planning() 
             &[EffectPass {
                 source: "backdrop",
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],

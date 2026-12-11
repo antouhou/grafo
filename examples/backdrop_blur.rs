@@ -55,14 +55,14 @@ impl ApplicationHandler for App {
                     EffectPass {
                         source: HORIZONTAL_BLUR_WGSL,
                         inputs: &[EffectInput {
-                            name: "t_input_0",
+                            name: "image",
                             source: EffectInputSource::Source,
                         }],
                     },
                     EffectPass {
                         source: VERTICAL_BLUR_WGSL,
                         inputs: &[EffectInput {
-                            name: "t_input_0",
+                            name: "image",
                             source: EffectInputSource::PassOutput(0),
                         }],
                     },

@@ -240,7 +240,7 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
             &[EffectPass {
                 source: LEFT_CAPTURE_MARGIN_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -1349,7 +1349,7 @@ fn load_shared_resources(scene: &mut Scene) {
             &[EffectPass {
                 source: WAVE_DISTORTION_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "backdrop",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -1361,7 +1361,7 @@ fn load_shared_resources(scene: &mut Scene) {
             &[EffectPass {
                 source: ROTATE_COLOR_CHANNELS_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -1456,14 +1456,14 @@ fn load_shared_resources(scene: &mut Scene) {
                 EffectPass {
                     source: HORIZONTAL_BLUR_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::Source,
                     }],
                 },
                 EffectPass {
                     source: VERTICAL_BLUR_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::PassOutput(0),
                     }],
                 },
@@ -1476,7 +1476,7 @@ fn load_shared_resources(scene: &mut Scene) {
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -1488,7 +1488,7 @@ fn load_shared_resources(scene: &mut Scene) {
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "mask",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -1501,21 +1501,21 @@ fn load_shared_resources(scene: &mut Scene) {
                 EffectPass {
                     source: HORIZONTAL_BLUR_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::Source,
                     }],
                 },
                 EffectPass {
                     source: VERTICAL_BLUR_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::PassOutput(0),
                     }],
                 },
                 EffectPass {
                     source: SHADOW_TINT_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "mask",
                         source: EffectInputSource::PassOutput(1),
                     }],
                 },
@@ -5980,7 +5980,7 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
             &[EffectPass {
                 source: SHADOW_TINT_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "mask",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -5993,14 +5993,14 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
                 EffectPass {
                     source: PASSTHROUGH_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::Source,
                     }],
                 },
                 EffectPass {
                     source: PASSTHROUGH_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::PassOutput(0),
                     }],
                 },
@@ -6121,7 +6121,7 @@ fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> 
             &[EffectPass {
                 source: PADDED_BACKDROP_SAMPLING_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "backdrop",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -7292,7 +7292,7 @@ pub fn build_nested_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -7304,7 +7304,7 @@ pub fn build_nested_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
             &[EffectPass {
                 source: WAVE_DISTORTION_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "backdrop",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -7317,14 +7317,14 @@ pub fn build_nested_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
                 EffectPass {
                     source: HORIZONTAL_BLUR_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::Source,
                     }],
                 },
                 EffectPass {
                     source: VERTICAL_BLUR_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::PassOutput(0),
                     }],
                 },
@@ -8395,7 +8395,7 @@ fn clipped_gray_tile(
                 &[EffectPass {
                     source: CONSTANT_GRAY_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::Source,
                     }],
                 }],
@@ -8509,7 +8509,7 @@ fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y:
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],

@@ -301,7 +301,7 @@ fn projected_rect_addition_and_removal_update_retained_pixels() {
             &[EffectPass {
                 source: CACHED_SHAPE_MASK_EFFECT_RED_MASK,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "mask",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -404,7 +404,7 @@ fn rejected_rasterization_changes_preserve_shape_mask_effect_pixels() {
             &[EffectPass {
                 source: CONSTANT_BLUE_SHAPE_MASK_EFFECT,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "mask",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -461,7 +461,7 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "mask",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -473,7 +473,7 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -530,7 +530,7 @@ fn read_pixel_rgba(pixel_buffer: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
 const CACHED_SHAPE_MASK_EFFECT_RED_MASK: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let coverage = textureSample(t_input_0, s_input, uv).a;
+    let coverage = textureSample(mask, s_input, uv).a;
     return vec4<f32>(coverage, 0.0, 0.0, coverage);
 }
 "#;
@@ -553,7 +553,7 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
                 &[EffectPass {
                     source,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::Source
                     }],
                 }]
@@ -569,7 +569,7 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -599,14 +599,14 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
                     EffectPass {
                         source: PASSTHROUGH_WGSL,
                         inputs: &[EffectInput {
-                            name: "t_input_0",
+                            name: "image",
                             source: EffectInputSource::Source
                         }],
                     },
                     EffectPass {
                         source: "",
                         inputs: &[EffectInput {
-                            name: "t_input_0",
+                            name: "image",
                             source: EffectInputSource::PassOutput(0)
                         }],
                     }
@@ -634,7 +634,7 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
             &[EffectPass {
                 source: CACHED_SHAPE_MASK_EFFECT_RED_MASK,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "mask",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -716,7 +716,7 @@ fn cached_shape_mask_effects_composite_with_solid_shapes() {
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -792,7 +792,7 @@ fn cached_shape_mask_effect_is_invalidated_by_normal_pipeline_recreation() {
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "mask",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -998,7 +998,7 @@ fn texture_materials_follow_scene_changes_across_queue_rebuilds() {
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -1209,7 +1209,7 @@ fn retained_texture_fits_follow_allocation_dimensions() {
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -1309,7 +1309,7 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -1429,7 +1429,7 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "mask",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -1827,8 +1827,8 @@ const LOOKAHEAD_UV: vec2<f32> = vec2<f32>(0.4, 0.0);
 
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let base = textureSample(t_input_0, s_input, uv);
-    let lookahead = textureSample(t_input_0, s_input, uv + LOOKAHEAD_UV);
+    let base = textureSample(backdrop, s_input, uv);
+    let lookahead = textureSample(backdrop, s_input, uv + LOOKAHEAD_UV);
     // Keep alpha opaque so cleared capture pixels darken the output.
     return vec4<f32>(0.5 * (base.rgb + lookahead.rgb), 1.0);
 }
@@ -1840,7 +1840,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             &[EffectPass {
                 source: AVERAGE_WITH_RIGHT_NEIGHBOR_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "backdrop",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -2280,21 +2280,21 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
                 EffectPass {
                     source: PASSTHROUGH_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::Source,
                     }],
                 },
                 EffectPass {
                     source: PASSTHROUGH_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::PassOutput(0),
                     }],
                 },
                 EffectPass {
                     source: PASSTHROUGH_WGSL,
                     inputs: &[EffectInput {
-                        name: "t_input_0",
+                        name: "image",
                         source: EffectInputSource::PassOutput(1),
                     }],
                 },

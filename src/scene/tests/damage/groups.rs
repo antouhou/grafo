@@ -246,7 +246,7 @@ fn group_shader_removal_damages_the_previous_output() {
                     &[EffectPass {
                         source: "changed group shader",
                         inputs: &[EffectInput {
-                            name: "t_input_0",
+                            name: "image",
                             source: EffectInputSource::Source,
                         }],
                     }],

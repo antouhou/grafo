@@ -398,7 +398,7 @@ pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "image",
                     source: EffectInputSource::Source,
                 }],
             }],
@@ -410,7 +410,7 @@ pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
                 inputs: &[EffectInput {
-                    name: "t_input_0",
+                    name: "mask",
                     source: EffectInputSource::Source,
                 }],
             }],
