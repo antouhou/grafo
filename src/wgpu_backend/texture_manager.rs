@@ -6,6 +6,7 @@ use crate::render_backend::texture_manager::{
 };
 use crate::render_backend::PixelBufferError;
 use futures_core::Stream;
+pub(crate) use inputs::SampledTexture;
 use operations::TextureUploadOperations;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,6 +19,8 @@ use wgpu::{
     TextureUsages, TextureView, TextureViewDescriptor,
 };
 
+#[cfg_attr(not(test), expect(dead_code))]
+mod inputs;
 mod mipmaps;
 mod operations;
 mod streaming;
@@ -83,6 +86,7 @@ impl ManagedTexture {
 
 struct TextureResources {
     samplers: TextureSamplers,
+    transparent_texture: OnceLock<(SampledTexture, Sampler)>,
     rgba8_srgb_mipmap_pipeline: OnceLock<RenderPipeline>,
     rgba16_float_mipmap_pipeline: OnceLock<RenderPipeline>,
 }
@@ -154,6 +158,7 @@ impl WgpuTextureManager {
             queue,
             resources: Arc::new(TextureResources {
                 samplers: TextureSamplers::default(),
+                transparent_texture: OnceLock::new(),
                 rgba8_srgb_mipmap_pipeline: OnceLock::new(),
                 rgba16_float_mipmap_pipeline: OnceLock::new(),
             }),
