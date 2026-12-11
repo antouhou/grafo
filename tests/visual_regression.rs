@@ -355,6 +355,7 @@ fn projected_rect_addition_and_removal_update_retained_pixels() {
                         node,
                         9_301,
                         &[],
+                        &[],
                         ShapeMaskEffectConfig::new().outset(3.0),
                     )
                     .unwrap();
@@ -420,7 +421,13 @@ fn rejected_rasterization_changes_preserve_shape_mask_effect_pixels() {
         )
         .unwrap();
     scene
-        .set_shape_mask_effect(node, 9_302, &[], ShapeMaskEffectConfig::new().outset(128.0))
+        .set_shape_mask_effect(
+            node,
+            9_302,
+            &[],
+            &[],
+            ShapeMaskEffectConfig::new().outset(128.0),
+        )
         .unwrap();
     let mut pixels = Vec::new();
     render_bgra(&mut scene, &mut pixels).unwrap();
@@ -501,11 +508,12 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
             panel_id,
             9_101,
             &[],
+            &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
         .expect("to attach the MSAA shape mask effect");
     scene
-        .set_backdrop_effect(panel_id, 9_102, &[], BackdropEffectConfig::default())
+        .set_backdrop_effect(panel_id, 9_102, &[], &[], BackdropEffectConfig::default())
         .expect("to attach the MSAA backdrop effect");
 
     let mut pixel_buffer = Vec::new();
@@ -584,7 +592,7 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
         )
         .unwrap();
     scene
-        .set_subtree_effect(shape_id, 9_201, &[], ContentEffectConfig::default())
+        .set_subtree_effect(shape_id, 9_201, &[], &[], ContentEffectConfig::default())
         .unwrap();
 
     let mut pixel_buffer = Vec::new();
@@ -686,6 +694,7 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
                     node_id,
                     8_101,
                     &[],
+                    &[],
                     ShapeMaskEffectConfig::new().outset(3.0),
                 )
                 .unwrap();
@@ -752,6 +761,7 @@ fn cached_shape_mask_effects_composite_with_solid_shapes() {
                 node_id,
                 8_151,
                 &[],
+                &[],
                 ShapeMaskEffectConfig::new().outset(3.0),
             )
             .unwrap();
@@ -810,6 +820,7 @@ fn cached_shape_mask_effect_is_invalidated_by_normal_pipeline_recreation() {
         .set_shape_mask_effect(
             shape_id,
             8_161,
+            &[],
             &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
@@ -982,7 +993,7 @@ fn rebuild_texture_material_scene(
             )
             .unwrap();
         scene
-            .set_backdrop_effect(panel, 9_301, &[], BackdropEffectConfig::default())
+            .set_backdrop_effect(panel, 9_301, &[], &[], BackdropEffectConfig::default())
             .unwrap();
     }
 }
@@ -1260,7 +1271,7 @@ fn retained_texture_fits_follow_allocation_dimensions() {
                     )
                     .unwrap();
                 scene
-                    .set_shape_mask_effect(shape, 9_410, &[], ShapeMaskEffectConfig::new())
+                    .set_shape_mask_effect(shape, 9_410, &[], &[], ShapeMaskEffectConfig::new())
                     .unwrap();
                 render_bgra(&mut scene, &mut pixels).unwrap();
                 assert_eq!(read_pixel_rgba(&pixels, 96, 10, 10), [255; 4]);
@@ -1361,6 +1372,7 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
             .set_backdrop_effect(
                 backdrop,
                 9_402,
+                &[],
                 &[],
                 BackdropEffectConfig::new()
                     .capture_area(BackdropCaptureArea::ScreenRect([(8.0, 8.0), (24.0, 24.0)])),
@@ -1473,6 +1485,7 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
             .set_shape_mask_effect(
                 parent,
                 9_401,
+                &[],
                 &[],
                 ShapeMaskEffectConfig::new().outset(12.0),
             )
@@ -1864,6 +1877,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             seeded_blue_panel_id,
             AVERAGE_WITH_RIGHT_NEIGHBOR_EFFECT_ID,
             &[],
+            &[],
             BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect([
                 (20.0, 20.0),
                 (60.0, 60.0),
@@ -1899,6 +1913,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         .set_backdrop_effect(
             partially_offscreen_panel_id,
             AVERAGE_WITH_RIGHT_NEIGHBOR_EFFECT_ID,
+            &[],
             &[],
             BackdropEffectConfig::new()
                 .capture_area(BackdropCaptureArea::ScreenRect([
@@ -2318,7 +2333,7 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
         )
         .unwrap();
     scene
-        .set_subtree_effect(group, effect_id, &[], ContentEffectConfig::default())
+        .set_subtree_effect(group, effect_id, &[], &[], ContentEffectConfig::default())
         .unwrap();
     scene
         .add_shape(
@@ -2341,6 +2356,7 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
             panel,
             effect_id,
             &[],
+            &[],
             BackdropEffectConfig::new().padding(4.0).downsample(0.5),
         )
         .unwrap();
@@ -2358,7 +2374,7 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
         .padding(4.0)
         .downsample(0.5);
     scene
-        .set_backdrop_effect(panel, effect_id, &[], moved_capture)
+        .set_backdrop_effect(panel, effect_id, &[], &[], moved_capture)
         .unwrap();
     assert_layered_backdrop_pixels(&mut scene, &mut pixels);
 
@@ -2375,13 +2391,13 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
     }
 
     scene
-        .set_backdrop_effect(panel, effect_id, &[], moved_capture.downsample(1.0))
+        .set_backdrop_effect(panel, effect_id, &[], &[], moved_capture.downsample(1.0))
         .unwrap();
     assert_layered_backdrop_pixels(&mut scene, &mut pixels);
 
     scene.remove_backdrop_effect(panel);
     scene
-        .set_backdrop_effect(panel, effect_id, &[], moved_capture)
+        .set_backdrop_effect(panel, effect_id, &[], &[], moved_capture)
         .unwrap();
     assert_layered_backdrop_pixels(&mut scene, &mut pixels);
 }

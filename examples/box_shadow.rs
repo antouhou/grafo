@@ -83,6 +83,7 @@ fn draw_card(scene: &mut Scene, card_spec: CardSpec) -> usize {
             card,
             BOX_SHADOW_EFFECT,
             bytemuck::bytes_of(&params),
+            &[],
             ShapeMaskEffectConfig::new().outsets(
                 blur_outset + (-card_spec.shadow_offset[0]).max(0.0),
                 blur_outset + (-card_spec.shadow_offset[1]).max(0.0),

@@ -165,6 +165,7 @@ fn texture_damage_is_expanded_through_chained_backdrop_captures() {
                 node,
                 7,
                 &[1, 2, 3, 4],
+                &[],
                 BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect(input)),
             )
             .unwrap();

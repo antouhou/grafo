@@ -26,11 +26,13 @@ fn group_effect_changes_preserve_member_overrides() {
                 .add_shape(&geometry, Some(group), None, options.clone())
                 .unwrap();
             scene
-                .set_effect(ancestor, 8, &[1, 2, 3, 4], config)
+                .set_effect(ancestor, 8, &[1, 2, 3, 4], &[], config)
                 .unwrap();
-            scene.set_effect(group, 9, &[1, 2, 3, 4], config).unwrap();
             scene
-                .set_effect(explicit, 9, &[1, 2, 3, 4], config)
+                .set_effect(group, 9, &[1, 2, 3, 4], &[], config)
+                .unwrap();
+            scene
+                .set_effect(explicit, 9, &[1, 2, 3, 4], &[17, 17, 42], config)
                 .unwrap();
             let nested = scene.add_group(Some(group), Default::default()).unwrap();
             let inherited = scene
@@ -40,7 +42,9 @@ fn group_effect_changes_preserve_member_overrides() {
             scene.render(&mut surface).unwrap();
 
             if should_update_group {
-                scene.set_effect(group, 10, &[1, 2, 3, 4], config).unwrap();
+                scene
+                    .set_effect(group, 10, &[1, 2, 3, 4], &[41, 7, 41], config)
+                    .unwrap();
                 let effect = scene
                     .state
                     .node_effects(inherited)
@@ -48,6 +52,17 @@ fn group_effect_changes_preserve_member_overrides() {
                     .unwrap();
                 assert_eq!(effect.instance.effect_id, 10);
                 assert_eq!(effect.source_group_id, Some(group));
+                for node_id in [group, inherited] {
+                    let effect = scene
+                        .state
+                        .node_effects(node_id)
+                        .get(config.kind())
+                        .unwrap();
+                    assert_eq!(
+                        scene.state.effect_textures.get(effect.instance.textures),
+                        [41, 7, 41]
+                    );
+                }
                 let effect = scene
                     .state
                     .node_effects(explicit)
@@ -55,6 +70,10 @@ fn group_effect_changes_preserve_member_overrides() {
                     .unwrap();
                 assert_eq!(effect.instance.effect_id, 9);
                 assert_eq!(effect.source_group_id, None);
+                assert_eq!(
+                    scene.state.effect_textures.get(effect.instance.textures),
+                    [17, 17, 42]
+                );
                 scene.render(&mut surface).unwrap();
             }
 
@@ -73,6 +92,10 @@ fn group_effect_changes_preserve_member_overrides() {
                     .unwrap();
                 assert_eq!(effect.instance.effect_id, 9);
                 assert_eq!(effect.source_group_id, None);
+                assert_eq!(
+                    scene.state.effect_textures.get(effect.instance.textures),
+                    [17, 17, 42]
+                );
                 let inherited_effect = scene
                     .state
                     .node_effects(inherited)
@@ -82,7 +105,9 @@ fn group_effect_changes_preserve_member_overrides() {
                 scene.render(&mut surface).unwrap();
             }
 
-            scene.set_effect(group, 11, &[1, 2, 3, 4], config).unwrap();
+            scene
+                .set_effect(group, 11, &[1, 2, 3, 4], &[], config)
+                .unwrap();
             let effect = scene
                 .state
                 .node_effects(inherited)
@@ -120,7 +145,7 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                 .unwrap();
             let effect_owner = if use_cached_shape { ancestor } else { group };
             scene
-                .set_effect(effect_owner, 8, &[1, 2, 3, 4], config)
+                .set_effect(effect_owner, 8, &[1, 2, 3, 4], &[], config)
                 .unwrap();
             let nested = scene.add_group(Some(group), Default::default()).unwrap();
             let inherited = scene
@@ -130,11 +155,11 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                 .add_shape(&geometry, Some(group), None, options.clone())
                 .unwrap();
             scene
-                .set_effect(explicit, 8, &[1, 2, 3, 4], config)
+                .set_effect(explicit, 8, &[1, 2, 3, 4], &[], config)
                 .unwrap();
             let overridden_group = scene.add_group(Some(group), Default::default()).unwrap();
             scene
-                .set_effect(overridden_group, 9, &[1, 2, 3, 4], config)
+                .set_effect(overridden_group, 9, &[1, 2, 3, 4], &[], config)
                 .unwrap();
             let overridden = scene
                 .add_shape(&geometry, Some(overridden_group), None, options.clone())
@@ -300,18 +325,21 @@ fn groups_validate_parents_and_effect_configs_without_changing_the_scene() {
             group,
             1,
             &[1, 2, 3, 4],
+            &[],
             ContentEffectConfig::default().downsample(0.0),
         ),
         scene.set_backdrop_effect(
             group,
             1,
             &[1, 2, 3, 4],
+            &[],
             BackdropEffectConfig::default().downsample(0.0),
         ),
         scene.set_shape_mask_effect(
             group,
             1,
             &[1, 2, 3, 4],
+            &[],
             ShapeMaskEffectConfig::default().downsample(0.0),
         ),
     ] {
@@ -343,10 +371,16 @@ fn group_effects_apply_to_existing_and_new_members() {
         )
         .unwrap();
     scene
-        .set_subtree_effect(group, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(group, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
         .unwrap();
     scene
-        .set_shape_mask_effect(group, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
+        .set_shape_mask_effect(
+            group,
+            7,
+            &[1, 2, 3, 4],
+            &[],
+            ShapeMaskEffectConfig::default(),
+        )
         .unwrap();
     let nested = scene.add_group(Some(group), Default::default()).unwrap();
     let second = scene
@@ -380,10 +414,16 @@ fn group_effects_survive_replacement_and_nested_overrides() {
     let root = scene.add_group(None, Default::default()).unwrap();
     let nested = scene.add_group(Some(root), Default::default()).unwrap();
     scene
-        .set_subtree_effect(root, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(root, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
         .unwrap();
     scene
-        .set_subtree_effect(nested, 9, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(
+            nested,
+            9,
+            &[1, 2, 3, 4],
+            &[],
+            ContentEffectConfig::default(),
+        )
         .unwrap();
     let shape = scene
         .add_shape(
@@ -396,7 +436,7 @@ fn group_effects_survive_replacement_and_nested_overrides() {
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
     scene
-        .set_subtree_effect(root, 10, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(root, 10, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
         .unwrap();
     assert_eq!(
         scene.state.content_groups[&shape].effect.unwrap().effect_id,
@@ -409,7 +449,13 @@ fn group_effects_survive_replacement_and_nested_overrides() {
     );
     scene.render(&mut surface).unwrap();
     scene
-        .set_subtree_effect(nested, 9, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(
+            nested,
+            9,
+            &[1, 2, 3, 4],
+            &[],
+            ContentEffectConfig::default(),
+        )
         .unwrap();
     scene.unload_effect(9);
     assert_eq!(
@@ -455,7 +501,13 @@ fn inherited_mask_failure_preserves_the_group_and_existing_shapes() {
     let mut scene = scene();
     let group = scene.add_group(None, Default::default()).unwrap();
     scene
-        .set_shape_mask_effect(group, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
+        .set_shape_mask_effect(
+            group,
+            7,
+            &[1, 2, 3, 4],
+            &[],
+            ShapeMaskEffectConfig::default(),
+        )
         .unwrap();
     let mut surface = surface();
     scene.render(&mut surface).unwrap();

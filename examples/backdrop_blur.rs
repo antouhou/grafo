@@ -184,6 +184,7 @@ impl ApplicationHandler for App {
                         panel_id,
                         BLUR_EFFECT,
                         bytemuck::bytes_of(&blur_params),
+                        &[],
                         BackdropEffectConfig::default().padding(blur_params.radius),
                     )
                     .expect("Failed to set backdrop effect");
@@ -205,6 +206,7 @@ impl ApplicationHandler for App {
                         panel2_id,
                         BLUR_EFFECT,
                         bytemuck::bytes_of(&blur_params2),
+                        &[],
                         BackdropEffectConfig::default().padding(blur_params2.radius),
                     )
                     .expect("Failed to set backdrop effect");

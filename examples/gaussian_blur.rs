@@ -158,6 +158,7 @@ impl ApplicationHandler for App {
                         group,
                         BLUR_EFFECT,
                         bytemuck::bytes_of(&blur_params),
+                        &[],
                         ContentEffectConfig::new().outset(blur_params.radius),
                     )
                     .expect("Failed to set blur effect");

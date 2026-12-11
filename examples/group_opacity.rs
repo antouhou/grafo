@@ -152,6 +152,7 @@ impl ApplicationHandler for App {
                         group1,
                         OPACITY_EFFECT,
                         bytemuck::bytes_of(&opacity),
+                        &[],
                         ContentEffectConfig::default(),
                     )
                     .expect("Failed to set effect");
@@ -182,6 +183,7 @@ impl ApplicationHandler for App {
                         group2,
                         OPACITY_EFFECT,
                         bytemuck::bytes_of(&opacity2),
+                        &[],
                         ContentEffectConfig::default(),
                     )
                     .expect("Failed to set effect");

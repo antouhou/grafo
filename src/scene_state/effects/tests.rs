@@ -44,53 +44,39 @@ fn attach_textured_effects(
 ) {
     for config in effect_configs() {
         if matches!(scene.draw_tree.get(node_id), Some(DrawTreeNode::Group(_))) {
-            scene.set_group_effect(node_id, effect_id, &[1, 2, 3, 4], config);
-            let textures = scene.effect_textures.store(texture_ids);
-            let DrawTreeNode::Group(group) = scene.draw_tree.get_unchecked_mut(node_id) else {
-                unreachable!();
-            };
-            group
-                .effects
-                .get_mut(config.kind())
-                .as_mut()
-                .unwrap()
-                .instance
-                .textures = textures;
+            scene.set_group_effect(node_id, effect_id, &[1, 2, 3, 4], texture_ids, config);
         } else {
             match config {
                 EffectConfig::Content(config) => scene
-                    .set_subtree_effect(node_id, effect_id, &[1, 2, 3, 4], config, 4096)
+                    .set_subtree_effect(
+                        node_id,
+                        effect_id,
+                        &[1, 2, 3, 4],
+                        texture_ids,
+                        config,
+                        4096,
+                    )
                     .unwrap(),
                 EffectConfig::Backdrop(config) => scene
-                    .set_backdrop_effect(node_id, effect_id, &[1, 2, 3, 4], config, 4096)
+                    .set_backdrop_effect(
+                        node_id,
+                        effect_id,
+                        &[1, 2, 3, 4],
+                        texture_ids,
+                        config,
+                        4096,
+                    )
                     .unwrap(),
                 EffectConfig::ShapeMask(config) => scene
-                    .set_shape_mask_effect(node_id, effect_id, &[1, 2, 3, 4], config, 4096)
+                    .set_shape_mask_effect(
+                        node_id,
+                        effect_id,
+                        &[1, 2, 3, 4],
+                        texture_ids,
+                        config,
+                        4096,
+                    )
                     .unwrap(),
-            }
-            let textures = scene.effect_textures.store(texture_ids);
-            match config.kind() {
-                EffectAttachmentKind::Content => {
-                    scene
-                        .content_groups
-                        .get_mut(&node_id)
-                        .unwrap()
-                        .effect
-                        .as_mut()
-                        .unwrap()
-                        .textures = textures;
-                }
-                EffectAttachmentKind::Backdrop => {
-                    scene
-                        .backdrop_effects
-                        .get_mut(&node_id)
-                        .unwrap()
-                        .effect
-                        .textures = textures;
-                }
-                EffectAttachmentKind::ShapeMask => {
-                    scene.shape_mask_effects.get_mut(&node_id).unwrap().textures = textures;
-                }
             }
         }
     }

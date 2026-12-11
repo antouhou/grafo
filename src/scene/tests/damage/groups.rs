@@ -45,6 +45,7 @@ fn group(scene: &mut Scene<TestBackend>, node: usize, outset: f32) {
             node,
             8,
             &[1, 2, 3, 4],
+            &[],
             ContentEffectConfig::new().outset(outset),
         )
         .unwrap();
@@ -66,6 +67,7 @@ fn child_damage_reaches_group_output_backdrop_and_another_group_on_the_same_node
             second,
             7,
             &[1, 2, 3, 4],
+            &[],
             BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect([
                 (45.0, 20.0),
                 (50.0, 30.0),
@@ -104,7 +106,9 @@ fn group_updates_clear_old_outputs_and_rejected_updates_preserve_damage() {
         (&[1, 2, 3][..], ContentEffectConfig::default()),
         (&[1, 2, 3, 4][..], ContentEffectConfig::new().outset(-1.0)),
     ] {
-        assert!(scene.set_subtree_effect(node, 8, params, config).is_err());
+        assert!(scene
+            .set_subtree_effect(node, 8, params, &[], config)
+            .is_err());
         assert_eq!(
             scene.state.content_groups[&node]
                 .effect
@@ -136,6 +140,7 @@ fn shape_mask_effect_changes_clear_the_old_padded_group_output() {
                 node,
                 7,
                 &[1, 2, 3, 4],
+                &[],
                 ShapeMaskEffectConfig::new().outset(4.0),
             )
             .unwrap();
@@ -146,6 +151,7 @@ fn shape_mask_effect_changes_clear_the_old_padded_group_output() {
                 node,
                 7,
                 &[1, 2, 3, 4],
+                &[],
                 ShapeMaskEffectConfig::new().outset(1.0),
             )
             .unwrap();
@@ -278,6 +284,7 @@ fn viewport_changes_refresh_group_input_and_full_resolution_output() {
             node,
             8,
             &[1, 2, 3, 4],
+            &[],
             ContentEffectConfig::new().outset(5.0).downsample(0.25),
         )
         .unwrap();
@@ -311,6 +318,7 @@ fn cached_content_inputs_follow_masks_replacements_and_viewport_clipping() {
             node,
             7,
             &[1, 2, 3, 4],
+            &[],
             ShapeMaskEffectConfig::new().outset(4.0),
         )
         .unwrap();
@@ -380,6 +388,7 @@ fn shape_mask_effect_changes_refresh_group_damage_when_allocation_is_skipped_or_
             node,
             8,
             &[1, 2, 3, 4],
+            &[],
             ContentEffectConfig::new().outsets(0.0, 0.0, 240.0, 0.0),
         )
         .unwrap();
@@ -389,6 +398,7 @@ fn shape_mask_effect_changes_refresh_group_damage_when_allocation_is_skipped_or_
             node,
             7,
             &[1, 2, 3, 4],
+            &[],
             ShapeMaskEffectConfig::new().outset(71.0),
         )
         .unwrap();

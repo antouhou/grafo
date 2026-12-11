@@ -411,10 +411,10 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
             )
             .unwrap();
         scene
-            .set_subtree_effect(id, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+            .set_subtree_effect(id, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
             .unwrap();
         scene
-            .set_shape_mask_effect(id, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
+            .set_shape_mask_effect(id, 7, &[1, 2, 3, 4], &[], ShapeMaskEffectConfig::default())
             .unwrap();
     }
     id

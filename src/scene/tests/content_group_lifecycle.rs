@@ -106,6 +106,7 @@ fn blend_only_shape_commands_create_and_replace_content_groups() {
             direct,
             8,
             &[1, 2, 3, 4],
+            &[],
             ContentEffectConfig::new().outset(2.0),
         )
         .unwrap();
@@ -149,6 +150,7 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
             node,
             7,
             &[1, 2, 3, 4],
+            &[],
             ShapeMaskEffectConfig::new().outset(2.0),
         )
         .unwrap();
@@ -170,6 +172,7 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
             node,
             7,
             &[1, 2, 3, 4],
+            &[],
             ShapeMaskEffectConfig::new().outset(2.0),
         )
         .unwrap();
@@ -207,6 +210,7 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
             node,
             7,
             &[1, 2, 3, 4],
+            &[],
             ShapeMaskEffectConfig::new().outset(-1.0)
         )
         .is_err());
@@ -270,6 +274,7 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_group_state() {
             child,
             8,
             &[1, 2, 3, 4],
+            &[],
             ContentEffectConfig::new().outset(1.0),
         )
         .unwrap();

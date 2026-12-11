@@ -484,6 +484,7 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: ContentEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         if matches!(
@@ -494,6 +495,7 @@ impl<B: RenderBackend> Scene<B> {
                 node_id,
                 effect_id,
                 params,
+                texture_ids,
                 EffectConfig::Content(config),
             );
         }
@@ -507,6 +509,7 @@ impl<B: RenderBackend> Scene<B> {
             node_id,
             effect_id,
             params,
+            texture_ids,
             config,
             self.backend.maximum_texture_dimension(),
         )?;
@@ -555,6 +558,7 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: BackdropEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         if matches!(
@@ -565,6 +569,7 @@ impl<B: RenderBackend> Scene<B> {
                 node_id,
                 effect_id,
                 params,
+                texture_ids,
                 EffectConfig::Backdrop(config),
             );
         }
@@ -576,6 +581,7 @@ impl<B: RenderBackend> Scene<B> {
             node_id,
             effect_id,
             params,
+            texture_ids,
             config,
             self.backend.maximum_texture_dimension(),
         )?;
@@ -609,6 +615,7 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: ShapeMaskEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         if matches!(
@@ -619,6 +626,7 @@ impl<B: RenderBackend> Scene<B> {
                 node_id,
                 effect_id,
                 params,
+                texture_ids,
                 EffectConfig::ShapeMask(config),
             );
         }
@@ -636,6 +644,7 @@ impl<B: RenderBackend> Scene<B> {
             node_id,
             effect_id,
             params,
+            texture_ids,
             config,
             self.backend.maximum_texture_dimension(),
         )?;
@@ -786,17 +795,18 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: EffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         match config {
             EffectConfig::Content(config) => {
-                self.set_subtree_effect(node_id, effect_id, params, config)
+                self.set_subtree_effect(node_id, effect_id, params, texture_ids, config)
             }
             EffectConfig::Backdrop(config) => {
-                self.set_backdrop_effect(node_id, effect_id, params, config)
+                self.set_backdrop_effect(node_id, effect_id, params, texture_ids, config)
             }
             EffectConfig::ShapeMask(config) => {
-                self.set_shape_mask_effect(node_id, effect_id, params, config)
+                self.set_shape_mask_effect(node_id, effect_id, params, texture_ids, config)
             }
         }
     }
@@ -818,6 +828,7 @@ impl<B: RenderBackend> Scene<B> {
             node_id,
             attachment.instance.effect_id,
             parameters,
+            &[],
             attachment.config,
         )?;
         self.state.set_shape_effect_source(

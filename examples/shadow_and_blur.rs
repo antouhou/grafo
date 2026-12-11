@@ -279,6 +279,7 @@ impl ApplicationHandler for App {
                         panel,
                         BOX_SHADOW_EFFECT,
                         bytemuck::bytes_of(&shadow_params),
+                        &[],
                         ContentEffectConfig::new().outset(shadow_padding),
                     )
                     .expect("Failed to set box shadow effect");
@@ -304,6 +305,7 @@ impl ApplicationHandler for App {
                         glass,
                         BLUR_EFFECT,
                         bytemuck::bytes_of(&blur_params),
+                        &[],
                         BackdropEffectConfig::default().padding(blur_params.radius),
                     )
                     .expect("Failed to set backdrop blur effect");

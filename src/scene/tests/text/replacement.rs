@@ -33,7 +33,13 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
             )
             .unwrap();
         scene
-            .set_subtree_effect(stroke, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+            .set_subtree_effect(
+                stroke,
+                8,
+                &[1, 2, 3, 4],
+                &[],
+                ContentEffectConfig::default(),
+            )
             .unwrap();
         let mut surface = surface();
         scene.render(&mut surface).unwrap();
@@ -126,7 +132,13 @@ fn clip_replacement_validates_only_surviving_text_glyphs() {
                 .unwrap()
         };
         scene
-            .set_shape_mask_effect(node, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
+            .set_shape_mask_effect(
+                node,
+                7,
+                &[1, 2, 3, 4],
+                &[],
+                ShapeMaskEffectConfig::default(),
+            )
             .unwrap();
         let text = if should_preserve_glyphs {
             scene
@@ -141,6 +153,7 @@ fn clip_replacement_validates_only_surviving_text_glyphs() {
                 ancestor,
                 8,
                 &[1, 2, 3, 4],
+                &[],
                 ShapeMaskEffectConfig::new().outset(f32::MAX),
             )
             .unwrap();
@@ -210,7 +223,7 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
             let mut scene = scene();
             let ancestor = scene.add_group(None, Default::default()).unwrap();
             scene
-                .set_effect(ancestor, 8, &[1, 2, 3, 4], config)
+                .set_effect(ancestor, 8, &[1, 2, 3, 4], &[], config)
                 .unwrap();
             let bounds = [(0.0, 0.0), (24.0, 24.0)];
             let node = match kind {
@@ -226,14 +239,20 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
             };
             let has_own_effect = !matches!(kind, ReplacedNodeKind::ClipRect);
             if has_own_effect {
-                scene.set_effect(node, 9, &[1, 2, 3, 4], config).unwrap();
+                scene
+                    .set_effect(node, 9, &[1, 2, 3, 4], &[], config)
+                    .unwrap();
             }
             let group = scene.add_group(Some(node), Default::default()).unwrap();
-            scene.set_effect(group, 10, &[1, 2, 3, 4], config).unwrap();
+            scene
+                .set_effect(group, 10, &[1, 2, 3, 4], &[], config)
+                .unwrap();
             let child = scene
                 .add_shape(Shape::rect(bounds), Some(group), None, options())
                 .unwrap();
-            scene.set_effect(child, 11, &[1, 2, 3, 4], config).unwrap();
+            scene
+                .set_effect(child, 11, &[1, 2, 3, 4], &[], config)
+                .unwrap();
             let nested_text = scene
                 .add_text(Glyphs::new(&[10]), Some(group), options())
                 .unwrap();
@@ -291,7 +310,9 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
             }
             scene.render(&mut surface).unwrap();
             assert_eq!(surface.resource().draws, glyphs);
-            scene.set_effect(node, 12, &[1, 2, 3, 4], config).unwrap();
+            scene
+                .set_effect(node, 12, &[1, 2, 3, 4], &[], config)
+                .unwrap();
             scene.render(&mut surface).unwrap();
             assert_eq!(surface.resource().effects, [12, 12]);
 
@@ -329,7 +350,13 @@ fn discarded_children_do_not_restrict_text_effect_bounds() {
         let mut scene = scene();
         let ancestor = scene.add_group(None, Default::default()).unwrap();
         scene
-            .set_shape_mask_effect(ancestor, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
+            .set_shape_mask_effect(
+                ancestor,
+                7,
+                &[1, 2, 3, 4],
+                &[],
+                ShapeMaskEffectConfig::default(),
+            )
             .unwrap();
         let node = scene
             .add_shape(

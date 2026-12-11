@@ -9,13 +9,19 @@ use crate::scene_state::SceneError;
 
 fn attach_effects(scene: &mut Scene<TestBackend>, node: usize) {
     scene
-        .set_subtree_effect(node, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(node, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
         .unwrap();
     scene
-        .set_shape_mask_effect(node, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
+        .set_shape_mask_effect(
+            node,
+            7,
+            &[1, 2, 3, 4],
+            &[],
+            ShapeMaskEffectConfig::default(),
+        )
         .unwrap();
     scene
-        .set_backdrop_effect(node, 9, &[1, 2, 3, 4], BackdropEffectConfig::default())
+        .set_backdrop_effect(node, 9, &[1, 2, 3, 4], &[], BackdropEffectConfig::default())
         .unwrap();
 }
 
@@ -251,13 +257,13 @@ fn replacements_and_subtree_removals_defer_compaction_and_preserve_surviving_par
         let converted = queue_shape(&mut scene, false);
         attach_effects(&mut scene, converted);
         scene
-            .set_subtree_effect(survivor, 8, &[5; 4], ContentEffectConfig::default())
+            .set_subtree_effect(survivor, 8, &[5; 4], &[], ContentEffectConfig::default())
             .unwrap();
         scene
-            .set_backdrop_effect(survivor, 9, &[6; 4], BackdropEffectConfig::default())
+            .set_backdrop_effect(survivor, 9, &[6; 4], &[], BackdropEffectConfig::default())
             .unwrap();
         scene
-            .set_shape_mask_effect(survivor, 7, &[7; 4], ShapeMaskEffectConfig::default())
+            .set_shape_mask_effect(survivor, 7, &[7; 4], &[], ShapeMaskEffectConfig::default())
             .unwrap();
         let group_parameters = scene.state.content_groups[&survivor]
             .effect
@@ -289,13 +295,31 @@ fn replacements_and_subtree_removals_defer_compaction_and_preserve_surviving_par
             &[7; 4]
         );
         scene
-            .set_subtree_effect(survivor, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+            .set_subtree_effect(
+                survivor,
+                8,
+                &[1, 2, 3, 4],
+                &[],
+                ContentEffectConfig::default(),
+            )
             .unwrap();
         scene
-            .set_backdrop_effect(survivor, 9, &[1, 2, 3, 4], BackdropEffectConfig::default())
+            .set_backdrop_effect(
+                survivor,
+                9,
+                &[1, 2, 3, 4],
+                &[],
+                BackdropEffectConfig::default(),
+            )
             .unwrap();
         scene
-            .set_shape_mask_effect(survivor, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
+            .set_shape_mask_effect(
+                survivor,
+                7,
+                &[1, 2, 3, 4],
+                &[],
+                ShapeMaskEffectConfig::default(),
+            )
             .unwrap();
         scene.render(&mut surface).unwrap();
         assert_eq!(scene.state.effect_parameters.bytes.values.len(), 12);

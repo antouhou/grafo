@@ -123,6 +123,7 @@ impl SceneState {
         node_id: usize,
         effect_id: u64,
         parameters: &[u8],
+        texture_ids: &[u64],
         config: ContentEffectConfig,
         maximum_texture_dimension: u32,
     ) -> Result<(), SceneError> {
@@ -133,7 +134,7 @@ impl SceneState {
             ));
         }
         let parameters = self.effect_parameters.store(parameters);
-        let textures = self.effect_textures.store(&[]);
+        let textures = self.effect_textures.store(texture_ids);
         let effect = ContentEffectInstance {
             effect_id,
             parameters,
@@ -195,6 +196,7 @@ impl SceneState {
         node_id: usize,
         effect_id: u64,
         parameters: &[u8],
+        texture_ids: &[u64],
         config: BackdropEffectConfig,
         maximum_texture_dimension: u32,
     ) -> Result<(), SceneError> {
@@ -207,7 +209,7 @@ impl SceneState {
         };
         validate_backdrop_config(&config)?;
         let parameters = self.effect_parameters.store(parameters);
-        let textures = self.effect_textures.store(&[]);
+        let textures = self.effect_textures.store(texture_ids);
         if self.backdrop_effects.contains_key(&node_id) {
             self.effect_parameters.request_compaction();
             self.effect_textures.request_compaction();
@@ -270,6 +272,7 @@ impl SceneState {
         node_id: usize,
         effect_id: u64,
         parameters: &[u8],
+        texture_ids: &[u64],
         config: ShapeMaskEffectConfig,
         maximum_texture_dimension: u32,
     ) -> Result<(), SceneError> {
@@ -283,7 +286,7 @@ impl SceneState {
         )
         .ok_or(SceneError::InvalidShapeMaskEffectBounds(node_id))?;
         let parameters = self.effect_parameters.store(parameters);
-        let textures = self.effect_textures.store(&[]);
+        let textures = self.effect_textures.store(texture_ids);
         if self.shape_mask_effects.contains_key(&node_id) {
             self.effect_parameters.request_compaction();
             self.effect_textures.request_compaction();

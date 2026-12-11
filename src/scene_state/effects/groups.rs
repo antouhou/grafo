@@ -123,10 +123,11 @@ impl SceneState {
         node_id: usize,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: EffectConfig,
     ) {
         let parameters = self.effect_parameters.store(params);
-        let textures = self.effect_textures.store(&[]);
+        let textures = self.effect_textures.store(texture_ids);
         let DrawTreeNode::Group(group) = self.draw_tree.get_unchecked_mut(node_id) else {
             unreachable!("effect target was checked before group dispatch");
         };

@@ -107,6 +107,7 @@ fn add_blend_mode_grid(scene: &mut Scene, expectations: &mut Vec<PixelExpectatio
                         source,
                         PASSTHROUGH_EFFECT,
                         &[],
+                        &[],
                         ContentEffectConfig::new().downsample(0.5),
                     )
                     .unwrap();
@@ -185,6 +186,7 @@ fn add_padded_source_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
             source,
             PASSTHROUGH_EFFECT,
             &[],
+            &[],
             ContentEffectConfig::new().outset(8.0).downsample(0.5),
         )
         .unwrap();
@@ -238,7 +240,7 @@ fn add_nested_targets_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
         ),
     ] {
         scene
-            .set_subtree_effect(node, PASSTHROUGH_EFFECT, &[], config)
+            .set_subtree_effect(node, PASSTHROUGH_EFFECT, &[], &[], config)
             .unwrap();
     }
     vec![
@@ -272,6 +274,7 @@ fn add_masked_backdrop_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
             source,
             MASK_EFFECT,
             &[],
+            &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
         .unwrap();
@@ -279,6 +282,7 @@ fn add_masked_backdrop_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
         .set_backdrop_effect(
             source,
             PASSTHROUGH_EFFECT,
+            &[],
             &[],
             BackdropEffectConfig::default(),
         )

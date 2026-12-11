@@ -109,13 +109,34 @@ fn add_rectangle(
 
 fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
     scene
-        .set_shape_mask_effect(node, 17, parameters, ShapeMaskEffectConfig::default(), 4096)
+        .set_shape_mask_effect(
+            node,
+            17,
+            parameters,
+            &[],
+            ShapeMaskEffectConfig::default(),
+            4096,
+        )
         .unwrap();
     scene
-        .set_subtree_effect(node, 18, parameters, ContentEffectConfig::default(), 4096)
+        .set_subtree_effect(
+            node,
+            18,
+            parameters,
+            &[],
+            ContentEffectConfig::default(),
+            4096,
+        )
         .unwrap();
     scene
-        .set_backdrop_effect(node, 19, parameters, BackdropEffectConfig::default(), 4096)
+        .set_backdrop_effect(
+            node,
+            19,
+            parameters,
+            &[],
+            BackdropEffectConfig::default(),
+            4096,
+        )
         .unwrap();
 }
 
@@ -133,10 +154,17 @@ fn parameter_compaction_preserves_replanned_effects() {
     assert!(planner.shape_composites.contains_key(&removed));
     scene.remove_subtrees_with([removed], |_, _, _, _| {});
     scene
-        .set_subtree_effect(root, 18, &[2; 4], ContentEffectConfig::default(), 4096)
+        .set_subtree_effect(root, 18, &[2; 4], &[], ContentEffectConfig::default(), 4096)
         .unwrap();
     scene
-        .set_backdrop_effect(root, 19, &[3; 4], BackdropEffectConfig::default(), 4096)
+        .set_backdrop_effect(
+            root,
+            19,
+            &[3; 4],
+            &[],
+            BackdropEffectConfig::default(),
+            4096,
+        )
         .unwrap();
     let expected = effect_snapshots(
         &planner
@@ -312,16 +340,24 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
         let node = add_rectangle(&mut scene, None, [(12.0, 12.0), (16.0, 16.0)], true);
         let child = if is_content_effect {
             scene
-                .set_shape_mask_effect(node, 22, &[], ShapeMaskEffectConfig::default(), 4096)
+                .set_shape_mask_effect(node, 22, &[], &[], ShapeMaskEffectConfig::default(), 4096)
                 .unwrap();
             scene
-                .set_subtree_effect(node, 17, &[], ContentEffectConfig::new().outset(4.0), 4096)
+                .set_subtree_effect(
+                    node,
+                    17,
+                    &[],
+                    &[],
+                    ContentEffectConfig::new().outset(4.0),
+                    4096,
+                )
                 .unwrap();
             let child = add_rectangle(&mut scene, Some(node), [(13.0, 13.0), (15.0, 15.0)], true);
             scene
                 .set_shape_mask_effect(
                     child,
                     23,
+                    &[],
                     &[],
                     ShapeMaskEffectConfig::new().outset(0.5),
                     4096,
@@ -333,6 +369,7 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
                 .set_shape_mask_effect(
                     node,
                     17,
+                    &[],
                     &[],
                     ShapeMaskEffectConfig::new().outset(4.0),
                     4096,
@@ -431,7 +468,7 @@ fn visible_masks_are_prepared_before_main_draws() {
             true,
         );
         scene
-            .set_shape_mask_effect(node, 17, &[], ShapeMaskEffectConfig::default(), 4096)
+            .set_shape_mask_effect(node, 17, &[], &[], ShapeMaskEffectConfig::default(), 4096)
             .unwrap();
     }
     let mut planner = Planner::default();

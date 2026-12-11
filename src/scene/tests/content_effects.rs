@@ -177,11 +177,18 @@ fn content_effect_removal_preserves_blending_and_surviving_parameters() {
                     node,
                     8,
                     &[1, 2, 3, 4],
+                    &[],
                     ContentEffectConfig::new().outset(3.0),
                 )
                 .unwrap();
             scene
-                .set_subtree_effect(survivor, 9, &[1, 2, 3, 4], ContentEffectConfig::default())
+                .set_subtree_effect(
+                    survivor,
+                    9,
+                    &[1, 2, 3, 4],
+                    &[],
+                    ContentEffectConfig::default(),
+                )
                 .unwrap();
             scene.render(&mut surface).unwrap();
             let previous_bounds = scene.state.content_groups[&node].output_bounds;
@@ -191,7 +198,7 @@ fn content_effect_removal_preserves_blending_and_surviving_parameters() {
                 (&[0; 4][..], ContentEffectConfig::new().outset(-1.0)),
             ] {
                 assert!(scene
-                    .set_subtree_effect(node, 8, parameters, config)
+                    .set_subtree_effect(node, 8, parameters, &[], config)
                     .is_err());
                 let group = scene.state.content_groups[&node];
                 assert_eq!(group.output_bounds, previous_bounds);
@@ -261,6 +268,7 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
             node,
             8,
             &[1, 2, 3, 4],
+            &[],
             ShapeMaskEffectConfig::new().outset(2.0),
         )
         .unwrap();
@@ -269,6 +277,7 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
             node,
             8,
             &[1, 2, 3, 4],
+            &[],
             ContentEffectConfig::new().outset(2.0),
         )
         .unwrap();
@@ -295,7 +304,7 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
     assert!(!scene.state.content_groups.contains_key(&node));
 
     scene
-        .set_subtree_effect(node, 9, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(node, 9, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
         .unwrap();
     scene
         .replace_with_cached_shape(
@@ -339,6 +348,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
                     node,
                     7,
                     &[1, 2, 3, 4],
+                    &[],
                     ShapeMaskEffectConfig::new().outset(5.0),
                 )
                 .unwrap();
@@ -347,6 +357,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
                     node,
                     8,
                     &[1, 2, 3, 4],
+                    &[],
                     ContentEffectConfig::new().outsets(0.0, 0.0, 400.0, 0.0),
                 )
                 .unwrap();
@@ -373,12 +384,13 @@ fn removing_effects_restores_mask_and_overflow_damage() {
                     child,
                     9,
                     &[1, 2, 3, 4],
+                    &[],
                     ContentEffectConfig::new().outset(2.0),
                 )
                 .unwrap();
             scene.render(&mut surface).unwrap();
             scene
-                .set_subtree_effect(node, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+                .set_subtree_effect(node, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
                 .unwrap();
             scene.render(&mut surface).unwrap();
             let expected_damage = if mode == BlendMode::Multiply {

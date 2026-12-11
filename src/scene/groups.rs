@@ -126,6 +126,7 @@ impl<B: RenderBackend> Scene<B> {
         members: &[usize],
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: EffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         if let EffectConfig::ShapeMask(config) = config {
@@ -141,7 +142,7 @@ impl<B: RenderBackend> Scene<B> {
             }
         }
         for &member_id in members {
-            self.set_effect(member_id, effect_id, params, config)?;
+            self.set_effect(member_id, effect_id, params, texture_ids, config)?;
             self.state
                 .set_shape_effect_source(member_id, config.kind(), Some(group_id));
         }
@@ -153,6 +154,7 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: EffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         self.backend
@@ -168,14 +170,20 @@ impl<B: RenderBackend> Scene<B> {
                 .get(config.kind())
                 .is_none_or(|effect| effect.source_group_id.is_some())
         });
-        let result =
-            self.set_group_member_effects(node_id, &scratch.members, effect_id, params, config);
+        let result = self.set_group_member_effects(
+            node_id,
+            &scratch.members,
+            effect_id,
+            params,
+            texture_ids,
+            config,
+        );
         scratch.members.clear();
         self.group_effect_scratch = scratch;
         result?;
 
         self.state
-            .set_group_effect(node_id, effect_id, params, config);
+            .set_group_effect(node_id, effect_id, params, texture_ids, config);
         Ok(())
     }
 
