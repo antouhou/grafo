@@ -9,7 +9,7 @@ use super::textures::{
     CachedShapeMask, IntermediateTexture, IntermediateTextureResources, ShapeMaskCacheKey,
     ShapeMaskEffectCacheKey,
 };
-use crate::commands::{EffectApplication, IntermediateTextureId, MaskTarget, ShapeMaskDraw};
+use crate::commands::{EffectCommandConfig, IntermediateTextureId, MaskTarget, ShapeMaskDraw};
 use crate::core::vertex::InstanceTransform;
 #[cfg(feature = "render_metrics")]
 use crate::wgpu_backend::metrics::ShapeMaskEffectCacheMetrics;
@@ -222,7 +222,7 @@ impl ShapeMaskEffectExecutionResources<'_> {
     pub(super) fn apply_effect(
         &mut self,
         encoder: &mut CommandEncoder,
-        command: &EffectApplication,
+        command: &EffectCommandConfig,
         mask: CompletedMask,
     ) {
         assert_eq!(mask.texture, command.input);

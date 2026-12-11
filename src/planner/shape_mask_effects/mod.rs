@@ -1,5 +1,5 @@
 use crate::commands::{
-    DrawClip, EffectApplication, MaskTarget, RenderOperation, ShapeDrawId, ShapeMaskDraw, Target,
+    DrawClip, EffectCommandConfig, MaskTarget, RenderOperation, ShapeDrawId, ShapeMaskDraw, Target,
     TextureComposite, TexturePlacement,
 };
 use crate::core::vertex::TextureUvTransform;
@@ -81,7 +81,7 @@ pub(super) fn append_shape_mask_effect<'scene>(
     }));
     commands.push(RenderOperation::EndTarget);
     let parameters = parameters.get(effect.parameters);
-    commands.push(RenderOperation::ApplyEffect(EffectApplication {
+    commands.push(RenderOperation::ApplyEffect(EffectCommandConfig {
         effect_id: effect.effect_id,
         parameters,
         input: mask,

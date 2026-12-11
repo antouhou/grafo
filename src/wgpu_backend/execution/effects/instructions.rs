@@ -1,5 +1,5 @@
 use super::{apply_effect_passes, EffectExecutionResources, EffectPassRunConfig, EffectRegistry};
-use crate::commands::{EffectApplication, IntermediateTextureId};
+use crate::commands::{EffectCommandConfig, IntermediateTextureId};
 use crate::wgpu_backend::execution::textures::{IntermediateTextureResources, PlannedTexture};
 use wgpu::{BindGroupLayout, CommandEncoder, Device, Queue, Sampler, TextureFormat};
 
@@ -15,7 +15,7 @@ pub(in crate::wgpu_backend) struct EffectContext<'a> {
 
 pub(in crate::wgpu_backend::execution) fn execute_effect(
     encoder: &mut CommandEncoder,
-    command: &EffectApplication,
+    command: &EffectCommandConfig,
     context: &EffectContext<'_>,
     create_composite_bind_group: bool,
     resources: &mut EffectExecutionResources,

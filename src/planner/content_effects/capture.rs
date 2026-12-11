@@ -1,5 +1,5 @@
 use crate::commands::{
-    CaptureConfig, CaptureSource, EffectApplication, IntermediateTextureId, RenderOperation,
+    CaptureConfig, CaptureSource, EffectCommandConfig, IntermediateTextureId, RenderOperation,
     Target, TextureComposite, TexturePlacement,
 };
 use crate::core::geometry;
@@ -109,7 +109,7 @@ impl ContentCapture {
     ) -> TextureComposite {
         let texture = if let Some(effect) = self.effect {
             let output_texture = texture_ids.allocate();
-            output.push(RenderOperation::ApplyEffect(EffectApplication {
+            output.push(RenderOperation::ApplyEffect(EffectCommandConfig {
                 effect_id: effect.effect_id,
                 parameters: parameters.get(effect.parameters),
                 input: input_texture,
