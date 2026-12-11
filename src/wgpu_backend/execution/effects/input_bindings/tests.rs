@@ -15,9 +15,10 @@ fn device() -> Device {
         },
         ..InstanceDescriptor::new_without_display_handle()
     });
-    let adapter = block_on(instance.request_adapter(&RequestAdapterOptions::default())).unwrap();
+    let adapter =
+        pollster::block_on(instance.request_adapter(&RequestAdapterOptions::default())).unwrap();
     assert_eq!(adapter.get_info().backend, Backend::Noop);
-    block_on(adapter.request_device(&DeviceDescriptor::default()))
+    pollster::block_on(adapter.request_device(&DeviceDescriptor::default()))
         .unwrap()
         .0
 }
