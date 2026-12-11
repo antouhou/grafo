@@ -83,6 +83,10 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
             manager
                 .allocate_texture_with_format(42, (4, 4), storage_format, mipmaps)
                 .unwrap();
+            assert!(manager.texture_storage.read().unwrap()[&42]
+                .sampling_view
+                .get()
+                .is_none());
             let bindings: Vec<_> = sampler_keys
                 .iter()
                 .map(|&sampler| {
@@ -91,6 +95,11 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
                         .unwrap()
                 })
                 .collect();
+            let sampling_view = manager.texture_storage.read().unwrap()[&42]
+                .sampling_view
+                .get()
+                .unwrap()
+                .clone();
             assert_eq!(manager.size(), (2, 22));
             let unique_bindings: HashSet<_> = bindings.iter().map(Arc::as_ptr).collect();
             assert_eq!(unique_bindings.len(), bindings.len());
@@ -104,6 +113,12 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
                     TexturePixels::rgba8_srgb(&[255; 4], (1, 1), AlphaMode::Opaque),
                 )
                 .unwrap();
+            assert_eq!(
+                manager.texture_storage.read().unwrap()[&42]
+                    .sampling_view
+                    .get(),
+                Some(&sampling_view)
+            );
             for (&sampler, binding) in sampler_keys.iter().zip(&bindings) {
                 assert!(Arc::ptr_eq(
                     binding,
@@ -135,6 +150,10 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
             manager
                 .allocate_texture_with_format(42, (1, 1), storage_format, TextureMipmaps::None)
                 .unwrap();
+            assert!(manager.texture_storage.read().unwrap()[&42]
+                .sampling_view
+                .get()
+                .is_none());
             assert_eq!(manager.size(), (2, 1));
             for (&sampler, previous) in sampler_keys.iter().zip(&bindings) {
                 let replacement = manager
@@ -142,6 +161,12 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
                     .unwrap();
                 assert!(!Arc::ptr_eq(previous, &replacement));
             }
+            assert_ne!(
+                manager.texture_storage.read().unwrap()[&42]
+                    .sampling_view
+                    .get(),
+                Some(&sampling_view)
+            );
             manager.remove_texture(42);
             assert_eq!(manager.size(), (1, 1));
             assert!(manager
@@ -155,6 +180,28 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
             ));
         }
     }
+    let texture = manager.texture(43).unwrap();
+    let sampling_view = manager.texture_storage.read().unwrap()[&43]
+        .sampling_view
+        .get()
+        .unwrap()
+        .clone();
+    manager.clear_caches();
+    assert_eq!(manager.size(), (1, 0));
+    assert_eq!(manager.texture(43), Some(texture));
+    assert!(manager.texture_storage.read().unwrap()[&43]
+        .sampling_view
+        .get()
+        .is_none());
+    manager
+        .get_or_create_shape_bind_group(&layout, 43, TextureSamplerKey::default())
+        .unwrap();
+    assert_ne!(
+        manager.texture_storage.read().unwrap()[&43]
+            .sampling_view
+            .get(),
+        Some(&sampling_view)
+    );
     manager.clear();
     assert_eq!(manager.size(), (0, 0));
 }

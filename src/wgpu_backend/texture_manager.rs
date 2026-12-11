@@ -15,7 +15,7 @@ pub use upload::transfer::TextureTransferError;
 use upload::transfer::TextureUploadQueue;
 use wgpu::{
     Extent3d, RenderPipeline, Sampler, Texture, TextureDescriptor, TextureDimension, TextureFormat,
-    TextureUsages, TextureViewDescriptor,
+    TextureUsages, TextureView, TextureViewDescriptor,
 };
 
 mod mipmaps;
@@ -50,12 +50,18 @@ pub enum TextureManagerError {
 
 struct ManagedTexture {
     texture: Texture,
+    sampling_view: OnceLock<TextureView>,
     storage_format: TextureStorageFormat,
     // Physical replacements share this lock; removal ends the registration.
     commit_lock: Arc<Mutex<()>>,
 }
 
 impl ManagedTexture {
+    fn sampling_view(&self) -> &TextureView {
+        self.sampling_view
+            .get_or_init(|| self.texture.create_view(&TextureViewDescriptor::default()))
+    }
+
     fn validate_update(
         &self,
         origin: (u32, u32),
@@ -182,6 +188,9 @@ impl WgpuTextureManager {
             .expect("shape bind-group cache lock poisoned");
         bind_group_cache.clear();
         bind_group_cache.shrink_to_fit();
+        for texture in texture_storage.values_mut() {
+            texture.sampling_view.take();
+        }
         texture_storage.shrink_to_fit();
         self.updates.clear_caches();
     }
@@ -305,13 +314,13 @@ impl WgpuTextureManager {
         let entry = storage
             .get(&texture_id)
             .ok_or(TextureManagerError::TextureNotFound(texture_id))?;
-        let view = entry.texture.create_view(&TextureViewDescriptor::default());
+        let view = entry.sampling_view();
         let bind_group = Arc::new(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
+                    resource: wgpu::BindingResource::TextureView(view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
