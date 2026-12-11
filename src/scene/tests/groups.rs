@@ -26,10 +26,10 @@ fn group_effect_changes_preserve_member_overrides() {
                 .add_shape(&geometry, Some(group), None, options.clone())
                 .unwrap();
             scene
-                .set_effect(ancestor, 8, &[1, 2, 3, 4], &[], config)
+                .set_effect(ancestor, 8, &[1, 2, 3, 4], &[8, 80, 8], config)
                 .unwrap();
             scene
-                .set_effect(group, 9, &[1, 2, 3, 4], &[], config)
+                .set_effect(group, 9, &[1, 2, 3, 4], &[9, 90], config)
                 .unwrap();
             scene
                 .set_effect(explicit, 9, &[1, 2, 3, 4], &[17, 17, 42], config)
@@ -40,6 +40,15 @@ fn group_effect_changes_preserve_member_overrides() {
                 .unwrap();
             let mut surface = surface();
             scene.render(&mut surface).unwrap();
+            let effect = scene
+                .state
+                .node_effects(inherited)
+                .get(config.kind())
+                .unwrap();
+            assert_eq!(
+                scene.state.effect_textures.get(effect.instance.textures),
+                [9, 90]
+            );
 
             if should_update_group {
                 scene
@@ -96,12 +105,18 @@ fn group_effect_changes_preserve_member_overrides() {
                     scene.state.effect_textures.get(effect.instance.textures),
                     [17, 17, 42]
                 );
-                let inherited_effect = scene
-                    .state
-                    .node_effects(inherited)
-                    .get(config.kind())
-                    .map(|effect| (effect.instance.effect_id, effect.source_group_id));
-                assert_eq!(inherited_effect, expected_inherited);
+                let inherited_effect = scene.state.node_effects(inherited).get(config.kind());
+                assert_eq!(
+                    inherited_effect
+                        .map(|effect| (effect.instance.effect_id, effect.source_group_id)),
+                    expected_inherited
+                );
+                if let Some(effect) = inherited_effect {
+                    assert_eq!(
+                        scene.state.effect_textures.get(effect.instance.textures),
+                        [8, 80, 8]
+                    );
+                }
                 scene.render(&mut surface).unwrap();
             }
 
@@ -115,6 +130,11 @@ fn group_effect_changes_preserve_member_overrides() {
                 .unwrap();
             assert_eq!(effect.instance.effect_id, 11);
             assert_eq!(effect.source_group_id, Some(group));
+            assert!(scene
+                .state
+                .effect_textures
+                .get(effect.instance.textures)
+                .is_empty());
             let effect = scene
                 .state
                 .node_effects(explicit)
@@ -145,7 +165,7 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                 .unwrap();
             let effect_owner = if use_cached_shape { ancestor } else { group };
             scene
-                .set_effect(effect_owner, 8, &[1, 2, 3, 4], &[], config)
+                .set_effect(effect_owner, 8, &[1, 2, 3, 4], &[8, 18, 8], config)
                 .unwrap();
             let nested = scene.add_group(Some(group), Default::default()).unwrap();
             let inherited = scene
@@ -155,11 +175,11 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                 .add_shape(&geometry, Some(group), None, options.clone())
                 .unwrap();
             scene
-                .set_effect(explicit, 8, &[1, 2, 3, 4], &[], config)
+                .set_effect(explicit, 8, &[1, 2, 3, 4], &[18, 81], config)
                 .unwrap();
             let overridden_group = scene.add_group(Some(group), Default::default()).unwrap();
             scene
-                .set_effect(overridden_group, 9, &[1, 2, 3, 4], &[], config)
+                .set_effect(overridden_group, 9, &[1, 2, 3, 4], &[9], config)
                 .unwrap();
             let overridden = scene
                 .add_shape(&geometry, Some(overridden_group), None, options.clone())
@@ -201,7 +221,11 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                     "inherited {config:?} remains on {member}"
                 );
             }
-            for (node_id, effect_id) in [(group, 8), (explicit, 8), (overridden, 9)] {
+            for (node_id, effect_id, texture_ids) in [
+                (group, 8, &[8, 18, 8][..]),
+                (explicit, 8, &[18, 81][..]),
+                (overridden, 9, &[9][..]),
+            ] {
                 assert_eq!(
                     scene
                         .state
@@ -211,6 +235,15 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                         .instance
                         .effect_id,
                     effect_id
+                );
+                let effect = scene
+                    .state
+                    .node_effects(node_id)
+                    .get(config.kind())
+                    .unwrap();
+                assert_eq!(
+                    scene.state.effect_textures.get(effect.instance.textures),
+                    texture_ids
                 );
             }
             scene.render(&mut surface).unwrap();

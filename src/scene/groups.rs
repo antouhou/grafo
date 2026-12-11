@@ -17,6 +17,7 @@ pub(super) struct GroupEffectScratch {
     members: Vec<usize>,
     pending_member_effects: Vec<PendingMemberEffectAttachment>,
     pub(super) parameters: Vec<u8>,
+    pub(super) texture_ids: Vec<u64>,
     pub(super) removed_effects: Vec<(usize, EffectAttachmentKind)>,
 }
 
@@ -192,10 +193,11 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         kind: EffectAttachmentKind,
         parameters: &mut Vec<u8>,
+        texture_ids: &mut Vec<u64>,
     ) {
         if let Some(effect) = self.state.inherited_effects(node_id).get(kind) {
             if self
-                .apply_stored_effect(node_id, effect, parameters)
+                .apply_stored_effect(node_id, effect, parameters, texture_ids)
                 .is_err()
             {
                 tracing::warn!(
@@ -226,20 +228,32 @@ impl<B: RenderBackend> Scene<B> {
                 EffectAttachmentKind::Backdrop => self.remove_backdrop_effect(member_id),
                 EffectAttachmentKind::ShapeMask => self.remove_shape_mask_effect(member_id),
             }
-            self.restore_group_effect(member_id, kind, &mut scratch.parameters);
+            self.restore_group_effect(
+                member_id,
+                kind,
+                &mut scratch.parameters,
+                &mut scratch.texture_ids,
+            );
         }
         scratch.members.clear();
         scratch.parameters.clear();
+        scratch.texture_ids.clear();
         self.group_effect_scratch = scratch;
     }
 
     pub(super) fn restore_inherited_effects_after_detachment(&mut self) {
         let mut scratch = mem::take(&mut self.group_effect_scratch);
         for &(node_id, kind) in &scratch.removed_effects {
-            self.restore_group_effect(node_id, kind, &mut scratch.parameters);
+            self.restore_group_effect(
+                node_id,
+                kind,
+                &mut scratch.parameters,
+                &mut scratch.texture_ids,
+            );
         }
         scratch.removed_effects.clear();
         scratch.parameters.clear();
+        scratch.texture_ids.clear();
         self.group_effect_scratch = scratch;
     }
 

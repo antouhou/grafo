@@ -816,6 +816,7 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         attachment: EffectAttachment,
         parameters: &mut Vec<u8>,
+        texture_ids: &mut Vec<u64>,
     ) -> Result<(), EffectError<B::Error>> {
         parameters.clear();
         parameters.extend_from_slice(
@@ -824,11 +825,13 @@ impl<B: RenderBackend> Scene<B> {
                 .get(attachment.instance.parameters)
                 .bytes,
         );
+        texture_ids.clear();
+        texture_ids.extend_from_slice(self.state.effect_textures.get(attachment.instance.textures));
         self.set_effect(
             node_id,
             attachment.instance.effect_id,
             parameters,
-            &[],
+            texture_ids,
             attachment.config,
         )?;
         self.state.set_shape_effect_source(
@@ -849,9 +852,15 @@ impl<B: RenderBackend> Scene<B> {
         }
         let mut scratch = mem::take(&mut self.group_effect_scratch);
         let result = effects.iter().copied().try_for_each(|effect| {
-            self.apply_stored_effect(node_id, effect, &mut scratch.parameters)
+            self.apply_stored_effect(
+                node_id,
+                effect,
+                &mut scratch.parameters,
+                &mut scratch.texture_ids,
+            )
         });
         scratch.parameters.clear();
+        scratch.texture_ids.clear();
         self.group_effect_scratch = scratch;
         result.map_err(|error| match error {
             EffectError::Scene(error) => DrawCommandError::Scene(error),
