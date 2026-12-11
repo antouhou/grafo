@@ -26,14 +26,16 @@ fn device() -> Device {
 fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation() {
     let device = device();
     let mut pool = OffscreenTexturePool::new();
-    let original = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
+    let original = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 4);
     let mut textures = EffectPassTextures::default();
     textures.begin(5);
     let first = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
-    let first_id = first.texture_id;
+    let first_texture = first.color_texture.clone();
+    let first_view = first.color_view.clone();
     textures.store(0, first);
     let second = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
-    let second_id = second.texture_id;
+    let second_texture = second.color_texture.clone();
+    let second_view = second.color_view.clone();
     textures.store(1, second);
     let unused = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
     let unused_id = unused.texture_id;
@@ -42,22 +44,19 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
     let output = textures.take_reusable().unwrap();
     assert_eq!(output.texture_id, unused_id);
     assert_eq!(
-        textures
-            .input(EffectInputSource::Source, &original)
-            .texture_id,
-        original.texture_id
+        textures.input(EffectInputSource::Source, &original),
+        (
+            original.resolve_texture.as_ref().unwrap(),
+            original.resolve_view.as_ref().unwrap(),
+        )
     );
     assert_eq!(
-        textures
-            .input(EffectInputSource::PassOutput(0), &original)
-            .texture_id,
-        first_id
+        textures.input(EffectInputSource::PassOutput(0), &original),
+        (&first_texture, &first_view)
     );
     assert_eq!(
-        textures
-            .input(EffectInputSource::PassOutput(1), &original)
-            .texture_id,
-        second_id
+        textures.input(EffectInputSource::PassOutput(1), &original),
+        (&second_texture, &second_view)
     );
     textures.store(3, output);
     textures.release(&[0, 1]);

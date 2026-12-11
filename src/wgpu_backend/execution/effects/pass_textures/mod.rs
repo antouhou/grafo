@@ -1,5 +1,6 @@
 use super::PooledTexture;
 use crate::core::EffectInputSource;
+use wgpu::{Texture, TextureView};
 
 #[cfg(test)]
 mod tests;
@@ -25,13 +26,14 @@ impl EffectPassTextures {
         &'a self,
         source: EffectInputSource,
         original: &'a PooledTexture,
-    ) -> &'a PooledTexture {
-        match source {
+    ) -> (&'a Texture, &'a TextureView) {
+        let texture = match source {
             EffectInputSource::Source => original,
             EffectInputSource::PassOutput(index) => self.outputs[index]
                 .as_ref()
                 .expect("validated pass inputs remain live until their last consumer"),
-        }
+        };
+        (texture.sampling_texture(), texture.sampling_view())
     }
 
     pub(super) fn store(&mut self, pass_index: usize, texture: PooledTexture) {

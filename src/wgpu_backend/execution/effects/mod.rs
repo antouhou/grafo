@@ -80,10 +80,10 @@ pub(crate) fn apply_effect_passes(
                 1,
             )
         });
-        let inputs = effect_pass.inputs.iter().map(|input| {
-            let texture = pass_textures.input(input.source, config.source_texture);
-            (texture.sampling_texture(), texture.sampling_view())
-        });
+        let inputs = effect_pass
+            .inputs
+            .iter()
+            .map(|input| pass_textures.input(input.source, config.source_texture));
         let input_bind_group = resources.input_bindings.prepare(
             device,
             &effect_pass.input_bind_group_layout,
