@@ -3,8 +3,8 @@ use crate::commands::RenderOperation;
 use crate::commands::{ClipDraw, ClipGeometry};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropEffectConfig, Color, EffectPass, MathRect, PhysicalRect, Shape, ShapeDrawOptions,
-    UnsignedPhysicalRect,
+    BackdropEffectConfig, Color, EffectInput, EffectInputSource, EffectPass, MathRect,
+    PhysicalRect, Shape, ShapeDrawOptions, UnsignedPhysicalRect,
 };
 
 #[test]
@@ -236,6 +236,10 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
             7,
             &[EffectPass {
                 source: "backdrop effect",
+                inputs: &[EffectInput {
+                    name: "image",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();

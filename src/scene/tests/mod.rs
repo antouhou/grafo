@@ -3,8 +3,8 @@ use crate::commands::{
     ClipDraw, ClipGeometry, RenderCommand, RenderOperation, ShapeDrawId, Target,
 };
 use crate::core::{
-    Color, ContentEffectConfig, EffectPass, Shape, ShapeDrawOptions, ShapeInstance,
-    ShapeMaskEffectConfig, UnsignedPhysicalRect, Viewport,
+    Color, ContentEffectConfig, EffectInput, EffectInputSource, EffectPass, Shape,
+    ShapeDrawOptions, ShapeInstance, ShapeMaskEffectConfig, UnsignedPhysicalRect, Viewport,
 };
 use crate::render_backend::render_target::{
     PixelFormat, PixelLayout, Pixmap, PixmapMut, RenderTarget, RenderTargetError, Surface,
@@ -391,6 +391,10 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
                 7,
                 &[EffectPass {
                     source: "shape mask effect",
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::Source,
+                    }],
                 }],
             )
             .unwrap();
@@ -399,6 +403,10 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
                 8,
                 &[EffectPass {
                     source: "content effect",
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::Source,
+                    }],
                 }],
             )
             .unwrap();

@@ -5,6 +5,15 @@ use std::sync::{Arc, Mutex};
 
 struct DropCounter(Arc<Mutex<usize>>);
 
+#[derive(PartialEq, Eq, Hash)]
+struct CloneGuardKey(Vec<u8>);
+
+impl Clone for CloneGuardKey {
+    fn clone(&self) -> Self {
+        panic!("cache lookup must not clone keys");
+    }
+}
+
 impl Drop for DropCounter {
     fn drop(&mut self) {
         *self.0.lock().unwrap() += 1;
@@ -24,6 +33,20 @@ fn cached_shape() -> CachedShapeHandle {
         stroke_tessellation: None,
         geometry_id: Some(7),
     }
+}
+
+#[test]
+fn frame_cache_looks_up_and_promotes_owned_keys_without_cloning() {
+    let mut cache = FrameCache::new();
+    cache.insert(CloneGuardKey(vec![1, 2, 3]), 7);
+    let query = CloneGuardKey(vec![1, 2, 3]);
+    assert_eq!(cache.get(&query), Some(7));
+    drop(cache.end_frame());
+    assert_eq!(cache.get(&query), Some(7));
+    assert_eq!(cache.get(&query), Some(7));
+    assert_eq!(cache.get(&CloneGuardKey(vec![4, 5, 6])), None);
+    drop(cache.end_frame());
+    assert!(cache.end_frame().map(|(_, value)| value).eq([7]));
 }
 
 #[test]

@@ -51,8 +51,8 @@ struct DropShadowParams {
 
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let dimensions = vec2<f32>(textureDimensions(t_input_0));
-    let coverage = textureSample(t_input_0, s_input, uv - params.offset / dimensions).a;
+    let dimensions = vec2<f32>(textureDimensions(mask));
+    let coverage = textureSample(mask, s_input, uv - params.offset / dimensions).a;
     return params.color * coverage;
 }
 "#;
@@ -61,7 +61,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 pub const PASSTHROUGH_WGSL: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    return textureSample(t_input_0, s_input, uv);
+    return textureSample(image, s_input, uv);
 }
 "#;
 
@@ -69,7 +69,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 pub const LEFT_CAPTURE_MARGIN_WGSL: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    return textureSample(t_input_0, s_input, uv - vec2<f32>(0.25, 0.0));
+    return textureSample(image, s_input, uv - vec2<f32>(0.25, 0.0));
 }
 "#;
 
@@ -77,13 +77,13 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 pub const WAVE_DISTORTION_WGSL: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let dimensions = vec2<f32>(textureDimensions(t_input_0));
+    let dimensions = vec2<f32>(textureDimensions(backdrop));
     let position = uv * dimensions;
     let displacement = vec2<f32>(
         4.0 * sin(position.y * 0.45),
         2.0 * sin(position.x * 0.35),
     );
-    return textureSample(t_input_0, s_input, uv + displacement / dimensions);
+    return textureSample(backdrop, s_input, uv + displacement / dimensions);
 }
 "#;
 
@@ -91,9 +91,9 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 pub const PADDED_BACKDROP_SAMPLING_WGSL: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let width = f32(textureDimensions(t_input_0).x);
+    let width = f32(textureDimensions(backdrop).x);
     let offset = select(7.0, -7.0, uv.x < 0.25) / width;
-    let sampled = textureSample(t_input_0, s_input, uv + vec2<f32>(offset, 0.0));
+    let sampled = textureSample(backdrop, s_input, uv + vec2<f32>(offset, 0.0));
     return vec4<f32>(sampled.rgb, 1.0);
 }
 "#;
@@ -102,8 +102,8 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 pub const SHAPE_DROP_WGSL: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let dimensions = vec2<f32>(textureDimensions(t_input_0));
-    let coverage = textureSample(t_input_0, s_input, uv - vec2<f32>(8.0) / dimensions).a;
+    let dimensions = vec2<f32>(textureDimensions(mask));
+    let coverage = textureSample(mask, s_input, uv - vec2<f32>(8.0) / dimensions).a;
     return vec4<f32>(0.0, 0.0, coverage, coverage);
 }
 "#;
@@ -112,7 +112,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 pub const ROTATE_COLOR_CHANNELS_WGSL: &str = r#"
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let color = textureSample(t_input_0, s_input, uv);
+    let color = textureSample(image, s_input, uv);
     return vec4<f32>(color.b, color.r, color.g, color.a);
 }
 "#;

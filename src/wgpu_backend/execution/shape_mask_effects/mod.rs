@@ -258,7 +258,7 @@ impl ShapeMaskEffectExecutionResources<'_> {
                 self.registry,
                 self.device,
                 self.queue,
-                &mut self.effects.parameters,
+                self.effects,
                 encoder,
                 &mut self.textures.pool,
                 EffectPassRunConfig {
@@ -274,7 +274,7 @@ impl ShapeMaskEffectExecutionResources<'_> {
                     label: "shape_mask_effect",
                 },
             );
-            let (texture, bind_group) = output.into_final_output(&mut self.textures.work_textures);
+            let (texture, bind_group) = output.into_final_output();
             self.textures.insert_cached(
                 key,
                 IntermediateTexture {

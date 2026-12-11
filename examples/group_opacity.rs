@@ -3,8 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    Color, ContentEffectConfig, EffectPass, Scene, SceneContext, Shape, ShapeDrawOptions, Surface,
-    SurfaceOptions,
+    Color, ContentEffectConfig, EffectInput, EffectInputSource, EffectPass, Scene, SceneContext,
+    Shape, ShapeDrawOptions, Surface, SurfaceOptions,
 };
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -53,7 +53,7 @@ impl ApplicationHandler for App {
 
             @fragment
             fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-                let color = textureSample(t_input_0, s_input, uv);
+                let color = textureSample(image, s_input, uv);
                 return color * params.opacity;
             }
         "#;
@@ -63,6 +63,10 @@ impl ApplicationHandler for App {
                 OPACITY_EFFECT,
                 &[EffectPass {
                     source: opacity_wgsl,
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::Source,
+                    }],
                 }],
             )
             .expect("Failed to compile opacity effect");

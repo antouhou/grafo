@@ -1,8 +1,8 @@
 use super::super::{Scene, TestBackend, TestSurface};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, EffectPass, Shape, ShapeDrawOptions,
-    UnsignedPhysicalRect,
+    BackdropCaptureArea, BackdropEffectConfig, EffectInput, EffectInputSource, EffectPass, Shape,
+    ShapeDrawOptions, UnsignedPhysicalRect,
 };
 use crate::render_backend::render_target::Surface;
 use crate::scene_state::SceneStateContext;
@@ -191,6 +191,10 @@ fn removed_backdrops_do_not_leave_dependencies_when_node_ids_are_reused() {
             7,
             &[EffectPass {
                 source: "changed shader",
+                inputs: &[EffectInput {
+                    name: "image",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();

@@ -141,7 +141,9 @@ impl WgpuBackend {
         resources.shape_execution.texture_materials.finish_render();
         resources.shape_execution.coverage_cache.finish_render();
         resources.shape_execution.clip_coverage.finish_render();
-        resources.effect_execution.finish_render();
+        resources
+            .effect_execution
+            .finish_render(&mut resources.textures.work_textures);
 
         let (_collected_shape_mask_effect_results, _collected_shape_masks) =
             resources.textures.collect_unused_shape_mask_effects();

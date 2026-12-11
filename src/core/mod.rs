@@ -4,8 +4,8 @@ pub use blend::BlendMode;
 pub use cache::CachedTessellation;
 pub use color::Color;
 pub use effect::{
-    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectPass,
-    ShapeMaskEffectConfig,
+    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectInput, EffectInputSource,
+    EffectPass, ShapeMaskEffectConfig,
 };
 pub use geometry::{
     MathRect, PhysicalRect, Size, UnsignedPhysicalPoint, UnsignedPhysicalRect, Viewport,

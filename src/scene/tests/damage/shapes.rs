@@ -3,8 +3,8 @@ use crate::commands::RenderOperation;
 use crate::core::effect::{ContentEffectConfig, ShapeMaskEffectBounds};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropEffectConfig, Color, EffectPass, MathRect, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, UnsignedPhysicalRect,
+    BackdropEffectConfig, Color, EffectInput, EffectInputSource, EffectPass, MathRect, Shape,
+    ShapeDrawOptions, ShapeMaskEffectConfig, UnsignedPhysicalRect,
 };
 use crate::scene::Scene;
 use crate::scene_state::effects::ShapeMaskEffectInstance;
@@ -130,6 +130,10 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
             7,
             &[EffectPass {
                 source: "shape mask effect",
+                inputs: &[EffectInput {
+                    name: "image",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -231,6 +235,10 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
                     7,
                     &[EffectPass {
                         source: "replacement shader",
+                        inputs: &[EffectInput {
+                            name: "image",
+                            source: EffectInputSource::Source,
+                        }],
                     }],
                 )
                 .unwrap();
@@ -393,6 +401,10 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
                 7,
                 &[EffectPass {
                     source: "replacement shader",
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::Source,
+                    }],
                 }],
             )
             .unwrap();

@@ -16,14 +16,14 @@ use grafo::lyon::math::Box2D;
 use grafo::lyon::path::{Path, PathEvent, Winding};
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
-    ColorInterpolation, ConicGradientDesc, ContentEffectConfig, DrawMode, EffectPass, Fill,
-    GlyphContent, Gradient, GradientCommonDesc, GradientStop, GradientStopOffset,
-    GradientStopPositions, GradientUnits, HueInterpolationMethod, LineCap, LinearGradientDesc,
-    LinearGradientLine, PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding,
-    Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode,
-    ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource, TextureManager,
-    TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout, TextureSampling,
-    TextureStorageFormat, TextureStreamError, TransformInstance,
+    ColorInterpolation, ConicGradientDesc, ContentEffectConfig, DrawMode, EffectInput,
+    EffectInputSource, EffectPass, Fill, GlyphContent, Gradient, GradientCommonDesc, GradientStop,
+    GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod, LineCap,
+    LinearGradientDesc, LinearGradientLine, PositionedGlyph, RadialGradientDesc,
+    RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    ShapeTextureFitMode, ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource,
+    TextureManager, TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
+    TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -239,6 +239,10 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
             90_001,
             &[EffectPass {
                 source: LEFT_CAPTURE_MARGIN_WGSL,
+                inputs: &[EffectInput {
+                    name: "image",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -1344,6 +1348,10 @@ fn load_shared_resources(scene: &mut Scene) {
             WAVE_DISTORTION_EFFECT_ID,
             &[EffectPass {
                 source: WAVE_DISTORTION_WGSL,
+                inputs: &[EffectInput {
+                    name: "backdrop",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .expect("Failed to compile wave distortion effect");
@@ -1352,6 +1360,10 @@ fn load_shared_resources(scene: &mut Scene) {
             COLOR_CHANNEL_EFFECT_ID,
             &[EffectPass {
                 source: ROTATE_COLOR_CHANNELS_WGSL,
+                inputs: &[EffectInput {
+                    name: "image",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -1443,9 +1455,17 @@ fn load_shared_resources(scene: &mut Scene) {
             &[
                 EffectPass {
                     source: HORIZONTAL_BLUR_WGSL,
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::Source,
+                    }],
                 },
                 EffectPass {
                     source: VERTICAL_BLUR_WGSL,
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::PassOutput(0),
+                    }],
                 },
             ],
         )
@@ -1455,6 +1475,10 @@ fn load_shared_resources(scene: &mut Scene) {
             PASSTHROUGH_EFFECT_ID,
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
+                inputs: &[EffectInput {
+                    name: "image",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .expect("Failed to compile passthrough effect");
@@ -1463,6 +1487,10 @@ fn load_shared_resources(scene: &mut Scene) {
             SHAPE_DROP_EFFECT_ID,
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
+                inputs: &[EffectInput {
+                    name: "mask",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .expect("Failed to compile cached shape mask effect");
@@ -1472,12 +1500,24 @@ fn load_shared_resources(scene: &mut Scene) {
             &[
                 EffectPass {
                     source: HORIZONTAL_BLUR_WGSL,
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::Source,
+                    }],
                 },
                 EffectPass {
                     source: VERTICAL_BLUR_WGSL,
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::PassOutput(0),
+                    }],
                 },
                 EffectPass {
                     source: SHADOW_TINT_WGSL,
+                    inputs: &[EffectInput {
+                        name: "mask",
+                        source: EffectInputSource::PassOutput(1),
+                    }],
                 },
             ],
         )
@@ -5939,6 +5979,10 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
             tint_effect_id,
             &[EffectPass {
                 source: SHADOW_TINT_WGSL,
+                inputs: &[EffectInput {
+                    name: "mask",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -5948,9 +5992,17 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
             &[
                 EffectPass {
                     source: PASSTHROUGH_WGSL,
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::Source,
+                    }],
                 },
                 EffectPass {
                     source: PASSTHROUGH_WGSL,
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::PassOutput(0),
+                    }],
                 },
             ],
         )
@@ -6068,6 +6120,10 @@ fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> 
             effect_id,
             &[EffectPass {
                 source: PADDED_BACKDROP_SAMPLING_WGSL,
+                inputs: &[EffectInput {
+                    name: "backdrop",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -7235,6 +7291,10 @@ pub fn build_nested_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
             PASSTHROUGH_EFFECT_ID,
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
+                inputs: &[EffectInput {
+                    name: "image",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -7243,6 +7303,10 @@ pub fn build_nested_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
             WAVE_DISTORTION_EFFECT_ID,
             &[EffectPass {
                 source: WAVE_DISTORTION_WGSL,
+                inputs: &[EffectInput {
+                    name: "backdrop",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -7252,9 +7316,17 @@ pub fn build_nested_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
             &[
                 EffectPass {
                     source: HORIZONTAL_BLUR_WGSL,
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::Source,
+                    }],
                 },
                 EffectPass {
                     source: VERTICAL_BLUR_WGSL,
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::PassOutput(0),
+                    }],
                 },
             ],
         )
@@ -8322,6 +8394,10 @@ fn clipped_gray_tile(
                 90_011,
                 &[EffectPass {
                     source: CONSTANT_GRAY_WGSL,
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: EffectInputSource::Source,
+                    }],
                 }],
             )
             .unwrap();
@@ -8432,6 +8508,10 @@ fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y:
             90_012,
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
+                inputs: &[EffectInput {
+                    name: "image",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();

@@ -37,7 +37,7 @@ pub(crate) fn compile_composite_pipeline(
         source: ShaderSource::Wgsl(wgsl.into()),
     });
 
-    let input_bind_group_layout = create_effect_input_bind_group_layout(device);
+    let input_bind_group_layout = create_effect_input_bind_group_layout(device, 1);
 
     let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
         label: Some("composite_pipeline_layout"),

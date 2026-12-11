@@ -1,5 +1,5 @@
 use super::bindings::create_effect_params_bind_group_layout;
-use crate::core::EffectPass;
+use crate::core::{EffectInput, EffectInputSource, EffectPass};
 use crate::wgpu_backend::errors::{EffectResourceError, EffectShaderError};
 use naga::front::wgsl;
 use naga::valid::Validator;
@@ -15,6 +15,13 @@ use wgpu::{
 /// Effect and composite passes share this shader.
 pub(crate) const FULLSCREEN_TRIANGLE_VS: &str =
     include_str!("../../../../shaders/fullscreen_triangle_vs.wgsl");
+
+mod inputs;
+
+pub(super) struct LoadedEffectInput {
+    pub name: Box<str>,
+    pub source: EffectInputSource,
+}
 
 fn create_effect_pass_pipeline(
     device: &Device,
@@ -54,6 +61,10 @@ fn create_effect_pass_pipeline(
 
 /// A single compiled pass within a multi-pass effect.
 pub(crate) struct LoadedEffectPass {
+    // Boxes emphasize that the sizes of those don't change
+    source: Box<str>,
+    pub(super) inputs: Box<[LoadedEffectInput]>,
+    pub(super) outputs_to_release: Box<[usize]>,
     shader: ShaderModule,
     pipeline_layout: PipelineLayout,
     /// The compiled render pipeline for this pass's fullscreen triangle.
@@ -73,26 +84,44 @@ impl LoadedEffectPass {
 
 /// Compiled effect passes cached by `effect_id` and shared across nodes.
 pub(crate) struct LoadedEffect {
-    /// Exact pass sources used to compile this effect.
-    pub pass_sources: Box<[Box<str>]>,
-    /// Compiled passes, executed sequentially with ping-pong textures.
+    /// Compiled passes, executed in declaration order.
     pub passes: Vec<LoadedEffectPass>,
     /// The user's parameter uniform layout at group 1.
     /// None if no pass uses user params. Shared across all passes that reference it.
     pub params_bind_group_layout: Option<BindGroupLayout>,
 }
 
+impl LoadedEffect {
+    pub(super) fn matches(&self, passes: &[EffectPass<'_>]) -> bool {
+        self.passes.len() == passes.len()
+            && self.passes.iter().zip(passes).all(|(loaded, requested)| {
+                loaded.source.as_ref() == requested.source
+                    && loaded.inputs.len() == requested.inputs.len()
+                    && loaded
+                        .inputs
+                        .iter()
+                        .zip(requested.inputs)
+                        .all(|(loaded, requested)| {
+                            loaded.name.as_ref() == requested.name
+                                && loaded.source == requested.source
+                        })
+            })
+    }
+}
+
 /// Combines the built-in vertex shader, input bindings, and user fragment shader into one module.
-pub(crate) fn build_effect_wgsl(user_fragment_source: &str, input_count: u32) -> String {
+pub(crate) fn build_effect_wgsl(user_fragment_source: &str, inputs: &[EffectInput<'_>]) -> String {
     let mut source = String::from(FULLSCREEN_TRIANGLE_VS);
     source.push('\n');
-    for input_index in 0..input_count {
+    for (input_index, input) in inputs.iter().enumerate() {
+        let name = input.name;
         writeln!(
             source,
-            "@group(0) @binding({input_index}) var t_input_{input_index}: texture_2d<f32>;"
+            "@group(0) @binding({input_index}) var {name}: texture_2d<f32>;"
         )
         .expect("writing to a String cannot fail");
     }
+    let input_count = inputs.len();
     writeln!(
         source,
         "@group(0) @binding({input_count}) var s_input: sampler;"
@@ -105,7 +134,7 @@ pub(crate) fn build_effect_wgsl(user_fragment_source: &str, input_count: u32) ->
 /// Validates the complete effect module and detects its parameter uniform.
 fn validate_effect_shader(
     source: &str,
-    input_count: u32,
+    inputs: &[EffectInput<'_>],
     validator: &mut Validator,
 ) -> Result<bool, EffectShaderError> {
     let module =
@@ -126,10 +155,10 @@ fn validate_effect_shader(
         };
         let is_generated_input = binding.group == 0
             && match variable.name.as_deref() {
-                Some("s_input") => binding.binding == input_count,
-                Some(name) if binding.binding < input_count => {
-                    name == format!("t_input_{}", binding.binding)
-                }
+                Some("s_input") => binding.binding as usize == inputs.len(),
+                Some(name) => inputs
+                    .get(binding.binding as usize)
+                    .is_some_and(|input| input.name == name),
                 _ => false,
             };
         if is_generated_input {
@@ -152,8 +181,6 @@ fn validate_effect_shader(
 /// Compiles one or more WGSL passes into an effect.
 ///
 /// Each entry in `passes` describes a WGSL fragment shader for one pass.
-/// Passes execute sequentially; each reads the previous pass's output via `t_input_0`.
-/// All registered effects use the same input layout at group 0.
 /// Passes that use user parameters share the uniform layout at group 1.
 ///
 /// For single-pass effects, pass a one-element slice.
@@ -161,22 +188,16 @@ pub(crate) fn compile_effect(
     device: &Device,
     passes: &[EffectPass<'_>],
     format: TextureFormat,
-    input_bind_group_layout: &BindGroupLayout,
+    input_bind_group_layouts: &[BindGroupLayout],
     validator: &mut Validator,
 ) -> Result<LoadedEffect, EffectResourceError> {
-    if passes.is_empty() {
-        return Err(EffectResourceError::InvalidParams(
-            "At least one effect pass is required".into(),
-        ));
-    }
-
-    let input_count = 1;
+    let output_releases = inputs::validate_and_plan_releases(passes)?;
     let validated_passes = passes
         .iter()
         .enumerate()
         .map(|(pass_index, pass)| {
-            let source = build_effect_wgsl(pass.source, input_count);
-            let has_params = validate_effect_shader(&source, input_count, validator)
+            let source = build_effect_wgsl(pass.source, pass.inputs);
+            let has_params = validate_effect_shader(&source, pass.inputs, validator)
                 .map_err(|reason| EffectResourceError::InvalidShader { pass_index, reason })?;
             Ok((source, has_params))
         })
@@ -192,7 +213,12 @@ pub(crate) fn compile_effect(
 
     let mut compiled_passes = Vec::with_capacity(passes.len());
 
-    for (pass_index, (full_wgsl, pass_has_params)) in validated_passes.into_iter().enumerate() {
+    for (pass_index, ((full_wgsl, pass_has_params), outputs_to_release)) in validated_passes
+        .into_iter()
+        .zip(output_releases)
+        .enumerate()
+    {
+        let input_bind_group_layout = &input_bind_group_layouts[pass_index];
         let shader_label = format!("effect_pass{pass_index}_shader");
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some(&shader_label),
@@ -215,6 +241,16 @@ pub(crate) fn compile_effect(
         let pipeline = create_effect_pass_pipeline(device, &shader, &pipeline_layout, format);
 
         compiled_passes.push(LoadedEffectPass {
+            source: passes[pass_index].source.into(),
+            inputs: passes[pass_index]
+                .inputs
+                .iter()
+                .map(|input| LoadedEffectInput {
+                    name: input.name.into(),
+                    source: input.source,
+                })
+                .collect(),
+            outputs_to_release: outputs_to_release.into_boxed_slice(),
             shader,
             pipeline_layout,
             pipeline,
@@ -224,10 +260,6 @@ pub(crate) fn compile_effect(
     }
 
     Ok(LoadedEffect {
-        pass_sources: passes
-            .iter()
-            .map(|pass| Box::<str>::from(pass.source))
-            .collect(),
         passes: compiled_passes,
         params_bind_group_layout,
     })

@@ -2,9 +2,9 @@ use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
 use grafo::{
-    BackdropEffectConfig, BlendMode, BorderRadii, Color, ContentEffectConfig, EffectPass, Scene,
-    Shape, ShapeDrawOptions, ShapeMaskEffectConfig, TextureManager, TextureMipmaps,
-    TransformInstance,
+    BackdropEffectConfig, BlendMode, BorderRadii, Color, ContentEffectConfig, EffectInput,
+    EffectInputSource, EffectPass, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    TextureManager, TextureMipmaps, TransformInstance,
 };
 use reference::{EXPECTED, MODES, SAMPLES};
 
@@ -397,6 +397,10 @@ pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
             PASSTHROUGH_EFFECT,
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
+                inputs: &[EffectInput {
+                    name: "image",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();
@@ -405,6 +409,10 @@ pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
             MASK_EFFECT,
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
+                inputs: &[EffectInput {
+                    name: "mask",
+                    source: EffectInputSource::Source,
+                }],
             }],
         )
         .unwrap();

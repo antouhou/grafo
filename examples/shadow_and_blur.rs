@@ -3,8 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BackdropEffectConfig, BorderRadii, Color, ContentEffectConfig, EffectPass, Scene, SceneContext,
-    Shape, ShapeDrawOptions, Surface, SurfaceOptions,
+    BackdropEffectConfig, BorderRadii, Color, ContentEffectConfig, EffectInput, EffectInputSource,
+    EffectPass, Scene, SceneContext, Shape, ShapeDrawOptions, Surface, SurfaceOptions,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -62,8 +62,8 @@ fn sd_rounded_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
 
 @fragment
 fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let original = textureSample(t_input_0, s_input, uv);
-    let pixel_pos = uv * vec2<f32>(textureDimensions(t_input_0));
+    let original = textureSample(mask, s_input, uv);
+    let pixel_pos = uv * vec2<f32>(textureDimensions(mask));
     let center = (params.box_min + params.box_max) * 0.5 + params.offset;
     let half = (params.box_max - params.box_min) * 0.5;
     let sigma = max(params.sigma, 0.0001);
@@ -119,6 +119,10 @@ impl ApplicationHandler for App {
                 BOX_SHADOW_EFFECT,
                 &[EffectPass {
                     source: BOX_SHADOW_WGSL,
+                    inputs: &[EffectInput {
+                        name: "mask",
+                        source: EffectInputSource::Source,
+                    }],
                 }],
             )
             .expect("Failed to compile box shadow effect");
@@ -128,9 +132,17 @@ impl ApplicationHandler for App {
                 &[
                     EffectPass {
                         source: HORIZONTAL_BLUR_WGSL,
+                        inputs: &[EffectInput {
+                            name: "image",
+                            source: EffectInputSource::Source,
+                        }],
                     },
                     EffectPass {
                         source: VERTICAL_BLUR_WGSL,
+                        inputs: &[EffectInput {
+                            name: "image",
+                            source: EffectInputSource::PassOutput(0),
+                        }],
                     },
                 ],
             )

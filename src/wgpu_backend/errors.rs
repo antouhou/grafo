@@ -38,6 +38,33 @@ pub enum EffectResourceError {
     /// The referenced effect_id has not been loaded.
     #[error("Effect {0} has not been loaded")]
     EffectNotLoaded(u64),
+    /// The input textures exceed the device's binding limits.
+    #[error("Effect requests {requested} input textures, exceeding the device limit of {maximum}")]
+    TooManyInputs { requested: usize, maximum: u32 },
+    #[error("Input {input_index} of effect pass {pass_index} has invalid WGSL name '{name}'")]
+    InvalidInputName {
+        pass_index: usize,
+        input_index: usize,
+        name: String,
+    },
+    #[error("Input {input_index} of effect pass {pass_index} repeats the name '{name}'")]
+    DuplicateInputName {
+        pass_index: usize,
+        input_index: usize,
+        name: String,
+    },
+    #[error("Input {input_index} of effect pass {pass_index} uses reserved name '{name}'")]
+    ReservedInputName {
+        pass_index: usize,
+        input_index: usize,
+        name: String,
+    },
+    #[error("Input {input_index} of effect pass {pass_index} must reference an earlier pass, got {referenced_pass}")]
+    InvalidPassReference {
+        pass_index: usize,
+        input_index: usize,
+        referenced_pass: usize,
+    },
     /// Invalid effect parameters or configuration.
     #[error("Invalid effect parameters: {0}")]
     InvalidParams(String),
