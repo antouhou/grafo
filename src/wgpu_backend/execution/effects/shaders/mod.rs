@@ -1,7 +1,6 @@
 use super::bindings::create_effect_params_bind_group_layout;
 use crate::core::{EffectInput, EffectInputSource, EffectPass};
 use crate::wgpu_backend::errors::{EffectResourceError, EffectShaderError};
-use inputs::validate_inputs;
 use naga::front::wgsl;
 use naga::valid::Validator;
 use naga::{AddressSpace, ShaderStage};
@@ -192,7 +191,7 @@ pub(crate) fn compile_effect(
     input_bind_group_layouts: &[BindGroupLayout],
     validator: &mut Validator,
 ) -> Result<LoadedEffect, EffectResourceError> {
-    let releases = validate_inputs(passes)?;
+    let output_releases = inputs::validate_and_plan_releases(passes)?;
     let validated_passes = passes
         .iter()
         .enumerate()
@@ -214,8 +213,10 @@ pub(crate) fn compile_effect(
 
     let mut compiled_passes = Vec::with_capacity(passes.len());
 
-    for (pass_index, ((full_wgsl, pass_has_params), outputs_to_release)) in
-        validated_passes.into_iter().zip(releases).enumerate()
+    for (pass_index, ((full_wgsl, pass_has_params), outputs_to_release)) in validated_passes
+        .into_iter()
+        .zip(output_releases)
+        .enumerate()
     {
         let input_bind_group_layout = &input_bind_group_layouts[pass_index];
         let shader_label = format!("effect_pass{pass_index}_shader");

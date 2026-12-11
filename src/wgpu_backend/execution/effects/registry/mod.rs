@@ -125,3 +125,6 @@ impl EffectRegistry {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

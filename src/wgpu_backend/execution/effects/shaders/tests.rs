@@ -1,5 +1,4 @@
-use super::inputs::validate_inputs;
-use super::{build_effect_wgsl, validate_effect_shader};
+use super::{build_effect_wgsl, inputs, validate_effect_shader};
 use crate::core::{EffectInput, EffectInputSource, EffectPass};
 use crate::wgpu_backend::errors::{EffectResourceError, EffectShaderError};
 use naga::front::wgsl;
@@ -33,7 +32,7 @@ fn input_names_reject_invalid_identifiers_injection_duplicates_and_engine_collis
             name,
             source: EffectInputSource::Source,
         }];
-        let error = validate_inputs(&[EffectPass {
+        let error = inputs::validate_and_plan_releases(&[EffectPass {
             source: "",
             inputs: &inputs,
         }])
@@ -56,7 +55,7 @@ fn input_names_reject_invalid_identifiers_injection_duplicates_and_engine_collis
             source: EffectInputSource::Source,
         }];
         assert!(matches!(
-            validate_inputs(&[EffectPass {
+            inputs::validate_and_plan_releases(&[EffectPass {
                 source: "",
                 inputs: &inputs
             }]),
@@ -72,7 +71,7 @@ fn input_names_reject_invalid_identifiers_injection_duplicates_and_engine_collis
         source: EffectInputSource::Source,
     }; 2];
     assert!(matches!(
-        validate_inputs(&[EffectPass {
+        inputs::validate_and_plan_releases(&[EffectPass {
             source: "",
             inputs: &inputs
         }]),
@@ -141,7 +140,7 @@ fn connections_release_outputs_after_their_last_consumer_and_allow_repeated_sour
         },
     ];
     assert_eq!(
-        validate_inputs(&passes).unwrap(),
+        inputs::validate_and_plan_releases(&passes).unwrap(),
         vec![vec![], vec![], vec![2], vec![0, 1], vec![3]]
     );
     for referenced_pass in [0, 1, usize::MAX] {
@@ -150,7 +149,7 @@ fn connections_release_outputs_after_their_last_consumer_and_allow_repeated_sour
             source: EffectInputSource::PassOutput(referenced_pass),
         }];
         assert!(matches!(
-            validate_inputs(&[EffectPass { source: "", inputs: &inputs }]),
+            inputs::validate_and_plan_releases(&[EffectPass { source: "", inputs: &inputs }]),
             Err(EffectResourceError::InvalidPassReference { pass_index: 0, input_index: 0, referenced_pass: index }) if index == referenced_pass
         ));
     }

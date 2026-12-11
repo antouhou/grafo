@@ -16,7 +16,7 @@ fn is_wgsl_identifier(name: &str) -> bool {
             .is_some_and(|(_, constant)| constant.name.as_deref() == Some(name))
 }
 
-pub(super) fn validate_inputs(
+pub(super) fn validate_and_plan_releases(
     passes: &[EffectPass<'_>],
 ) -> Result<Vec<Vec<usize>>, EffectResourceError> {
     if passes.is_empty() {
