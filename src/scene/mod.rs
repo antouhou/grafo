@@ -720,7 +720,7 @@ impl<B: RenderBackend> Scene<B> {
         if needs_full_redraw {
             self.dirty_bounds = Some(UnsignedPhysicalRect::from_size(size.into()));
         }
-        self.state.compact_effect_parameters();
+        self.state.compact_effect_storage();
         self.pending_damage
             .apply(&self.state, &mut self.dirty_bounds);
         let viewport = self.state.viewport();

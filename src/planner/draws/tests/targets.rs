@@ -26,6 +26,7 @@ fn nested_targets_reset_clips_and_restore_each_parent_before_compositing() {
                             range: EffectParameterRange { start: 0, end: 0 },
                             hash: 0,
                         },
+                        textures: EffectTextureRange { start: 0, end: 0 },
                         config: ContentEffectConfig::default(),
                     }),
                     scene.tree.get(node).unwrap(),

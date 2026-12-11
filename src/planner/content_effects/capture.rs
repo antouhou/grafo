@@ -52,6 +52,7 @@ impl ContentCapture {
             effect: group.effect.map(|effect| EffectInstance {
                 effect_id: effect.effect_id,
                 parameters: effect.parameters,
+                textures: effect.textures,
             }),
             texture: texture_ids.allocate(),
             render_bounds,

@@ -1,16 +1,23 @@
 use super::parameters::EffectParametersHandle;
-use super::{validate_backdrop_config, validate_shape_mask_effect_config};
+use super::{
+    validate_backdrop_config, validate_shape_mask_effect_config, BackdropEffectInstance,
+    EffectTextureRange, ShapeMaskEffectInstance,
+};
 use crate::core::effect::{BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectConfig};
 use crate::core::UnsignedPhysicalRect;
+use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::types::{DrawTreeNode, GroupEffectSources};
 use crate::scene_state::{SceneError, SceneState};
+use ahash::HashMap;
+use easy_tree::Tree;
 
-/// Parameters shared by content and backdrop effect attachments.
+/// Arguments shared by content and backdrop effect attachments.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EffectInstance {
     /// The loaded effect's ID.
     pub effect_id: u64,
     pub parameters: EffectParametersHandle,
+    pub textures: EffectTextureRange,
 }
 
 #[derive(Clone, Copy)]
@@ -130,6 +137,49 @@ pub(crate) struct RemovedEffectAttachment {
     pub damage_bounds: Option<UnsignedPhysicalRect>,
 }
 
+pub(super) fn attachment_arguments_mut<'scene>(
+    content_groups: &'scene mut HashMap<usize, ContentGroup>,
+    backdrop_effects: &'scene mut HashMap<usize, BackdropEffectInstance>,
+    shape_mask_effects: &'scene mut HashMap<usize, ShapeMaskEffectInstance>,
+    draw_tree: &'scene mut Tree<DrawTreeNode>,
+) -> impl Iterator<
+    Item = (
+        &'scene mut EffectParametersHandle,
+        &'scene mut EffectTextureRange,
+    ),
+> {
+    content_groups
+        .values_mut()
+        .filter_map(|group| group.effect.as_mut())
+        .map(|effect| (&mut effect.parameters, &mut effect.textures))
+        .chain(
+            backdrop_effects
+                .values_mut()
+                .map(|effect| (&mut effect.effect.parameters, &mut effect.effect.textures)),
+        )
+        .chain(
+            shape_mask_effects
+                .values_mut()
+                .map(|effect| (&mut effect.parameters, &mut effect.textures)),
+        )
+        .chain(
+            draw_tree
+                .iter_mut()
+                .filter_map(|(_, node)| match node {
+                    DrawTreeNode::Group(group) => Some(&mut group.effects),
+                    _ => None,
+                })
+                .flat_map(|effects| {
+                    effects.iter_mut().map(|effect| {
+                        (
+                            &mut effect.instance.parameters,
+                            &mut effect.instance.textures,
+                        )
+                    })
+                }),
+        )
+}
+
 impl SceneState {
     pub(crate) fn node_effects(&self, node_id: usize) -> EffectAttachments {
         if let Some(DrawTreeNode::Group(group)) = self.draw_tree.get(node_id) {
@@ -148,6 +198,7 @@ impl SceneState {
                     instance: EffectInstance {
                         effect_id: effect.effect_id,
                         parameters: effect.parameters,
+                        textures: effect.textures,
                     },
                     config: EffectConfig::Content(effect.config),
                     source_group_id: sources.content,
@@ -167,6 +218,7 @@ impl SceneState {
                     instance: EffectInstance {
                         effect_id: effect.effect_id,
                         parameters: effect.parameters,
+                        textures: effect.textures,
                     },
                     config: EffectConfig::ShapeMask(effect.config),
                     source_group_id: sources.shape_mask,

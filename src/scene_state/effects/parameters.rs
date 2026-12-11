@@ -35,12 +35,16 @@ impl EffectParameterStorage {
         self.bytes.request_compaction();
     }
 
-    pub(crate) fn compact<'attachments>(
-        &mut self,
-        parameters: impl Iterator<Item = &'attachments mut EffectParametersHandle>,
-    ) {
-        self.bytes
-            .compact(parameters.map(|parameters| &mut parameters.range));
+    pub(crate) fn needs_compaction(&self) -> bool {
+        self.bytes.needs_compaction()
+    }
+
+    pub(crate) fn compact(&mut self, parameters: &mut EffectParametersHandle) {
+        self.bytes.mark_for_compaction(&mut parameters.range);
+    }
+
+    pub(crate) fn finish_compaction(&mut self) {
+        self.bytes.compact();
     }
 
     pub(crate) fn clear(&mut self) {

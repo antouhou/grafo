@@ -10,8 +10,8 @@ use easy_tree::Tree;
 use effect_damage::{EffectDamage, EffectDamageKind};
 use effects::parameters::EffectParameterStorage;
 use effects::{
-    resolve_backdrop_effect, BackdropEffectInstance, EffectAttachments, GroupEffectIndex,
-    ShapeMaskEffectInstance,
+    resolve_backdrop_effect, BackdropEffectInstance, EffectAttachments, EffectTextureStorage,
+    GroupEffectIndex, ShapeMaskEffectInstance,
 };
 pub use errors::SceneError;
 use std::sync::{Arc, RwLock};
@@ -73,6 +73,7 @@ pub(crate) struct SceneState {
     viewport: Viewport,
     shape_resources: ShapeResources,
     pub(crate) effect_parameters: EffectParameterStorage,
+    pub(crate) effect_textures: EffectTextureStorage,
     pub(crate) content_groups: HashMap<usize, ContentGroup>,
     pub(crate) backdrop_effects: HashMap<usize, BackdropEffectInstance>,
     effect_damage: EffectDamage,
@@ -97,6 +98,7 @@ impl SceneState {
             texture_index: TextureIndex::default(),
             shape_resources: ShapeResources::new(),
             effect_parameters: EffectParameterStorage::default(),
+            effect_textures: EffectTextureStorage::default(),
             content_groups: HashMap::new(),
             backdrop_effects: HashMap::new(),
             effect_damage: EffectDamage::default(),
@@ -116,8 +118,10 @@ impl SceneState {
 
     pub(crate) fn clear_caches(&mut self) {
         self.effect_parameters.request_compaction();
-        self.compact_effect_parameters();
+        self.effect_textures.request_compaction();
+        self.compact_effect_storage();
         self.effect_parameters.clear_caches();
+        self.effect_textures.clear_caches();
         self.shape_resources.clear_caches();
         self.texture_index.clear_caches();
         self.texture_updates.clear_caches();
@@ -298,6 +302,7 @@ impl SceneState {
         }
         if matches!(self.draw_tree.get(node_id), Some(DrawTreeNode::Group(_))) {
             self.effect_parameters.request_compaction();
+            self.effect_textures.request_compaction();
         }
         self.refresh_tessellation_cache(&node);
         self.texture_index.replace(node_id, &node);
@@ -317,6 +322,7 @@ impl SceneState {
             self.remove_subtree_effect(node_id, maximum_texture_dimension);
             if self.shape_mask_effects.remove(&node_id).is_some() {
                 self.effect_parameters.request_compaction();
+                self.effect_textures.request_compaction();
             }
             self.remove_backdrop_effect(node_id);
         }
@@ -395,6 +401,7 @@ impl SceneState {
                 .replace(id, node.group_effects(), EffectAttachments::default());
             if matches!(node, DrawTreeNode::Group(_)) {
                 self.effect_parameters.request_compaction();
+                self.effect_textures.request_compaction();
             }
             if self.text_glyphs.remove(&id) {
                 self.context
@@ -412,20 +419,24 @@ impl SceneState {
                 .is_some()
             {
                 self.effect_parameters.request_compaction();
+                self.effect_textures.request_compaction();
             }
             if self.backdrop_effects.remove(&id).is_some() {
                 self.effect_parameters.request_compaction();
+                self.effect_textures.request_compaction();
             }
             effect_removals.remove(EffectDamageKind::Backdrop, id);
             let shape_mask_effect = self.shape_mask_effects.remove(&id);
             if shape_mask_effect.is_some() {
                 self.effect_parameters.request_compaction();
+                self.effect_textures.request_compaction();
             }
             removed(id, node, shape_mask_effect, group_output);
         });
         drop(effect_removals);
         if self.draw_tree.is_empty() {
             self.effect_parameters.clear();
+            self.effect_textures.clear();
         }
     }
 

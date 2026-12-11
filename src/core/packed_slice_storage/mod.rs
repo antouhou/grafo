@@ -40,22 +40,25 @@ impl<T: Copy> PackedSliceStorage<T> {
         self.needs_compaction = true;
     }
 
-    /// Removes unused values and updates live ranges when compaction is requested.
-    /// Ranges omitted from a requested compaction become invalid.
-    pub(crate) fn compact<'ranges>(
-        &mut self,
-        ranges: impl Iterator<Item = &'ranges mut PackedSliceRange>,
-    ) {
+    pub(crate) fn needs_compaction(&self) -> bool {
+        self.needs_compaction
+    }
+
+    /// Call over all values that need to be compacted, then immediately call `compact`.
+    pub(crate) fn mark_for_compaction(&mut self, range: &mut PackedSliceRange) {
         if !self.needs_compaction {
             return;
         }
-        self.compacted.clear();
-        for range in ranges {
-            let start = self.compacted.len();
-            self.compacted
-                .extend_from_slice(&self.values[range.start..range.end]);
-            range.start = start;
-            range.end = self.compacted.len();
+        let start = self.compacted.len();
+        self.compacted
+            .extend_from_slice(&self.values[range.start..range.end]);
+        range.start = start;
+        range.end = self.compacted.len();
+    }
+
+    pub(crate) fn compact(&mut self) {
+        if !self.needs_compaction {
+            return;
         }
         mem::swap(&mut self.values, &mut self.compacted);
         self.compacted.clear();

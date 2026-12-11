@@ -11,7 +11,7 @@ use crate::planner::tests::RecordedCommands;
 use crate::planner::TextureIdAllocator;
 use crate::scene_state::effects::parameters::EffectParameterStorage;
 use crate::scene_state::effects::parameters::{EffectParameterRange, EffectParametersHandle};
-use crate::scene_state::effects::ShapeMaskEffectInstance;
+use crate::scene_state::effects::{EffectTextureRange, ShapeMaskEffectInstance};
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::DrawTreeNode;
 use crate::{Shape, ShapeDrawOptions, Size};
@@ -88,6 +88,7 @@ fn scene_with_effects(
             ShapeMaskEffectInstance {
                 effect_id: 9,
                 parameters: parameters.store(&[node as u8, 2, 3, 4]),
+                textures: EffectTextureRange { start: 0, end: 0 },
                 config,
                 bounds: ShapeMaskEffectBounds::new(
                     handle.fill_tessellation.local_bounds,
@@ -199,6 +200,7 @@ fn empty_or_oversized_masks_never_produce_texture_references() {
                 range: EffectParameterRange { start: 0, end: 0 },
                 hash: 0,
             },
+            textures: EffectTextureRange { start: 0, end: 0 },
             config,
             bounds,
         },

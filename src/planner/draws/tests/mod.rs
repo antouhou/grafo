@@ -12,7 +12,9 @@ use crate::planner::tests::RecordedCommands;
 use crate::planner::TextureIdAllocator;
 use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::effects::parameters::EffectParameterStorage;
-use crate::scene_state::effects::{BackdropEffectInstance, ContentEffectInstance, EffectInstance};
+use crate::scene_state::effects::{
+    BackdropEffectInstance, ContentEffectInstance, EffectInstance, EffectTextureRange,
+};
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::{ClipRectDrawData, DrawTreeNode};
 use crate::{BlendMode, BorderRadii, Color, Shape, ShapeDrawOptions, Size, UnsignedPhysicalRect};
@@ -146,6 +148,7 @@ impl Scene {
                 EffectInstance {
                     effect_id: 42,
                     parameters: self.parameters.store(&[1, 2, 3, 4]),
+                    textures: EffectTextureRange { start: 0, end: 0 },
                 },
                 BackdropEffectConfig::default(),
                 self.tree.get(node).unwrap().logical_screen_bounds(),

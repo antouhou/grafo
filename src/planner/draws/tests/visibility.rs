@@ -10,7 +10,7 @@ use crate::core::shape::ShapeResources;
 use crate::planner::draws::{shape_material, should_skip_visible_draw};
 use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::effects::parameters::{EffectParameterRange, EffectParametersHandle};
-use crate::scene_state::effects::ContentEffectInstance;
+use crate::scene_state::effects::{ContentEffectInstance, EffectTextureRange};
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::DrawTreeNode;
 use crate::{CachedShapeHandle, Color, Shape, ShapeDrawOptions, Viewport};
@@ -77,6 +77,7 @@ fn skip_visible_draw_rejects_content_effect_nodes() {
                     range: EffectParameterRange { start: 0, end: 0 },
                     hash: 0,
                 },
+                textures: EffectTextureRange { start: 0, end: 0 },
                 config: ContentEffectConfig::default(),
             }),
             &draw_tree_node,
