@@ -241,7 +241,7 @@ fn shape_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
     let registered_shapes = scene.backend.registered_shapes.clone();
-    let parameters = scene.state.effect_parameters.bytes.clone();
+    let parameters = scene.state.effect_parameters.bytes.values.clone();
 
     let result = scene.replace_with_clipping_rect(
         parent,
@@ -260,7 +260,7 @@ fn shape_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     ));
     assert_eq!(scene.state.draw_tree.children(parent), &[child]);
     assert_eq!(scene.backend.registered_shapes, registered_shapes);
-    assert_eq!(scene.state.effect_parameters.bytes, parameters);
+    assert_eq!(scene.state.effect_parameters.bytes.values, parameters);
     assert!(scene.state.shape_mask_effects.contains_key(&parent));
     assert!(!scene.state.shape_mask_effects.contains_key(&child));
     assert!(!scene.state.has_text_glyphs());
@@ -294,7 +294,7 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
     let registered_shapes = scene.backend.registered_shapes.clone();
-    let parameters = scene.state.effect_parameters.bytes.clone();
+    let parameters = scene.state.effect_parameters.bytes.values.clone();
 
     let result = scene.replace_with_clipping_rect(
         group,
@@ -316,7 +316,7 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     ));
     assert_eq!(scene.state.draw_tree.children(group), &[member]);
     assert_eq!(scene.backend.registered_shapes, registered_shapes);
-    assert_eq!(scene.state.effect_parameters.bytes, parameters);
+    assert_eq!(scene.state.effect_parameters.bytes.values, parameters);
     assert!(scene.dirty_bounds.is_none());
     for (effect_id, config) in attachments {
         for (node_id, source_group_id) in [(group, None), (member, Some(group))] {
@@ -486,7 +486,7 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     assert!(!scene.state.backdrop_effects.contains_key(&parent));
     assert!(!scene.state.content_groups.contains_key(&parent));
     assert!(scene.state.content_groups.contains_key(&first));
-    assert_eq!(scene.state.effect_parameters.bytes.len(), 16);
+    assert_eq!(scene.state.effect_parameters.bytes.values.len(), 16);
     scene
         .replace_with_cached_shape(parent, 1, ShapeDrawOptions::new())
         .unwrap();
@@ -494,7 +494,7 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     scene.render(&mut surface).unwrap();
     assert_eq!(surface.resource().shape_masks, 0);
     assert!(surface.resource().effects.contains(&8));
-    assert_eq!(scene.state.effect_parameters.bytes.len(), 4);
+    assert_eq!(scene.state.effect_parameters.bytes.values.len(), 4);
 }
 
 #[test]

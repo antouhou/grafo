@@ -5,6 +5,7 @@ use super::{SceneError, SceneState};
 use crate::core::effect::{
     BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectBounds, ShapeMaskEffectConfig,
 };
+use crate::core::packed_slice_storage::{PackedSliceRange, PackedSliceStorage};
 use crate::core::{geometry, Viewport};
 pub(crate) use attachments::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig, EffectInstance,
@@ -20,6 +21,9 @@ mod backdrops;
 mod group_index;
 mod groups;
 pub(crate) mod parameters;
+
+pub(crate) type EffectTextureRange = PackedSliceRange;
+pub(crate) type EffectTextureStorage = PackedSliceStorage<u64>;
 
 /// A cached shape mask effect attachment. GPU parameter resources are created only on cache misses.
 #[derive(Clone, Copy)]

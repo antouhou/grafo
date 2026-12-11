@@ -149,7 +149,7 @@ fn parameter_compaction_preserves_replanned_effects() {
         .collect();
     for _ in 0..2 {
         scene.compact_effect_parameters();
-        assert_eq!(scene.effect_parameters.bytes.len(), 12);
+        assert_eq!(scene.effect_parameters.bytes.values.len(), 12);
         let commands: Vec<_> = planner.plan(&scene, 4096, full_damage(&scene)).collect();
         assert_eq!(effect_snapshots(&commands), expected);
         assert_eq!(
@@ -177,7 +177,7 @@ fn parameter_compaction_preserves_replanned_effects_with_empty_parameters() {
             .collect::<Vec<_>>(),
     );
     scene.compact_effect_parameters();
-    assert!(scene.effect_parameters.bytes.is_empty());
+    assert!(scene.effect_parameters.bytes.values.is_empty());
     assert_eq!(
         effect_snapshots(
             &planner

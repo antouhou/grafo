@@ -301,8 +301,11 @@ fn rebuilt_queues_reuse_traversal_and_parameter_storage() {
     let mut scene = Scene::new();
     let mut planner = DrawPlanner::default();
     planner.parents.reserve(8);
-    scene.parameters.bytes.reserve(32);
-    let allocations = (planner.parents.as_ptr(), scene.parameters.bytes.as_ptr());
+    scene.parameters.bytes.values.reserve(32);
+    let allocations = (
+        planner.parents.as_ptr(),
+        scene.parameters.bytes.values.as_ptr(),
+    );
     for has_backdrop in [true, false, true] {
         scene.tree.clear();
         scene.backdrops.clear();
@@ -316,9 +319,12 @@ fn rebuilt_queues_reuse_traversal_and_parameter_storage() {
         scene.plan(&mut planner, &mut output);
         assert_eq!(
             allocations,
-            (planner.parents.as_ptr(), scene.parameters.bytes.as_ptr())
+            (
+                planner.parents.as_ptr(),
+                scene.parameters.bytes.values.as_ptr()
+            )
         );
-        assert_eq!(scene.parameters.bytes.is_empty(), !has_backdrop);
+        assert_eq!(scene.parameters.bytes.values.is_empty(), !has_backdrop);
     }
     scene.tree.clear();
     scene.backdrops.clear();
@@ -326,7 +332,7 @@ fn rebuilt_queues_reuse_traversal_and_parameter_storage() {
     let mut output = RecordedCommands::default();
     scene.plan(&mut planner, &mut output);
     assert!(output.instructions.is_empty());
-    assert!(scene.parameters.bytes.is_empty());
+    assert!(scene.parameters.bytes.values.is_empty());
 }
 
 #[test]

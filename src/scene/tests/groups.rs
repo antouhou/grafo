@@ -321,7 +321,7 @@ fn groups_validate_parents_and_effect_configs_without_changing_the_scene() {
         ));
     }
     assert!(scene.state.draw_tree.children(group).is_empty());
-    assert!(scene.state.effect_parameters.bytes.is_empty());
+    assert!(scene.state.effect_parameters.bytes.values.is_empty());
     assert!(scene.state.content_groups.is_empty());
     assert!(scene.state.backdrop_effects.is_empty());
     assert!(scene.state.shape_mask_effects.is_empty());
@@ -371,7 +371,7 @@ fn group_effects_apply_to_existing_and_new_members() {
     assert!(scene.state.shape_mask_effects.is_empty());
     assert!(scene.state.content_groups.is_empty());
     scene.clear();
-    assert!(scene.state.effect_parameters.bytes.is_empty());
+    assert!(scene.state.effect_parameters.bytes.values.is_empty());
 }
 
 #[test]
