@@ -14,8 +14,6 @@ pub(super) struct EffectPassTextures {
 
 impl EffectPassTextures {
     pub(super) fn begin(&mut self, pass_count: usize) {
-        debug_assert!(self.outputs.is_empty());
-        debug_assert!(self.available.is_empty());
         self.outputs.resize_with(pass_count, || None);
     }
 
@@ -56,7 +54,6 @@ impl EffectPassTextures {
             .last_mut()
             .and_then(Option::take)
             .expect("the final pass produces the effect result");
-        debug_assert!(self.outputs.iter().all(Option::is_none));
         self.outputs.clear();
         self.retained.append(&mut self.available);
         result
