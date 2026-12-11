@@ -53,7 +53,7 @@ pub enum EffectResourceError {
         input_index: usize,
         name: String,
     },
-    #[error("Input {input_index} of effect pass {pass_index} uses engine name '{name}'")]
+    #[error("Input {input_index} of effect pass {pass_index} uses reserved name '{name}'")]
     ReservedInputName {
         pass_index: usize,
         input_index: usize,
