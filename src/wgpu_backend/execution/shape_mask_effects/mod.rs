@@ -230,6 +230,7 @@ impl ShapeMaskEffectExecutionResources<'_> {
             mask_key: mask.key,
             effect_id: command.effect_id,
             parameters_hash: command.parameters.hash,
+            texture_ids_hash: command.texture_ids_hash,
         };
         let texture = if let Some(texture) = self.textures.shape_mask_effect_results.get(&key) {
             #[cfg(feature = "render_metrics")]

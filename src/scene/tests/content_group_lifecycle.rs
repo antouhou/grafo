@@ -77,7 +77,7 @@ fn blend_only_shape_commands_create_and_replace_content_groups() {
     assert!(scene
         .state
         .effect_parameters_storage
-        .bytes
+        .slices
         .values
         .is_empty());
 
@@ -211,7 +211,7 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
     assert!(scene
         .state
         .effect_parameters_storage
-        .bytes
+        .slices
         .values
         .is_empty());
     let before = scene.state.content_groups[&node];
@@ -300,7 +300,7 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_group_state() {
     assert!(scene
         .state
         .effect_parameters_storage
-        .bytes
+        .slices
         .values
         .is_empty());
 
@@ -329,7 +329,7 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_group_state() {
     assert!(scene
         .state
         .effect_parameters_storage
-        .bytes
+        .slices
         .values
         .is_empty());
     assert!(scene.backend.registered_shapes.is_empty());

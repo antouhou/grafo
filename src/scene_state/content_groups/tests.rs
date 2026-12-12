@@ -7,7 +7,7 @@ use crate::core::{
 };
 use crate::scene_state::effects::parameters::EffectParameterStorage;
 use crate::scene_state::effects::{
-    ContentEffectInstance, EffectTextureRange, ShapeMaskEffectInstance,
+    ContentEffectInstance, EffectTextureIdsStorage, ShapeMaskEffectInstance,
 };
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
 
@@ -31,7 +31,7 @@ fn effect_free_groups_keep_full_resolution_mask_bounds_and_clip_only_the_input()
     let mask = ShapeMaskEffectInstance {
         effect_id: 7,
         parameters: EffectParameterStorage::default().store(&[]),
-        textures: EffectTextureRange { start: 0, end: 0 },
+        textures: EffectTextureIdsStorage::default().store(&[]),
         config,
         bounds: ShapeMaskEffectBounds::new(bounds, config, None, viewport.scale_factor).unwrap(),
     };
@@ -58,7 +58,7 @@ fn effect_padding_can_exceed_output_limits_without_losing_the_input() {
     let effect = ContentEffectInstance {
         effect_id: 8,
         parameters: EffectParameterStorage::default().store(&[]),
-        textures: EffectTextureRange { start: 0, end: 0 },
+        textures: EffectTextureIdsStorage::default().store(&[]),
         config: ContentEffectConfig::new().outset(64.0),
     };
 

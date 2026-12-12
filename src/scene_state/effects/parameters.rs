@@ -1,57 +1,70 @@
 use crate::commands::EffectParameters;
 use crate::core::packed_slice_storage::{PackedSliceRange, PackedSliceStorage};
 use ahash::RandomState;
+use std::hash::Hash;
+use std::marker::PhantomData;
 
-pub(crate) type EffectParameterRange = PackedSliceRange;
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct EffectParametersHandle {
-    pub range: EffectParameterRange,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EffectArgumentHandle<T> {
+    pub range: PackedSliceRange,
     pub hash: u64,
+    element: PhantomData<T>,
 }
 
 #[derive(Default)]
-pub(crate) struct EffectParameterStorage {
-    pub(crate) bytes: PackedSliceStorage<u8>,
+pub(crate) struct EffectArgumentStorage<T> {
+    pub(crate) slices: PackedSliceStorage<T>,
     hasher: RandomState,
 }
 
-impl EffectParameterStorage {
-    pub(crate) fn store(&mut self, parameters: &[u8]) -> EffectParametersHandle {
-        EffectParametersHandle {
-            range: self.bytes.store(parameters),
-            hash: self.hasher.hash_one(parameters),
-        }
-    }
-
-    pub(crate) fn get(&self, parameters: EffectParametersHandle) -> EffectParameters<'_> {
-        EffectParameters {
-            bytes: self.bytes.get(parameters.range),
-            hash: parameters.hash,
+impl<T: Copy + Hash> EffectArgumentStorage<T> {
+    pub(crate) fn store(&mut self, values: &[T]) -> EffectArgumentHandle<T> {
+        EffectArgumentHandle {
+            range: self.slices.store(values),
+            hash: self.hasher.hash_one(values),
+            element: PhantomData,
         }
     }
 
     pub(crate) fn request_compaction(&mut self) {
-        self.bytes.request_compaction();
+        self.slices.request_compaction();
     }
 
     pub(crate) fn needs_compaction(&self) -> bool {
-        self.bytes.needs_compaction()
+        self.slices.needs_compaction()
     }
 
-    pub(crate) fn compact(&mut self, parameters: &mut EffectParametersHandle) {
-        self.bytes.mark_for_compaction(&mut parameters.range);
+    pub(crate) fn compact(&mut self, argument: &mut EffectArgumentHandle<T>) {
+        self.slices.mark_for_compaction(&mut argument.range);
     }
 
     pub(crate) fn finish_compaction(&mut self) {
-        self.bytes.compact();
+        self.slices.compact();
     }
 
     pub(crate) fn clear(&mut self) {
-        self.bytes.clear();
+        self.slices.clear();
     }
 
     pub(crate) fn clear_caches(&mut self) {
-        self.bytes.clear_caches();
+        self.slices.clear_caches();
+    }
+}
+
+pub(crate) type EffectParameterStorage = EffectArgumentStorage<u8>;
+pub(crate) type EffectTextureIdsStorage = EffectArgumentStorage<u64>;
+
+impl EffectParameterStorage {
+    pub(crate) fn get(&self, parameters: EffectArgumentHandle<u8>) -> EffectParameters<'_> {
+        EffectParameters {
+            bytes: self.slices.get(parameters.range),
+            hash: parameters.hash,
+        }
+    }
+}
+
+impl EffectTextureIdsStorage {
+    pub(crate) fn get(&self, textures: EffectArgumentHandle<u64>) -> &[u64] {
+        self.slices.get(textures.range)
     }
 }

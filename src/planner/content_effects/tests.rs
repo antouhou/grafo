@@ -13,7 +13,6 @@ use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::effects::parameters::EffectParameterStorage;
 use crate::scene_state::effects::{
     BackdropEffectInstance, ContentEffectInstance, EffectInstance, EffectTextureIdsStorage,
-    EffectTextureRange,
 };
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::{ClipRectDrawData, DrawTreeNode};
@@ -181,7 +180,7 @@ impl Scene {
                 Some(ContentEffectInstance {
                     effect_id,
                     parameters: self.parameters_storage.store(&effect_id.to_le_bytes()),
-                    textures: EffectTextureRange { start: 0, end: 0 },
+                    textures: self.texture_ids_storage.store(&[]),
                     config,
                 }),
                 self.tree.get(node).unwrap(),
@@ -212,7 +211,7 @@ impl Scene {
                 EffectInstance {
                     effect_id: 99,
                     parameters: self.parameters_storage.store(&[9; 4]),
-                    textures: EffectTextureRange { start: 0, end: 0 },
+                    textures: self.texture_ids_storage.store(&[]),
                 },
                 BackdropEffectConfig::new().padding(4.0).downsample(0.5),
                 self.tree.get(node).unwrap().logical_screen_bounds(),

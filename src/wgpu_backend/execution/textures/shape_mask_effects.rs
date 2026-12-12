@@ -48,6 +48,7 @@ pub(crate) struct ShapeMaskEffectCacheKey {
     pub effect_id: u64,
     /// Content hash computed when parameter bytes are stored in the scene.
     pub parameters_hash: u64,
+    pub texture_ids_hash: u64,
 }
 
 pub(crate) struct CachedShapeMask {

@@ -1,7 +1,7 @@
-use super::parameters::EffectParametersHandle;
+use super::parameters::EffectArgumentHandle;
 use super::{
     validate_backdrop_config, validate_shape_mask_effect_config, BackdropEffectInstance,
-    EffectTextureRange, ShapeMaskEffectInstance,
+    ShapeMaskEffectInstance,
 };
 use crate::core::effect::{BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectConfig};
 use crate::core::UnsignedPhysicalRect;
@@ -16,8 +16,8 @@ use easy_tree::Tree;
 pub(crate) struct EffectInstance {
     /// The loaded effect's ID.
     pub effect_id: u64,
-    pub parameters: EffectParametersHandle,
-    pub textures: EffectTextureRange,
+    pub parameters: EffectArgumentHandle<u8>,
+    pub textures: EffectArgumentHandle<u64>,
 }
 
 #[derive(Clone, Copy)]
@@ -144,8 +144,8 @@ pub(super) fn attachment_arguments_mut<'scene>(
     draw_tree: &'scene mut Tree<DrawTreeNode>,
 ) -> impl Iterator<
     Item = (
-        &'scene mut EffectParametersHandle,
-        &'scene mut EffectTextureRange,
+        &'scene mut EffectArgumentHandle<u8>,
+        &'scene mut EffectArgumentHandle<u64>,
     ),
 > {
     content_groups

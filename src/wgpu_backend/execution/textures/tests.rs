@@ -31,19 +31,23 @@ fn cache_key(
         },
         effect_id: 7,
         parameters_hash,
+        texture_ids_hash: 3,
     }
 }
 
 #[test]
-fn cache_key_uses_tessellation_identity_and_parameter_hash() {
+fn cache_key_uses_tessellation_identity_and_effect_argument_hashes() {
     let shared_tessellation = tessellation();
     let first_key = cache_key(Arc::clone(&shared_tessellation), 1);
     let equal_key = cache_key(Arc::clone(&shared_tessellation), 1);
     let different_params = cache_key(Arc::clone(&shared_tessellation), 2);
+    let mut different_texture_ids = first_key.clone();
+    different_texture_ids.texture_ids_hash = 4;
     let different_tessellation = cache_key(tessellation(), 1);
 
     assert!(first_key == equal_key);
     assert!(first_key != different_params);
+    assert!(first_key != different_texture_ids);
     assert!(first_key != different_tessellation);
 }
 

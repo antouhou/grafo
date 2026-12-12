@@ -10,10 +10,7 @@ use crate::planner::commands::TraversalCommands;
 use crate::planner::tests::RecordedCommands;
 use crate::planner::TextureIdAllocator;
 use crate::scene_state::effects::parameters::EffectParameterStorage;
-use crate::scene_state::effects::parameters::{EffectParameterRange, EffectParametersHandle};
-use crate::scene_state::effects::{
-    EffectTextureIdsStorage, EffectTextureRange, ShapeMaskEffectInstance,
-};
+use crate::scene_state::effects::{EffectTextureIdsStorage, ShapeMaskEffectInstance};
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::DrawTreeNode;
 use crate::{Shape, ShapeDrawOptions, Size};
@@ -70,6 +67,7 @@ impl<'scene> MaskCommands<'scene> {
 
 fn scene_with_effects(
     parameters_storage: &mut EffectParameterStorage,
+    texture_ids_storage: &mut EffectTextureIdsStorage,
     scale: f64,
 ) -> (Tree<DrawTreeNode>, HashMap<usize, ShapeMaskEffectInstance>) {
     let mut tree = Tree::new();
@@ -93,7 +91,7 @@ fn scene_with_effects(
             ShapeMaskEffectInstance {
                 effect_id: 9,
                 parameters: parameters_storage.store(&[node as u8, 2, 3, 4]),
-                textures: EffectTextureRange { start: 0, end: 0 },
+                textures: texture_ids_storage.store(&[]),
                 config,
                 bounds: ShapeMaskEffectBounds::new(
                     handle.fill_tessellation.local_bounds,
@@ -111,10 +109,11 @@ fn scene_with_effects(
 #[test]
 fn mask_scopes_resolve_geometry_and_borrow_the_parameter_storage() {
     let mut parameters_storage = EffectParameterStorage::default();
-    let texture_ids_storage = EffectTextureIdsStorage::default();
+    let mut texture_ids_storage = EffectTextureIdsStorage::default();
     let mut plan = MaskCommands::new();
     {
-        let (tree, effects) = scene_with_effects(&mut parameters_storage, 2.0);
+        let (tree, effects) =
+            scene_with_effects(&mut parameters_storage, &mut texture_ids_storage, 2.0);
         plan.plan(
             &tree,
             &effects,
@@ -170,8 +169,9 @@ fn mask_scopes_resolve_geometry_and_borrow_the_parameter_storage() {
 #[test]
 fn replanning_masks_reuses_composite_storage_and_drops_removed_outputs() {
     let mut parameters_storage = EffectParameterStorage::default();
-    let texture_ids_storage = EffectTextureIdsStorage::default();
-    let (mut tree, mut effects) = scene_with_effects(&mut parameters_storage, 1.0);
+    let mut texture_ids_storage = EffectTextureIdsStorage::default();
+    let (mut tree, mut effects) =
+        scene_with_effects(&mut parameters_storage, &mut texture_ids_storage, 1.0);
     let mut plan = MaskCommands::new();
     plan.plan(
         &tree,
@@ -214,9 +214,10 @@ fn replanning_masks_reuses_composite_storage_and_drops_removed_outputs() {
 #[test]
 fn empty_or_oversized_masks_never_produce_texture_references() {
     let mut parameters_storage = EffectParameterStorage::default();
-    let texture_ids_storage = EffectTextureIdsStorage::default();
+    let mut texture_ids_storage = EffectTextureIdsStorage::default();
     let mut plan = MaskCommands::new();
-    let (mut tree, mut effects) = scene_with_effects(&mut parameters_storage, 1.0);
+    let (mut tree, mut effects) =
+        scene_with_effects(&mut parameters_storage, &mut texture_ids_storage, 1.0);
     let empty_shape =
         CachedShapeHandle::new(&Shape::builder().build(), &mut ShapeResources::new(), None)
             .unwrap();
@@ -236,11 +237,8 @@ fn empty_or_oversized_masks_never_produce_texture_references() {
         empty,
         ShapeMaskEffectInstance {
             effect_id: 9,
-            parameters: EffectParametersHandle {
-                range: EffectParameterRange { start: 0, end: 0 },
-                hash: 0,
-            },
-            textures: EffectTextureRange { start: 0, end: 0 },
+            parameters: parameters_storage.store(&[]),
+            textures: texture_ids_storage.store(&[]),
             config,
             bounds,
         },

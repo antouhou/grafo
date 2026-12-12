@@ -447,11 +447,11 @@ fn queue_rebuilds_reuse_scene_parameter_storage() {
     let mut surface = surface();
     let shape = queue_shape(&mut scene, true);
     scene.render(&mut surface).unwrap();
-    let parameters_address = scene.state.effect_parameters_storage.bytes.values.as_ptr();
+    let parameters_address = scene.state.effect_parameters_storage.slices.values.as_ptr();
     let parameters_capacity = scene
         .state
         .effect_parameters_storage
-        .bytes
+        .slices
         .values
         .capacity();
     let parameters = scene.state.shape_mask_effect(shape).unwrap().parameters;
@@ -462,14 +462,14 @@ fn queue_rebuilds_reuse_scene_parameter_storage() {
         assert_eq!(rebuilt, shape);
         scene.render(&mut surface).unwrap();
         assert_eq!(
-            scene.state.effect_parameters_storage.bytes.values.as_ptr(),
+            scene.state.effect_parameters_storage.slices.values.as_ptr(),
             parameters_address
         );
         assert_eq!(
             scene
                 .state
                 .effect_parameters_storage
-                .bytes
+                .slices
                 .values
                 .capacity(),
             parameters_capacity

@@ -14,11 +14,11 @@ fn content_composites_leave_destination_sampling_to_execution() {
         scale_factor: 1.0,
     };
     let mut parameters_storage = EffectParameterStorage::default();
-    let texture_ids_storage = EffectTextureIdsStorage::default();
+    let mut texture_ids_storage = EffectTextureIdsStorage::default();
     let effect = ContentEffectInstance {
         effect_id: 7,
         parameters: parameters_storage.store(&[1, 2, 3, 4]),
-        textures: EffectTextureRange { start: 0, end: 0 },
+        textures: texture_ids_storage.store(&[]),
         config: ContentEffectConfig::default(),
     };
     for (blend_mode, captures_destination) in [
@@ -124,11 +124,11 @@ fn padded_content_effects_do_not_capture_the_blend_destination() {
         scale_factor: 1.0,
     };
     let mut parameters_storage = EffectParameterStorage::default();
-    let texture_ids_storage = EffectTextureIdsStorage::default();
+    let mut texture_ids_storage = EffectTextureIdsStorage::default();
     let effect = ContentEffectInstance {
         effect_id: 9,
         parameters: parameters_storage.store(&[1, 2, 3, 4]),
-        textures: EffectTextureRange { start: 0, end: 0 },
+        textures: texture_ids_storage.store(&[]),
         config: ContentEffectConfig::new()
             .outsets(4.0, 2.0, 6.0, 8.0)
             .downsample(0.5),

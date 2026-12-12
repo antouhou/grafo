@@ -354,7 +354,7 @@ fn groups_validate_parents_and_effect_configs_without_changing_the_scene() {
     assert!(scene
         .state
         .effect_parameters_storage
-        .bytes
+        .slices
         .values
         .is_empty());
     assert!(scene.state.content_groups.is_empty());
@@ -415,7 +415,7 @@ fn group_effects_apply_to_existing_and_new_members() {
     assert!(scene
         .state
         .effect_parameters_storage
-        .bytes
+        .slices
         .values
         .is_empty());
 }

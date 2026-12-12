@@ -5,7 +5,6 @@ use super::{SceneError, SceneState};
 use crate::core::effect::{
     BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectBounds, ShapeMaskEffectConfig,
 };
-use crate::core::packed_slice_storage::{PackedSliceRange, PackedSliceStorage};
 use crate::core::{geometry, Viewport};
 pub(crate) use attachments::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig, EffectInstance,
@@ -14,7 +13,8 @@ pub(crate) use attachments::{
 pub(crate) use backdrops::validate_backdrop_config;
 pub(crate) use backdrops::BackdropEffectInstance;
 pub(super) use group_index::GroupEffectIndex;
-use parameters::EffectParametersHandle;
+use parameters::EffectArgumentHandle;
+pub(crate) use parameters::EffectTextureIdsStorage;
 
 mod attachments;
 mod backdrops;
@@ -22,15 +22,12 @@ mod group_index;
 mod groups;
 pub(crate) mod parameters;
 
-pub(crate) type EffectTextureRange = PackedSliceRange;
-pub(crate) type EffectTextureIdsStorage = PackedSliceStorage<u64>;
-
 /// A cached shape mask effect attachment. GPU parameter resources are created only on cache misses.
 #[derive(Clone, Copy)]
 pub(crate) struct ShapeMaskEffectInstance {
     pub effect_id: u64,
-    pub parameters: EffectParametersHandle,
-    pub textures: EffectTextureRange,
+    pub parameters: EffectArgumentHandle<u8>,
+    pub textures: EffectArgumentHandle<u64>,
     pub config: ShapeMaskEffectConfig,
     pub bounds: ShapeMaskEffectBounds,
 }
@@ -67,8 +64,8 @@ pub(crate) fn validate_shape_mask_effect_config(
 #[derive(Clone, Copy)]
 pub(crate) struct ContentEffectInstance {
     pub effect_id: u64,
-    pub parameters: EffectParametersHandle,
-    pub textures: EffectTextureRange,
+    pub parameters: EffectArgumentHandle<u8>,
+    pub textures: EffectArgumentHandle<u64>,
     pub config: ContentEffectConfig,
 }
 
@@ -105,11 +102,10 @@ impl SceneState {
             &mut self.draw_tree,
         ) {
             self.effect_parameters_storage.compact(parameters);
-            self.effect_texture_ids_storage
-                .mark_for_compaction(textures);
+            self.effect_texture_ids_storage.compact(textures);
         }
         self.effect_parameters_storage.finish_compaction();
-        self.effect_texture_ids_storage.compact();
+        self.effect_texture_ids_storage.finish_compaction();
     }
 
     pub(crate) fn shape_mask_effect(

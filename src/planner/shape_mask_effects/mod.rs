@@ -86,6 +86,7 @@ pub(super) fn append_shape_mask_effect<'scene>(
         effect_id: effect.effect_id,
         parameters,
         texture_ids: texture_ids_storage.get(effect.textures),
+        texture_ids_hash: effect.textures.hash,
         input: mask,
         output,
     }));

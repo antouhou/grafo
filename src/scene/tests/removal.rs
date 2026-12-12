@@ -276,7 +276,10 @@ fn replacements_and_subtree_removals_defer_compaction_and_preserve_surviving_par
             )
             .unwrap();
         scene.remove_subtrees([converted], |_| {});
-        assert_eq!(scene.state.effect_parameters_storage.bytes.values.len(), 48);
+        assert_eq!(
+            scene.state.effect_parameters_storage.slices.values.len(),
+            48
+        );
         assert_eq!(scene.effect_parameters(&effects.content.unwrap()), &[5; 4]);
         assert_eq!(scene.effect_parameters(&effects.backdrop.unwrap()), &[6; 4]);
         assert_eq!(
@@ -311,7 +314,10 @@ fn replacements_and_subtree_removals_defer_compaction_and_preserve_surviving_par
             )
             .unwrap();
         scene.render(&mut surface).unwrap();
-        assert_eq!(scene.state.effect_parameters_storage.bytes.values.len(), 12);
+        assert_eq!(
+            scene.state.effect_parameters_storage.slices.values.len(),
+            12
+        );
         branch = queue_shape(&mut scene, false);
         attach_effects(&mut scene, branch);
         scene.render(&mut surface).unwrap();

@@ -35,6 +35,7 @@ struct EffectSnapshot {
     parameters: Vec<u8>,
     parameter_hash: u64,
     texture_ids: Vec<u64>,
+    texture_ids_hash: u64,
     clip: DrawClip,
 }
 
@@ -52,6 +53,7 @@ fn effect_snapshots(commands: &[RenderCommand<'_>]) -> Vec<EffectSnapshot> {
                 parameters: effect.parameters.bytes.to_vec(),
                 parameter_hash: effect.parameters.hash,
                 texture_ids: effect.texture_ids.to_vec(),
+                texture_ids_hash: effect.texture_ids_hash,
                 clip: command.clip,
             })
         })
@@ -76,6 +78,7 @@ fn assert_effect_arguments_borrow_scene(
     assert_eq!(effect.parameters.hash, parameters.hash);
     assert_eq!(effect.texture_ids, texture_ids);
     assert_eq!(effect.texture_ids.as_ptr(), texture_ids.as_ptr());
+    assert_eq!(effect.texture_ids_hash, stored.textures.hash);
 }
 
 fn add_shape(scene: &mut SceneState, parent: Option<usize>) -> usize {
@@ -163,6 +166,39 @@ fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
 }
 
 #[test]
+fn mask_texture_hash_tracks_ordered_ids_across_replacements() {
+    let mut scene = scene();
+    let mut planner = Planner::default();
+    let node = add_shape(&mut scene, None);
+    let mut planned_hash = |texture_ids: &[u64]| {
+        scene
+            .set_shape_mask_effect(
+                node,
+                17,
+                &[],
+                texture_ids,
+                ShapeMaskEffectConfig::default(),
+                4096,
+            )
+            .unwrap();
+        scene.compact_effect_storage();
+        planner
+            .plan(&scene, 4096, full_damage(&scene))
+            .find_map(|command| match command.operation {
+                RenderOperation::ApplyEffect(effect) => Some(effect.texture_ids_hash),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let original = planned_hash(&[7, 9, 7]);
+    assert_ne!(original, planned_hash(&[7, 7, 9]));
+    assert_ne!(original, planned_hash(&[7, 9, 8]));
+    assert_ne!(original, planned_hash(&[7, 9]));
+    assert_ne!(original, planned_hash(&[]));
+    assert_eq!(original, planned_hash(&[7, 9, 7]));
+}
+
+#[test]
 fn parameter_compaction_preserves_replanned_effects() {
     let mut scene = scene();
     let mut planner = Planner::default();
@@ -206,8 +242,8 @@ fn parameter_compaction_preserves_replanned_effects() {
         .collect();
     for _ in 0..2 {
         scene.compact_effect_storage();
-        assert_eq!(scene.effect_parameters_storage.bytes.values.len(), 12);
-        assert_eq!(scene.effect_texture_ids_storage.values.len(), 7);
+        assert_eq!(scene.effect_parameters_storage.slices.values.len(), 12);
+        assert_eq!(scene.effect_texture_ids_storage.slices.values.len(), 7);
         let commands: Vec<_> = planner.plan(&scene, 4096, full_damage(&scene)).collect();
         assert_eq!(effect_snapshots(&commands), expected);
         for command in &commands {
@@ -240,7 +276,7 @@ fn parameter_compaction_preserves_replanned_effects_with_empty_parameters() {
             .collect::<Vec<_>>(),
     );
     scene.compact_effect_storage();
-    assert!(scene.effect_parameters_storage.bytes.values.is_empty());
+    assert!(scene.effect_parameters_storage.slices.values.is_empty());
     assert_eq!(
         effect_snapshots(
             &planner

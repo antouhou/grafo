@@ -115,6 +115,7 @@ impl ContentCapture {
                 effect_id: effect.effect_id,
                 parameters: parameters_storage.get(effect.parameters),
                 texture_ids: texture_ids_storage.get(effect.textures),
+                texture_ids_hash: effect.textures.hash,
                 input: input_texture,
                 output: output_texture,
             }));

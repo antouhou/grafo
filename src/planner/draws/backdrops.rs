@@ -40,6 +40,7 @@ impl DrawPlanner {
             effect_id: effect.effect.effect_id,
             parameters,
             texture_ids: input.texture_ids_storage.get(effect.effect.textures),
+            texture_ids_hash: effect.effect.textures.hash,
             input: capture,
             output: filtered,
         }));
