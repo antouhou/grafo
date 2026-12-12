@@ -95,6 +95,7 @@ pub struct EffectParameters<'scene> {
 pub struct EffectCommandConfig<'scene> {
     pub effect_id: u64,
     pub parameters: EffectParameters<'scene>,
+    pub texture_ids: &'scene [u64],
     pub input: IntermediateTextureId,
     pub output: IntermediateTextureId,
 }

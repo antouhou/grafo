@@ -9,7 +9,7 @@ use crate::planner::content_effects::{content_intersects_damage, ContentCapture}
 use crate::planner::TextureIdAllocator;
 use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::effects::parameters::EffectParameterStorage;
-use crate::scene_state::effects::BackdropEffectInstance;
+use crate::scene_state::effects::{BackdropEffectInstance, EffectTextureIdsStorage};
 use crate::scene_state::types::DrawTreeNode;
 use crate::{Size, UnsignedPhysicalRect};
 use ahash::HashMap;
@@ -113,7 +113,8 @@ struct ParentDrawState {
 
 pub(crate) struct DrawPlanningInput<'scene, 'planning> {
     pub(crate) tree: &'scene Tree<DrawTreeNode>,
-    pub(crate) parameters: &'scene EffectParameterStorage,
+    pub(crate) parameters_storage: &'scene EffectParameterStorage,
+    pub(crate) texture_ids_storage: &'scene EffectTextureIdsStorage,
     pub(crate) shape_mask_effects: &'planning HashMap<usize, TextureComposite>,
     pub(crate) content_groups: &'scene HashMap<usize, ContentGroup>,
     pub(crate) backdrop_effects: &'scene HashMap<usize, BackdropEffectInstance>,
@@ -299,7 +300,8 @@ impl DrawPlanner {
                 let composite = capture.prepare_composite(
                     input_texture,
                     blend_mode,
-                    input.parameters,
+                    input.parameters_storage,
+                    input.texture_ids_storage,
                     output,
                     texture_ids,
                 );

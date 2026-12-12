@@ -790,6 +790,19 @@ impl<B: RenderBackend> Scene<B> {
         self.backend.resize(viewport);
     }
 
+    fn effect_parameters(&self, attachment: &EffectAttachment) -> &[u8] {
+        self.state
+            .effect_parameters_storage
+            .get(attachment.instance.parameters)
+            .bytes
+    }
+
+    fn effect_texture_ids(&self, attachment: &EffectAttachment) -> &[u64] {
+        self.state
+            .effect_texture_ids_storage
+            .get(attachment.instance.textures)
+    }
+
     fn set_effect(
         &mut self,
         node_id: usize,
@@ -819,14 +832,9 @@ impl<B: RenderBackend> Scene<B> {
         texture_ids: &mut Vec<u64>,
     ) -> Result<(), EffectError<B::Error>> {
         parameters.clear();
-        parameters.extend_from_slice(
-            self.state
-                .effect_parameters
-                .get(attachment.instance.parameters)
-                .bytes,
-        );
+        parameters.extend_from_slice(self.effect_parameters(&attachment));
         texture_ids.clear();
-        texture_ids.extend_from_slice(self.state.effect_textures.get(attachment.instance.textures));
+        texture_ids.extend_from_slice(self.effect_texture_ids(&attachment));
         self.set_effect(
             node_id,
             attachment.instance.effect_id,

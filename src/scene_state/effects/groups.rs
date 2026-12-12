@@ -107,8 +107,8 @@ impl SceneState {
                     unreachable!("effect index contains only group nodes");
                 };
                 group.effects.remove_effect(effect_id);
-                self.effect_parameters.request_compaction();
-                self.effect_textures.request_compaction();
+                self.effect_parameters_storage.request_compaction();
+                self.effect_texture_ids_storage.request_compaction();
             }
             if self.refresh_node_group_effect_sources(node_id) {
                 pending.extend_from_slice(self.draw_tree.children(node_id));
@@ -126,8 +126,8 @@ impl SceneState {
         texture_ids: &[u64],
         config: EffectConfig,
     ) {
-        let parameters = self.effect_parameters.store(params);
-        let textures = self.effect_textures.store(texture_ids);
+        let parameters = self.effect_parameters_storage.store(params);
+        let textures = self.effect_texture_ids_storage.store(texture_ids);
         let DrawTreeNode::Group(group) = self.draw_tree.get_unchecked_mut(node_id) else {
             unreachable!("effect target was checked before group dispatch");
         };
@@ -143,8 +143,8 @@ impl SceneState {
         });
         self.group_effect_index
             .replace(node_id, previous, group.effects);
-        self.effect_parameters.request_compaction();
-        self.effect_textures.request_compaction();
+        self.effect_parameters_storage.request_compaction();
+        self.effect_texture_ids_storage.request_compaction();
         self.refresh_group_effect_sources(node_id);
     }
 
@@ -162,8 +162,8 @@ impl SceneState {
         }
         self.group_effect_index
             .replace(node_id, previous, group.effects);
-        self.effect_parameters.request_compaction();
-        self.effect_textures.request_compaction();
+        self.effect_parameters_storage.request_compaction();
+        self.effect_texture_ids_storage.request_compaction();
         self.refresh_group_effect_sources(node_id);
         true
     }

@@ -13,7 +13,8 @@ use crate::planner::TextureIdAllocator;
 use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::effects::parameters::EffectParameterStorage;
 use crate::scene_state::effects::{
-    BackdropEffectInstance, ContentEffectInstance, EffectInstance, EffectTextureRange,
+    BackdropEffectInstance, ContentEffectInstance, EffectInstance, EffectTextureIdsStorage,
+    EffectTextureRange,
 };
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::{ClipRectDrawData, DrawTreeNode};
@@ -93,13 +94,15 @@ struct Scene {
     groups: HashMap<usize, ContentGroup>,
     backdrops: HashMap<usize, BackdropEffectInstance>,
     backdrop_source: CaptureSource,
-    parameters: EffectParameterStorage,
+    parameters_storage: EffectParameterStorage,
+    texture_ids_storage: EffectTextureIdsStorage,
 }
 
 impl Scene {
     fn new() -> Self {
         Self {
-            parameters: EffectParameterStorage::default(),
+            parameters_storage: EffectParameterStorage::default(),
+            texture_ids_storage: EffectTextureIdsStorage::default(),
             tree: Tree::new(),
             shape_mask_effects: HashMap::new(),
             groups: HashMap::new(),
@@ -124,7 +127,8 @@ impl Scene {
         output.clear_commands();
         let input = DrawPlanningInput {
             tree: &self.tree,
-            parameters: &self.parameters,
+            parameters_storage: &self.parameters_storage,
+            texture_ids_storage: &self.texture_ids_storage,
             shape_mask_effects: &self.shape_mask_effects,
             content_groups: &self.groups,
             backdrop_effects: &self.backdrops,
@@ -147,7 +151,7 @@ impl Scene {
             BackdropEffectInstance::new(
                 EffectInstance {
                     effect_id: 42,
-                    parameters: self.parameters.store(&[1, 2, 3, 4]),
+                    parameters: self.parameters_storage.store(&[1, 2, 3, 4]),
                     textures: EffectTextureRange { start: 0, end: 0 },
                 },
                 BackdropEffectConfig::default(),

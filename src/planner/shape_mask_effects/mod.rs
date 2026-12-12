@@ -10,7 +10,7 @@ use crate::planner::content_effects::content_intersects_damage;
 use crate::planner::TextureIdAllocator;
 use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::effects::parameters::EffectParameterStorage;
-use crate::scene_state::effects::ShapeMaskEffectInstance;
+use crate::scene_state::effects::{EffectTextureIdsStorage, ShapeMaskEffectInstance};
 use crate::scene_state::types::DrawTreeNode;
 use ahash::HashMap;
 use easy_tree::Tree;
@@ -40,7 +40,8 @@ pub(super) fn append_shape_mask_effect<'scene>(
     tree: &Tree<DrawTreeNode>,
     node_id: usize,
     effect: &ShapeMaskEffectInstance,
-    parameters: &'scene EffectParameterStorage,
+    parameters_storage: &'scene EffectParameterStorage,
+    texture_ids_storage: &'scene EffectTextureIdsStorage,
     viewport: Viewport,
     maximum_texture_dimension: u32,
 ) {
@@ -80,10 +81,11 @@ pub(super) fn append_shape_mask_effect<'scene>(
         downsample: effect.config.downsample,
     }));
     commands.push(RenderOperation::EndTarget);
-    let parameters = parameters.get(effect.parameters);
+    let parameters = parameters_storage.get(effect.parameters);
     commands.push(RenderOperation::ApplyEffect(EffectCommandConfig {
         effect_id: effect.effect_id,
         parameters,
+        texture_ids: texture_ids_storage.get(effect.textures),
         input: mask,
         output,
     }));

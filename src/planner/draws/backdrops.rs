@@ -35,10 +35,11 @@ impl DrawPlanner {
                 effect.config.downsample,
             ),
         }));
-        let parameters = input.parameters.get(effect.effect.parameters);
+        let parameters = input.parameters_storage.get(effect.effect.parameters);
         output.push(RenderOperation::ApplyEffect(EffectCommandConfig {
             effect_id: effect.effect.effect_id,
             parameters,
+            texture_ids: input.texture_ids_storage.get(effect.effect.textures),
             input: capture,
             output: filtered,
         }));

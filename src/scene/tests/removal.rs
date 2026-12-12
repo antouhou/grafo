@@ -265,12 +265,7 @@ fn replacements_and_subtree_removals_defer_compaction_and_preserve_surviving_par
         scene
             .set_shape_mask_effect(survivor, 7, &[7; 4], &[], ShapeMaskEffectConfig::default())
             .unwrap();
-        let group_parameters = scene.state.content_groups[&survivor]
-            .effect
-            .unwrap()
-            .parameters;
-        let backdrop_parameters = scene.state.backdrop_effects[&survivor].effect.parameters;
-        let shape_parameters = scene.state.shape_mask_effect(survivor).unwrap().parameters;
+        let effects = scene.state.node_effects(survivor);
         scene.remove_subtrees([branch], |_| {});
         scene
             .replace_with_clipping_rect(
@@ -281,17 +276,11 @@ fn replacements_and_subtree_removals_defer_compaction_and_preserve_surviving_par
             )
             .unwrap();
         scene.remove_subtrees([converted], |_| {});
-        assert_eq!(scene.state.effect_parameters.bytes.values.len(), 48);
+        assert_eq!(scene.state.effect_parameters_storage.bytes.values.len(), 48);
+        assert_eq!(scene.effect_parameters(&effects.content.unwrap()), &[5; 4]);
+        assert_eq!(scene.effect_parameters(&effects.backdrop.unwrap()), &[6; 4]);
         assert_eq!(
-            scene.state.effect_parameters.get(group_parameters).bytes,
-            &[5; 4]
-        );
-        assert_eq!(
-            scene.state.effect_parameters.get(backdrop_parameters).bytes,
-            &[6; 4]
-        );
-        assert_eq!(
-            scene.state.effect_parameters.get(shape_parameters).bytes,
+            scene.effect_parameters(&effects.shape_mask.unwrap()),
             &[7; 4]
         );
         scene
@@ -322,7 +311,7 @@ fn replacements_and_subtree_removals_defer_compaction_and_preserve_surviving_par
             )
             .unwrap();
         scene.render(&mut surface).unwrap();
-        assert_eq!(scene.state.effect_parameters.bytes.values.len(), 12);
+        assert_eq!(scene.state.effect_parameters_storage.bytes.values.len(), 12);
         branch = queue_shape(&mut scene, false);
         attach_effects(&mut scene, branch);
         scene.render(&mut surface).unwrap();

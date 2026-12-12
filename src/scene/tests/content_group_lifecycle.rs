@@ -74,7 +74,12 @@ fn blend_only_shape_commands_create_and_replace_content_groups() {
         rect((14, 6), (22, 14)),
         output((14, 6), (22, 14)),
     );
-    assert!(scene.state.effect_parameters.bytes.values.is_empty());
+    assert!(scene
+        .state
+        .effect_parameters_storage
+        .bytes
+        .values
+        .is_empty());
 
     let replacement = add_shape(&mut scene, root, bounds, BlendMode::SourceOver);
     assert!(!scene.state.content_groups.contains_key(&replacement));
@@ -203,7 +208,12 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
         output((20, 20), (40, 40)),
     );
     scene.render(&mut surface).unwrap();
-    assert!(scene.state.effect_parameters.bytes.values.is_empty());
+    assert!(scene
+        .state
+        .effect_parameters_storage
+        .bytes
+        .values
+        .is_empty());
     let before = scene.state.content_groups[&node];
     assert!(scene
         .set_shape_mask_effect(
@@ -287,7 +297,12 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_group_state() {
     assert!(scene.state.content_groups.is_empty());
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((4, 4), (12, 12)));
-    assert!(scene.state.effect_parameters.bytes.values.is_empty());
+    assert!(scene
+        .state
+        .effect_parameters_storage
+        .bytes
+        .values
+        .is_empty());
 
     let reused = add_shape(
         &mut scene,
@@ -311,6 +326,11 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_group_state() {
     scene.clear();
     assert!(scene.state.draw_tree.is_empty());
     assert!(scene.state.content_groups.is_empty());
-    assert!(scene.state.effect_parameters.bytes.values.is_empty());
+    assert!(scene
+        .state
+        .effect_parameters_storage
+        .bytes
+        .values
+        .is_empty());
     assert!(scene.backend.registered_shapes.is_empty());
 }

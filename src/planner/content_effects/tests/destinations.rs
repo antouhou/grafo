@@ -13,10 +13,11 @@ fn content_composites_leave_destination_sampling_to_execution() {
         physical_size: (100, 100),
         scale_factor: 1.0,
     };
-    let mut parameters = EffectParameterStorage::default();
+    let mut parameters_storage = EffectParameterStorage::default();
+    let texture_ids_storage = EffectTextureIdsStorage::default();
     let effect = ContentEffectInstance {
         effect_id: 7,
-        parameters: parameters.store(&[1, 2, 3, 4]),
+        parameters: parameters_storage.store(&[1, 2, 3, 4]),
         textures: EffectTextureRange { start: 0, end: 0 },
         config: ContentEffectConfig::default(),
     };
@@ -74,7 +75,8 @@ fn content_composites_leave_destination_sampling_to_execution() {
             let composite = capture.prepare_composite(
                 texture,
                 blend_mode,
-                &parameters,
+                &parameters_storage,
+                &texture_ids_storage,
                 &mut commands,
                 &mut texture_ids,
             );
@@ -121,10 +123,11 @@ fn padded_content_effects_do_not_capture_the_blend_destination() {
         physical_size: (100, 100),
         scale_factor: 1.0,
     };
-    let mut parameters = EffectParameterStorage::default();
+    let mut parameters_storage = EffectParameterStorage::default();
+    let texture_ids_storage = EffectTextureIdsStorage::default();
     let effect = ContentEffectInstance {
         effect_id: 9,
-        parameters: parameters.store(&[1, 2, 3, 4]),
+        parameters: parameters_storage.store(&[1, 2, 3, 4]),
         textures: EffectTextureRange { start: 0, end: 0 },
         config: ContentEffectConfig::new()
             .outsets(4.0, 2.0, 6.0, 8.0)
@@ -155,7 +158,8 @@ fn padded_content_effects_do_not_capture_the_blend_destination() {
         let composite = capture.prepare_composite(
             texture,
             BlendMode::Multiply,
-            &parameters,
+            &parameters_storage,
+            &texture_ids_storage,
             &mut commands,
             &mut texture_ids,
         );

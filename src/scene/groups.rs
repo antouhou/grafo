@@ -39,10 +39,7 @@ impl<B: RenderBackend> Scene<B> {
             self.backend
                 .validate_effect_params(
                     attachment.instance.effect_id,
-                    self.state
-                        .effect_parameters
-                        .get(attachment.instance.parameters)
-                        .bytes,
+                    self.effect_parameters(&attachment),
                 )
                 .map_err(DrawCommandError::Backend)?;
             let kind = attachment.config.kind();

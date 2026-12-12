@@ -11,7 +11,9 @@ use crate::planner::tests::RecordedCommands;
 use crate::planner::TextureIdAllocator;
 use crate::scene_state::effects::parameters::EffectParameterStorage;
 use crate::scene_state::effects::parameters::{EffectParameterRange, EffectParametersHandle};
-use crate::scene_state::effects::{EffectTextureRange, ShapeMaskEffectInstance};
+use crate::scene_state::effects::{
+    EffectTextureIdsStorage, EffectTextureRange, ShapeMaskEffectInstance,
+};
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::DrawTreeNode;
 use crate::{Shape, ShapeDrawOptions, Size};
@@ -30,11 +32,13 @@ impl<'scene> MaskCommands<'scene> {
         Self::default()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn plan(
         &mut self,
         tree: &Tree<DrawTreeNode>,
         effects: &HashMap<usize, ShapeMaskEffectInstance>,
-        parameters: &'scene EffectParameterStorage,
+        parameters_storage: &'scene EffectParameterStorage,
+        texture_ids_storage: &'scene EffectTextureIdsStorage,
         scale: f64,
         size: Size,
         limit: u32,
@@ -51,7 +55,8 @@ impl<'scene> MaskCommands<'scene> {
                 tree,
                 node_id,
                 effect,
-                parameters,
+                parameters_storage,
+                texture_ids_storage,
                 Viewport {
                     physical_size: (size.width, size.height),
                     scale_factor: scale,
@@ -64,7 +69,7 @@ impl<'scene> MaskCommands<'scene> {
 }
 
 fn scene_with_effects(
-    parameters: &mut EffectParameterStorage,
+    parameters_storage: &mut EffectParameterStorage,
     scale: f64,
 ) -> (Tree<DrawTreeNode>, HashMap<usize, ShapeMaskEffectInstance>) {
     let mut tree = Tree::new();
@@ -87,7 +92,7 @@ fn scene_with_effects(
             node,
             ShapeMaskEffectInstance {
                 effect_id: 9,
-                parameters: parameters.store(&[node as u8, 2, 3, 4]),
+                parameters: parameters_storage.store(&[node as u8, 2, 3, 4]),
                 textures: EffectTextureRange { start: 0, end: 0 },
                 config,
                 bounds: ShapeMaskEffectBounds::new(
@@ -105,11 +110,20 @@ fn scene_with_effects(
 
 #[test]
 fn mask_scopes_resolve_geometry_and_borrow_the_parameter_storage() {
-    let mut parameters = EffectParameterStorage::default();
+    let mut parameters_storage = EffectParameterStorage::default();
+    let texture_ids_storage = EffectTextureIdsStorage::default();
     let mut plan = MaskCommands::new();
     {
-        let (tree, effects) = scene_with_effects(&mut parameters, 2.0);
-        plan.plan(&tree, &effects, &parameters, 2.0, Size::new(200, 100), 1024);
+        let (tree, effects) = scene_with_effects(&mut parameters_storage, 2.0);
+        plan.plan(
+            &tree,
+            &effects,
+            &parameters_storage,
+            &texture_ids_storage,
+            2.0,
+            Size::new(200, 100),
+            1024,
+        );
     }
     assert_eq!(plan.commands.instructions.len(), 8);
     for (index, commands) in plan
@@ -155,28 +169,54 @@ fn mask_scopes_resolve_geometry_and_borrow_the_parameter_storage() {
 
 #[test]
 fn replanning_masks_reuses_composite_storage_and_drops_removed_outputs() {
-    let mut parameters = EffectParameterStorage::default();
-    let (mut tree, mut effects) = scene_with_effects(&mut parameters, 1.0);
+    let mut parameters_storage = EffectParameterStorage::default();
+    let texture_ids_storage = EffectTextureIdsStorage::default();
+    let (mut tree, mut effects) = scene_with_effects(&mut parameters_storage, 1.0);
     let mut plan = MaskCommands::new();
-    plan.plan(&tree, &effects, &parameters, 1.0, Size::new(100, 100), 1024);
+    plan.plan(
+        &tree,
+        &effects,
+        &parameters_storage,
+        &texture_ids_storage,
+        1.0,
+        Size::new(100, 100),
+        1024,
+    );
     let composite_capacity = plan.composites.capacity();
     for viewport in [Size::new(100, 100), Size::new(1, 1), Size::new(100, 100)] {
-        plan.plan(&tree, &effects, &parameters, 1.0, viewport, 1024);
+        plan.plan(
+            &tree,
+            &effects,
+            &parameters_storage,
+            &texture_ids_storage,
+            1.0,
+            viewport,
+            1024,
+        );
         assert_eq!(plan.composites.capacity(), composite_capacity);
         assert_eq!(plan.composites.is_empty(), viewport.width == 1);
     }
     tree.clear();
     effects.clear();
-    plan.plan(&tree, &effects, &parameters, 1.0, Size::new(100, 100), 1024);
+    plan.plan(
+        &tree,
+        &effects,
+        &parameters_storage,
+        &texture_ids_storage,
+        1.0,
+        Size::new(100, 100),
+        1024,
+    );
     assert!(plan.commands.instructions.is_empty());
     assert!(plan.composites.is_empty());
 }
 
 #[test]
 fn empty_or_oversized_masks_never_produce_texture_references() {
-    let mut parameters = EffectParameterStorage::default();
+    let mut parameters_storage = EffectParameterStorage::default();
+    let texture_ids_storage = EffectTextureIdsStorage::default();
     let mut plan = MaskCommands::new();
-    let (mut tree, mut effects) = scene_with_effects(&mut parameters, 1.0);
+    let (mut tree, mut effects) = scene_with_effects(&mut parameters_storage, 1.0);
     let empty_shape =
         CachedShapeHandle::new(&Shape::builder().build(), &mut ShapeResources::new(), None)
             .unwrap();
@@ -205,10 +245,26 @@ fn empty_or_oversized_masks_never_produce_texture_references() {
             bounds,
         },
     );
-    plan.plan(&tree, &effects, &parameters, 1.0, Size::new(100, 100), 1);
+    plan.plan(
+        &tree,
+        &effects,
+        &parameters_storage,
+        &texture_ids_storage,
+        1.0,
+        Size::new(100, 100),
+        1,
+    );
     assert!(plan.commands.instructions.is_empty());
     assert!(plan.composites.is_empty());
-    plan.plan(&tree, &effects, &parameters, 1.0, Size::new(100, 100), 1024);
+    plan.plan(
+        &tree,
+        &effects,
+        &parameters_storage,
+        &texture_ids_storage,
+        1.0,
+        Size::new(100, 100),
+        1024,
+    );
     assert_eq!(plan.composites.len(), 2);
     assert!(!plan.composites.contains_key(&empty));
 }

@@ -9,7 +9,7 @@ use crate::planner::commands::TraversalCommands;
 use crate::planner::TextureIdAllocator;
 use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::effects::parameters::EffectParameterStorage;
-use crate::scene_state::effects::EffectInstance;
+use crate::scene_state::effects::{EffectInstance, EffectTextureIdsStorage};
 
 #[derive(Clone, Copy)]
 pub(crate) struct ContentCapture {
@@ -104,7 +104,8 @@ impl ContentCapture {
         self,
         input_texture: IntermediateTextureId,
         blend_mode: BlendMode,
-        parameters: &'scene EffectParameterStorage,
+        parameters_storage: &'scene EffectParameterStorage,
+        texture_ids_storage: &'scene EffectTextureIdsStorage,
         output: &mut TraversalCommands<'scene>,
         texture_ids: &mut TextureIdAllocator,
     ) -> TextureComposite {
@@ -112,7 +113,8 @@ impl ContentCapture {
             let output_texture = texture_ids.allocate();
             output.push(RenderOperation::ApplyEffect(EffectCommandConfig {
                 effect_id: effect.effect_id,
-                parameters: parameters.get(effect.parameters),
+                parameters: parameters_storage.get(effect.parameters),
+                texture_ids: texture_ids_storage.get(effect.textures),
                 input: input_texture,
                 output: output_texture,
             }));

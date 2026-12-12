@@ -23,7 +23,7 @@ mod groups;
 pub(crate) mod parameters;
 
 pub(crate) type EffectTextureRange = PackedSliceRange;
-pub(crate) type EffectTextureStorage = PackedSliceStorage<u64>;
+pub(crate) type EffectTextureIdsStorage = PackedSliceStorage<u64>;
 
 /// A cached shape mask effect attachment. GPU parameter resources are created only on cache misses.
 #[derive(Clone, Copy)]
@@ -93,7 +93,9 @@ pub(super) fn resolve_backdrop_effect(
 
 impl SceneState {
     pub(crate) fn compact_effect_storage(&mut self) {
-        if !self.effect_parameters.needs_compaction() && !self.effect_textures.needs_compaction() {
+        if !self.effect_parameters_storage.needs_compaction()
+            && !self.effect_texture_ids_storage.needs_compaction()
+        {
             return;
         }
         for (parameters, textures) in attachments::attachment_arguments_mut(
@@ -102,11 +104,12 @@ impl SceneState {
             &mut self.shape_mask_effects,
             &mut self.draw_tree,
         ) {
-            self.effect_parameters.compact(parameters);
-            self.effect_textures.mark_for_compaction(textures);
+            self.effect_parameters_storage.compact(parameters);
+            self.effect_texture_ids_storage
+                .mark_for_compaction(textures);
         }
-        self.effect_parameters.finish_compaction();
-        self.effect_textures.compact();
+        self.effect_parameters_storage.finish_compaction();
+        self.effect_texture_ids_storage.compact();
     }
 
     pub(crate) fn shape_mask_effect(
@@ -133,8 +136,8 @@ impl SceneState {
                 "content effect outsets must be finite and non-negative, and downsample must be in the range (0.0, 1.0]".to_string(),
             ));
         }
-        let parameters = self.effect_parameters.store(parameters);
-        let textures = self.effect_textures.store(texture_ids);
+        let parameters = self.effect_parameters_storage.store(parameters);
+        let textures = self.effect_texture_ids_storage.store(texture_ids);
         let effect = ContentEffectInstance {
             effect_id,
             parameters,
@@ -143,8 +146,8 @@ impl SceneState {
         };
         if let Some(group) = self.content_groups.get_mut(&node_id) {
             if group.effect.replace(effect).is_some() {
-                self.effect_parameters.request_compaction();
-                self.effect_textures.request_compaction();
+                self.effect_parameters_storage.request_compaction();
+                self.effect_texture_ids_storage.request_compaction();
             }
             self.refresh_content_group_bounds(node_id, maximum_texture_dimension);
         } else {
@@ -174,8 +177,8 @@ impl SceneState {
             return false;
         }
         self.set_shape_effect_source(node_id, EffectAttachmentKind::Content, None);
-        self.effect_parameters.request_compaction();
-        self.effect_textures.request_compaction();
+        self.effect_parameters_storage.request_compaction();
+        self.effect_texture_ids_storage.request_compaction();
         self.refresh_content_group_bounds(node_id, maximum_texture_dimension);
         true
     }
@@ -208,11 +211,11 @@ impl SceneState {
             return Err(SceneError::UnsupportedNodeOperation(node_id, "effects"));
         };
         validate_backdrop_config(&config)?;
-        let parameters = self.effect_parameters.store(parameters);
-        let textures = self.effect_textures.store(texture_ids);
+        let parameters = self.effect_parameters_storage.store(parameters);
+        let textures = self.effect_texture_ids_storage.store(texture_ids);
         if self.backdrop_effects.contains_key(&node_id) {
-            self.effect_parameters.request_compaction();
-            self.effect_textures.request_compaction();
+            self.effect_parameters_storage.request_compaction();
+            self.effect_texture_ids_storage.request_compaction();
         }
         let effect = EffectInstance {
             effect_id,
@@ -258,8 +261,8 @@ impl SceneState {
             return false;
         }
         self.set_shape_effect_source(node_id, EffectAttachmentKind::Backdrop, None);
-        self.effect_parameters.request_compaction();
-        self.effect_textures.request_compaction();
+        self.effect_parameters_storage.request_compaction();
+        self.effect_texture_ids_storage.request_compaction();
         self.effect_damage
             .remove(EffectDamageKind::Backdrop, node_id);
         true
@@ -285,11 +288,11 @@ impl SceneState {
             self.viewport.scale_factor,
         )
         .ok_or(SceneError::InvalidShapeMaskEffectBounds(node_id))?;
-        let parameters = self.effect_parameters.store(parameters);
-        let textures = self.effect_textures.store(texture_ids);
+        let parameters = self.effect_parameters_storage.store(parameters);
+        let textures = self.effect_texture_ids_storage.store(texture_ids);
         if self.shape_mask_effects.contains_key(&node_id) {
-            self.effect_parameters.request_compaction();
-            self.effect_textures.request_compaction();
+            self.effect_parameters_storage.request_compaction();
+            self.effect_texture_ids_storage.request_compaction();
         }
         self.shape_mask_effects.insert(
             node_id,
@@ -337,8 +340,8 @@ impl SceneState {
     ) {
         if self.shape_mask_effects.remove(&node_id).is_some() {
             self.set_shape_effect_source(node_id, EffectAttachmentKind::ShapeMask, None);
-            self.effect_parameters.request_compaction();
-            self.effect_textures.request_compaction();
+            self.effect_parameters_storage.request_compaction();
+            self.effect_texture_ids_storage.request_compaction();
             self.refresh_content_group_bounds(node_id, maximum_texture_dimension);
         }
     }
@@ -389,8 +392,8 @@ impl SceneState {
                     false
                 }
             };
-            self.effect_parameters.request_compaction();
-            self.effect_textures.request_compaction();
+            self.effect_parameters_storage.request_compaction();
+            self.effect_texture_ids_storage.request_compaction();
             removed(RemovedEffectAttachment {
                 node_id: *node_id,
                 kind: EffectAttachmentKind::Content,
@@ -413,8 +416,8 @@ impl SceneState {
                     self.viewport,
                 )
             });
-            self.effect_parameters.request_compaction();
-            self.effect_textures.request_compaction();
+            self.effect_parameters_storage.request_compaction();
+            self.effect_texture_ids_storage.request_compaction();
             removed(RemovedEffectAttachment {
                 node_id: *node_id,
                 kind: EffectAttachmentKind::Backdrop,
@@ -460,8 +463,8 @@ impl SceneState {
                 self.effect_damage
                     .replace(EffectDamageKind::Content, *node_id, entry);
             }
-            self.effect_parameters.request_compaction();
-            self.effect_textures.request_compaction();
+            self.effect_parameters_storage.request_compaction();
+            self.effect_texture_ids_storage.request_compaction();
             removed(RemovedEffectAttachment {
                 node_id: *node_id,
                 kind: EffectAttachmentKind::ShapeMask,

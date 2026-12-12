@@ -312,10 +312,7 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
                     (effect.instance.effect_id, effect.source_group_id),
                     expected
                 );
-                assert_eq!(
-                    scene.state.effect_textures.get(effect.instance.textures),
-                    texture_ids
-                );
+                assert_eq!(scene.effect_texture_ids(&effect), texture_ids);
             }
             scene.render(&mut surface).unwrap();
             assert_eq!(surface.resource().draws, glyphs);
@@ -332,10 +329,7 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
             assert_eq!(glyph_ids(&scene, node), glyphs);
             for &id in &glyphs {
                 let effect = scene.state.node_effects(id).get(config.kind()).unwrap();
-                assert_eq!(
-                    scene.state.effect_textures.get(effect.instance.textures),
-                    [12, 21, 12]
-                );
+                assert_eq!(scene.effect_texture_ids(&effect), [12, 21, 12]);
             }
             assert!(scene.dirty_bounds.is_none());
             scene.backend.registration_failure = None;
@@ -349,10 +343,7 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
             assert_eq!(surface.resource().effects, [12]);
             let glyph = glyph_ids(&scene, node)[0];
             let effect = scene.state.node_effects(glyph).get(config.kind()).unwrap();
-            assert_eq!(
-                scene.state.effect_textures.get(effect.instance.textures),
-                [12, 21, 12]
-            );
+            assert_eq!(scene.effect_texture_ids(&effect), [12, 21, 12]);
             scene
                 .replace_with_text(node, Glyphs::new(&[]), options())
                 .unwrap();
