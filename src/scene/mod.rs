@@ -741,6 +741,12 @@ impl<B: RenderBackend> Scene<B> {
                 viewport,
             );
         });
+        self.state.drain_texture_updates();
+        let invalidated_mask_results = self.state.collect_mask_invalidations();
+        if !invalidated_mask_results.is_empty() {
+            self.backend
+                .invalidate_mask_results(invalidated_mask_results);
+        }
         for (id, shape) in self.state.shapes_with_updated_textures() {
             self.backend.refresh_uv(ShapeDrawId(id), &shape.instance);
             mark_dirty(

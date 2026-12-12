@@ -58,6 +58,7 @@ fn assert_texture_shapes(scene: &SceneState, texture_id: u64, expected: &[usize]
 }
 
 fn assert_texture_dirty_shapes(scene: &mut SceneState, expected: Option<MathRect>) {
+    scene.drain_texture_updates();
     let mut shapes = scene.shapes_with_updated_textures();
     assert_eq!(
         shapes.next().map(|(id, shape)| {

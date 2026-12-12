@@ -13,6 +13,7 @@ use crate::render_backend::texture_manager::{
     AlphaMode, TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels,
     TextureStorageFormat, TextureStreamError, TextureUpdatePublisher,
 };
+use crate::render_backend::MaskEffectCacheKey;
 use crate::scene_state::SceneStateContext;
 use ahash::HashSet;
 use futures::StreamExt;
@@ -184,6 +185,8 @@ struct TestBackend {
     registered_shapes: Vec<usize>,
     refreshed_uvs: Vec<usize>,
     refreshed_paints: Vec<usize>,
+    mask_invalidation_calls: usize,
+    invalidated_mask_results: Vec<MaskEffectCacheKey>,
     should_fail: bool,
     registration_failure: Option<usize>,
     size: Option<(u32, u32)>,
@@ -265,6 +268,11 @@ impl RenderBackend for TestBackend {
 
     fn unload_effect(&mut self, _: u64) {}
     fn invalidate_effect(&mut self, _: u64) {}
+    fn invalidate_mask_results(&mut self, keys: &[MaskEffectCacheKey]) {
+        self.mask_invalidation_calls += 1;
+        self.invalidated_mask_results.extend_from_slice(keys);
+    }
+
     fn set_shape_mask_effect_geometry(&mut self, id: ShapeDrawId, _: &ShapeInstance) {
         assert!(self.registered_shapes.contains(&id.0));
     }

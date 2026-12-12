@@ -1,12 +1,14 @@
 use super::super::{Scene, TestBackend, TestSurface, TestTextureManager};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, Shape, ShapeDrawOptions, UnsignedPhysicalRect,
+    BackdropCaptureArea, BackdropEffectConfig, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    UnsignedPhysicalRect,
 };
 use crate::render_backend::render_target::Surface;
 use crate::render_backend::texture_manager::{
     AlphaMode, TextureManager, TextureMipmaps, TexturePixels,
 };
+use crate::render_backend::MaskEffectCacheKey;
 use crate::scene_state::SceneStateContext;
 
 const WHITE_PIXEL: TexturePixels<'static> =
@@ -125,6 +127,91 @@ fn texture_mutations_damage_current_users_and_survive_failed_rendering() {
     manager.clear();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, None);
+}
+
+fn attach_mask(
+    scene: &mut Scene<TestBackend>,
+    node_id: usize,
+    texture_ids: &[u64],
+) -> MaskEffectCacheKey {
+    scene
+        .set_shape_mask_effect(
+            node_id,
+            7,
+            &[1, 2, 3, 4],
+            texture_ids,
+            ShapeMaskEffectConfig::default(),
+        )
+        .unwrap();
+    MaskEffectCacheKey {
+        effect_id: 7,
+        texture_ids_hash: scene
+            .state
+            .shape_mask_effect(node_id)
+            .unwrap()
+            .textures
+            .hash,
+    }
+}
+
+#[test]
+fn texture_updates_invalidate_matching_mask_inputs_in_one_batch() {
+    let manager = TestTextureManager::default();
+    let (mut scene, mut surface) = scene(manager.clone());
+    let first = attach_mask(&mut scene, 1, &[42, 9, 42]);
+    let second = attach_mask(&mut scene, 2, &[9, 42, 42]);
+    attach_mask(&mut scene, 3, &[99]);
+    scene.render(&mut surface).unwrap();
+    assert_ne!(first, second);
+
+    for id in [42, 11, 42, 9] {
+        manager
+            .allocate_texture(id, (1, 1), TextureMipmaps::None)
+            .unwrap();
+    }
+    scene.backend.should_fail = true;
+    assert!(scene.render(&mut surface).is_err());
+    let mut expected = [first, second];
+    expected.sort_unstable();
+    assert_eq!(scene.backend.mask_invalidation_calls, 1);
+    assert_eq!(scene.backend.invalidated_mask_results, expected);
+    assert_eq!(scene.backend.refreshed_uvs.len(), 2);
+
+    scene.backend.invalidated_mask_results.clear();
+    scene.backend.should_fail = false;
+    scene.backend.texture_upload_during_render = Some(42);
+    scene.render(&mut surface).unwrap();
+    assert_eq!(scene.backend.mask_invalidation_calls, 1);
+    scene.render(&mut surface).unwrap();
+    assert_eq!(scene.backend.mask_invalidation_calls, 2);
+    assert_eq!(scene.backend.invalidated_mask_results, expected);
+}
+
+#[test]
+fn detached_mask_inputs_are_evicted_only_after_the_last_user_leaves() {
+    let manager = TestTextureManager::default();
+    let (mut scene, mut surface) = scene(manager.clone());
+    let shared = attach_mask(&mut scene, 1, &[42]);
+    attach_mask(&mut scene, 2, &[42]);
+    scene.render(&mut surface).unwrap();
+
+    scene.remove_shape_mask_effect(1);
+    scene.render(&mut surface).unwrap();
+    assert_eq!(scene.backend.mask_invalidation_calls, 0);
+
+    let replacement = attach_mask(&mut scene, 2, &[9]);
+    scene.render(&mut surface).unwrap();
+    assert_eq!(scene.backend.invalidated_mask_results, [shared]);
+
+    scene.backend.invalidated_mask_results.clear();
+    manager
+        .allocate_texture(42, (1, 1), TextureMipmaps::None)
+        .unwrap();
+    scene.render(&mut surface).unwrap();
+    assert_eq!(scene.backend.mask_invalidation_calls, 1);
+    scene.clear();
+    scene.render(&mut surface).unwrap();
+    assert_eq!(scene.backend.invalidated_mask_results, [replacement]);
 }
 
 #[test]

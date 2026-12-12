@@ -5,6 +5,7 @@ use super::{
 };
 use crate::core::effect::{BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectConfig};
 use crate::core::UnsignedPhysicalRect;
+use crate::render_backend::MaskEffectCacheKey;
 use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::types::{DrawTreeNode, GroupEffectSources};
 use crate::scene_state::{SceneError, SceneState};
@@ -181,6 +182,41 @@ pub(super) fn attachment_arguments_mut<'scene>(
 }
 
 impl SceneState {
+    /// Consumes pending detachments. Evict a binding after its last user leaves
+    /// because subsequent texture updates can only reach live attachments.
+    pub(crate) fn collect_mask_invalidations(&mut self) -> &[MaskEffectCacheKey] {
+        let keys = &mut self.invalidated_mask_results;
+        keys.clear();
+        let should_check_inputs =
+            !self.updated_texture_ids.is_empty() && !self.shape_mask_effects.is_empty();
+        if !should_check_inputs && self.detached_mask_effects.is_empty() {
+            return keys;
+        }
+        if should_check_inputs {
+            self.updated_texture_ids.sort_unstable();
+        }
+        for effect in self.shape_mask_effects.values() {
+            let Some(key) = effect.texture_cache_key() else {
+                continue;
+            };
+            self.detached_mask_effects.remove(&key);
+            if !should_check_inputs {
+                continue;
+            }
+            let inputs = self.effect_texture_ids_storage.get(effect.textures);
+            if inputs
+                .iter()
+                .any(|id| self.updated_texture_ids.binary_search(id).is_ok())
+            {
+                keys.push(key);
+            }
+        }
+        keys.extend(self.detached_mask_effects.drain());
+        keys.sort_unstable();
+        keys.dedup();
+        keys
+    }
+
     pub(crate) fn node_effects(&self, node_id: usize) -> EffectAttachments {
         if let Some(DrawTreeNode::Group(group)) = self.draw_tree.get(node_id) {
             return group.effects;

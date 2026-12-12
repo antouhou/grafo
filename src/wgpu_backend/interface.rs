@@ -4,7 +4,7 @@ use crate::commands::{RenderCommand, ShapeDrawId};
 use crate::core::shape::ShapeInstance;
 use crate::core::{EffectPass, Viewport};
 use crate::render_backend::render_target::{PixelFormat, RenderTarget};
-use crate::render_backend::RenderBackend;
+use crate::render_backend::{MaskEffectCacheKey, RenderBackend};
 use crate::UnsignedPhysicalRect;
 use wgpu::TextureFormat;
 
@@ -97,6 +97,10 @@ impl RenderBackend for WgpuBackend {
         self.resources
             .textures
             .invalidate_shape_mask_effect(effect_id);
+    }
+
+    fn invalidate_mask_results(&mut self, keys: &[MaskEffectCacheKey]) {
+        self.resources.textures.invalidate_mask_results(keys);
     }
 
     fn set_shape_mask_effect_geometry(&mut self, id: ShapeDrawId, shape: &ShapeInstance) {

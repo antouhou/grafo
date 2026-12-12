@@ -4,6 +4,7 @@ use crate::core::shape::{CachedShapeHandle, Shape, ShapeInstance, ShapeResources
 use crate::core::vertex::InstanceTransform;
 use crate::core::{geometry, UnsignedPhysicalRect, Viewport};
 use crate::render_backend::texture_manager::{TextureUpdatePublisher, TextureUpdateSubscription};
+use crate::render_backend::MaskEffectCacheKey;
 use ahash::{HashMap, HashMapExt, HashSet, RandomState};
 use content_groups::ContentGroup;
 use easy_tree::Tree;
@@ -78,6 +79,8 @@ pub(crate) struct SceneState {
     pub(crate) backdrop_effects: HashMap<usize, BackdropEffectInstance>,
     effect_damage: EffectDamage,
     pub(crate) shape_mask_effects: HashMap<usize, ShapeMaskEffectInstance>,
+    detached_mask_effects: HashSet<MaskEffectCacheKey>,
+    invalidated_mask_results: Vec<MaskEffectCacheKey>,
     text_glyphs: HashSet<usize>,
     group_effect_source_scratch: Vec<usize>,
     group_effect_index: GroupEffectIndex,
@@ -103,6 +106,8 @@ impl SceneState {
             backdrop_effects: HashMap::new(),
             effect_damage: EffectDamage::default(),
             shape_mask_effects: HashMap::new(),
+            detached_mask_effects: HashSet::default(),
+            invalidated_mask_results: Vec::new(),
             text_glyphs: HashSet::default(),
             group_effect_source_scratch: Vec::new(),
             group_effect_index: GroupEffectIndex::default(),
@@ -133,6 +138,10 @@ impl SceneState {
         self.backdrop_effects.shrink_to_fit();
         self.effect_damage.clear_caches();
         self.shape_mask_effects.shrink_to_fit();
+        self.detached_mask_effects.clear();
+        self.detached_mask_effects.shrink_to_fit();
+        self.invalidated_mask_results.clear();
+        self.invalidated_mask_results.shrink_to_fit();
         self.text_glyphs.shrink_to_fit();
         self.group_effect_source_scratch.clear();
         self.group_effect_source_scratch.shrink_to_fit();
@@ -320,7 +329,9 @@ impl SceneState {
             }
         } else {
             self.remove_subtree_effect(node_id, maximum_texture_dimension);
-            if self.shape_mask_effects.remove(&node_id).is_some() {
+            if let Some(effect) = self.shape_mask_effects.remove(&node_id) {
+                self.detached_mask_effects
+                    .extend(effect.texture_cache_key());
                 self.effect_parameters_storage.request_compaction();
                 self.effect_texture_ids_storage.request_compaction();
             }
@@ -427,7 +438,9 @@ impl SceneState {
             }
             effect_removals.remove(EffectDamageKind::Backdrop, id);
             let shape_mask_effect = self.shape_mask_effects.remove(&id);
-            if shape_mask_effect.is_some() {
+            if let Some(effect) = shape_mask_effect {
+                self.detached_mask_effects
+                    .extend(effect.texture_cache_key());
                 self.effect_parameters_storage.request_compaction();
                 self.effect_texture_ids_storage.request_compaction();
             }
@@ -440,12 +453,15 @@ impl SceneState {
         }
     }
 
-    /// Consumes pending texture updates and yields each affected shape once.
+    pub(crate) fn drain_texture_updates(&mut self) {
+        self.texture_updates
+            .drain_into(&mut self.updated_texture_ids);
+    }
+
+    /// Yields each painted shape affected by the last drained batch once.
     pub(crate) fn shapes_with_updated_textures(
         &mut self,
     ) -> impl Iterator<Item = (usize, &CachedShapeDrawData)> {
-        self.texture_updates
-            .drain_into(&mut self.updated_texture_ids);
         self.updated_shape_ids.clear();
         let texture_index = &self.texture_index;
         let draw_tree = &self.draw_tree;
