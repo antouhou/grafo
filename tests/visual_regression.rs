@@ -11,6 +11,7 @@ use grafo::{
     ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, TextureManager,
     TextureMipmaps, TexturePixels, TransformInstance, WgpuBackendError,
 };
+use grafo_test_scenes::scene::{tile_origin, CITY_TEXTURE_ID, FISHEYE_MAP_ID, HEART_APERTURE_ID};
 use grafo_test_scenes::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
 use grafo_test_scenes::{
     build_blend_modes_scene, build_bounded_targets_scene, build_main_scene,
@@ -868,6 +869,70 @@ fn assert_scene_restored_after_overlay_removal(
     assert_pixels_match(pixel_buffer, expectations);
 }
 
+fn tile_pixel(pixels: &[u8], tile: u32, x: u32, y: u32) -> [u8; 4] {
+    let (left, top) = tile_origin(tile);
+    read_pixel_rgba(pixels, CANVAS_WIDTH, left as u32 + x, top as u32 + y)
+}
+
+fn assert_effect_texture_updates(scene: &mut Scene, pixels: &mut Vec<u8>) {
+    let textures = scene.texture_manager().clone();
+    let sunset = tile_pixel(pixels, 121, 12, 18);
+    let fluted = tile_pixel(pixels, 126, 27, 42);
+    let star = tile_pixel(pixels, 129, 20, 32);
+
+    // Both transitions use the same destination image behind different edges.
+    let green = [0, 255, 0, 255];
+    textures
+        .allocate_texture_with_data(CITY_TEXTURE_ID, (1, 1), TextureMipmaps::None, &green)
+        .unwrap();
+    render_bgra(scene, pixels).unwrap();
+    assert_eq!(tile_pixel(pixels, 121, 12, 18), sunset);
+    assert_eq!(tile_pixel(pixels, 122, 12, 18), green);
+    assert_eq!(tile_pixel(pixels, 123, 12, 18), green);
+    assert_eq!(
+        tile_pixel(pixels, 122, 51, 37),
+        tile_pixel(pixels, 121, 51, 37)
+    );
+    assert_eq!(tile_pixel(pixels, 123, 51, 37), green);
+
+    // Neutral displacement restores the gold ribbon in this part of the lens.
+    let neutral = [188, 188, 0, 255].repeat(16);
+    textures
+        .load_data_into_texture(
+            FISHEYE_MAP_ID,
+            (10, 20),
+            TexturePixels::rgba8_srgb(&neutral, (4, 4), AlphaMode::Opaque),
+        )
+        .unwrap();
+    render_bgra(scene, pixels).unwrap();
+    assert_eq!(
+        tile_pixel(pixels, 125, 27, 42),
+        tile_pixel(pixels, 124, 27, 42)
+    );
+    assert_eq!(tile_pixel(pixels, 126, 27, 42), fluted);
+
+    // A patch in the aperture changes every heart, including the cached result.
+    textures
+        .load_data_into_texture(
+            HEART_APERTURE_ID,
+            (11, 8),
+            TexturePixels::rgba8_srgb(&green.repeat(9), (3, 3), AlphaMode::Opaque),
+        )
+        .unwrap();
+    render_bgra(scene, pixels).unwrap();
+    assert_eq!(tile_pixel(pixels, 128, 20, 32), green);
+    assert_eq!(tile_pixel(pixels, 128, 65, 62), green);
+    assert_eq!(tile_pixel(pixels, 129, 20, 32), star);
+
+    textures.remove_texture(HEART_APERTURE_ID);
+    render_bgra(scene, pixels).unwrap();
+    assert_eq!(
+        tile_pixel(pixels, 128, 20, 32),
+        tile_pixel(pixels, 127, 20, 32)
+    );
+    assert_eq!(tile_pixel(pixels, 129, 20, 32), star);
+}
+
 #[test]
 fn main_scene_pixel_expectations() {
     let Some(mut scene) = create_headless_scene() else {
@@ -902,6 +967,7 @@ fn main_scene_pixel_expectations() {
                     &mut pixel_buffer,
                     &expectations,
                 );
+                assert_effect_texture_updates(&mut scene, &mut pixel_buffer);
             }
         }
         for _ in 0..2 {

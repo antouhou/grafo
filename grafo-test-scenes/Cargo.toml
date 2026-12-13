@@ -8,3 +8,4 @@ publish = false
 grafo = { path = ".." }
 futures = "0.3"
 bytemuck = "1.23"
+image = { version = "0.25", default-features = false, features = ["png"] }

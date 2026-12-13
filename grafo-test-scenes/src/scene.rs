@@ -3,10 +3,10 @@
 use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{
-    BlurParams, DropShadowParams, CONSTANT_GRAY_WGSL, HORIZONTAL_BLUR_WGSL,
-    LEFT_CAPTURE_MARGIN_WGSL, PADDED_BACKDROP_SAMPLING_WGSL, PASSTHROUGH_WGSL,
-    ROTATE_COLOR_CHANNELS_WGSL, SHADOW_TINT_WGSL, SHAPE_DROP_WGSL, VERTICAL_BLUR_WGSL,
-    WAVE_DISTORTION_WGSL,
+    BlurParams, DissolveParams, DropShadowParams, BOKEH_WGSL, CONSTANT_GRAY_WGSL,
+    DISSOLVE_MAP_WGSL, DISSOLVE_WGSL, HORIZONTAL_BLUR_WGSL, LEFT_CAPTURE_MARGIN_WGSL,
+    PADDED_BACKDROP_SAMPLING_WGSL, PASSTHROUGH_WGSL, REFRACTION_WGSL, ROTATE_COLOR_CHANNELS_WGSL,
+    SHADOW_TINT_WGSL, SHAPE_DROP_WGSL, VERTICAL_BLUR_WGSL, WAVE_DISTORTION_WGSL,
 };
 use futures::executor::block_on;
 use futures::stream;
@@ -23,7 +23,7 @@ use grafo::{
     RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
     ShapeTextureFitMode, ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource,
     TextureManager, TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
-    TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
+    TexturePixels, TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -34,7 +34,7 @@ use std::slice;
 
 const TILE_SIZE: u32 = 80;
 const COLUMNS: u32 = 10;
-const ROWS: u32 = 12;
+const ROWS: u32 = 13;
 
 pub const CANVAS_WIDTH: u32 = TILE_SIZE * COLUMNS;
 pub const CANVAS_HEIGHT: u32 = TILE_SIZE * ROWS;
@@ -45,6 +45,9 @@ const SHAPE_DROP_EFFECT_ID: u64 = 3;
 const DROP_SHADOW_EFFECT_ID: u64 = 4;
 const COLOR_CHANNEL_EFFECT_ID: u64 = 5;
 const WAVE_DISTORTION_EFFECT_ID: u64 = 6;
+const DISSOLVE_EFFECT_ID: u64 = 121;
+const REFRACTION_EFFECT_ID: u64 = 124;
+const BOKEH_EFFECT_ID: u64 = 127;
 const CHECKERBOARD_TEXTURE_ID: u64 = 100;
 const SOLID_GREEN_TEXTURE_ID: u64 = 101;
 const BANDED_20X20_TEXTURE_ID: u64 = 102;
@@ -52,9 +55,18 @@ const SOLID_RED_TEXTURE_ID: u64 = 103;
 const TRANSLUCENT_CHECKERBOARD_TEXTURE_ID: u64 = 104;
 const TRANSLUCENT_RED_TEXTURE_ID: u64 = 105;
 const HALF_GREEN_TEXTURE_ID: u64 = 106;
+const MOUNTAIN_TEXTURE_ID: u64 = 121_000;
+pub const CITY_TEXTURE_ID: u64 = 121_001;
+const BURN_MAP_ID: u64 = 122_000;
+const PIXEL_WIPE_MAP_ID: u64 = 123_000;
+const RIBBONS_TEXTURE_ID: u64 = 124_000;
+pub const FISHEYE_MAP_ID: u64 = 125_000;
+const FLUTED_MAP_ID: u64 = 126_000;
+pub const HEART_APERTURE_ID: u64 = 128_000;
+const STAR_APERTURE_ID: u64 = 129_000;
 
 /// Returns the top-left pixel of the tile. Tile numbers start at one.
-fn tile_origin(tile_number: u32) -> (f32, f32) {
+pub fn tile_origin(tile_number: u32) -> (f32, f32) {
     let index = tile_number - 1;
     let column = index % COLUMNS;
     let row = index / COLUMNS;
@@ -9324,6 +9336,283 @@ fn hdr_blend_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations
 }
 
+fn load_tile_texture(scene: &Scene, texture_id: u64, png: &[u8]) {
+    let image = image::load_from_memory(png).unwrap().into_rgba8();
+    scene
+        .texture_manager()
+        .allocate_texture_with_pixels(
+            texture_id,
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            TexturePixels::rgba8_srgb(&image, image.dimensions(), AlphaMode::Straight),
+        )
+        .unwrap();
+}
+
+fn dissolve_tiles(scene: &mut Scene, panel: &Shape) {
+    load_tile_texture(
+        scene,
+        MOUNTAIN_TEXTURE_ID,
+        include_bytes!("../assets/mountains.png"),
+    );
+    load_tile_texture(scene, CITY_TEXTURE_ID, include_bytes!("../assets/city.png"));
+    load_tile_texture(scene, BURN_MAP_ID, include_bytes!("../assets/burn.png"));
+    load_tile_texture(
+        scene,
+        PIXEL_WIPE_MAP_ID,
+        include_bytes!("../assets/pixel-wipe.png"),
+    );
+    scene
+        .load_effect(
+            DISSOLVE_EFFECT_ID,
+            &[
+                EffectPass {
+                    source: DISSOLVE_MAP_WGSL,
+                    inputs: &[EffectInput {
+                        name: "thresholds",
+                        source: EffectInputSource::Texture(1),
+                    }],
+                },
+                EffectPass {
+                    source: DISSOLVE_WGSL,
+                    inputs: &[
+                        EffectInput {
+                            name: "original",
+                            source: EffectInputSource::Source,
+                        },
+                        EffectInput {
+                            name: "transition",
+                            source: EffectInputSource::PassOutput(0),
+                        },
+                        EffectInput {
+                            name: "destination",
+                            source: EffectInputSource::Texture(0),
+                        },
+                    ],
+                },
+            ],
+        )
+        .unwrap();
+    for (tile, caption, map) in [
+        (121, "CONTENT", None),
+        (122, "BURN", Some(BURN_MAP_ID)),
+        (123, "PIXEL WIPE", Some(PIXEL_WIPE_MAP_ID)),
+    ] {
+        let (x, y) = tile_origin(tile);
+        add_tile_caption(scene, caption, (x + 40.0, y + 4.0));
+        let node = scene
+            .add_shape(
+                panel,
+                None,
+                None,
+                ShapeDrawOptions::new()
+                    .transform(TransformInstance::translation(x, y))
+                    .background_texture_id(MOUNTAIN_TEXTURE_ID),
+            )
+            .unwrap();
+        if let Some(map) = map {
+            scene
+                .set_subtree_effect(
+                    node,
+                    DISSOLVE_EFFECT_ID,
+                    bytemuck::bytes_of(&DissolveParams {
+                        progress: 0.5,
+                        glow_offset: 0.01,
+                        glow_width: 0.044,
+                        core_width: 0.018,
+                    }),
+                    &[CITY_TEXTURE_ID, map],
+                    ContentEffectConfig::new(),
+                )
+                .unwrap();
+        }
+    }
+}
+
+fn refraction_tiles(scene: &mut Scene, panel: &Shape) {
+    load_tile_texture(
+        scene,
+        RIBBONS_TEXTURE_ID,
+        include_bytes!("../assets/ribbons.png"),
+    );
+    load_tile_texture(
+        scene,
+        FISHEYE_MAP_ID,
+        include_bytes!("../assets/fisheye.png"),
+    );
+    load_tile_texture(scene, FLUTED_MAP_ID, include_bytes!("../assets/fluted.png"));
+    scene
+        .load_effect(
+            REFRACTION_EFFECT_ID,
+            &[EffectPass {
+                source: REFRACTION_WGSL,
+                inputs: &[
+                    EffectInput {
+                        name: "backdrop",
+                        source: EffectInputSource::Source,
+                    },
+                    EffectInput {
+                        name: "displacement",
+                        source: EffectInputSource::Texture(0),
+                    },
+                ],
+            }],
+        )
+        .unwrap();
+    let lens = Shape::rounded_rect([(15.0, 20.0), (65.0, 70.0)], BorderRadii::new(25.0));
+    for (tile, caption, map) in [
+        (124, "BACKDROP", None),
+        (125, "FISHEYE", Some(FISHEYE_MAP_ID)),
+        (126, "FLUTED", Some(FLUTED_MAP_ID)),
+    ] {
+        let (x, y) = tile_origin(tile);
+        add_tile_caption(scene, caption, (x + 40.0, y + 4.0));
+        let options = ShapeDrawOptions::new().transform(TransformInstance::translation(x, y));
+        scene
+            .add_shape(
+                panel,
+                None,
+                None,
+                options.clone().background_texture_id(RIBBONS_TEXTURE_ID),
+            )
+            .unwrap();
+        if let Some(map) = map {
+            let node = scene.add_shape(&lens, None, None, options).unwrap();
+            scene
+                .set_backdrop_effect(
+                    node,
+                    REFRACTION_EFFECT_ID,
+                    &[],
+                    &[map],
+                    BackdropEffectConfig::new(),
+                )
+                .unwrap();
+        }
+    }
+}
+
+fn bokeh_tiles(scene: &mut Scene, panel: &Shape) {
+    load_tile_texture(
+        scene,
+        HEART_APERTURE_ID,
+        include_bytes!("../assets/heart.png"),
+    );
+    load_tile_texture(
+        scene,
+        STAR_APERTURE_ID,
+        include_bytes!("../assets/star.png"),
+    );
+    scene
+        .load_effect(
+            BOKEH_EFFECT_ID,
+            &[EffectPass {
+                source: BOKEH_WGSL,
+                inputs: &[
+                    EffectInput {
+                        name: "mask",
+                        source: EffectInputSource::Source,
+                    },
+                    EffectInput {
+                        name: "aperture",
+                        source: EffectInputSource::Texture(0),
+                    },
+                ],
+            }],
+        )
+        .unwrap();
+
+    let mut lights = Path::builder();
+    for (x, y) in [
+        (17.0, 32.0),
+        (39.0, 26.0),
+        (60.0, 30.0),
+        (30.0, 46.0),
+        (51.0, 47.0),
+        (18.0, 63.0),
+        (41.0, 63.0),
+        (62.0, 62.0),
+    ] {
+        lights.add_rectangle(
+            &Box2D::new((x - 1.0, y - 1.0).into(), (x + 1.0, y + 1.0).into()),
+            Winding::Positive,
+        );
+    }
+    scene
+        .load_shape(Shape::path(lights.build()), 127_000, Some(127_000))
+        .unwrap();
+    for (tile, caption, aperture) in [
+        (127, "MASK", None),
+        (128, "HEART BOKEH", Some(HEART_APERTURE_ID)),
+        (129, "STAR BOKEH", Some(STAR_APERTURE_ID)),
+    ] {
+        let (x, y) = tile_origin(tile);
+        add_tile_caption(scene, caption, (x + 40.0, y + 4.0));
+        let options = ShapeDrawOptions::new().transform(TransformInstance::translation(x, y));
+        scene
+            .add_shape(
+                panel,
+                None,
+                None,
+                options.clone().color(Color::rgb(12, 16, 42)),
+            )
+            .unwrap();
+        let node = scene
+            .add_cached_shape(127_000, None, options.color(Color::WHITE))
+            .unwrap();
+        if let Some(aperture) = aperture {
+            scene
+                .set_shape_mask_effect(
+                    node,
+                    BOKEH_EFFECT_ID,
+                    &[],
+                    &[aperture],
+                    ShapeMaskEffectConfig::new().outset(11.0),
+                )
+                .unwrap();
+        }
+    }
+}
+
+fn texture_effect_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let panel = Shape::rounded_rect([(6.0, 15.0), (74.0, 75.0)], BorderRadii::new(4.0));
+    dissolve_tiles(scene, &panel);
+    refraction_tiles(scene, &panel);
+    bokeh_tiles(scene, &panel);
+
+    [
+        (121, 12, 18, (239, 57, 73), "t121_sunset"),
+        (121, 51, 37, (255, 247, 185), "t121_sun"),
+        (122, 12, 18, (25, 25, 100), "t122_city"),
+        (122, 40, 44, (255, 248, 206), "t122_burning_edge"),
+        (122, 51, 37, (255, 247, 185), "t122_sun"),
+        (123, 12, 18, (25, 25, 100), "t123_city"),
+        (123, 40, 44, (168, 28, 75), "t123_mountain"),
+        (123, 51, 37, (42, 120, 219), "t123_pixel_in_sun"),
+        (124, 27, 42, (255, 178, 34), "t124_gold_ribbon"),
+        (124, 51, 46, (22, 32, 67), "t124_navy_ribbon"),
+        (125, 27, 42, (255, 80, 73), "t125_magnified_red"),
+        (125, 51, 46, (137, 25, 78), "t125_magnified_plum"),
+        (125, 9, 42, (56, 73, 195), "t125_outside_lens"),
+        (126, 27, 42, (255, 249, 207), "t126_fluted_cream"),
+        (126, 51, 46, (56, 73, 195), "t126_fluted_blue"),
+        (126, 9, 42, (56, 73, 195), "t126_outside_lens"),
+        (127, 17, 32, (255, 255, 255), "t127_light"),
+        (127, 20, 32, (12, 16, 42), "t127_no_bloom"),
+        (128, 17, 32, (255, 255, 255), "t128_light"),
+        (128, 20, 32, (236, 35, 96), "t128_pink_heart"),
+        (128, 43, 19, (229, 84, 96), "t128_heart_in_outset"),
+        (129, 17, 32, (255, 255, 255), "t129_light"),
+        (129, 20, 32, (107, 213, 253), "t129_blue_star"),
+        (129, 43, 19, (12, 16, 42), "t129_between_rays"),
+    ]
+    .into_iter()
+    .map(|(tile, x, y, (red, green, blue), label)| {
+        let (left, top) = tile_origin(tile);
+        PixelExpectation::opaque(left as u32 + x, top as u32 + y, red, green, blue, label)
+    })
+    .collect()
+}
+
 /// Queues the tile grid and returns its expected pixel colors.
 /// The headless regression test and visual_test_grid example share this scene.
 pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
@@ -9468,6 +9757,7 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(mipmap_sampling_tile(scene, 118, TextureMipmaps::None));
     expectations.extend(tile_119_clipped_sampling(scene));
     expectations.extend(tile_100_hdr_sampling(scene));
+    expectations.extend(texture_effect_tiles(scene));
 
     expectations
 }
