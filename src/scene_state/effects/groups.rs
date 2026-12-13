@@ -126,12 +126,18 @@ impl SceneState {
         texture_ids: &[u64],
         config: EffectConfig,
     ) {
-        let parameters = self.effect_parameters_storage.store(params);
-        let textures = self.effect_texture_ids_storage.store(texture_ids);
         let DrawTreeNode::Group(group) = self.draw_tree.get_unchecked_mut(node_id) else {
             unreachable!("effect target was checked before group dispatch");
         };
         let previous = group.effects;
+        let attachment = previous.get(config.kind());
+        let parameters = self
+            .effect_parameters_storage
+            .replace(attachment.map(|effect| effect.instance.parameters), params);
+        let textures = self.effect_texture_ids_storage.replace(
+            attachment.map(|effect| effect.instance.textures),
+            texture_ids,
+        );
         *group.effects.get_mut(config.kind()) = Some(EffectAttachment {
             instance: EffectInstance {
                 effect_id,
@@ -143,8 +149,6 @@ impl SceneState {
         });
         self.group_effect_index
             .replace(node_id, previous, group.effects);
-        self.effect_parameters_storage.request_compaction();
-        self.effect_texture_ids_storage.request_compaction();
         self.refresh_group_effect_sources(node_id);
     }
 

@@ -100,9 +100,9 @@ impl TextureIndex {
         kind: EffectAttachmentKind,
         previous: &[u64],
         current: &[u64],
-    ) {
+    ) -> bool {
         if previous == current {
-            return;
+            return false;
         }
         let usage = TextureUpdateTarget::EffectOutput { node_id, kind };
         // Defer empty-set removal so reordered IDs reuse their own allocations.
@@ -119,6 +119,7 @@ impl TextureIndex {
                 }
             }
         }
+        true
     }
 
     pub(super) fn remove_effect(

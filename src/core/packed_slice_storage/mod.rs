@@ -36,6 +36,10 @@ impl<T: Copy> PackedSliceStorage<T> {
         &self.values[range.start..range.end]
     }
 
+    pub(crate) fn get_mut(&mut self, range: PackedSliceRange) -> &mut [T] {
+        &mut self.values[range.start..range.end]
+    }
+
     pub(crate) fn request_compaction(&mut self) {
         self.needs_compaction = true;
     }

@@ -165,6 +165,31 @@ fn attachment_removal_compacts_texture_ids_and_preserves_other_attachments() {
 }
 
 #[test]
+fn changing_parameter_length_only_compacts_abandoned_bytes() {
+    let mut scene = scene();
+    let shape = add_node(&mut scene, None, false);
+    let config = ContentEffectConfig::default();
+    for (effect_id, parameters, needs_compaction) in [
+        (1, &[][..], false),
+        (2, &[1; 4], false),
+        (3, &[2; 8], true),
+        (1, &[], true),
+    ] {
+        scene
+            .set_subtree_effect(shape, effect_id, parameters, &[11, 12], config, 4096)
+            .unwrap();
+        assert_eq!(
+            scene.effect_parameters_storage.needs_compaction(),
+            needs_compaction
+        );
+        assert!(!scene.effect_texture_ids_storage.needs_compaction());
+        scene.compact_effect_storage();
+        assert_eq!(scene.effect_parameters_storage.slices.values, parameters);
+        assert_eq!(scene.effect_texture_ids_storage.slices.values, [11, 12]);
+    }
+}
+
+#[test]
 fn replacement_removal_and_cache_clearing_preserve_live_texture_ranges() {
     for is_group in [false, true] {
         let mut scene = scene();
@@ -176,6 +201,8 @@ fn replacement_removal_and_cache_clearing_preserve_live_texture_ranges() {
         scene.compact_effect_storage();
 
         attach_textured_effects(&mut scene, replaced, 9, &[42, 11]);
+        assert!(!scene.effect_parameters_storage.needs_compaction());
+        assert!(scene.effect_texture_ids_storage.needs_compaction());
         scene.compact_effect_storage();
         assert_texture_ids(&scene, replaced, &[42, 11]);
         assert_texture_ids(&scene, survivor, &[3, 3, 7]);

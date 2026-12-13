@@ -17,12 +17,43 @@ pub(crate) struct EffectArgumentStorage<T> {
     hasher: RandomState,
 }
 
-impl<T: Copy + Hash> EffectArgumentStorage<T> {
+impl<T: Copy + Hash + PartialEq> EffectArgumentStorage<T> {
     pub(crate) fn store(&mut self, values: &[T]) -> EffectArgumentHandle<T> {
         EffectArgumentHandle {
             range: self.slices.store(values),
             hash: self.hasher.hash_one(values),
             element: PhantomData,
+        }
+    }
+
+    pub(super) fn overwrite(
+        &mut self,
+        previous: EffectArgumentHandle<T>,
+        values: &[T],
+    ) -> EffectArgumentHandle<T> {
+        let stored = self.slices.get_mut(previous.range);
+        if stored.len() == values.len() {
+            stored.copy_from_slice(values);
+            return EffectArgumentHandle {
+                hash: self.hasher.hash_one(values),
+                ..previous
+            };
+        }
+        if !stored.is_empty() {
+            self.request_compaction();
+        }
+        self.store(values)
+    }
+
+    pub(super) fn replace(
+        &mut self,
+        previous: Option<EffectArgumentHandle<T>>,
+        values: &[T],
+    ) -> EffectArgumentHandle<T> {
+        match previous {
+            Some(handle) if self.slices.get(handle.range) == values => handle,
+            Some(handle) => self.overwrite(handle, values),
+            None => self.store(values),
         }
     }
 

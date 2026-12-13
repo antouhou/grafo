@@ -150,11 +150,9 @@ fn rebuilding_a_scene_keeps_texture_user_capacity_stable() {
 fn reordering_effect_inputs_reuses_texture_user_sets() {
     let mut index = TextureIndex::default();
     let kind = EffectAttachmentKind::Content;
-    for node_id in 0..8 {
-        index.replace_effect(node_id, kind, &[], &[11, 12]);
-    }
-    for node_id in 1..8 {
-        index.remove_effect(node_id, kind, &[11, 12]);
+    index.replace_effect(0, kind, &[], &[11, 12]);
+    for users in index.uses_by_texture.values_mut() {
+        users.reserve(8);
     }
 
     index.replace_effect(0, kind, &[11, 12], &[12, 11]);

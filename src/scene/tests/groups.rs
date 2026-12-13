@@ -10,6 +10,61 @@ use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::SceneError;
 
 #[test]
+fn group_effect_updates_reuse_argument_ranges_for_the_group_and_its_members() {
+    for config in [
+        EffectConfig::Content(ContentEffectConfig::default()),
+        EffectConfig::Backdrop(BackdropEffectConfig::default()),
+        EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
+    ] {
+        let mut scene = scene();
+        let group = scene.add_group(None, Default::default()).unwrap();
+        let member = scene
+            .add_shape(
+                Shape::rect([(2.0, 2.0), (8.0, 8.0)]),
+                Some(group),
+                None,
+                ShapeDrawOptions::new().color(Color::WHITE),
+            )
+            .unwrap();
+        let kind = config.kind();
+        scene
+            .set_effect(group, 7, &[1, 2, 3, 4], &[11, 12], config)
+            .unwrap();
+        scene.render(&mut surface()).unwrap();
+        let original =
+            [group, member].map(|id| scene.state.node_effects(id).get(kind).unwrap().instance);
+
+        scene
+            .set_effect(group, 7, &[2; 4], &[11, 12], config)
+            .unwrap();
+        assert!(!scene.state.effect_texture_ids_storage.needs_compaction());
+        assert!(!scene.state.effect_parameters_storage.needs_compaction());
+        for (id, previous) in [group, member].into_iter().zip(original) {
+            let effect = scene.state.node_effects(id).get(kind).unwrap();
+            assert_eq!(scene.effect_parameters(&effect), [2; 4]);
+            assert_eq!(effect.instance.parameters.range, previous.parameters.range);
+            assert_ne!(effect.instance.parameters.hash, previous.parameters.hash);
+            assert_eq!(effect.instance.textures, previous.textures);
+        }
+
+        scene
+            .set_effect(group, 7, &[2; 4], &[12, 13], config)
+            .unwrap();
+        assert!(!scene.state.effect_parameters_storage.needs_compaction());
+        assert!(!scene.state.effect_texture_ids_storage.needs_compaction());
+        for (id, previous) in [group, member].into_iter().zip(original) {
+            let effect = scene.state.node_effects(id).get(kind).unwrap();
+            assert_eq!(scene.effect_texture_ids(&effect), [12, 13]);
+            assert_eq!(effect.instance.textures.range, previous.textures.range);
+            assert_ne!(effect.instance.textures.hash, previous.textures.hash);
+            assert_eq!(effect.instance.parameters.range, previous.parameters.range);
+        }
+        scene.state.assert_effect_texture_users(11, kind, &[]);
+        scene.state.assert_effect_texture_users(13, kind, &[member]);
+    }
+}
+
+#[test]
 fn group_effect_changes_preserve_member_overrides() {
     for config in [
         EffectConfig::Content(ContentEffectConfig::default()),

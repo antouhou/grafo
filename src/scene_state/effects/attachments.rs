@@ -204,16 +204,37 @@ impl SceneState {
         kind: EffectAttachmentKind,
         previous: Option<EffectArgumentHandle<u64>>,
         texture_ids: &[u64],
-    ) {
+    ) -> EffectArgumentHandle<u64> {
+        self.set_shape_effect_source(node_id, kind, None);
         let previous_ids = previous
             .map(|textures| self.effect_texture_ids_storage.get(textures))
             .unwrap_or_default();
-        self.texture_index
-            .replace_effect(node_id, kind, previous_ids, texture_ids);
-        if previous.is_some() {
-            self.effect_parameters_storage.request_compaction();
-            self.effect_texture_ids_storage.request_compaction();
+        let ids_changed =
+            self.texture_index
+                .replace_effect(node_id, kind, previous_ids, texture_ids);
+        match previous {
+            Some(handle) if !ids_changed => handle,
+            Some(handle) => self
+                .effect_texture_ids_storage
+                .overwrite(handle, texture_ids),
+            None => self.effect_texture_ids_storage.store(texture_ids),
         }
+    }
+
+    pub(super) fn remove_shape_effect_bindings(
+        &mut self,
+        node_id: usize,
+        kind: EffectAttachmentKind,
+        textures: EffectArgumentHandle<u64>,
+    ) {
+        release_effect_arguments(
+            node_id,
+            kind,
+            textures,
+            &mut self.texture_index,
+            &mut self.effect_parameters_storage,
+            &mut self.effect_texture_ids_storage,
+        );
         self.set_shape_effect_source(node_id, kind, None);
     }
 

@@ -278,7 +278,7 @@ fn replacements_and_subtree_removals_defer_compaction_and_preserve_surviving_par
         scene.remove_subtrees([converted], |_| {});
         assert_eq!(
             scene.state.effect_parameters_storage.slices.values.len(),
-            48
+            36
         );
         assert_eq!(scene.effect_parameters(&effects.content.unwrap()), &[5; 4]);
         assert_eq!(scene.effect_parameters(&effects.backdrop.unwrap()), &[6; 4]);
