@@ -87,7 +87,7 @@ pub struct Scene<B: RenderBackend> {
     dirty_bounds: Option<UnsignedPhysicalRect>,
     pending_damage: PendingDamage,
     updated_texture_targets: HashSet<TextureUpdateTarget>,
-    invalidated_mask_results: Vec<MaskEffectCacheKey>,
+    invalidated_mask_result_keys: Vec<MaskEffectCacheKey>,
     #[cfg(feature = "render_metrics")]
     render_loop_metrics_tracker: RenderLoopMetricsTracker,
 }
@@ -105,7 +105,7 @@ impl<B: RenderBackend> Scene<B> {
             group_effect_scratch: GroupEffectScratch::default(),
             pending_damage: PendingDamage::default(),
             updated_texture_targets: HashSet::default(),
-            invalidated_mask_results: Vec::new(),
+            invalidated_mask_result_keys: Vec::new(),
             dirty_bounds: Some(UnsignedPhysicalRect::from_size(
                 viewport.physical_size.into(),
             )),
@@ -448,8 +448,8 @@ impl<B: RenderBackend> Scene<B> {
         self.pending_damage.clear_caches();
         self.updated_texture_targets.clear();
         self.updated_texture_targets.shrink_to_fit();
-        self.invalidated_mask_results.clear();
-        self.invalidated_mask_results.shrink_to_fit();
+        self.invalidated_mask_result_keys.clear();
+        self.invalidated_mask_result_keys.shrink_to_fit();
         self.backend.clear_caches();
         #[cfg(feature = "render_metrics")]
         self.render_loop_metrics_tracker
@@ -716,7 +716,7 @@ impl<B: RenderBackend> Scene<B> {
     fn process_texture_updates(&mut self) {
         let viewport = self.state.viewport();
         let dirty_bounds = &mut self.dirty_bounds;
-        let mask_keys = &mut self.invalidated_mask_results;
+        let mask_keys = &mut self.invalidated_mask_result_keys;
         self.state.drain_texture_updates();
         self.updated_texture_targets.clear();
         mask_keys.clear();

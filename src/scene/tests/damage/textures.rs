@@ -158,9 +158,10 @@ fn attach_mask(
 fn texture_updates_invalidate_matching_mask_inputs_in_one_batch() {
     let manager = TestTextureManager::default();
     let (mut scene, mut surface) = scene(manager.clone());
+    scene.backend.texture_input_counts = &[(7, 3)];
     let first = attach_mask(&mut scene, 1, &[42, 9, 42]);
     let second = attach_mask(&mut scene, 2, &[9, 42, 42]);
-    attach_mask(&mut scene, 3, &[99]);
+    attach_mask(&mut scene, 3, &[99; 3]);
     let offscreen = scene
         .add_shape(
             Shape::rect([(160.0, 8.0), (176.0, 24.0)]),
@@ -169,7 +170,7 @@ fn texture_updates_invalidate_matching_mask_inputs_in_one_batch() {
             ShapeDrawOptions::new(),
         )
         .unwrap();
-    let offscreen_mask = attach_mask(&mut scene, offscreen, &[42]);
+    let offscreen_mask = attach_mask(&mut scene, offscreen, &[42; 3]);
     scene.render(&mut surface).unwrap();
     assert_ne!(first, second);
 
@@ -183,17 +184,17 @@ fn texture_updates_invalidate_matching_mask_inputs_in_one_batch() {
     let mut expected = [first, second, offscreen_mask];
     expected.sort_unstable();
     assert_eq!(scene.backend.mask_invalidation_calls, 1);
-    assert_eq!(scene.backend.invalidated_mask_results, expected);
+    assert_eq!(scene.backend.invalidated_mask_result_keys, expected);
     assert_eq!(scene.backend.refreshed_uvs.len(), 2);
 
-    scene.backend.invalidated_mask_results.clear();
+    scene.backend.invalidated_mask_result_keys.clear();
     scene.backend.should_fail = false;
     scene.backend.texture_upload_during_render = Some(42);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.mask_invalidation_calls, 1);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.mask_invalidation_calls, 2);
-    assert_eq!(scene.backend.invalidated_mask_results, expected);
+    assert_eq!(scene.backend.invalidated_mask_result_keys, expected);
     assert_eq!(scene.backend.root_scissor, rect((7, 7), (49, 25)));
     assert_eq!(surface.resource().shape_masks, 2);
 }
@@ -202,6 +203,7 @@ fn texture_updates_invalidate_matching_mask_inputs_in_one_batch() {
 fn detached_mask_inputs_are_evicted_only_after_the_last_user_leaves() {
     let manager = TestTextureManager::default();
     let (mut scene, mut surface) = scene(manager.clone());
+    scene.backend.texture_input_counts = &[(7, 1)];
     let shared = attach_mask(&mut scene, 1, &[42]);
     attach_mask(&mut scene, 2, &[42]);
     scene.render(&mut surface).unwrap();
@@ -217,9 +219,9 @@ fn detached_mask_inputs_are_evicted_only_after_the_last_user_leaves() {
     scene.render(&mut surface).unwrap();
     let mut expected = [shared, replacement];
     expected.sort_unstable();
-    assert_eq!(scene.backend.invalidated_mask_results, expected);
+    assert_eq!(scene.backend.invalidated_mask_result_keys, expected);
 
-    scene.backend.invalidated_mask_results.clear();
+    scene.backend.invalidated_mask_result_keys.clear();
     manager
         .allocate_texture(42, (1, 1), TextureMipmaps::None)
         .unwrap();
@@ -228,13 +230,14 @@ fn detached_mask_inputs_are_evicted_only_after_the_last_user_leaves() {
     assert_eq!(scene.backend.root_scissor, None);
     scene.clear();
     scene.render(&mut surface).unwrap();
-    assert_eq!(scene.backend.invalidated_mask_results, [replacement]);
+    assert_eq!(scene.backend.invalidated_mask_result_keys, [replacement]);
 }
 
 #[test]
 fn shared_paint_and_effect_inputs_refresh_the_shape_once() {
     let manager = TestTextureManager::default();
     let (mut scene, mut surface) = scene(manager.clone());
+    scene.backend.texture_input_counts = &[(7, 3), (8, 3), (9, 3)];
     let node = scene
         .add_shape(
             Shape::rect([(64.0, 24.0), (80.0, 40.0)]),
@@ -264,7 +267,7 @@ fn shared_paint_and_effect_inputs_refresh_the_shape_once() {
     }
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.refreshed_uvs, [node]);
-    assert_eq!(scene.backend.invalidated_mask_results, [mask]);
+    assert_eq!(scene.backend.invalidated_mask_result_keys, [mask]);
     assert_eq!(scene.backend.root_scissor, rect((61, 21), (83, 43)));
     assert_eq!(surface.resource().shape_masks, 1);
     assert_eq!(surface.resource().effects, [7, 9, 8]);
@@ -320,6 +323,8 @@ fn shared_effect_texture_updates_damage_each_output_and_survive_a_failed_render(
         .unwrap();
     let (mut content, mut content_surface) = scene(manager.clone());
     let (mut mask, mut mask_surface) = scene(manager.clone());
+    content.backend.texture_input_counts = &[(7, 1)];
+    mask.backend.texture_input_counts = &[(7, 1)];
     content
         .set_subtree_effect(
             2,
@@ -376,6 +381,7 @@ fn shared_effect_texture_updates_damage_each_output_and_survive_a_failed_render(
 fn texture_damage_is_expanded_through_chained_backdrop_captures() {
     let manager = TestTextureManager::default();
     let (mut scene, mut surface) = scene(manager.clone());
+    scene.backend.texture_input_counts = &[(7, 1)];
     for (output, input, texture_id) in [
         ([(48.0, 8.0), (56.0, 16.0)], [(0.0, 0.0), (24.0, 24.0)], 42),
         ([(80.0, 8.0), (88.0, 16.0)], [(48.0, 0.0), (64.0, 32.0)], 43),

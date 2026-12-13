@@ -186,10 +186,10 @@ struct TestBackend {
     refreshed_uvs: Vec<usize>,
     refreshed_paints: Vec<usize>,
     mask_invalidation_calls: usize,
-    invalidated_mask_results: Vec<MaskEffectCacheKey>,
+    invalidated_mask_result_keys: Vec<MaskEffectCacheKey>,
     should_fail: bool,
     registration_failure: Option<usize>,
-    expected_texture_count: Option<usize>,
+    texture_input_counts: &'static [(u64, usize)],
     size: Option<(u32, u32)>,
     texture_upload_during_render: Option<u64>,
 }
@@ -261,15 +261,16 @@ impl RenderBackend for TestBackend {
 
     fn validate_effect_arguments(
         &self,
-        _: u64,
+        effect_id: u64,
         params: &[u8],
         texture_ids: &[u64],
     ) -> Result<(), TestBackendError> {
-        if params.len() == 4
-            && self
-                .expected_texture_count
-                .is_none_or(|count| texture_ids.len() == count)
-        {
+        let expected = self
+            .texture_input_counts
+            .iter()
+            .find(|(id, _)| *id == effect_id)
+            .map_or(0, |(_, count)| *count);
+        if params.len() == 4 && texture_ids.len() == expected {
             Ok(())
         } else {
             Err(TestBackendError)
@@ -280,7 +281,7 @@ impl RenderBackend for TestBackend {
     fn invalidate_effect(&mut self, _: u64) {}
     fn invalidate_mask_results(&mut self, keys: &[MaskEffectCacheKey]) {
         self.mask_invalidation_calls += 1;
-        self.invalidated_mask_results.extend_from_slice(keys);
+        self.invalidated_mask_result_keys.extend_from_slice(keys);
     }
 
     fn set_shape_mask_effect_geometry(&mut self, id: ShapeDrawId, _: &ShapeInstance) {

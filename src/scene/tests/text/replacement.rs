@@ -221,6 +221,7 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
             ReplacedNodeKind::Group,
         ] {
             let mut scene = scene();
+            scene.backend.texture_input_counts = &[(8, 3), (9, 2), (10, 2), (11, 1), (12, 3)];
             let ancestor = scene.add_group(None, Default::default()).unwrap();
             scene
                 .set_effect(ancestor, 8, &[1, 2, 3, 4], &[8, 80, 8], config)

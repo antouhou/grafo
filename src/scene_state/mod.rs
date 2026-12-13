@@ -79,7 +79,7 @@ pub(crate) struct SceneState {
     pub(crate) backdrop_effects: HashMap<usize, BackdropEffectInstance>,
     effect_damage: EffectDamage,
     pub(crate) shape_mask_effects: HashMap<usize, ShapeMaskEffectInstance>,
-    detached_mask_effects: HashSet<MaskEffectCacheKey>,
+    detached_mask_effect_keys: HashSet<MaskEffectCacheKey>,
     text_glyphs: HashSet<usize>,
     group_effect_source_scratch: Vec<usize>,
     group_effect_index: GroupEffectIndex,
@@ -104,7 +104,7 @@ impl SceneState {
             backdrop_effects: HashMap::new(),
             effect_damage: EffectDamage::default(),
             shape_mask_effects: HashMap::new(),
-            detached_mask_effects: HashSet::default(),
+            detached_mask_effect_keys: HashSet::default(),
             text_glyphs: HashSet::default(),
             group_effect_source_scratch: Vec::new(),
             group_effect_index: GroupEffectIndex::default(),
@@ -133,8 +133,8 @@ impl SceneState {
         self.backdrop_effects.shrink_to_fit();
         self.effect_damage.clear_caches();
         self.shape_mask_effects.shrink_to_fit();
-        self.detached_mask_effects.clear();
-        self.detached_mask_effects.shrink_to_fit();
+        self.detached_mask_effect_keys.clear();
+        self.detached_mask_effect_keys.shrink_to_fit();
         self.text_glyphs.shrink_to_fit();
         self.group_effect_source_scratch.clear();
         self.group_effect_source_scratch.shrink_to_fit();
@@ -446,7 +446,7 @@ impl SceneState {
                     &mut self.effect_parameters_storage,
                     &mut self.effect_texture_ids_storage,
                 );
-                self.detached_mask_effects
+                self.detached_mask_effect_keys
                     .extend(effect.texture_cache_key());
             }
             removed(id, node, shape_mask_effect, group_output);

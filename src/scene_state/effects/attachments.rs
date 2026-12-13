@@ -240,7 +240,7 @@ impl SceneState {
 
     /// A detached binding can still be shared by another mask.
     pub(crate) fn drain_unused_mask_keys_into(&mut self, output: &mut Vec<MaskEffectCacheKey>) {
-        if self.detached_mask_effects.is_empty() {
+        if self.detached_mask_effect_keys.is_empty() {
             return;
         }
         for key in self
@@ -248,12 +248,12 @@ impl SceneState {
             .values()
             .filter_map(ShapeMaskEffectInstance::texture_cache_key)
         {
-            self.detached_mask_effects.remove(&key);
-            if self.detached_mask_effects.is_empty() {
+            self.detached_mask_effect_keys.remove(&key);
+            if self.detached_mask_effect_keys.is_empty() {
                 return;
             }
         }
-        output.extend(self.detached_mask_effects.drain());
+        output.extend(self.detached_mask_effect_keys.drain());
     }
 
     pub(crate) fn node_effects(&self, node_id: usize) -> EffectAttachments {

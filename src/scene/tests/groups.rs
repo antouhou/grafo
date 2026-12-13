@@ -17,6 +17,7 @@ fn group_effect_updates_reuse_argument_ranges_for_the_group_and_its_members() {
         EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
     ] {
         let mut scene = scene();
+        scene.backend.texture_input_counts = &[(7, 2)];
         let group = scene.add_group(None, Default::default()).unwrap();
         let member = scene
             .add_shape(
@@ -73,6 +74,7 @@ fn group_effect_changes_preserve_member_overrides() {
     ] {
         for should_update_group in [false, true] {
             let mut scene = scene();
+            scene.backend.texture_input_counts = &[(8, 3), (9, 2), (10, 3)];
             let ancestor = scene.add_group(None, Default::default()).unwrap();
             let group = scene.add_group(Some(ancestor), Default::default()).unwrap();
             let geometry = Shape::rect([(2.0, 2.0), (8.0, 8.0)]);
@@ -87,7 +89,7 @@ fn group_effect_changes_preserve_member_overrides() {
                 .set_effect(group, 9, &[1, 2, 3, 4], &[9, 90], config)
                 .unwrap();
             scene
-                .set_effect(explicit, 9, &[1, 2, 3, 4], &[17, 17, 42], config)
+                .set_effect(explicit, 9, &[1, 2, 3, 4], &[17, 17], config)
                 .unwrap();
             let nested = scene.add_group(Some(group), Default::default()).unwrap();
             let inherited = scene
@@ -136,7 +138,7 @@ fn group_effect_changes_preserve_member_overrides() {
                     .unwrap();
                 assert_eq!(effect.instance.effect_id, 9);
                 assert_eq!(effect.source_group_id, None);
-                assert_eq!(scene.effect_texture_ids(&effect), [17, 17, 42]);
+                assert_eq!(scene.effect_texture_ids(&effect), [17, 17]);
                 scene.state.assert_effect_texture_users(9, kind, &[]);
                 scene
                     .state
@@ -159,7 +161,7 @@ fn group_effect_changes_preserve_member_overrides() {
                     .unwrap();
                 assert_eq!(effect.instance.effect_id, 9);
                 assert_eq!(effect.source_group_id, None);
-                assert_eq!(scene.effect_texture_ids(&effect), [17, 17, 42]);
+                assert_eq!(scene.effect_texture_ids(&effect), [17, 17]);
                 let inherited_effect = scene.state.node_effects(inherited).get(config.kind());
                 assert_eq!(
                     inherited_effect
@@ -214,6 +216,7 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
     ] {
         for use_cached_shape in [false, true] {
             let mut scene = scene();
+            scene.backend.texture_input_counts = &[(8, 3), (9, 1)];
             let ancestor = scene.add_group(None, Default::default()).unwrap();
             let group = scene.add_group(Some(ancestor), Default::default()).unwrap();
             let geometry = Shape::rect([(2.0, 2.0), (8.0, 8.0)]);
@@ -233,7 +236,7 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                 .add_shape(&geometry, Some(group), None, options.clone())
                 .unwrap();
             scene
-                .set_effect(explicit, 8, &[1, 2, 3, 4], &[18, 81], config)
+                .set_effect(explicit, 8, &[1, 2, 3, 4], &[18, 81, 18], config)
                 .unwrap();
             let overridden_group = scene.add_group(Some(group), Default::default()).unwrap();
             scene
@@ -281,7 +284,7 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
             }
             for (node_id, effect_id, texture_ids) in [
                 (group, 8, &[8, 18, 8][..]),
-                (explicit, 8, &[18, 81][..]),
+                (explicit, 8, &[18, 81, 18][..]),
                 (overridden, 9, &[9][..]),
             ] {
                 let effect = scene
@@ -458,7 +461,7 @@ fn rejected_effect_arguments_preserve_the_group_and_inherited_attachment() {
         ),
     ] {
         let mut scene = scene();
-        scene.backend.expected_texture_count = Some(2);
+        scene.backend.texture_input_counts = &[(7, 2)];
         let group = scene.add_group(None, Default::default()).unwrap();
         scene
             .set_effect(group, 7, &[1, 2, 3, 4], &[11, 12], config)
@@ -475,6 +478,10 @@ fn rejected_effect_arguments_preserve_the_group_and_inherited_attachment() {
         scene.render(&mut surface).unwrap();
         for node in [group, member] {
             assert!(matches!(
+                scene.set_effect(node, 8, &[5, 6, 7, 8], &[99, 100], replacement),
+                Err(EffectError::Backend(_))
+            ));
+            assert!(matches!(
                 scene.set_effect(node, 7, &[5, 6, 7, 8], &[99], replacement),
                 Err(EffectError::Backend(_))
             ));
@@ -485,6 +492,7 @@ fn rejected_effect_arguments_preserve_the_group_and_inherited_attachment() {
         }
         for node in [group, member] {
             let effect = scene.state.node_effects(node).get(config.kind()).unwrap();
+            assert_eq!(effect.instance.effect_id, 7);
             assert_eq!(scene.effect_parameters(&effect), [1, 2, 3, 4]);
             assert_eq!(scene.effect_texture_ids(&effect), [11, 12]);
             let downsample = match effect.config {

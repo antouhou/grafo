@@ -317,7 +317,7 @@ impl SceneState {
         self.shape_mask_effects.insert(node_id, effect);
         if let Some(previous) = previous {
             if previous.texture_cache_key() != effect.texture_cache_key() {
-                self.detached_mask_effects
+                self.detached_mask_effect_keys
                     .extend(previous.texture_cache_key());
             }
         }
@@ -355,7 +355,7 @@ impl SceneState {
         maximum_texture_dimension: u32,
     ) {
         if let Some(effect) = self.shape_mask_effects.remove(&node_id) {
-            self.detached_mask_effects
+            self.detached_mask_effect_keys
                 .extend(effect.texture_cache_key());
             self.remove_shape_effect_bindings(
                 node_id,

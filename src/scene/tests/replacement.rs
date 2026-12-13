@@ -281,6 +281,7 @@ fn shape_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
 #[test]
 fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     let mut scene = scene();
+    scene.backend.texture_input_counts = &[(7, 1), (8, 3), (10, 3)];
     let ancestor = scene.add_group(None, Default::default()).unwrap();
     let group = scene.add_group(Some(ancestor), Default::default()).unwrap();
     let attachments: [(u64, &[u64], EffectConfig); 3] = [
@@ -311,7 +312,7 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
             ancestor,
             10,
             &[1, 2, 3, 4],
-            &[10],
+            &[10; 3],
             ShapeMaskEffectConfig::new().outset(f32::MAX),
         )
         .unwrap();
@@ -390,6 +391,7 @@ fn replacing_a_group_with_a_clip_restores_member_effects() {
     ] {
         for has_parent_effect in [false, true] {
             let mut scene = scene();
+            scene.backend.texture_input_counts = &[(8, 3), (9, 2), (10, 2), (11, 3)];
             let parent = scene.add_group(None, Default::default()).unwrap();
             if has_parent_effect {
                 scene
@@ -398,7 +400,7 @@ fn replacing_a_group_with_a_clip_restores_member_effects() {
             }
             let group = scene.add_group(Some(parent), Default::default()).unwrap();
             scene
-                .set_effect(group, 9, &[1, 2, 3, 4], &[9], config)
+                .set_effect(group, 9, &[1, 2, 3, 4], &[9, 9], config)
                 .unwrap();
             let bounds = [(11.0, 11.0), (12.0, 12.0)];
             let member = shape(&mut scene, bounds, group);
