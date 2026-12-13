@@ -1,8 +1,18 @@
+use super::effects::EffectAttachmentKind;
 use super::types::DrawTreeNode;
 use ahash::{HashMap, HashSet};
 use smallvec::SmallVec;
 
-fn texture_ids(node: &DrawTreeNode) -> SmallVec<[u64; 2]> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum TextureUse {
+    Paint(usize),
+    Effect {
+        node_id: usize,
+        kind: EffectAttachmentKind,
+    },
+}
+
+fn paint_texture_ids(node: &DrawTreeNode) -> SmallVec<[u64; 2]> {
     let mut texture_ids = SmallVec::new();
     if let DrawTreeNode::CachedShape(shape) = node {
         for texture_id in shape
@@ -21,57 +31,89 @@ fn texture_ids(node: &DrawTreeNode) -> SmallVec<[u64; 2]> {
 
 #[derive(Default)]
 pub(super) struct TextureIndex {
-    shapes_by_texture: HashMap<u64, HashSet<usize>>,
-    // A SmallVec since having a fixed array of Option<u64> seems a bit of a hassle
-    textures_by_shape: HashMap<usize, SmallVec<[u64; 2]>>,
+    uses_by_texture: HashMap<u64, HashSet<TextureUse>>,
+    // Effect attachments already own their ordered texture IDs. A SmallVec since having a fixed
+    // array of Option<u64> seems a bit of a hassle
+    paint_textures_by_shape: HashMap<usize, SmallVec<[u64; 2]>>,
 }
 
 impl TextureIndex {
     pub(super) fn clear_caches(&mut self) {
-        for shapes in self.shapes_by_texture.values_mut() {
-            shapes.shrink_to_fit();
+        for uses in self.uses_by_texture.values_mut() {
+            uses.shrink_to_fit();
         }
-        self.shapes_by_texture.shrink_to_fit();
-        self.textures_by_shape.shrink_to_fit();
+        self.uses_by_texture.shrink_to_fit();
+        self.paint_textures_by_shape.shrink_to_fit();
     }
 
-    pub(super) fn shapes_using(&self, texture_id: u64) -> impl Iterator<Item = usize> + '_ {
-        self.shapes_by_texture
+    pub(super) fn uses(&self, texture_id: u64) -> impl Iterator<Item = TextureUse> + '_ {
+        self.uses_by_texture
             .get(&texture_id)
             .into_iter()
-            .flat_map(|shapes| shapes.iter().copied())
+            .flat_map(|uses| uses.iter().copied())
     }
 
-    pub(super) fn replace(&mut self, shape_id: usize, node: &DrawTreeNode) {
-        let texture_ids = texture_ids(node);
-        if self.textures_by_shape.get(&shape_id) == Some(&texture_ids) {
-            return;
-        }
-        self.remove(shape_id);
-        if texture_ids.is_empty() {
-            return;
-        }
-        for &texture_id in &texture_ids {
-            self.shapes_by_texture
+    fn insert(&mut self, usage: TextureUse, texture_ids: &[u64]) {
+        for &texture_id in texture_ids {
+            self.uses_by_texture
                 .entry(texture_id)
                 .or_default()
-                .insert(shape_id);
+                .insert(usage);
         }
-        self.textures_by_shape.insert(shape_id, texture_ids);
     }
 
-    pub(super) fn remove(&mut self, shape_id: usize) {
-        let Some(texture_ids) = self.textures_by_shape.remove(&shape_id) else {
-            return;
-        };
-        for texture_id in texture_ids {
-            if let Some(shapes) = self.shapes_by_texture.get_mut(&texture_id) {
-                shapes.remove(&shape_id);
-                if shapes.is_empty() {
-                    self.shapes_by_texture.remove(&texture_id);
+    fn remove(&mut self, usage: TextureUse, texture_ids: &[u64]) {
+        for &texture_id in texture_ids {
+            if let Some(uses) = self.uses_by_texture.get_mut(&texture_id) {
+                uses.remove(&usage);
+                if uses.is_empty() {
+                    self.uses_by_texture.remove(&texture_id);
                 }
             }
         }
+    }
+
+    pub(super) fn replace_paint(&mut self, shape_id: usize, node: &DrawTreeNode) {
+        let texture_ids = paint_texture_ids(node);
+        if self.paint_textures_by_shape.get(&shape_id) == Some(&texture_ids) {
+            return;
+        }
+        self.remove_paint(shape_id);
+        if texture_ids.is_empty() {
+            return;
+        }
+        self.insert(TextureUse::Paint(shape_id), &texture_ids);
+        self.paint_textures_by_shape.insert(shape_id, texture_ids);
+    }
+
+    pub(super) fn remove_paint(&mut self, shape_id: usize) {
+        if let Some(texture_ids) = self.paint_textures_by_shape.remove(&shape_id) {
+            self.remove(TextureUse::Paint(shape_id), &texture_ids);
+        }
+    }
+
+    pub(super) fn replace_effect(
+        &mut self,
+        node_id: usize,
+        kind: EffectAttachmentKind,
+        previous: &[u64],
+        current: &[u64],
+    ) {
+        if previous == current {
+            return;
+        }
+        let usage = TextureUse::Effect { node_id, kind };
+        self.remove(usage, previous);
+        self.insert(usage, current);
+    }
+
+    pub(super) fn remove_effect(
+        &mut self,
+        node_id: usize,
+        kind: EffectAttachmentKind,
+        texture_ids: &[u64],
+    ) {
+        self.remove(TextureUse::Effect { node_id, kind }, texture_ids);
     }
 }
 

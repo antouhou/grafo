@@ -747,7 +747,7 @@ impl<B: RenderBackend> Scene<B> {
             self.backend
                 .invalidate_mask_results(invalidated_mask_results);
         }
-        for (id, shape) in self.state.shapes_with_updated_textures() {
+        for (id, shape) in self.state.shapes_with_updated_paint_textures() {
             self.backend.refresh_uv(ShapeDrawId(id), &shape.instance);
             mark_dirty(
                 &mut self.dirty_bounds,

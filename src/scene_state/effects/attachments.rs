@@ -1,4 +1,4 @@
-use super::parameters::EffectArgumentHandle;
+use super::parameters::{EffectArgumentHandle, EffectParameterStorage, EffectTextureIdsStorage};
 use super::{
     validate_backdrop_config, validate_shape_mask_effect_config, BackdropEffectInstance,
     ShapeMaskEffectInstance,
@@ -7,6 +7,7 @@ use crate::core::effect::{BackdropEffectConfig, ContentEffectConfig, ShapeMaskEf
 use crate::core::UnsignedPhysicalRect;
 use crate::render_backend::MaskEffectCacheKey;
 use crate::scene_state::content_groups::ContentGroup;
+use crate::scene_state::texture_index::TextureIndex;
 use crate::scene_state::types::{DrawTreeNode, GroupEffectSources};
 use crate::scene_state::{SceneError, SceneState};
 use ahash::HashMap;
@@ -21,7 +22,7 @@ pub(crate) struct EffectInstance {
     pub textures: EffectArgumentHandle<u64>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum EffectAttachmentKind {
     Content,
     Backdrop,
@@ -138,6 +139,19 @@ pub(crate) struct RemovedEffectAttachment {
     pub damage_bounds: Option<UnsignedPhysicalRect>,
 }
 
+pub(in crate::scene_state) fn release_effect_arguments(
+    node_id: usize,
+    kind: EffectAttachmentKind,
+    textures: EffectArgumentHandle<u64>,
+    texture_index: &mut TextureIndex,
+    parameters_storage: &mut EffectParameterStorage,
+    texture_ids_storage: &mut EffectTextureIdsStorage,
+) {
+    texture_index.remove_effect(node_id, kind, texture_ids_storage.get(textures));
+    parameters_storage.request_compaction();
+    texture_ids_storage.request_compaction();
+}
+
 pub(super) fn attachment_arguments_mut<'scene>(
     content_groups: &'scene mut HashMap<usize, ContentGroup>,
     backdrop_effects: &'scene mut HashMap<usize, BackdropEffectInstance>,
@@ -182,36 +196,40 @@ pub(super) fn attachment_arguments_mut<'scene>(
 }
 
 impl SceneState {
+    pub(super) fn update_shape_effect_bindings(
+        &mut self,
+        node_id: usize,
+        kind: EffectAttachmentKind,
+        previous: Option<EffectArgumentHandle<u64>>,
+        texture_ids: &[u64],
+    ) {
+        let previous_ids = previous
+            .map(|textures| self.effect_texture_ids_storage.get(textures))
+            .unwrap_or_default();
+        self.texture_index
+            .replace_effect(node_id, kind, previous_ids, texture_ids);
+        if previous.is_some() {
+            self.effect_parameters_storage.request_compaction();
+            self.effect_texture_ids_storage.request_compaction();
+        }
+        self.set_shape_effect_source(node_id, kind, None);
+    }
+
     /// Consumes pending detachments. Evict a binding after its last user leaves
     /// because subsequent texture updates can only reach live attachments.
     pub(crate) fn collect_mask_invalidations(&mut self) -> &[MaskEffectCacheKey] {
         let keys = &mut self.invalidated_mask_results;
-        keys.clear();
-        let should_check_inputs =
-            !self.updated_texture_ids.is_empty() && !self.shape_mask_effects.is_empty();
-        if !should_check_inputs && self.detached_mask_effects.is_empty() {
-            return keys;
-        }
-        if should_check_inputs {
-            self.updated_texture_ids.sort_unstable();
-        }
-        for effect in self.shape_mask_effects.values() {
-            let Some(key) = effect.texture_cache_key() else {
-                continue;
-            };
-            self.detached_mask_effects.remove(&key);
-            if !should_check_inputs {
-                continue;
+        if !self.detached_mask_effects.is_empty() {
+            for effect in self.shape_mask_effects.values() {
+                if let Some(key) = effect.texture_cache_key() {
+                    self.detached_mask_effects.remove(&key);
+                    if self.detached_mask_effects.is_empty() {
+                        break;
+                    }
+                }
             }
-            let inputs = self.effect_texture_ids_storage.get(effect.textures);
-            if inputs
-                .iter()
-                .any(|id| self.updated_texture_ids.binary_search(id).is_ok())
-            {
-                keys.push(key);
-            }
+            keys.extend(self.detached_mask_effects.drain());
         }
-        keys.extend(self.detached_mask_effects.drain());
         keys.sort_unstable();
         keys.dedup();
         keys

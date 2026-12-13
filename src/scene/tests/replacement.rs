@@ -442,7 +442,12 @@ fn replacing_a_group_with_a_clip_restores_member_effects() {
             );
             assert!(scene.dirty_bounds.is_none());
 
+            let kind = config.kind();
+            scene
+                .state
+                .assert_effect_texture_users(9, kind, &[member, nested_member]);
             clip(&mut scene, group, true);
+            scene.state.assert_effect_texture_users(9, kind, &[]);
             let new_member = shape(&mut scene, bounds, group);
             let inherited_effect = has_parent_effect.then_some((8, Some(parent)));
             for (node_id, expected, texture_ids) in [
@@ -487,6 +492,12 @@ fn replacing_a_group_with_a_clip_restores_member_effects() {
                 .unwrap();
             assert_eq!(effect.source_group_id, Some(parent));
             assert_eq!(scene.effect_texture_ids(&effect), [11, 31, 11]);
+            scene.state.assert_effect_texture_users(19, kind, &[]);
+            scene.state.assert_effect_texture_users(
+                11,
+                kind,
+                &[member, nested_member, new_member, explicit_member],
+            );
         }
     }
 }

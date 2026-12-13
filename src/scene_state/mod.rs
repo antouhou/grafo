@@ -11,13 +11,13 @@ use easy_tree::Tree;
 use effect_damage::{EffectDamage, EffectDamageKind};
 use effects::parameters::EffectParameterStorage;
 use effects::{
-    resolve_backdrop_effect, BackdropEffectInstance, EffectAttachments, EffectTextureIdsStorage,
-    GroupEffectIndex, ShapeMaskEffectInstance,
+    resolve_backdrop_effect, BackdropEffectInstance, EffectAttachmentKind, EffectAttachments,
+    EffectTextureIdsStorage, GroupEffectIndex, ShapeMaskEffectInstance,
 };
 pub use errors::SceneError;
 use std::sync::{Arc, RwLock};
 use text::GlyphUsage;
-use texture_index::TextureIndex;
+use texture_index::{TextureIndex, TextureUse};
 use types::{CachedShapeDrawData, ClipRectDrawData, DrawTreeNode};
 
 pub(crate) mod content_groups;
@@ -69,7 +69,7 @@ pub(crate) struct SceneState {
     texture_index: TextureIndex,
     texture_updates: TextureUpdateSubscription,
     updated_texture_ids: Vec<u64>,
-    updated_shape_ids: HashSet<usize>,
+    updated_texture_uses: HashSet<TextureUse>,
     context: SceneStateContext,
     viewport: Viewport,
     shape_resources: ShapeResources,
@@ -94,7 +94,7 @@ impl SceneState {
         Self {
             texture_updates: context.texture_updates.subscribe(),
             updated_texture_ids: Vec::new(),
-            updated_shape_ids: HashSet::default(),
+            updated_texture_uses: HashSet::default(),
             context,
             viewport,
             draw_tree: Tree::new(),
@@ -132,8 +132,8 @@ impl SceneState {
         self.texture_updates.clear_caches();
         self.updated_texture_ids.clear();
         self.updated_texture_ids.shrink_to_fit();
-        self.updated_shape_ids.clear();
-        self.updated_shape_ids.shrink_to_fit();
+        self.updated_texture_uses.clear();
+        self.updated_texture_uses.shrink_to_fit();
         self.content_groups.shrink_to_fit();
         self.backdrop_effects.shrink_to_fit();
         self.effect_damage.clear_caches();
@@ -280,7 +280,7 @@ impl SceneState {
     ) -> usize {
         self.has_pending_fill_changes = true;
         self.refresh_tessellation_cache(&node);
-        self.texture_index.replace(self.next_node_id(), &node);
+        self.texture_index.replace_paint(self.next_node_id(), &node);
         self.group_effect_index.replace(
             self.next_node_id(),
             EffectAttachments::default(),
@@ -314,7 +314,7 @@ impl SceneState {
             self.effect_texture_ids_storage.request_compaction();
         }
         self.refresh_tessellation_cache(&node);
-        self.texture_index.replace(node_id, &node);
+        self.texture_index.replace_paint(node_id, &node);
         self.group_effect_index.replace(
             node_id,
             self.draw_tree.get_unchecked(node_id).group_effects(),
@@ -329,12 +329,7 @@ impl SceneState {
             }
         } else {
             self.remove_subtree_effect(node_id, maximum_texture_dimension);
-            if let Some(effect) = self.shape_mask_effects.remove(&node_id) {
-                self.detached_mask_effects
-                    .extend(effect.texture_cache_key());
-                self.effect_parameters_storage.request_compaction();
-                self.effect_texture_ids_storage.request_compaction();
-            }
+            self.remove_shape_mask_effect(node_id, maximum_texture_dimension);
             self.remove_backdrop_effect(node_id);
         }
         let refreshed_backdrop = self.backdrop_effects.get(&node_id).map(|instance| {
@@ -421,28 +416,45 @@ impl SceneState {
                     .expect("shared glyph usage lock poisoned")
                     .remove_node(&node);
             }
-            self.texture_index.remove(id);
+            self.texture_index.remove_paint(id);
             let group_output = effect_removals.remove(EffectDamageKind::Content, id);
-            if self
+            if let Some(effect) = self
                 .content_groups
                 .remove(&id)
                 .and_then(|group| group.effect)
-                .is_some()
             {
-                self.effect_parameters_storage.request_compaction();
-                self.effect_texture_ids_storage.request_compaction();
+                effects::release_effect_arguments(
+                    id,
+                    EffectAttachmentKind::Content,
+                    effect.textures,
+                    &mut self.texture_index,
+                    &mut self.effect_parameters_storage,
+                    &mut self.effect_texture_ids_storage,
+                );
             }
-            if self.backdrop_effects.remove(&id).is_some() {
-                self.effect_parameters_storage.request_compaction();
-                self.effect_texture_ids_storage.request_compaction();
+            if let Some(backdrop) = self.backdrop_effects.remove(&id) {
+                effects::release_effect_arguments(
+                    id,
+                    EffectAttachmentKind::Backdrop,
+                    backdrop.effect.textures,
+                    &mut self.texture_index,
+                    &mut self.effect_parameters_storage,
+                    &mut self.effect_texture_ids_storage,
+                );
             }
             effect_removals.remove(EffectDamageKind::Backdrop, id);
             let shape_mask_effect = self.shape_mask_effects.remove(&id);
             if let Some(effect) = shape_mask_effect {
+                effects::release_effect_arguments(
+                    id,
+                    EffectAttachmentKind::ShapeMask,
+                    effect.textures,
+                    &mut self.texture_index,
+                    &mut self.effect_parameters_storage,
+                    &mut self.effect_texture_ids_storage,
+                );
                 self.detached_mask_effects
                     .extend(effect.texture_cache_key());
-                self.effect_parameters_storage.request_compaction();
-                self.effect_texture_ids_storage.request_compaction();
             }
             removed(id, node, shape_mask_effect, group_output);
         });
@@ -456,26 +468,38 @@ impl SceneState {
     pub(crate) fn drain_texture_updates(&mut self) {
         self.texture_updates
             .drain_into(&mut self.updated_texture_ids);
+        self.updated_texture_uses.clear();
+        self.invalidated_mask_results.clear();
+        for &texture_id in &self.updated_texture_ids {
+            for usage in self.texture_index.uses(texture_id) {
+                if !self.updated_texture_uses.insert(usage) {
+                    continue;
+                }
+                if let TextureUse::Effect {
+                    node_id,
+                    kind: EffectAttachmentKind::ShapeMask,
+                } = usage
+                {
+                    self.invalidated_mask_results
+                        .extend(self.shape_mask_effects[&node_id].texture_cache_key());
+                }
+            }
+        }
     }
 
     /// Yields each painted shape affected by the last drained batch once.
-    pub(crate) fn shapes_with_updated_textures(
-        &mut self,
+    pub(crate) fn shapes_with_updated_paint_textures(
+        &self,
     ) -> impl Iterator<Item = (usize, &CachedShapeDrawData)> {
-        self.updated_shape_ids.clear();
-        let texture_index = &self.texture_index;
-        let draw_tree = &self.draw_tree;
-        let updated_shape_ids = &mut self.updated_shape_ids;
-        self.updated_texture_ids
-            .iter()
-            .flat_map(move |&texture_id| texture_index.shapes_using(texture_id))
-            .filter(move |&shape_id| updated_shape_ids.insert(shape_id))
-            .map(move |shape_id| {
-                let DrawTreeNode::CachedShape(shape) = draw_tree.get_unchecked(shape_id) else {
-                    unreachable!("texture index contains only shape nodes");
-                };
-                (shape_id, shape)
-            })
+        self.updated_texture_uses.iter().filter_map(|&usage| {
+            let TextureUse::Paint(shape_id) = usage else {
+                return None;
+            };
+            let DrawTreeNode::CachedShape(shape) = self.draw_tree.get_unchecked(shape_id) else {
+                unreachable!("texture index contains only shape nodes");
+            };
+            Some((shape_id, shape))
+        })
     }
 
     pub(crate) fn expand_effect_damage(
