@@ -122,6 +122,26 @@ fn paint_and_each_effect_track_shared_inputs_independently() {
 }
 
 #[test]
+fn reordering_effect_inputs_reuses_texture_user_sets() {
+    let mut index = TextureIndex::default();
+    let kind = EffectAttachmentKind::Content;
+    for node_id in 0..8 {
+        index.replace_effect(node_id, kind, &[], &[11, 12]);
+    }
+    for node_id in 1..8 {
+        index.remove_effect(node_id, kind, &[11, 12]);
+    }
+
+    index.replace_effect(0, kind, &[11, 12], &[12, 11]);
+    for texture_id in [11, 12] {
+        let users = &index.uses_by_texture[&texture_id];
+        assert_eq!(users.len(), 1);
+        assert!(users.contains(&TextureUpdateTarget::EffectOutput { node_id: 0, kind }));
+        assert!(users.capacity() >= 8);
+    }
+}
+
+#[test]
 fn insertion_indexes_shared_textures_and_deduplicates_layers_per_instance() {
     let mut scene = scene();
     let node = shape(

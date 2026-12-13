@@ -880,8 +880,29 @@ fn assert_effect_texture_updates(scene: &mut Scene, pixels: &mut Vec<u8>) {
     let fluted = tile_pixel(pixels, 126, 27, 42);
     let star = tile_pixel(pixels, 129, 20, 32);
 
-    // Both transitions use the same destination image behind different edges.
     let green = [0, 255, 0, 255];
+    // Patch the aperture before unrelated redraws evict the cached hearts.
+    textures
+        .load_data_into_texture(
+            HEART_APERTURE_ID,
+            (11, 8),
+            TexturePixels::rgba8_srgb(&green.repeat(9), (3, 3), AlphaMode::Opaque),
+        )
+        .unwrap();
+    render_bgra(scene, pixels).unwrap();
+    assert_eq!(tile_pixel(pixels, 128, 20, 32), green);
+    assert_eq!(tile_pixel(pixels, 128, 65, 62), green);
+    assert_eq!(tile_pixel(pixels, 129, 20, 32), star);
+
+    textures.remove_texture(HEART_APERTURE_ID);
+    render_bgra(scene, pixels).unwrap();
+    assert_eq!(
+        tile_pixel(pixels, 128, 20, 32),
+        tile_pixel(pixels, 127, 20, 32)
+    );
+    assert_eq!(tile_pixel(pixels, 129, 20, 32), star);
+
+    // Both transitions use the same destination image behind different edges.
     textures
         .allocate_texture_with_data(CITY_TEXTURE_ID, (1, 1), TextureMipmaps::None, &green)
         .unwrap();
@@ -910,27 +931,6 @@ fn assert_effect_texture_updates(scene: &mut Scene, pixels: &mut Vec<u8>) {
         tile_pixel(pixels, 124, 27, 42)
     );
     assert_eq!(tile_pixel(pixels, 126, 27, 42), fluted);
-
-    // A patch in the aperture changes every heart, including the cached result.
-    textures
-        .load_data_into_texture(
-            HEART_APERTURE_ID,
-            (11, 8),
-            TexturePixels::rgba8_srgb(&green.repeat(9), (3, 3), AlphaMode::Opaque),
-        )
-        .unwrap();
-    render_bgra(scene, pixels).unwrap();
-    assert_eq!(tile_pixel(pixels, 128, 20, 32), green);
-    assert_eq!(tile_pixel(pixels, 128, 65, 62), green);
-    assert_eq!(tile_pixel(pixels, 129, 20, 32), star);
-
-    textures.remove_texture(HEART_APERTURE_ID);
-    render_bgra(scene, pixels).unwrap();
-    assert_eq!(
-        tile_pixel(pixels, 128, 20, 32),
-        tile_pixel(pixels, 127, 20, 32)
-    );
-    assert_eq!(tile_pixel(pixels, 129, 20, 32), star);
 }
 
 #[test]

@@ -2,6 +2,7 @@ use super::effects::EffectAttachmentKind;
 use super::types::DrawTreeNode;
 use ahash::{HashMap, HashSet};
 use smallvec::SmallVec;
+use std::collections::hash_map::Entry;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum TextureUpdateTarget {
@@ -32,6 +33,7 @@ fn paint_texture_ids(node: &DrawTreeNode) -> SmallVec<[u64; 2]> {
 #[derive(Default)]
 pub(super) struct TextureIndex {
     uses_by_texture: HashMap<u64, HashSet<TextureUpdateTarget>>,
+    usage_set_pool: Vec<HashSet<TextureUpdateTarget>>,
     // Effect attachments already own their ordered texture IDs. A SmallVec since having a fixed
     // array of Option<u64> seems a bit of a hassle
     paint_textures_by_shape: HashMap<usize, SmallVec<[u64; 2]>>,
@@ -43,6 +45,8 @@ impl TextureIndex {
             uses.shrink_to_fit();
         }
         self.uses_by_texture.shrink_to_fit();
+        self.usage_set_pool.clear();
+        self.usage_set_pool.shrink_to_fit();
         self.paint_textures_by_shape.shrink_to_fit();
     }
 
@@ -57,17 +61,18 @@ impl TextureIndex {
         for &texture_id in texture_ids {
             self.uses_by_texture
                 .entry(texture_id)
-                .or_default()
+                .or_insert_with(|| self.usage_set_pool.pop().unwrap_or_default())
                 .insert(usage);
         }
     }
 
     fn remove(&mut self, usage: TextureUpdateTarget, texture_ids: &[u64]) {
         for &texture_id in texture_ids {
-            if let Some(uses) = self.uses_by_texture.get_mut(&texture_id) {
+            if let Entry::Occupied(mut entry) = self.uses_by_texture.entry(texture_id) {
+                let uses = entry.get_mut();
                 uses.remove(&usage);
                 if uses.is_empty() {
-                    self.uses_by_texture.remove(&texture_id);
+                    self.usage_set_pool.push(entry.remove());
                 }
             }
         }
