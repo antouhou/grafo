@@ -33,7 +33,6 @@ fn paint_texture_ids(node: &DrawTreeNode) -> SmallVec<[u64; 2]> {
 #[derive(Default)]
 pub(super) struct TextureIndex {
     uses_by_texture: HashMap<u64, HashSet<TextureUpdateTarget>>,
-    usage_set_pool: Vec<HashSet<TextureUpdateTarget>>,
     // Effect attachments already own their ordered texture IDs. A SmallVec since having a fixed
     // array of Option<u64> seems a bit of a hassle
     paint_textures_by_shape: HashMap<usize, SmallVec<[u64; 2]>>,
@@ -45,8 +44,6 @@ impl TextureIndex {
             uses.shrink_to_fit();
         }
         self.uses_by_texture.shrink_to_fit();
-        self.usage_set_pool.clear();
-        self.usage_set_pool.shrink_to_fit();
         self.paint_textures_by_shape.shrink_to_fit();
     }
 
@@ -61,7 +58,7 @@ impl TextureIndex {
         for &texture_id in texture_ids {
             self.uses_by_texture
                 .entry(texture_id)
-                .or_insert_with(|| self.usage_set_pool.pop().unwrap_or_default())
+                .or_default()
                 .insert(usage);
         }
     }
@@ -72,7 +69,7 @@ impl TextureIndex {
                 let uses = entry.get_mut();
                 uses.remove(&usage);
                 if uses.is_empty() {
-                    self.usage_set_pool.push(entry.remove());
+                    entry.remove();
                 }
             }
         }
@@ -108,8 +105,20 @@ impl TextureIndex {
             return;
         }
         let usage = TextureUpdateTarget::EffectOutput { node_id, kind };
-        self.remove(usage, previous);
+        // Defer empty-set removal so reordered IDs reuse their own allocations.
+        for texture_id in previous {
+            if let Some(uses) = self.uses_by_texture.get_mut(texture_id) {
+                uses.remove(&usage);
+            }
+        }
         self.insert(usage, current);
+        for &texture_id in previous {
+            if let Entry::Occupied(entry) = self.uses_by_texture.entry(texture_id) {
+                if entry.get().is_empty() {
+                    entry.remove();
+                }
+            }
+        }
     }
 
     pub(super) fn remove_effect(

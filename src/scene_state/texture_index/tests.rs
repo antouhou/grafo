@@ -122,6 +122,31 @@ fn paint_and_each_effect_track_shared_inputs_independently() {
 }
 
 #[test]
+fn rebuilding_a_scene_keeps_texture_user_capacity_stable() {
+    let mut scene = scene();
+    let mut initial_capacity = None;
+    for _ in 0..=16 {
+        let root = shape(&mut scene, ShapeDrawOptions::new().background_texture_id(0));
+        let root = scene.insert_node(root, None, 4096);
+        // Reverse sibling removal releases the shared texture before the single-user textures.
+        for texture_id in (1..=16).chain([0; 16]) {
+            let child = shape(
+                &mut scene,
+                ShapeDrawOptions::new().background_texture_id(texture_id),
+            );
+            scene.insert_node(child, Some(root), 4096);
+        }
+
+        let users = &scene.texture_index.uses_by_texture;
+        assert_eq!(users[&0].len(), 17);
+        let capacity = users.values().map(HashSet::capacity).sum::<usize>();
+        assert_eq!(capacity, *initial_capacity.get_or_insert(capacity));
+        scene.remove_subtrees_with([root], |_, _, _, _| {});
+        assert!(scene.texture_index.uses_by_texture.is_empty());
+    }
+}
+
+#[test]
 fn reordering_effect_inputs_reuses_texture_user_sets() {
     let mut index = TextureIndex::default();
     let kind = EffectAttachmentKind::Content;
@@ -139,6 +164,12 @@ fn reordering_effect_inputs_reuses_texture_user_sets() {
         assert!(users.contains(&TextureUpdateTarget::EffectOutput { node_id: 0, kind }));
         assert!(users.capacity() >= 8);
     }
+
+    index.replace_effect(0, kind, &[12, 11], &[11, 13, 11]);
+    assert!(!index.uses_by_texture.contains_key(&12));
+    assert_eq!(index.uses(11).count(), 1);
+    assert!(index.uses_by_texture[&11].capacity() >= 8);
+    assert_eq!(index.uses(13).count(), 1);
 }
 
 #[test]
