@@ -7,6 +7,7 @@ use crate::core::effect::{
 };
 use crate::core::{geometry, Viewport};
 use crate::render_backend::MaskEffectCacheKey;
+use argument_storage::EffectArgumentHandle;
 pub(super) use attachments::release_effect_arguments;
 pub(crate) use attachments::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig, EffectInstance,
@@ -15,14 +16,12 @@ pub(crate) use attachments::{
 pub(crate) use backdrops::validate_backdrop_config;
 pub(crate) use backdrops::BackdropEffectInstance;
 pub(super) use group_index::GroupEffectIndex;
-use parameters::EffectArgumentHandle;
-pub(crate) use parameters::EffectTextureIdsStorage;
 
+pub(crate) mod argument_storage;
 mod attachments;
 mod backdrops;
 mod group_index;
 mod groups;
-pub(crate) mod parameters;
 
 /// A cached shape mask effect attachment. GPU parameter resources are created only on cache misses.
 #[derive(Clone, Copy)]

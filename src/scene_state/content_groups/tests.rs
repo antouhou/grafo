@@ -5,10 +5,10 @@ use crate::core::{
     ContentEffectConfig, PhysicalRect, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
     UnsignedPhysicalRect, Viewport,
 };
-use crate::scene_state::effects::parameters::EffectParameterStorage;
-use crate::scene_state::effects::{
-    ContentEffectInstance, EffectTextureIdsStorage, ShapeMaskEffectInstance,
+use crate::scene_state::effects::argument_storage::{
+    EffectParameterStorage, EffectTextureIdsStorage,
 };
+use crate::scene_state::effects::{ContentEffectInstance, ShapeMaskEffectInstance};
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
 
 fn shape_node(bounds: [(f32, f32); 2]) -> DrawTreeNode {

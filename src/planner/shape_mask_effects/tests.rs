@@ -9,8 +9,10 @@ use crate::core::Viewport;
 use crate::planner::commands::TraversalCommands;
 use crate::planner::tests::RecordedCommands;
 use crate::planner::TextureIdAllocator;
-use crate::scene_state::effects::parameters::EffectParameterStorage;
-use crate::scene_state::effects::{EffectTextureIdsStorage, ShapeMaskEffectInstance};
+use crate::scene_state::effects::argument_storage::{
+    EffectParameterStorage, EffectTextureIdsStorage,
+};
+use crate::scene_state::effects::ShapeMaskEffectInstance;
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::DrawTreeNode;
 use crate::{Shape, ShapeDrawOptions, Size};

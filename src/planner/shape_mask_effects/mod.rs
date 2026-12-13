@@ -9,8 +9,10 @@ use crate::planner::commands::TraversalCommands;
 use crate::planner::content_effects::content_intersects_damage;
 use crate::planner::TextureIdAllocator;
 use crate::scene_state::content_groups::ContentGroup;
-use crate::scene_state::effects::parameters::EffectParameterStorage;
-use crate::scene_state::effects::{EffectTextureIdsStorage, ShapeMaskEffectInstance};
+use crate::scene_state::effects::argument_storage::{
+    EffectParameterStorage, EffectTextureIdsStorage,
+};
+use crate::scene_state::effects::ShapeMaskEffectInstance;
 use crate::scene_state::types::DrawTreeNode;
 use ahash::HashMap;
 use easy_tree::Tree;

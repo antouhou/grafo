@@ -9,10 +9,10 @@ use ahash::{HashMap, HashMapExt, HashSet, RandomState};
 use content_groups::ContentGroup;
 use easy_tree::Tree;
 use effect_damage::{EffectDamage, EffectDamageKind};
-use effects::parameters::EffectParameterStorage;
+use effects::argument_storage::{EffectParameterStorage, EffectTextureIdsStorage};
 use effects::{
     resolve_backdrop_effect, BackdropEffectInstance, EffectAttachmentKind, EffectAttachments,
-    EffectTextureIdsStorage, GroupEffectIndex, ShapeMaskEffectInstance,
+    GroupEffectIndex, ShapeMaskEffectInstance,
 };
 pub use errors::SceneError;
 use std::sync::{Arc, RwLock};

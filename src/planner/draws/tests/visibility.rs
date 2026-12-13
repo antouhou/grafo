@@ -9,8 +9,10 @@ use crate::core::gradient::types::{
 use crate::core::shape::ShapeResources;
 use crate::planner::draws::{shape_material, should_skip_visible_draw};
 use crate::scene_state::content_groups::ContentGroup;
-use crate::scene_state::effects::parameters::EffectParameterStorage;
-use crate::scene_state::effects::{ContentEffectInstance, EffectTextureIdsStorage};
+use crate::scene_state::effects::argument_storage::{
+    EffectParameterStorage, EffectTextureIdsStorage,
+};
+use crate::scene_state::effects::ContentEffectInstance;
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::DrawTreeNode;
 use crate::{CachedShapeHandle, Color, Shape, ShapeDrawOptions, Viewport};

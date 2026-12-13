@@ -1,4 +1,6 @@
-use super::parameters::{EffectArgumentHandle, EffectParameterStorage, EffectTextureIdsStorage};
+use super::argument_storage::{
+    EffectArgumentHandle, EffectParameterStorage, EffectTextureIdsStorage,
+};
 use super::{
     validate_backdrop_config, validate_shape_mask_effect_config, BackdropEffectInstance,
     ShapeMaskEffectInstance,
