@@ -35,7 +35,7 @@ pub(crate) struct ShapeMaskEffectInstance {
 }
 
 impl ShapeMaskEffectInstance {
-    pub(super) fn texture_cache_key(&self) -> Option<MaskEffectCacheKey> {
+    pub(crate) fn texture_cache_key(&self) -> Option<MaskEffectCacheKey> {
         let range = self.textures.range;
         (range.start != range.end).then_some(MaskEffectCacheKey {
             effect_id: self.effect_id,

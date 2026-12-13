@@ -4,9 +4,9 @@ use ahash::{HashMap, HashSet};
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) enum TextureUse {
-    Paint(usize),
-    Effect {
+pub(crate) enum TextureUpdateTarget {
+    ShapePaint(usize),
+    EffectOutput {
         node_id: usize,
         kind: EffectAttachmentKind,
     },
@@ -31,7 +31,7 @@ fn paint_texture_ids(node: &DrawTreeNode) -> SmallVec<[u64; 2]> {
 
 #[derive(Default)]
 pub(super) struct TextureIndex {
-    uses_by_texture: HashMap<u64, HashSet<TextureUse>>,
+    uses_by_texture: HashMap<u64, HashSet<TextureUpdateTarget>>,
     // Effect attachments already own their ordered texture IDs. A SmallVec since having a fixed
     // array of Option<u64> seems a bit of a hassle
     paint_textures_by_shape: HashMap<usize, SmallVec<[u64; 2]>>,
@@ -46,14 +46,14 @@ impl TextureIndex {
         self.paint_textures_by_shape.shrink_to_fit();
     }
 
-    pub(super) fn uses(&self, texture_id: u64) -> impl Iterator<Item = TextureUse> + '_ {
+    pub(super) fn uses(&self, texture_id: u64) -> impl Iterator<Item = TextureUpdateTarget> + '_ {
         self.uses_by_texture
             .get(&texture_id)
             .into_iter()
             .flat_map(|uses| uses.iter().copied())
     }
 
-    fn insert(&mut self, usage: TextureUse, texture_ids: &[u64]) {
+    fn insert(&mut self, usage: TextureUpdateTarget, texture_ids: &[u64]) {
         for &texture_id in texture_ids {
             self.uses_by_texture
                 .entry(texture_id)
@@ -62,7 +62,7 @@ impl TextureIndex {
         }
     }
 
-    fn remove(&mut self, usage: TextureUse, texture_ids: &[u64]) {
+    fn remove(&mut self, usage: TextureUpdateTarget, texture_ids: &[u64]) {
         for &texture_id in texture_ids {
             if let Some(uses) = self.uses_by_texture.get_mut(&texture_id) {
                 uses.remove(&usage);
@@ -82,13 +82,13 @@ impl TextureIndex {
         if texture_ids.is_empty() {
             return;
         }
-        self.insert(TextureUse::Paint(shape_id), &texture_ids);
+        self.insert(TextureUpdateTarget::ShapePaint(shape_id), &texture_ids);
         self.paint_textures_by_shape.insert(shape_id, texture_ids);
     }
 
     pub(super) fn remove_paint(&mut self, shape_id: usize) {
         if let Some(texture_ids) = self.paint_textures_by_shape.remove(&shape_id) {
-            self.remove(TextureUse::Paint(shape_id), &texture_ids);
+            self.remove(TextureUpdateTarget::ShapePaint(shape_id), &texture_ids);
         }
     }
 
@@ -102,7 +102,7 @@ impl TextureIndex {
         if previous == current {
             return;
         }
-        let usage = TextureUse::Effect { node_id, kind };
+        let usage = TextureUpdateTarget::EffectOutput { node_id, kind };
         self.remove(usage, previous);
         self.insert(usage, current);
     }
@@ -113,7 +113,10 @@ impl TextureIndex {
         kind: EffectAttachmentKind,
         texture_ids: &[u64],
     ) {
-        self.remove(TextureUse::Effect { node_id, kind }, texture_ids);
+        self.remove(
+            TextureUpdateTarget::EffectOutput { node_id, kind },
+            texture_ids,
+        );
     }
 }
 

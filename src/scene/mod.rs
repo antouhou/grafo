@@ -10,13 +10,14 @@ use crate::core::{
 };
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
-use crate::render_backend::{RenderBackend, RenderContext};
+use crate::render_backend::{MaskEffectCacheKey, RenderBackend, RenderContext};
 use crate::scene_state::effects::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig,
 };
 use crate::scene_state::paint::GroupFill;
 use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
-use crate::scene_state::{SceneError, SceneState, SceneStateContext};
+use crate::scene_state::{SceneError, SceneState, SceneStateContext, TextureUpdateTarget};
+use ahash::HashSet;
 use damage::{mark_dirty, mark_physical_dirty, mark_shape_mask_effect_dirty, PendingDamage};
 use draw_commands::{DrawCommand, NodeTarget};
 use groups::GroupEffectScratch;
@@ -85,6 +86,8 @@ pub struct Scene<B: RenderBackend> {
     group_effect_scratch: GroupEffectScratch,
     dirty_bounds: Option<UnsignedPhysicalRect>,
     pending_damage: PendingDamage,
+    updated_texture_targets: HashSet<TextureUpdateTarget>,
+    invalidated_mask_results: Vec<MaskEffectCacheKey>,
     #[cfg(feature = "render_metrics")]
     render_loop_metrics_tracker: RenderLoopMetricsTracker,
 }
@@ -101,6 +104,8 @@ impl<B: RenderBackend> Scene<B> {
             text_scratch: TextScratch::default(),
             group_effect_scratch: GroupEffectScratch::default(),
             pending_damage: PendingDamage::default(),
+            updated_texture_targets: HashSet::default(),
+            invalidated_mask_results: Vec::new(),
             dirty_bounds: Some(UnsignedPhysicalRect::from_size(
                 viewport.physical_size.into(),
             )),
@@ -441,6 +446,10 @@ impl<B: RenderBackend> Scene<B> {
         self.text_scratch.clear_caches();
         self.group_effect_scratch.clear_caches();
         self.pending_damage.clear_caches();
+        self.updated_texture_targets.clear();
+        self.updated_texture_targets.shrink_to_fit();
+        self.invalidated_mask_results.clear();
+        self.invalidated_mask_results.shrink_to_fit();
         self.backend.clear_caches();
         #[cfg(feature = "render_metrics")]
         self.render_loop_metrics_tracker
@@ -704,6 +713,54 @@ impl<B: RenderBackend> Scene<B> {
         self.backend.is_dirty_region_overlay_enabled()
     }
 
+    fn process_texture_updates(&mut self) {
+        let viewport = self.state.viewport();
+        let dirty_bounds = &mut self.dirty_bounds;
+        let mask_keys = &mut self.invalidated_mask_results;
+        self.state.drain_texture_updates();
+        self.updated_texture_targets.clear();
+        mask_keys.clear();
+        for target in self.state.texture_update_targets() {
+            if !self.updated_texture_targets.insert(target) {
+                continue;
+            }
+            match target {
+                TextureUpdateTarget::ShapePaint(shape_id) => {
+                    let DrawTreeNode::CachedShape(shape) =
+                        self.state.draw_tree.get_unchecked(shape_id)
+                    else {
+                        unreachable!("paint textures belong to shape nodes");
+                    };
+                    self.backend
+                        .refresh_uv(ShapeDrawId(shape_id), &shape.instance);
+                    mark_dirty(dirty_bounds, shape.logical_screen_bounds, viewport);
+                }
+                TextureUpdateTarget::EffectOutput { node_id, kind } => match kind {
+                    EffectAttachmentKind::Content => {
+                        mark_physical_dirty(dirty_bounds, self.state.content_group_output(node_id));
+                    }
+                    EffectAttachmentKind::Backdrop => {
+                        mark_physical_dirty(
+                            dirty_bounds,
+                            self.state.backdrop_effect_output(node_id),
+                        );
+                    }
+                    EffectAttachmentKind::ShapeMask => {
+                        let mask = &self.state.shape_mask_effects[&node_id];
+                        mask_keys.extend(mask.texture_cache_key());
+                        mark_shape_mask_effect_dirty(dirty_bounds, mask.bounds, viewport);
+                    }
+                },
+            }
+        }
+        self.state.drain_unused_mask_keys_into(mask_keys);
+        if !mask_keys.is_empty() {
+            mask_keys.sort_unstable();
+            mask_keys.dedup();
+            self.backend.invalidate_mask_results(mask_keys);
+        }
+    }
+
     /// Renders the scene to `target`, resizing it to match the target's physical size.
     ///
     /// Pixmap pixels are ready on success and unchanged on error. Surface rendering
@@ -741,20 +798,7 @@ impl<B: RenderBackend> Scene<B> {
                 viewport,
             );
         });
-        self.state.drain_texture_updates();
-        let invalidated_mask_results = self.state.collect_mask_invalidations();
-        if !invalidated_mask_results.is_empty() {
-            self.backend
-                .invalidate_mask_results(invalidated_mask_results);
-        }
-        for (id, shape) in self.state.shapes_with_updated_paint_textures() {
-            self.backend.refresh_uv(ShapeDrawId(id), &shape.instance);
-            mark_dirty(
-                &mut self.dirty_bounds,
-                shape.logical_screen_bounds,
-                viewport,
-            );
-        }
+        self.process_texture_updates();
         self.dirty_bounds = self.state.expand_effect_damage(self.dirty_bounds);
         self.state.finish_preparation();
         // The command planning should be the last step: it needs expanded damage region to plan

@@ -215,24 +215,22 @@ impl SceneState {
         self.set_shape_effect_source(node_id, kind, None);
     }
 
-    /// Consumes pending detachments. Evict a binding after its last user leaves
-    /// because subsequent texture updates can only reach live attachments.
-    pub(crate) fn collect_mask_invalidations(&mut self) -> &[MaskEffectCacheKey] {
-        let keys = &mut self.invalidated_mask_results;
-        if !self.detached_mask_effects.is_empty() {
-            for effect in self.shape_mask_effects.values() {
-                if let Some(key) = effect.texture_cache_key() {
-                    self.detached_mask_effects.remove(&key);
-                    if self.detached_mask_effects.is_empty() {
-                        break;
-                    }
-                }
-            }
-            keys.extend(self.detached_mask_effects.drain());
+    /// A detached binding can still be shared by another mask.
+    pub(crate) fn drain_unused_mask_keys_into(&mut self, output: &mut Vec<MaskEffectCacheKey>) {
+        if self.detached_mask_effects.is_empty() {
+            return;
         }
-        keys.sort_unstable();
-        keys.dedup();
-        keys
+        for key in self
+            .shape_mask_effects
+            .values()
+            .filter_map(ShapeMaskEffectInstance::texture_cache_key)
+        {
+            self.detached_mask_effects.remove(&key);
+            if self.detached_mask_effects.is_empty() {
+                return;
+            }
+        }
+        output.extend(self.detached_mask_effects.drain());
     }
 
     pub(crate) fn node_effects(&self, node_id: usize) -> EffectAttachments {

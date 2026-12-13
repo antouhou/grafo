@@ -17,8 +17,9 @@ use effects::{
 pub use errors::SceneError;
 use std::sync::{Arc, RwLock};
 use text::GlyphUsage;
-use texture_index::{TextureIndex, TextureUse};
-use types::{CachedShapeDrawData, ClipRectDrawData, DrawTreeNode};
+use texture_index::TextureIndex;
+pub(crate) use texture_index::TextureUpdateTarget;
+use types::{ClipRectDrawData, DrawTreeNode};
 
 pub(crate) mod content_groups;
 mod effect_damage;
@@ -69,7 +70,6 @@ pub(crate) struct SceneState {
     texture_index: TextureIndex,
     texture_updates: TextureUpdateSubscription,
     updated_texture_ids: Vec<u64>,
-    updated_texture_uses: HashSet<TextureUse>,
     context: SceneStateContext,
     viewport: Viewport,
     shape_resources: ShapeResources,
@@ -80,7 +80,6 @@ pub(crate) struct SceneState {
     effect_damage: EffectDamage,
     pub(crate) shape_mask_effects: HashMap<usize, ShapeMaskEffectInstance>,
     detached_mask_effects: HashSet<MaskEffectCacheKey>,
-    invalidated_mask_results: Vec<MaskEffectCacheKey>,
     text_glyphs: HashSet<usize>,
     group_effect_source_scratch: Vec<usize>,
     group_effect_index: GroupEffectIndex,
@@ -94,7 +93,6 @@ impl SceneState {
         Self {
             texture_updates: context.texture_updates.subscribe(),
             updated_texture_ids: Vec::new(),
-            updated_texture_uses: HashSet::default(),
             context,
             viewport,
             draw_tree: Tree::new(),
@@ -107,7 +105,6 @@ impl SceneState {
             effect_damage: EffectDamage::default(),
             shape_mask_effects: HashMap::new(),
             detached_mask_effects: HashSet::default(),
-            invalidated_mask_results: Vec::new(),
             text_glyphs: HashSet::default(),
             group_effect_source_scratch: Vec::new(),
             group_effect_index: GroupEffectIndex::default(),
@@ -132,16 +129,12 @@ impl SceneState {
         self.texture_updates.clear_caches();
         self.updated_texture_ids.clear();
         self.updated_texture_ids.shrink_to_fit();
-        self.updated_texture_uses.clear();
-        self.updated_texture_uses.shrink_to_fit();
         self.content_groups.shrink_to_fit();
         self.backdrop_effects.shrink_to_fit();
         self.effect_damage.clear_caches();
         self.shape_mask_effects.shrink_to_fit();
         self.detached_mask_effects.clear();
         self.detached_mask_effects.shrink_to_fit();
-        self.invalidated_mask_results.clear();
-        self.invalidated_mask_results.shrink_to_fit();
         self.text_glyphs.shrink_to_fit();
         self.group_effect_source_scratch.clear();
         self.group_effect_source_scratch.shrink_to_fit();
@@ -468,38 +461,17 @@ impl SceneState {
     pub(crate) fn drain_texture_updates(&mut self) {
         self.texture_updates
             .drain_into(&mut self.updated_texture_ids);
-        self.updated_texture_uses.clear();
-        self.invalidated_mask_results.clear();
-        for &texture_id in &self.updated_texture_ids {
-            for usage in self.texture_index.uses(texture_id) {
-                if !self.updated_texture_uses.insert(usage) {
-                    continue;
-                }
-                if let TextureUse::Effect {
-                    node_id,
-                    kind: EffectAttachmentKind::ShapeMask,
-                } = usage
-                {
-                    self.invalidated_mask_results
-                        .extend(self.shape_mask_effects[&node_id].texture_cache_key());
-                }
-            }
-        }
     }
 
-    /// Yields each painted shape affected by the last drained batch once.
-    pub(crate) fn shapes_with_updated_paint_textures(
-        &self,
-    ) -> impl Iterator<Item = (usize, &CachedShapeDrawData)> {
-        self.updated_texture_uses.iter().filter_map(|&usage| {
-            let TextureUse::Paint(shape_id) = usage else {
-                return None;
-            };
-            let DrawTreeNode::CachedShape(shape) = self.draw_tree.get_unchecked(shape_id) else {
-                unreachable!("texture index contains only shape nodes");
-            };
-            Some((shape_id, shape))
-        })
+    pub(crate) fn texture_update_targets(&self) -> impl Iterator<Item = TextureUpdateTarget> + '_ {
+        self.updated_texture_ids
+            .iter()
+            .flat_map(|&texture_id| self.texture_index.uses(texture_id))
+    }
+
+    pub(crate) fn backdrop_effect_output(&self, node_id: usize) -> Option<UnsignedPhysicalRect> {
+        self.effect_damage
+            .output_region(EffectDamageKind::Backdrop, node_id)
     }
 
     pub(crate) fn expand_effect_damage(
