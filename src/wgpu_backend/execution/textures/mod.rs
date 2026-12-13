@@ -169,6 +169,8 @@ impl IntermediateTextureResources {
         output: IntermediateTextureId,
         texture: IntermediateTextureId,
     ) {
+        self.pool
+            .retain_bucket_for(&self.sampled_textures[&texture].texture);
         self.reserve_planned(output);
         let IntermediateTextureId::Planned(index) = output else {
             unreachable!()
@@ -220,7 +222,8 @@ impl IntermediateTextureResources {
             .retain(|cache_key, texture_id| {
                 if matches(&cache_key.effect_key) {
                     if let Some(texture) = self.sampled_textures.remove(texture_id) {
-                        self.work_textures.push(texture.texture);
+                        // Invalidation runs between submissions, before encoding the redraw.
+                        self.pool.release(texture.texture);
                     }
                     return false;
                 }

@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
+use std::mem;
 
 struct TextureEntry<T> {
     texture_id: u64,
@@ -29,12 +30,14 @@ impl<T> Ord for TextureEntry<T> {
 /// Reuse textures in creation order, independent of their return order.
 pub(super) struct TextureBucket<T> {
     available: BinaryHeap<TextureEntry<T>>,
+    pub(super) retain_when_empty: bool,
 }
 
 impl<T> Default for TextureBucket<T> {
     fn default() -> Self {
         Self {
             available: BinaryHeap::new(),
+            retain_when_empty: false,
         }
     }
 }
@@ -51,8 +54,9 @@ impl<T> TextureBucket<T> {
         });
     }
 
-    pub(super) fn is_empty(&self) -> bool {
-        self.available.is_empty()
+    /// Returns whether to keep this bucket and resets the one-frame retention flag.
+    pub(super) fn finish_frame(&mut self) -> bool {
+        mem::take(&mut self.retain_when_empty) || !self.available.is_empty()
     }
 
     pub(super) fn discard_unused(&mut self) {

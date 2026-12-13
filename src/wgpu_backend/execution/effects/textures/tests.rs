@@ -1,4 +1,11 @@
 use super::bucket::TextureBucket;
+use super::OffscreenTexturePool;
+
+impl OffscreenTexturePool {
+    pub(in crate::wgpu_backend::execution) fn bucket_count(&self) -> usize {
+        self.available.len()
+    }
+}
 
 #[test]
 fn working_set_larger_than_eight_keeps_its_resources_and_acquisition_order() {

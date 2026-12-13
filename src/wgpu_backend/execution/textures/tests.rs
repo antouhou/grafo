@@ -109,7 +109,7 @@ fn texture_updates_evict_only_dependent_results_across_frames() {
     resources.invalidate_mask_results(&[previous.effect_key]);
     assert!(!resources.sampled_textures.contains_key(&previous_output));
     assert!(!resources.sampled_textures.contains_key(&current_output));
-    assert_eq!(resources.work_textures.len(), 2);
+    assert!(resources.work_textures.is_empty());
     assert_eq!(resources.shape_mask_effect_results.get(&previous), None);
     assert_eq!(resources.shape_mask_effect_results.get(&current), None);
     assert_eq!(
@@ -124,4 +124,48 @@ fn texture_updates_evict_only_dependent_results_across_frames() {
         resources.shape_mask_effect_results.get(&other_effect),
         Some(other_effect_output)
     );
+}
+
+fn finish_mask_frame(resources: &mut IntermediateTextureResources, output: IntermediateTextureId) {
+    resources.insert_cached_output(IntermediateTextureId::Planned(0), output);
+    resources.finish_plan();
+    assert_eq!(resources.collect_unused_shape_mask_effects(), (0, 0));
+    resources.recycle_submitted();
+}
+
+#[test]
+fn mask_redraws_reuse_the_output_and_its_bucket_across_cache_hits() {
+    let (device, _) = Device::noop(&DeviceDescriptor::default());
+    let mut resources = IntermediateTextureResources::new();
+    let key = cache_key(tessellation(), 1);
+    let format = key.mask_key.texture_format;
+    let output = cache_result(&mut resources, &device, &key);
+    let spare = resources
+        .pool
+        .acquire_color_only(&device, 24, 24, format, 1);
+    let spare_id = spare.texture_id;
+    resources.work_textures.push(spare);
+    finish_mask_frame(&mut resources, output);
+
+    for _ in 0..2 {
+        resources.invalidate_mask_results(&[key.effect_key]);
+        let redrawn = cache_result(&mut resources, &device, &key);
+        assert_eq!(redrawn, output);
+        let spare = resources
+            .pool
+            .acquire_color_only(&device, 24, 24, format, 1);
+        assert_eq!(spare.texture_id, spare_id);
+        finish_mask_frame(&mut resources, redrawn);
+        assert_eq!(resources.pool.bucket_count(), 1);
+
+        let cached = resources.shape_mask_effect_results.get(&key).unwrap();
+        assert_eq!(cached, output);
+        resources.work_textures.push(spare);
+        finish_mask_frame(&mut resources, cached);
+        assert_eq!(resources.pool.bucket_count(), 2);
+    }
+
+    resources.invalidate_mask_results(&[key.effect_key]);
+    resources.recycle_submitted();
+    assert_eq!(resources.pool.bucket_count(), 0);
 }
