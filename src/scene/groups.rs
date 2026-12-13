@@ -37,9 +37,10 @@ impl<B: RenderBackend> Scene<B> {
     ) -> Result<(), DrawCommandError<B::Error>> {
         for &attachment in effects.iter() {
             self.backend
-                .validate_effect_params(
+                .validate_effect_arguments(
                     attachment.instance.effect_id,
                     self.effect_parameters(&attachment),
+                    self.effect_texture_ids(&attachment),
                 )
                 .map_err(DrawCommandError::Backend)?;
             let kind = attachment.config.kind();
@@ -156,7 +157,7 @@ impl<B: RenderBackend> Scene<B> {
         config: EffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         self.backend
-            .validate_effect_params(effect_id, params)
+            .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
         config.validate()?;
         let mut scratch = mem::take(&mut self.group_effect_scratch);

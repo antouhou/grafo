@@ -1,12 +1,17 @@
 use super::EffectPassTextures;
 use crate::core::EffectInputSource;
+use crate::render_backend::texture_manager::{
+    TextureManager, TextureMipmaps, TextureUpdatePublisher,
+};
 use crate::wgpu_backend::execution::effects::OffscreenTexturePool;
+use crate::wgpu_backend::texture_manager::WgpuTextureManager;
+use std::sync::{atomic::AtomicBool, Arc};
 use wgpu::{
     BackendOptions, Backends, Device, DeviceDescriptor, Instance, InstanceDescriptor,
-    NoopBackendOptions, RequestAdapterOptions, TextureFormat,
+    NoopBackendOptions, Queue, RequestAdapterOptions, TextureFormat,
 };
 
-fn device() -> Device {
+fn device_and_queue() -> (Device, Queue) {
     let instance = Instance::new(InstanceDescriptor {
         backends: Backends::NOOP,
         backend_options: BackendOptions {
@@ -17,18 +22,38 @@ fn device() -> Device {
     });
     let adapter =
         pollster::block_on(instance.request_adapter(&RequestAdapterOptions::default())).unwrap();
-    pollster::block_on(adapter.request_device(&DeviceDescriptor::default()))
-        .unwrap()
-        .0
+    pollster::block_on(adapter.request_device(&DeviceDescriptor::default())).unwrap()
 }
 
 #[test]
 fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation() {
-    let device = device();
+    let (device, queue) = device_and_queue();
+    let manager = WgpuTextureManager::new(
+        Arc::new(device.clone()),
+        Arc::new(queue),
+        TextureUpdatePublisher::default(),
+        Arc::new(AtomicBool::new(false)),
+    );
+    manager
+        .allocate_texture(42, (8, 2), TextureMipmaps::None)
+        .unwrap();
+    let managed = manager.texture(42).unwrap();
     let mut pool = OffscreenTexturePool::new();
     let original = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 4);
     let mut textures = EffectPassTextures::default();
-    textures.begin(5);
+    textures.begin(5, &manager, &[99, 42]);
+    let (transparent, _) = manager.transparent_texture_and_sampler();
+    assert_eq!(
+        textures.input(EffectInputSource::Texture(0), &original),
+        (&transparent.texture, &transparent.view)
+    );
+    let (texture, view) = textures.input(EffectInputSource::Texture(1), &original);
+    assert_eq!(texture, &managed);
+    assert_eq!((texture.width(), texture.height()), (8, 2));
+    let managed_view = view.clone();
+    manager
+        .allocate_texture(42, (2, 1), TextureMipmaps::None)
+        .unwrap();
     let first = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
     let first_texture = first.color_texture.clone();
     let first_view = first.color_view.clone();
@@ -58,6 +83,10 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
         textures.input(EffectInputSource::PassOutput(1), &original),
         (&second_texture, &second_view)
     );
+    assert_eq!(
+        textures.input(EffectInputSource::Texture(1), &original),
+        (&managed, &managed_view)
+    );
     textures.store(3, output);
     textures.release(&[0, 1]);
     let output = textures.take_reusable().unwrap();
@@ -65,13 +94,17 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
     textures.store(4, output);
     textures.release(&[3]);
     let result = textures.finish();
+    assert!(textures.texture_inputs.is_empty());
     assert_eq!(textures.retained.len(), 2);
     assert!(textures
         .retained
         .iter()
         .all(|texture| texture.texture_id != result.texture_id));
 
-    textures.begin(1);
+    textures.begin(1, &manager, &[42]);
+    let (texture, view) = textures.input(EffectInputSource::Texture(0), &original);
+    assert_eq!(texture, &manager.texture(42).unwrap());
+    assert_ne!(view, &managed_view);
     assert!(textures.take_reusable().is_none());
     let next_output = pool.acquire_color_only(&device, 8, 8, TextureFormat::Rgba8Unorm, 1);
     textures.store(0, next_output);

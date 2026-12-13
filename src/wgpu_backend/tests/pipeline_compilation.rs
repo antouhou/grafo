@@ -372,7 +372,7 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
                             },
                             EffectInput {
                                 name: "tint",
-                                source: EffectInputSource::PassOutput(0),
+                                source: EffectInputSource::Texture(0),
                             },
                             EffectInput {
                                 name: "combined",

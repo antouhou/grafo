@@ -189,6 +189,7 @@ struct TestBackend {
     invalidated_mask_results: Vec<MaskEffectCacheKey>,
     should_fail: bool,
     registration_failure: Option<usize>,
+    expected_texture_count: Option<usize>,
     size: Option<(u32, u32)>,
     texture_upload_during_render: Option<u64>,
 }
@@ -258,8 +259,17 @@ impl RenderBackend for TestBackend {
         Ok(true)
     }
 
-    fn validate_effect_params(&self, _: u64, params: &[u8]) -> Result<(), TestBackendError> {
-        if params.len() == 4 {
+    fn validate_effect_arguments(
+        &self,
+        _: u64,
+        params: &[u8],
+        texture_ids: &[u64],
+    ) -> Result<(), TestBackendError> {
+        if params.len() == 4
+            && self
+                .expected_texture_count
+                .is_none_or(|count| texture_ids.len() == count)
+        {
             Ok(())
         } else {
             Err(TestBackendError)

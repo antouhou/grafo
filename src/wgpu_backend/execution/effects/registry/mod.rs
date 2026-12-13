@@ -101,15 +101,23 @@ impl EffectRegistry {
         self.loaded[&effect_id].passes.len()
     }
 
-    pub(crate) fn validate_params(
+    pub(crate) fn validate_arguments(
         &self,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
     ) -> Result<(), EffectResourceError> {
         let effect = self
             .loaded
             .get(&effect_id)
             .ok_or(EffectResourceError::EffectNotLoaded(effect_id))?;
+        if texture_ids.len() != effect.texture_input_count {
+            return Err(EffectResourceError::InvalidTextureInputCount {
+                effect_id,
+                expected: effect.texture_input_count,
+                provided: texture_ids.len(),
+            });
+        }
         let expects_params = effect.params_bind_group_layout.is_some();
         if expects_params && params.is_empty() {
             return Err(EffectResourceError::InvalidParams(format!(

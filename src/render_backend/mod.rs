@@ -65,7 +65,14 @@ pub trait RenderBackend {
         passes: &[EffectPass<'_>],
     ) -> Result<bool, Self::Error>;
 
-    fn validate_effect_params(&self, effect_id: u64, params: &[u8]) -> Result<(), Self::Error>;
+    /// Checks the parameters and number of texture IDs before changing an attachment.
+    /// Texture IDs may refer to textures that are not currently loaded.
+    fn validate_effect_arguments(
+        &self,
+        effect_id: u64,
+        params: &[u8],
+        texture_ids: &[u64],
+    ) -> Result<(), Self::Error>;
 
     fn unload_effect(&mut self, effect_id: u64);
 

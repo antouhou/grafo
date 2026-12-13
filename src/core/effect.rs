@@ -10,10 +10,10 @@
 //! - Backdrop effects process previously rendered scene pixels behind the node.
 //!   The result is drawn through the shape beneath its fill.
 //!
-//! These descriptions contain effect IDs, configuration, and parameter bytes.
 //! `Scene::load_effect()` loads an effect definition.
 //! `set_subtree_effect()`, `set_backdrop_effect()`, and `set_shape_mask_effect()`
-//! attach a loaded effect to a draw tree node. Each attachment can supply its own parameters.
+//! attach a loaded effect to a draw tree node. Each attachment supplies its own parameters
+//! and texture IDs.
 
 use crate::core::geometry;
 use crate::core::vertex::InstanceTransform;
@@ -32,6 +32,10 @@ pub enum EffectInputSource {
     Source,
     /// The output of an earlier pass, indexed from zero.
     PassOutput(usize),
+    /// A managed texture, indexed from zero in the attachment's `texture_ids` slice.
+    /// Loaded textures keep their native dimensions. An unloaded ID samples a
+    /// transparent 1x1 texture.
+    Texture(usize),
 }
 
 /// A texture input exposed to the shader under its WGSL name.
@@ -50,6 +54,8 @@ pub struct EffectInput<'a> {
 /// Use the shared `s_input` sampler to sample inputs.
 /// Empty input lists are allowed. `PassOutput` may reference only earlier passes.
 /// `Source` always reads the original capture, including in later passes.
+/// Across all passes, `Texture` indices must start at zero and leave no gaps.
+/// An attachment is rejected unless it supplies exactly one ID per distinct index.
 /// Repeating a source under distinct names is allowed.
 ///
 /// ```

@@ -268,6 +268,8 @@ impl ShapeMaskEffectExecutionResources<'_> {
                 EffectPassRunConfig {
                     effect_id: command.effect_id,
                     params: command.parameters.bytes,
+                    texture_ids: command.texture_ids,
+                    texture_manager: &self.shape_pipelines.texture_manager,
                     source_texture: mask_texture,
                     effect_sampler: self.sampler,
                     composite_bind_group_layout: self.composite_layout,

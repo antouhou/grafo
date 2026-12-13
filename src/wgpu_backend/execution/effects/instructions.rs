@@ -1,6 +1,7 @@
 use super::{apply_effect_passes, EffectExecutionResources, EffectPassRunConfig, EffectRegistry};
 use crate::commands::{EffectCommandConfig, IntermediateTextureId};
 use crate::wgpu_backend::execution::textures::{IntermediateTextureResources, PlannedTexture};
+use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 use wgpu::{BindGroupLayout, CommandEncoder, Device, Queue, Sampler, TextureFormat};
 
 #[derive(Clone, Copy)]
@@ -8,6 +9,7 @@ pub(in crate::wgpu_backend) struct EffectContext<'a> {
     pub device: &'a Device,
     pub queue: &'a Queue,
     pub registry: &'a EffectRegistry,
+    pub texture_manager: &'a WgpuTextureManager,
     pub sampler: &'a Sampler,
     pub composite_layout: &'a BindGroupLayout,
     pub format: TextureFormat,
@@ -40,6 +42,8 @@ pub(in crate::wgpu_backend::execution) fn execute_effect(
         EffectPassRunConfig {
             effect_id: command.effect_id,
             params: command.parameters.bytes,
+            texture_ids: command.texture_ids,
+            texture_manager: context.texture_manager,
             source_texture: source,
             effect_sampler: context.sampler,
             composite_bind_group_layout: context.composite_layout,

@@ -1,20 +1,28 @@
 use super::PooledTexture;
 use crate::core::EffectInputSource;
+use crate::wgpu_backend::texture_manager::{SampledTexture, WgpuTextureManager};
 use wgpu::{Texture, TextureView};
 
 #[cfg(test)]
 mod tests;
 
-/// Live graph outputs and scratch textures retained until submission.
+/// Managed inputs for the current effect and pooled outputs retained until submission.
 #[derive(Default)]
 pub(super) struct EffectPassTextures {
+    texture_inputs: Vec<SampledTexture>,
     outputs: Vec<Option<PooledTexture>>,
     available: Vec<PooledTexture>,
     retained: Vec<PooledTexture>,
 }
 
 impl EffectPassTextures {
-    pub(super) fn begin(&mut self, pass_count: usize) {
+    pub(super) fn begin(
+        &mut self,
+        pass_count: usize,
+        texture_manager: &WgpuTextureManager,
+        texture_ids: &[u64],
+    ) {
+        texture_manager.resolve_texture_inputs(texture_ids, &mut self.texture_inputs);
         self.outputs.resize_with(pass_count, || None);
     }
 
@@ -32,6 +40,10 @@ impl EffectPassTextures {
             EffectInputSource::PassOutput(index) => self.outputs[index]
                 .as_ref()
                 .expect("validated pass inputs remain live until their last consumer"),
+            EffectInputSource::Texture(index) => {
+                let input = &self.texture_inputs[index];
+                return (&input.texture, &input.view);
+            }
         };
         (texture.sampling_texture(), texture.sampling_view())
     }
@@ -56,6 +68,7 @@ impl EffectPassTextures {
             .last_mut()
             .and_then(Option::take)
             .expect("the final pass produces the effect result");
+        self.texture_inputs.clear();
         self.outputs.clear();
         self.retained.append(&mut self.available);
         result

@@ -83,9 +83,14 @@ impl RenderBackend for WgpuBackend {
             .map_err(WgpuBackendError::Effect)
     }
 
-    fn validate_effect_params(&self, effect_id: u64, params: &[u8]) -> Result<(), Self::Error> {
+    fn validate_effect_arguments(
+        &self,
+        effect_id: u64,
+        params: &[u8],
+        texture_ids: &[u64],
+    ) -> Result<(), Self::Error> {
         self.effect_registry
-            .validate_params(effect_id, params)
+            .validate_arguments(effect_id, params, texture_ids)
             .map_err(WgpuBackendError::Effect)
     }
 

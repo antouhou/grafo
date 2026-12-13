@@ -387,6 +387,65 @@ fn groups_validate_parents_and_effect_configs_without_changing_the_scene() {
 }
 
 #[test]
+fn rejected_effect_arguments_preserve_the_group_and_inherited_attachment() {
+    for (config, replacement) in [
+        (
+            EffectConfig::Content(ContentEffectConfig::default()),
+            EffectConfig::Content(ContentEffectConfig::new().downsample(0.5)),
+        ),
+        (
+            EffectConfig::Backdrop(BackdropEffectConfig::default()),
+            EffectConfig::Backdrop(BackdropEffectConfig::new().downsample(0.5)),
+        ),
+        (
+            EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
+            EffectConfig::ShapeMask(ShapeMaskEffectConfig::new().downsample(0.5)),
+        ),
+    ] {
+        let mut scene = scene();
+        scene.backend.expected_texture_count = Some(2);
+        let group = scene.add_group(None, Default::default()).unwrap();
+        scene
+            .set_effect(group, 7, &[1, 2, 3, 4], &[11, 12], config)
+            .unwrap();
+        let member = scene
+            .add_shape(
+                Shape::rect([(2.0, 2.0), (8.0, 8.0)]),
+                Some(group),
+                None,
+                ShapeDrawOptions::new().color(Color::WHITE),
+            )
+            .unwrap();
+        let mut surface = surface();
+        scene.render(&mut surface).unwrap();
+        for node in [group, member] {
+            assert!(matches!(
+                scene.set_effect(node, 7, &[5, 6, 7, 8], &[99], replacement),
+                Err(EffectError::Backend(_))
+            ));
+            assert!(matches!(
+                scene.set_effect(node, 7, &[], &[99, 100], replacement),
+                Err(EffectError::Backend(_))
+            ));
+        }
+        for node in [group, member] {
+            let effect = scene.state.node_effects(node).get(config.kind()).unwrap();
+            assert_eq!(scene.effect_parameters(&effect), [1, 2, 3, 4]);
+            assert_eq!(scene.effect_texture_ids(&effect), [11, 12]);
+            let downsample = match effect.config {
+                EffectConfig::Content(config) => config.downsample,
+                EffectConfig::Backdrop(config) => config.downsample,
+                EffectConfig::ShapeMask(config) => config.downsample,
+            };
+            assert_eq!(downsample, 1.0);
+        }
+        assert!(scene.dirty_bounds.is_none());
+        scene.render(&mut surface).unwrap();
+        assert!(scene.backend.root_scissor.is_none());
+    }
+}
+
+#[test]
 fn group_effects_apply_to_existing_and_new_members() {
     let mut scene = scene();
     let root = scene.add_group(None, Default::default()).unwrap();

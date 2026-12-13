@@ -510,7 +510,7 @@ impl<B: RenderBackend> Scene<B> {
         }
         self.state.shape(node_id)?;
         self.backend
-            .validate_effect_params(effect_id, params)
+            .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
         let had_capture = self.has_content_capture(node_id);
         let previous_output = self.state.content_group_output(node_id);
@@ -584,7 +584,7 @@ impl<B: RenderBackend> Scene<B> {
         }
         self.state.shape(node_id)?;
         self.backend
-            .validate_effect_params(effect_id, params)
+            .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
         self.state.set_backdrop_effect(
             node_id,
@@ -641,7 +641,7 @@ impl<B: RenderBackend> Scene<B> {
         }
         self.state.shape(node_id)?;
         self.backend
-            .validate_effect_params(effect_id, params)
+            .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
         let old_bounds = self
             .state

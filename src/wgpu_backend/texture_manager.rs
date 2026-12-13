@@ -19,7 +19,6 @@ use wgpu::{
     TextureUsages, TextureView, TextureViewDescriptor,
 };
 
-#[cfg_attr(not(test), expect(dead_code))]
 mod inputs;
 mod mipmaps;
 mod operations;

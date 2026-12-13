@@ -77,7 +77,11 @@ impl<B: RenderBackend> Scene<B> {
         effects.inherit_from(self.state.inherited_effects(*node_id));
         for effect in effects.iter() {
             self.backend
-                .validate_effect_params(effect.instance.effect_id, self.effect_parameters(effect))
+                .validate_effect_arguments(
+                    effect.instance.effect_id,
+                    self.effect_parameters(effect),
+                    self.effect_texture_ids(effect),
+                )
                 .map_err(DrawCommandError::Backend)?;
             if let EffectConfig::ShapeMask(config) = effect.config {
                 ShapeMaskEffectBounds::new(

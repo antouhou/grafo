@@ -32,7 +32,7 @@ fn input_names_reject_invalid_identifiers_injection_duplicates_and_engine_collis
             name,
             source: EffectInputSource::Source,
         }];
-        let error = inputs::validate_and_plan_releases(&[EffectPass {
+        let error = inputs::validate_and_plan(&[EffectPass {
             source: "",
             inputs: &inputs,
         }])
@@ -55,7 +55,7 @@ fn input_names_reject_invalid_identifiers_injection_duplicates_and_engine_collis
             source: EffectInputSource::Source,
         }];
         assert!(matches!(
-            inputs::validate_and_plan_releases(&[EffectPass {
+            inputs::validate_and_plan(&[EffectPass {
                 source: "",
                 inputs: &inputs
             }]),
@@ -71,7 +71,7 @@ fn input_names_reject_invalid_identifiers_injection_duplicates_and_engine_collis
         source: EffectInputSource::Source,
     }; 2];
     assert!(matches!(
-        inputs::validate_and_plan_releases(&[EffectPass {
+        inputs::validate_and_plan(&[EffectPass {
             source: "",
             inputs: &inputs
         }]),
@@ -88,10 +88,16 @@ fn connections_release_outputs_after_their_last_consumer_and_allow_repeated_sour
     let passes = [
         EffectPass {
             source: "",
-            inputs: &[EffectInput {
-                name: "image",
-                source: EffectInputSource::Source,
-            }],
+            inputs: &[
+                EffectInput {
+                    name: "image",
+                    source: EffectInputSource::Source,
+                },
+                EffectInput {
+                    name: "detail",
+                    source: EffectInputSource::Texture(2),
+                },
+            ],
         },
         EffectPass {
             source: "",
@@ -119,6 +125,10 @@ fn connections_release_outputs_after_their_last_consumer_and_allow_repeated_sour
                     name: "again",
                     source: EffectInputSource::PassOutput(0),
                 },
+                EffectInput {
+                    name: "tint",
+                    source: EffectInputSource::Texture(0),
+                },
             ],
         },
         EffectPass {
@@ -136,11 +146,25 @@ fn connections_release_outputs_after_their_last_consumer_and_allow_repeated_sour
                     name: "duplicate_image",
                     source: EffectInputSource::Source,
                 },
+                EffectInput {
+                    name: "coverage",
+                    source: EffectInputSource::Texture(1),
+                },
+                EffectInput {
+                    name: "detail",
+                    source: EffectInputSource::Texture(2),
+                },
+                EffectInput {
+                    name: "detail_copy",
+                    source: EffectInputSource::Texture(2),
+                },
             ],
         },
     ];
+    let plan = inputs::validate_and_plan(&passes).unwrap();
+    assert_eq!(plan.texture_input_count, 3);
     assert_eq!(
-        inputs::validate_and_plan_releases(&passes).unwrap(),
+        plan.output_releases,
         vec![vec![], vec![], vec![2], vec![0, 1], vec![3]]
     );
     for referenced_pass in [0, 1, usize::MAX] {
@@ -149,8 +173,27 @@ fn connections_release_outputs_after_their_last_consumer_and_allow_repeated_sour
             source: EffectInputSource::PassOutput(referenced_pass),
         }];
         assert!(matches!(
-            inputs::validate_and_plan_releases(&[EffectPass { source: "", inputs: &inputs }]),
+            inputs::validate_and_plan(&[EffectPass { source: "", inputs: &inputs }]),
             Err(EffectResourceError::InvalidPassReference { pass_index: 0, input_index: 0, referenced_pass: index }) if index == referenced_pass
+        ));
+    }
+}
+
+#[test]
+fn texture_indices_must_start_at_zero_and_have_no_gaps_across_passes() {
+    for (first, second, missing) in [(1, 1, 0), (0, 2, 1), (usize::MAX, 0, 1)] {
+        let inputs = [first, second].map(|index| {
+            [EffectInput {
+                name: "image",
+                source: EffectInputSource::Texture(index),
+            }]
+        });
+        let passes = inputs
+            .each_ref()
+            .map(|inputs| EffectPass { source: "", inputs });
+        assert!(matches!(
+            inputs::validate_and_plan(&passes),
+            Err(EffectResourceError::MissingTextureIndex { index }) if index == missing
         ));
     }
 }

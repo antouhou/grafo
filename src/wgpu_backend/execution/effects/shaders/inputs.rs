@@ -16,15 +16,23 @@ fn is_wgsl_identifier(name: &str) -> bool {
             .is_some_and(|(_, constant)| constant.name.as_deref() == Some(name))
 }
 
-pub(super) fn validate_and_plan_releases(
+#[derive(Debug)]
+pub(super) struct EffectInputPlan {
+    pub texture_input_count: usize,
+    pub output_releases: Vec<Vec<usize>>,
+}
+
+/// Validate effect inputs and plan output releases. Runs once during effect compilation
+pub(super) fn validate_and_plan(
     passes: &[EffectPass<'_>],
-) -> Result<Vec<Vec<usize>>, EffectResourceError> {
+) -> Result<EffectInputPlan, EffectResourceError> {
     if passes.is_empty() {
         return Err(EffectResourceError::InvalidParams(
             "At least one effect pass is required".into(),
         ));
     }
     let mut last_consumers = vec![None; passes.len()];
+    let mut texture_indices = HashSet::default();
     for (pass_index, pass) in passes.iter().enumerate() {
         let mut names = HashSet::with_capacity(pass.inputs.len());
         for (input_index, input) in pass.inputs.iter().enumerate() {
@@ -49,16 +57,28 @@ pub(super) fn validate_and_plan_releases(
                     name: input.name.into(),
                 });
             }
-            if let EffectInputSource::PassOutput(referenced_pass) = input.source {
-                if referenced_pass >= pass_index {
-                    return Err(EffectResourceError::InvalidPassReference {
-                        pass_index,
-                        input_index,
-                        referenced_pass,
-                    });
+            match input.source {
+                EffectInputSource::Source => {}
+                EffectInputSource::Texture(index) => {
+                    texture_indices.insert(index);
                 }
-                last_consumers[referenced_pass] = Some(pass_index);
+                EffectInputSource::PassOutput(referenced_pass) => {
+                    if referenced_pass >= pass_index {
+                        return Err(EffectResourceError::InvalidPassReference {
+                            pass_index,
+                            input_index,
+                            referenced_pass,
+                        });
+                    }
+                    last_consumers[referenced_pass] = Some(pass_index);
+                }
             }
+        }
+    }
+    let texture_input_count = texture_indices.len();
+    for index in 0..texture_input_count {
+        if !texture_indices.contains(&index) {
+            return Err(EffectResourceError::MissingTextureIndex { index });
         }
     }
     let mut releases = vec![Vec::new(); passes.len()];
@@ -69,5 +89,8 @@ pub(super) fn validate_and_plan_releases(
     {
         releases[last_consumer.unwrap_or(producer)].push(producer);
     }
-    Ok(releases)
+    Ok(EffectInputPlan {
+        texture_input_count,
+        output_releases: releases,
+    })
 }
