@@ -7,7 +7,7 @@ pub(crate) struct PackedSliceRange {
 }
 
 pub(crate) struct PackedSliceStorage<T> {
-    pub(crate) values: Vec<T>,
+    values: Vec<T>,
     compacted: Vec<T>,
     needs_compaction: bool,
 }

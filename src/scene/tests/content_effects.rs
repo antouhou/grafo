@@ -118,12 +118,6 @@ fn blend_only_shapes_capture_without_running_an_effect() {
         command.operation,
         RenderOperation::DrawShape(draw) if draw.id.0 == child
     )));
-    assert!(scene
-        .state
-        .effect_parameters_storage
-        .slices
-        .values
-        .is_empty());
 
     let overflow_damage: Vec<_> = scene
         .planner
@@ -230,7 +224,7 @@ fn content_effect_removal_preserves_blending_and_surviving_parameters() {
             assert_blend_mode(&scene, node, mode);
             scene.render(&mut surface).unwrap();
             let survivor_effect = scene.state.node_effects(survivor).content.unwrap();
-            assert_eq!(scene.state.effect_parameters_storage.slices.values.len(), 4);
+            assert_eq!(survivor_effect.instance.effect_id, 9);
             assert_eq!(scene.effect_parameters(&survivor_effect), &[1, 2, 3, 4]);
             scene.remove_subtree_effect(node);
             assert!(scene.dirty_bounds.is_none());
@@ -289,12 +283,7 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
     );
     assert_blend_mode(&scene, node, BlendMode::Multiply);
     scene.render(&mut surface).unwrap();
-    assert!(scene
-        .state
-        .effect_parameters_storage
-        .slices
-        .values
-        .is_empty());
+    assert!(surface.resource().effects.is_empty());
 
     scene
         .replace_with_cached_shape(node, 1, ShapeDrawOptions::new())

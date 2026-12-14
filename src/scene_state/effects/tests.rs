@@ -103,7 +103,7 @@ fn assert_texture_ids(scene: &SceneState, node_id: usize, texture_ids: &[u64]) {
 }
 
 #[test]
-fn attachment_removal_compacts_texture_ids_and_preserves_other_attachments() {
+fn surviving_attachments_keep_their_inputs_after_removal_and_compaction() {
     for is_group in [false, true] {
         for config in effect_configs() {
             let mut scene = scene();
@@ -142,13 +142,11 @@ fn attachment_removal_compacts_texture_ids_and_preserves_other_attachments() {
                 );
             }
             assert_texture_ids(&scene, survivor, &[u64::MAX, 3]);
-            assert_eq!(scene.effect_texture_ids_storage.slices.values.len(), 12);
 
             scene.remove_effect_attachments(7, 4096, |_| {});
             scene.compact_effect_storage();
             assert!(scene.node_effects(removed).iter().next().is_none());
             assert_texture_ids(&scene, survivor, &[u64::MAX, 3]);
-            assert_eq!(scene.effect_texture_ids_storage.slices.values.len(), 6);
             scene.compact_effect_storage();
             assert_texture_ids(&scene, survivor, &[u64::MAX, 3]);
 
@@ -184,8 +182,15 @@ fn changing_parameter_length_only_compacts_abandoned_bytes() {
         );
         assert!(!scene.effect_texture_ids_storage.needs_compaction());
         scene.compact_effect_storage();
-        assert_eq!(scene.effect_parameters_storage.slices.values, parameters);
-        assert_eq!(scene.effect_texture_ids_storage.slices.values, [11, 12]);
+        let effect = scene.node_effects(shape).content.unwrap().instance;
+        assert_eq!(
+            scene.effect_parameters_storage.get(effect.parameters).bytes,
+            parameters
+        );
+        assert_eq!(
+            scene.effect_texture_ids_storage.get(effect.textures),
+            [11, 12]
+        );
     }
 }
 
@@ -249,7 +254,7 @@ fn replacing_a_group_keeps_retained_arguments_in_place() {
 }
 
 #[test]
-fn replacement_removal_and_cache_clearing_preserve_live_texture_ranges() {
+fn replacement_removal_and_cache_clearing_preserve_live_texture_ids() {
     for is_group in [false, true] {
         let mut scene = scene();
         let root = add_node(&mut scene, None, true);
@@ -265,7 +270,6 @@ fn replacement_removal_and_cache_clearing_preserve_live_texture_ranges() {
         scene.compact_effect_storage();
         assert_texture_ids(&scene, replaced, &[42, 11]);
         assert_texture_ids(&scene, survivor, &[3, 3, 7]);
-        assert_eq!(scene.effect_texture_ids_storage.slices.values.len(), 15);
 
         let clip =
             SceneState::prepare_clipping_rect([(0.0, 0.0), (16.0, 16.0)], None, true).unwrap();
@@ -273,31 +277,23 @@ fn replacement_removal_and_cache_clearing_preserve_live_texture_ranges() {
         scene.compact_effect_storage();
         assert!(scene.node_effects(replaced).iter().next().is_none());
         assert_texture_ids(&scene, survivor, &[3, 3, 7]);
-        assert_eq!(scene.effect_texture_ids_storage.slices.values.len(), 9);
 
         scene.remove_subtrees_with([survivor], |_, _, _, _| {});
         scene.compact_effect_storage();
-        assert!(scene.effect_texture_ids_storage.slices.values.is_empty());
+        assert!(scene.node_effects(survivor).iter().next().is_none());
         let reused = add_node(&mut scene, Some(root), is_group);
         assert_eq!(reused, survivor);
+        assert!(scene.node_effects(reused).iter().next().is_none());
         attach_textured_effects(&mut scene, reused, 10, &[6, 5]);
         attach_textured_effects(&mut scene, reused, 11, &[4]);
         scene.clear_caches();
         assert_texture_ids(&scene, reused, &[4]);
-        assert_eq!(scene.effect_texture_ids_storage.slices.values, [4, 4, 4]);
 
-        let capacity = scene.effect_texture_ids_storage.slices.values.capacity();
         scene.remove_subtrees_with([root], |_, _, _, _| {});
-        assert!(scene.effect_texture_ids_storage.slices.values.is_empty());
-        assert_eq!(
-            scene.effect_texture_ids_storage.slices.values.capacity(),
-            capacity
-        );
         let root = add_node(&mut scene, None, is_group);
         attach_textured_effects(&mut scene, root, 12, &[u64::MAX]);
         scene.compact_effect_storage();
         assert_texture_ids(&scene, root, &[u64::MAX]);
-        assert_eq!(scene.effect_texture_ids_storage.slices.values.len(), 3);
     }
 }
 

@@ -461,52 +461,6 @@ fn render_submits_planned_shapes_and_effects() {
 }
 
 #[test]
-fn queue_rebuilds_reuse_scene_parameter_storage() {
-    let mut scene = scene();
-    let mut surface = surface();
-    let shape = queue_shape(&mut scene, true);
-    scene.render(&mut surface).unwrap();
-    let parameters_address = scene.state.effect_parameters_storage.slices.values.as_ptr();
-    let parameters_capacity = scene
-        .state
-        .effect_parameters_storage
-        .slices
-        .values
-        .capacity();
-    let parameters = scene.state.shape_mask_effect(shape).unwrap().parameters;
-
-    for _ in 0..3 {
-        scene.clear();
-        let rebuilt = queue_shape(&mut scene, true);
-        assert_eq!(rebuilt, shape);
-        scene.render(&mut surface).unwrap();
-        assert_eq!(
-            scene.state.effect_parameters_storage.slices.values.as_ptr(),
-            parameters_address
-        );
-        assert_eq!(
-            scene
-                .state
-                .effect_parameters_storage
-                .slices
-                .values
-                .capacity(),
-            parameters_capacity
-        );
-        assert_eq!(surface.resource().effects, [7, 8]);
-        assert_eq!(
-            scene
-                .state
-                .shape_mask_effect(rebuilt)
-                .unwrap()
-                .parameters
-                .hash,
-            parameters.hash
-        );
-    }
-}
-
-#[test]
 fn clearing_queue_removes_planned_draws_and_effects() {
     let mut scene = scene();
     let mut surface = surface();

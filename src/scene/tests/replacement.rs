@@ -249,7 +249,6 @@ fn shape_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
     let registered_shapes = scene.backend.registered_shapes.clone();
-    let parameters = scene.state.effect_parameters_storage.slices.values.clone();
 
     let result = scene.replace_with_clipping_rect(
         parent,
@@ -268,11 +267,12 @@ fn shape_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     ));
     assert_eq!(scene.state.draw_tree.children(parent), &[child]);
     assert_eq!(scene.backend.registered_shapes, registered_shapes);
-    assert_eq!(
-        scene.state.effect_parameters_storage.slices.values,
-        parameters
-    );
-    assert!(scene.state.shape_mask_effects.contains_key(&parent));
+    for (node, source) in [(ancestor, None), (parent, Some(ancestor))] {
+        let mask = scene.state.node_effects(node).shape_mask.unwrap();
+        assert_eq!(mask.instance.effect_id, 7);
+        assert_eq!(mask.source_group_id, source);
+        assert_eq!(scene.effect_parameters(&mask), [1, 2, 3, 4]);
+    }
     assert!(!scene.state.shape_mask_effects.contains_key(&child));
     assert!(!scene.state.has_text_glyphs());
     assert!(scene.dirty_bounds.is_none());
@@ -311,7 +311,7 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
         .set_shape_mask_effect(
             ancestor,
             10,
-            &[1, 2, 3, 4],
+            &[10; 4],
             &[10; 3],
             ShapeMaskEffectConfig::new().outset(f32::MAX),
         )
@@ -319,8 +319,6 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
     let registered_shapes = scene.backend.registered_shapes.clone();
-    let parameters = scene.state.effect_parameters_storage.slices.values.clone();
-    let texture_ids = scene.state.effect_texture_ids_storage.slices.values.clone();
 
     let result = scene.replace_with_clipping_rect(
         group,
@@ -342,15 +340,11 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     ));
     assert_eq!(scene.state.draw_tree.children(group), &[member]);
     assert_eq!(scene.backend.registered_shapes, registered_shapes);
-    assert_eq!(
-        scene.state.effect_parameters_storage.slices.values,
-        parameters
-    );
-    assert_eq!(
-        scene.state.effect_texture_ids_storage.slices.values,
-        texture_ids
-    );
     assert!(scene.dirty_bounds.is_none());
+    let mask = scene.state.node_effects(ancestor).shape_mask.unwrap();
+    assert_eq!(mask.instance.effect_id, 10);
+    assert_eq!(scene.effect_parameters(&mask), [10; 4]);
+    assert_eq!(scene.effect_texture_ids(&mask), [10; 3]);
     for (effect_id, texture_ids, config) in attachments {
         for (node_id, source_group_id) in [(group, None), (member, Some(group))] {
             let effect = scene
@@ -360,6 +354,7 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
                 .unwrap();
             assert_eq!(effect.instance.effect_id, effect_id);
             assert_eq!(effect.source_group_id, source_group_id);
+            assert_eq!(scene.effect_parameters(&effect), [1, 2, 3, 4]);
             assert_eq!(scene.effect_texture_ids(&effect), texture_ids);
         }
     }
@@ -560,10 +555,6 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     assert!(!scene.state.backdrop_effects.contains_key(&parent));
     assert!(!scene.state.content_groups.contains_key(&parent));
     assert!(scene.state.content_groups.contains_key(&first));
-    assert_eq!(
-        scene.state.effect_parameters_storage.slices.values.len(),
-        16
-    );
     scene
         .replace_with_cached_shape(parent, 1, ShapeDrawOptions::new())
         .unwrap();
@@ -571,7 +562,8 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     scene.render(&mut surface).unwrap();
     assert_eq!(surface.resource().shape_masks, 0);
     assert!(surface.resource().effects.contains(&8));
-    assert_eq!(scene.state.effect_parameters_storage.slices.values.len(), 4);
+    let effect = scene.state.node_effects(first).content.unwrap();
+    assert_eq!(scene.effect_parameters(&effect), [1, 2, 3, 4]);
 }
 
 #[test]

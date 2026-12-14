@@ -298,15 +298,9 @@ fn commands_borrow_parameters_after_planner_is_dropped() {
 }
 
 #[test]
-fn rebuilt_queues_reuse_traversal_and_parameter_storage() {
+fn rebuilt_queues_emit_only_current_backdrop_effects() {
     let mut scene = Scene::new();
     let mut planner = DrawPlanner::default();
-    planner.parents.reserve(8);
-    scene.parameters_storage.slices.values.reserve(32);
-    let allocations = (
-        planner.parents.as_ptr(),
-        scene.parameters_storage.slices.values.as_ptr(),
-    );
     for has_backdrop in [true, false, true] {
         scene.tree.clear();
         scene.backdrops.clear();
@@ -318,17 +312,16 @@ fn rebuilt_queues_reuse_traversal_and_parameter_storage() {
         }
         let mut output = RecordedCommands::default();
         scene.plan(&mut planner, &mut output);
-        assert_eq!(
-            allocations,
-            (
-                planner.parents.as_ptr(),
-                scene.parameters_storage.slices.values.as_ptr()
-            )
-        );
-        assert_eq!(
-            scene.parameters_storage.slices.values.is_empty(),
-            !has_backdrop
-        );
+        let mut effects =
+            output
+                .instructions
+                .iter()
+                .filter_map(|command| match command.operation {
+                    RenderOperation::ApplyEffect(effect) => Some(effect.effect_id),
+                    _ => None,
+                });
+        assert_eq!(effects.next(), has_backdrop.then_some(42));
+        assert_eq!(effects.next(), None);
     }
     scene.tree.clear();
     scene.backdrops.clear();
@@ -336,7 +329,6 @@ fn rebuilt_queues_reuse_traversal_and_parameter_storage() {
     let mut output = RecordedCommands::default();
     scene.plan(&mut planner, &mut output);
     assert!(output.instructions.is_empty());
-    assert!(scene.parameters_storage.slices.values.is_empty());
 }
 
 #[test]

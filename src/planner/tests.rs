@@ -242,8 +242,6 @@ fn parameter_compaction_preserves_replanned_effects() {
         .collect();
     for _ in 0..2 {
         scene.compact_effect_storage();
-        assert_eq!(scene.effect_parameters_storage.slices.values.len(), 12);
-        assert_eq!(scene.effect_texture_ids_storage.slices.values.len(), 7);
         let commands: Vec<_> = planner.plan(&scene, 4096, full_damage(&scene)).collect();
         assert_eq!(effect_snapshots(&commands), expected);
         for command in &commands {
@@ -275,8 +273,9 @@ fn parameter_compaction_preserves_replanned_effects_with_empty_parameters() {
             .plan(&scene, 4096, full_damage(&scene))
             .collect::<Vec<_>>(),
     );
+    assert_eq!(expected.len(), 3);
+    assert!(expected.iter().all(|effect| effect.parameters.is_empty()));
     scene.compact_effect_storage();
-    assert!(scene.effect_parameters_storage.slices.values.is_empty());
     assert_eq!(
         effect_snapshots(
             &planner

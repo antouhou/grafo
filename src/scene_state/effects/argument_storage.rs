@@ -13,7 +13,7 @@ pub(crate) struct EffectArgumentHandle<T> {
 
 #[derive(Default)]
 pub(crate) struct EffectArgumentStorage<T> {
-    pub(crate) slices: PackedSliceStorage<T>,
+    slices: PackedSliceStorage<T>,
     hasher: RandomState,
 }
 

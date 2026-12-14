@@ -55,8 +55,11 @@ fn compaction_preserves_live_ranges_and_reuses_storage_across_removals() {
     assert!(storage.values.is_empty());
     assert!(storage.compacted.is_empty());
 
+    storage.store(&[8, 9, 10]);
+    let pointer_before_clear = storage.values.as_ptr();
     storage.request_compaction();
     storage.clear();
+    assert_eq!(storage.values.as_ptr(), pointer_before_clear);
     let replacement = storage.store(&[5, 4]);
     compact_ranges(&mut storage, iter::empty());
     assert_eq!(storage.get(replacement), [5, 4]);

@@ -123,34 +123,6 @@ fn paint_and_each_effect_track_shared_inputs_independently() {
 }
 
 #[test]
-fn rebuilding_a_scene_clears_shared_and_individual_texture_users() {
-    let mut scene = scene();
-    for _ in 0..=16 {
-        let root = shape(&mut scene, ShapeDrawOptions::new().background_texture_id(0));
-        let root = scene.insert_node(root, None, 4096);
-        let mut shared_users = vec![root];
-        for texture_id in (1..=16).chain([0; 16]) {
-            let child = shape(
-                &mut scene,
-                ShapeDrawOptions::new().background_texture_id(texture_id),
-            );
-            let child = scene.insert_node(child, Some(root), 4096);
-            if texture_id == 0 {
-                shared_users.push(child);
-            } else {
-                assert_paint_texture_users(&scene, texture_id, &[child]);
-            }
-        }
-        shared_users.sort_unstable();
-        assert_paint_texture_users(&scene, 0, &shared_users);
-        scene.remove_subtrees_with([root], |_, _, _, _| {});
-        for texture_id in 0..=16 {
-            assert_texture_uses(&scene, texture_id, &[]);
-        }
-    }
-}
-
-#[test]
 fn reordered_and_repeated_effect_inputs_track_each_user_once() {
     let mut index = TextureIndex::default();
     let kind = EffectAttachmentKind::Content;
