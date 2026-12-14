@@ -13,6 +13,46 @@ pub(crate) enum TextureUpdateTarget {
     },
 }
 
+enum TextureUsers {
+    // Keep the map entry when its only user is temporarily removed during replacement.
+    Inline(Option<TextureUpdateTarget>),
+    Shared(HashSet<TextureUpdateTarget>),
+}
+
+impl TextureUsers {
+    fn insert(&mut self, target: TextureUpdateTarget) {
+        match self {
+            Self::Inline(Some(first)) if *first != target => {
+                *self = Self::Shared([*first, target].into_iter().collect());
+            }
+            Self::Inline(user) => *user = Some(target),
+            Self::Shared(users) => {
+                users.insert(target);
+            }
+        }
+    }
+
+    fn remove(&mut self, target: TextureUpdateTarget) {
+        match self {
+            Self::Inline(user) => {
+                if *user == Some(target) {
+                    *user = None;
+                }
+            }
+            Self::Shared(users) => {
+                users.remove(&target);
+            }
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Inline(user) => user.is_none(),
+            Self::Shared(users) => users.is_empty(),
+        }
+    }
+}
+
 fn paint_texture_ids(node: &DrawTreeNode) -> SmallVec<[u64; 2]> {
     let mut texture_ids = SmallVec::new();
     if let DrawTreeNode::CachedShape(shape) = node {
@@ -32,7 +72,7 @@ fn paint_texture_ids(node: &DrawTreeNode) -> SmallVec<[u64; 2]> {
 
 #[derive(Default)]
 pub(super) struct TextureIndex {
-    uses_by_texture: HashMap<u64, HashSet<TextureUpdateTarget>>,
+    uses_by_texture: HashMap<u64, TextureUsers>,
     // Effect attachments already own their ordered texture IDs. A SmallVec since having a fixed
     // array of Option<u64> seems a bit of a hassle
     paint_textures_by_shape: HashMap<usize, SmallVec<[u64; 2]>>,
@@ -41,25 +81,29 @@ pub(super) struct TextureIndex {
 impl TextureIndex {
     pub(super) fn clear_caches(&mut self) {
         for uses in self.uses_by_texture.values_mut() {
-            uses.shrink_to_fit();
+            if let TextureUsers::Shared(users) = uses {
+                users.shrink_to_fit();
+            }
         }
         self.uses_by_texture.shrink_to_fit();
         self.paint_textures_by_shape.shrink_to_fit();
     }
 
     pub(super) fn uses(&self, texture_id: u64) -> impl Iterator<Item = TextureUpdateTarget> + '_ {
-        self.uses_by_texture
-            .get(&texture_id)
-            .into_iter()
-            .flat_map(|uses| uses.iter().copied())
+        let (single, shared) = match self.uses_by_texture.get(&texture_id) {
+            Some(TextureUsers::Inline(user)) => (user.as_ref(), Default::default()),
+            Some(TextureUsers::Shared(users)) => (None, users.iter()),
+            None => Default::default(),
+        };
+        single.into_iter().chain(shared).copied()
     }
 
     fn insert(&mut self, usage: TextureUpdateTarget, texture_ids: &[u64]) {
         for &texture_id in texture_ids {
             self.uses_by_texture
                 .entry(texture_id)
-                .or_default()
-                .insert(usage);
+                .and_modify(|users| users.insert(usage))
+                .or_insert(TextureUsers::Inline(Some(usage)));
         }
     }
 
@@ -67,7 +111,7 @@ impl TextureIndex {
         for &texture_id in texture_ids {
             if let Entry::Occupied(mut entry) = self.uses_by_texture.entry(texture_id) {
                 let uses = entry.get_mut();
-                uses.remove(&usage);
+                uses.remove(usage);
                 if uses.is_empty() {
                     entry.remove();
                 }
@@ -108,7 +152,7 @@ impl TextureIndex {
         // Defer empty-set removal so reordered IDs reuse their own allocations.
         for texture_id in previous {
             if let Some(uses) = self.uses_by_texture.get_mut(texture_id) {
-                uses.remove(&usage);
+                uses.remove(usage);
             }
         }
         self.insert(usage, current);
