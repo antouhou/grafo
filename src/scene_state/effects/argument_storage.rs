@@ -26,6 +26,12 @@ impl<T: Copy + Hash + PartialEq> EffectArgumentStorage<T> {
         }
     }
 
+    pub(in crate::scene_state) fn release(&mut self, argument: EffectArgumentHandle<T>) {
+        if argument.range.start != argument.range.end {
+            self.request_compaction();
+        }
+    }
+
     pub(super) fn overwrite(
         &mut self,
         previous: EffectArgumentHandle<T>,
@@ -39,9 +45,7 @@ impl<T: Copy + Hash + PartialEq> EffectArgumentStorage<T> {
                 ..previous
             };
         }
-        if !stored.is_empty() {
-            self.request_compaction();
-        }
+        self.release(previous);
         self.store(values)
     }
 

@@ -302,17 +302,19 @@ impl SceneState {
         {
             replacement.inherited_effect_sources = previous.inherited_effect_sources;
         }
-        if matches!(self.draw_tree.get(node_id), Some(DrawTreeNode::Group(_))) {
-            self.effect_parameters_storage.request_compaction();
-            self.effect_texture_ids_storage.request_compaction();
-        }
         self.refresh_tessellation_cache(&node);
         self.texture_index.replace_paint(node_id, &node);
-        self.group_effect_index.replace(
-            node_id,
-            self.draw_tree.get_unchecked(node_id).group_effects(),
-            node.group_effects(),
-        );
+        let previous = self.draw_tree.get_unchecked(node_id);
+        let replacement_effects = node.group_effects();
+        self.group_effect_index
+            .replace(node_id, previous.group_effects(), replacement_effects);
+        if let DrawTreeNode::Group(group) = previous {
+            group.effects.release_replaced_arguments(
+                &replacement_effects,
+                &mut self.effect_parameters_storage,
+                &mut self.effect_texture_ids_storage,
+            );
+        }
         if matches!(node, DrawTreeNode::CachedShape(_)) {
             if let Some(bounds) = shape_mask_effect_bounds {
                 self.shape_mask_effects
@@ -320,10 +322,8 @@ impl SceneState {
                     .expect("replacement retains the validated attachment")
                     .bounds = bounds;
             }
-        } else {
-            self.remove_subtree_effect(node_id, maximum_texture_dimension);
-            self.remove_shape_mask_effect(node_id, maximum_texture_dimension);
-            self.remove_backdrop_effect(node_id);
+        } else if matches!(previous, DrawTreeNode::CachedShape(_)) {
+            self.detach_replaced_shape_effects(node_id, &replacement_effects);
         }
         let refreshed_backdrop = self.backdrop_effects.get(&node_id).map(|instance| {
             resolve_backdrop_effect(
@@ -398,9 +398,13 @@ impl SceneState {
         self.draw_tree.remove_subtrees_with(node_ids, |id, node| {
             self.group_effect_index
                 .replace(id, node.group_effects(), EffectAttachments::default());
-            if matches!(node, DrawTreeNode::Group(_)) {
-                self.effect_parameters_storage.request_compaction();
-                self.effect_texture_ids_storage.request_compaction();
+            if let DrawTreeNode::Group(group) = &node {
+                for effect in group.effects.iter() {
+                    self.effect_parameters_storage
+                        .release(effect.instance.parameters);
+                    self.effect_texture_ids_storage
+                        .release(effect.instance.textures);
+                }
             }
             if self.text_glyphs.remove(&id) {
                 self.context
@@ -419,6 +423,7 @@ impl SceneState {
                 effects::release_effect_arguments(
                     id,
                     EffectAttachmentKind::Content,
+                    effect.parameters,
                     effect.textures,
                     &mut self.texture_index,
                     &mut self.effect_parameters_storage,
@@ -429,6 +434,7 @@ impl SceneState {
                 effects::release_effect_arguments(
                     id,
                     EffectAttachmentKind::Backdrop,
+                    backdrop.effect.parameters,
                     backdrop.effect.textures,
                     &mut self.texture_index,
                     &mut self.effect_parameters_storage,
@@ -441,6 +447,7 @@ impl SceneState {
                 effects::release_effect_arguments(
                     id,
                     EffectAttachmentKind::ShapeMask,
+                    effect.parameters,
                     effect.textures,
                     &mut self.texture_index,
                     &mut self.effect_parameters_storage,

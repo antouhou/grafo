@@ -190,6 +190,65 @@ fn changing_parameter_length_only_compacts_abandoned_bytes() {
 }
 
 #[test]
+fn removing_effects_only_compacts_discarded_arguments() {
+    let mut scene = scene();
+    let root = add_node(&mut scene, None, true);
+    let survivor = add_node(&mut scene, Some(root), false);
+    attach_textured_effects(&mut scene, survivor, 1, &[11, 12]);
+    let shape = add_node(&mut scene, Some(root), false);
+    let group = add_node(&mut scene, Some(root), true);
+    let config = ContentEffectConfig::default();
+    scene
+        .set_subtree_effect(shape, 2, &[1; 4], &[], config, 4096)
+        .unwrap();
+    scene.set_group_effect(group, 3, &[], &[13], EffectConfig::Content(config));
+
+    assert!(scene.remove_subtree_effect(shape, 4096));
+    assert!(scene.effect_parameters_storage.needs_compaction());
+    assert!(!scene.effect_texture_ids_storage.needs_compaction());
+    scene.compact_effect_storage();
+
+    scene.set_group_effect(
+        group,
+        2,
+        &[2; 4],
+        &[],
+        EffectConfig::Backdrop(BackdropEffectConfig::default()),
+    );
+    scene.remove_effect_attachments(2, 4096, |_| {});
+    assert!(scene.effect_parameters_storage.needs_compaction());
+    assert!(!scene.effect_texture_ids_storage.needs_compaction());
+    scene.compact_effect_storage();
+
+    assert!(scene.remove_group_effect(group, EffectAttachmentKind::Content));
+    assert!(!scene.effect_parameters_storage.needs_compaction());
+    assert!(scene.effect_texture_ids_storage.needs_compaction());
+    scene.compact_effect_storage();
+    assert_texture_ids(&scene, survivor, &[11, 12]);
+
+    scene.remove_subtrees_with([group], |_, _, _, _| {});
+    assert!(!scene.effect_parameters_storage.needs_compaction());
+    assert!(!scene.effect_texture_ids_storage.needs_compaction());
+}
+
+#[test]
+fn replacing_a_group_keeps_retained_arguments_in_place() {
+    let mut scene = scene();
+    let node = add_node(&mut scene, None, false);
+    attach_textured_effects(&mut scene, node, 1, &[11, 12]);
+    for _ in 0..2 {
+        let replacement = GroupDrawData {
+            effects: scene.node_effects(node),
+            ..Default::default()
+        };
+        scene.replace_node(node, DrawTreeNode::Group(replacement), None, 4096);
+        assert!(!scene.effect_parameters_storage.needs_compaction());
+        assert!(!scene.effect_texture_ids_storage.needs_compaction());
+        assert_texture_ids(&scene, node, &[11, 12]);
+    }
+}
+
+#[test]
 fn replacement_removal_and_cache_clearing_preserve_live_texture_ranges() {
     for is_group in [false, true] {
         let mut scene = scene();

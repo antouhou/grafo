@@ -203,7 +203,12 @@ impl SceneState {
         let Some(effect) = group.effect.take() else {
             return false;
         };
-        self.remove_shape_effect_bindings(node_id, EffectAttachmentKind::Content, effect.textures);
+        self.remove_shape_effect_bindings(
+            node_id,
+            EffectAttachmentKind::Content,
+            effect.parameters,
+            effect.textures,
+        );
         self.refresh_content_group_bounds(node_id, maximum_texture_dimension);
         true
     }
@@ -288,6 +293,7 @@ impl SceneState {
         self.remove_shape_effect_bindings(
             node_id,
             EffectAttachmentKind::Backdrop,
+            backdrop.effect.parameters,
             backdrop.effect.textures,
         );
         self.effect_damage
@@ -378,6 +384,7 @@ impl SceneState {
             self.remove_shape_effect_bindings(
                 node_id,
                 EffectAttachmentKind::ShapeMask,
+                effect.parameters,
                 effect.textures,
             );
             self.refresh_content_group_bounds(node_id, maximum_texture_dimension);
@@ -430,6 +437,7 @@ impl SceneState {
             release_effect_arguments(
                 *node_id,
                 EffectAttachmentKind::Content,
+                effect.parameters,
                 effect.textures,
                 &mut self.texture_index,
                 &mut self.effect_parameters_storage,
@@ -460,6 +468,7 @@ impl SceneState {
             release_effect_arguments(
                 *node_id,
                 EffectAttachmentKind::Backdrop,
+                instance.effect.parameters,
                 instance.effect.textures,
                 &mut self.texture_index,
                 &mut self.effect_parameters_storage,
@@ -513,6 +522,7 @@ impl SceneState {
             release_effect_arguments(
                 *node_id,
                 EffectAttachmentKind::ShapeMask,
+                instance.parameters,
                 instance.textures,
                 &mut self.texture_index,
                 &mut self.effect_parameters_storage,

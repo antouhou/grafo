@@ -9,6 +9,7 @@ use crate::core::effect::{BackdropEffectConfig, ContentEffectConfig, ShapeMaskEf
 use crate::core::UnsignedPhysicalRect;
 use crate::render_backend::MaskEffectOutputCacheKey;
 use crate::scene_state::content_groups::ContentGroup;
+use crate::scene_state::effect_damage::EffectDamageKind;
 use crate::scene_state::texture_index::TextureIndex;
 use crate::scene_state::types::{DrawTreeNode, GroupEffectSources};
 use crate::scene_state::{SceneError, SceneState};
@@ -125,10 +126,38 @@ impl EffectAttachments {
         }
     }
 
-    pub(super) fn remove_effect(&mut self, effect_id: u64) {
-        for effect in [&mut self.content, &mut self.backdrop, &mut self.shape_mask] {
-            if effect.is_some_and(|effect| effect.instance.effect_id == effect_id) {
-                *effect = None;
+    pub(super) fn remove_effect(
+        &mut self,
+        effect_id: u64,
+        parameters_storage: &mut EffectParameterStorage,
+        texture_ids_storage: &mut EffectTextureIdsStorage,
+    ) {
+        for attachment in [&mut self.content, &mut self.backdrop, &mut self.shape_mask] {
+            if let Some(effect) =
+                attachment.take_if(|effect| effect.instance.effect_id == effect_id)
+            {
+                parameters_storage.release(effect.instance.parameters);
+                texture_ids_storage.release(effect.instance.textures);
+            }
+        }
+    }
+
+    pub(in crate::scene_state) fn release_replaced_arguments(
+        &self,
+        replacement: &Self,
+        parameters_storage: &mut EffectParameterStorage,
+        texture_ids_storage: &mut EffectTextureIdsStorage,
+    ) {
+        for effect in self.iter() {
+            let previous = effect.instance;
+            let retained = replacement
+                .get(effect.config.kind())
+                .map(|next| next.instance);
+            if retained.is_none_or(|next| next.parameters.range != previous.parameters.range) {
+                parameters_storage.release(previous.parameters);
+            }
+            if retained.is_none_or(|next| next.textures.range != previous.textures.range) {
+                texture_ids_storage.release(previous.textures);
             }
         }
     }
@@ -144,14 +173,15 @@ pub(crate) struct RemovedEffectAttachment {
 pub(in crate::scene_state) fn release_effect_arguments(
     node_id: usize,
     kind: EffectAttachmentKind,
+    parameters: EffectArgumentHandle<u8>,
     textures: EffectArgumentHandle<u64>,
     texture_index: &mut TextureIndex,
     parameters_storage: &mut EffectParameterStorage,
     texture_ids_storage: &mut EffectTextureIdsStorage,
 ) {
     texture_index.remove_effect(node_id, kind, texture_ids_storage.get(textures));
-    parameters_storage.request_compaction();
-    texture_ids_storage.request_compaction();
+    parameters_storage.release(parameters);
+    texture_ids_storage.release(textures);
 }
 
 pub(super) fn attachment_arguments_mut<'scene>(
@@ -198,6 +228,39 @@ pub(super) fn attachment_arguments_mut<'scene>(
 }
 
 impl SceneState {
+    pub(in crate::scene_state) fn detach_replaced_shape_effects(
+        &mut self,
+        node_id: usize,
+        replacement: &EffectAttachments,
+    ) {
+        let previous = self.node_effects(node_id);
+        for effect in previous.iter() {
+            self.texture_index.remove_effect(
+                node_id,
+                effect.config.kind(),
+                self.effect_texture_ids_storage
+                    .get(effect.instance.textures),
+            );
+        }
+        previous.release_replaced_arguments(
+            replacement,
+            &mut self.effect_parameters_storage,
+            &mut self.effect_texture_ids_storage,
+        );
+        if self.content_groups.remove(&node_id).is_some() {
+            self.effect_damage
+                .remove(EffectDamageKind::Content, node_id);
+        }
+        if self.backdrop_effects.remove(&node_id).is_some() {
+            self.effect_damage
+                .remove(EffectDamageKind::Backdrop, node_id);
+        }
+        if let Some(mask) = self.shape_mask_effects.remove(&node_id) {
+            self.detached_mask_effect_keys
+                .extend(mask.texture_cache_key());
+        }
+    }
+
     pub(super) fn update_shape_effect_bindings(
         &mut self,
         node_id: usize,
@@ -225,11 +288,13 @@ impl SceneState {
         &mut self,
         node_id: usize,
         kind: EffectAttachmentKind,
+        parameters: EffectArgumentHandle<u8>,
         textures: EffectArgumentHandle<u64>,
     ) {
         release_effect_arguments(
             node_id,
             kind,
+            parameters,
             textures,
             &mut self.texture_index,
             &mut self.effect_parameters_storage,
