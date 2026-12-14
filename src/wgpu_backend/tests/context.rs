@@ -1,7 +1,7 @@
 use super::{device_descriptor, noop_device, noop_instance_descriptor};
 use crate::{
-    AlphaMode, PixelFormat, Pixmap, Scene, SceneContext, SceneCreationError, TextureManager,
-    TextureMipmaps, TexturePixelLayout, TextureStreamError, WgpuBackendError,
+    AlphaMode, PixelFormat, Pixmap, RenderTargetError, Scene, SceneContext, SceneCreationError,
+    TextureManager, TextureMipmaps, TexturePixelLayout, TextureStreamError, WgpuBackendError,
 };
 use futures::{stream, FutureExt};
 use std::pin::pin;
@@ -18,6 +18,25 @@ fn supplied_device_can_reduce_unused_texture_limits() {
     descriptor.required_limits.max_texture_dimension_3d = 256;
     let (instance, adapter, device, queue) = noop_device(&descriptor);
     SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
+}
+
+#[test]
+fn supplied_device_limits_apply_to_the_render_target_size() {
+    let mut descriptor = device_descriptor();
+    descriptor.required_limits.max_texture_dimension_2d = 1;
+    let (instance, adapter, device, queue) = noop_device(&descriptor);
+    let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
+    let mut scene = Scene::try_new(context, (2, 1), 1.0, 1).unwrap();
+    let mut pixels = Pixmap::new((2, 1), PixelFormat::Bgra8).unwrap();
+    assert!(matches!(
+        scene.render(&mut pixels),
+        Err(WgpuBackendError::Output(RenderTargetError::SizeLimit {
+            size: (2, 1),
+            maximum: 1,
+        }))
+    ));
+    pixels.resize((1, 1)).unwrap();
+    scene.render(&mut pixels).unwrap();
 }
 
 #[test]

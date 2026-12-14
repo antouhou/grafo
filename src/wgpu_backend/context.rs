@@ -104,8 +104,8 @@ fn minimum_render_limits(base: Limits) -> Limits {
     Limits {
         // Each sampled gradient occupies one full 1D ramp.
         max_texture_dimension_1d: RAMP_RESOLUTION as u32,
-        // Scene creation and resize allocate attachments before target validation.
-        max_texture_dimension_2d: defaults.max_texture_dimension_2d,
+        // Missing texture inputs use a single transparent pixel.
+        max_texture_dimension_2d: 1,
         // Each 2D texture occupies a single array layer.
         max_texture_array_layers: 1,
         // Shapes bind coverage, background, foreground and material separately.

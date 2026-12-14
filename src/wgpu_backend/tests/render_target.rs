@@ -11,6 +11,7 @@ use crate::{
     SurfaceFormatConfig, TransformInstance, UnsignedPhysicalRect, Viewport, WgpuBackend,
     WgpuBackendError,
 };
+use std::iter;
 use std::sync::mpsc::{self, TryRecvError};
 use std::sync::Arc;
 use wgpu::{
@@ -51,9 +52,47 @@ fn texture_descriptor(format: TextureFormat) -> TextureDescriptor<'static> {
 }
 
 #[test]
+fn scene_attachments_use_the_render_target_size_on_a_supplied_device() {
+    let (instance, adapter, device, queue) = noop_device(&device_descriptor());
+    let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
+    let view = device
+        .create_texture(&texture_descriptor(TextureFormat::Bgra8UnormSrgb))
+        .create_view(&Default::default());
+    let oversized = (device.limits().max_texture_dimension_2d + 1, 8);
+    let mut scene = Scene::try_new(context, (0, 0), 1.0, 1).unwrap();
+    scene.render(&view).unwrap();
+    scene.resize(oversized);
+    scene.set_msaa_samples(4);
+    assert!(scene.backend().retained_output.is_none());
+    assert!(scene.backend().depth_stencil_view.is_none());
+    assert!(scene.backend().msaa_color_texture_view.is_none());
+
+    scene.render(&view).unwrap();
+    let backend = scene.backend();
+    let depth = backend.depth_stencil_texture.clone().unwrap();
+    let color = backend.msaa_color_texture.clone().unwrap();
+    assert_eq!(depth.size(), view.texture().size());
+    assert_eq!(color.size(), view.texture().size());
+    assert_eq!(depth.sample_count(), 4);
+    assert_eq!(color.sample_count(), 4);
+
+    scene.change_scale_factor(2.0).unwrap();
+    scene.render(&view).unwrap();
+    assert_eq!(scene.backend().depth_stencil_texture.as_ref(), Some(&depth));
+    assert_eq!(scene.backend().msaa_color_texture.as_ref(), Some(&color));
+}
+
+#[test]
 fn switching_view_format_waits_for_the_target_size_before_allocating_msaa() {
     let context = noop_context();
     let mut backend = WgpuBackend::new(context.backend, (128, 64), 1.0, 4).unwrap();
+    let draw = |backend: &mut WgpuBackend| {
+        let region = UnsignedPhysicalRect::from_size(backend.viewport().physical_size.into());
+        backend.update_retained_output(Some(region), iter::empty(), None);
+    };
+    draw(&mut backend);
+    assert!(backend.msaa_color_texture.is_some());
+    let depth = backend.depth_stencil_texture.clone().unwrap();
     let view = backend
         .device
         .create_texture(&texture_descriptor(TextureFormat::Rgba16Float))
@@ -61,10 +100,14 @@ fn switching_view_format_waits_for_the_target_size_before_allocating_msaa() {
     assert!(backend.prepare_target(&mut (&view).into()).unwrap());
     assert!(backend.msaa_color_texture.is_none());
     assert!(backend.msaa_color_texture_view.is_none());
+    assert_eq!(backend.depth_stencil_texture.as_ref(), Some(&depth));
     backend.resize(Viewport {
         physical_size: (16, 8),
         ..backend.viewport()
     });
+    assert!(backend.msaa_color_texture.is_none());
+    assert!(backend.depth_stencil_texture.is_none());
+    draw(&mut backend);
     let texture = backend.msaa_color_texture.as_ref().unwrap();
     assert_eq!((texture.width(), texture.height()), (16, 8));
     assert_eq!(texture.format(), TextureFormat::Rgba16Float);
