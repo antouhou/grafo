@@ -33,8 +33,7 @@ pub enum EffectInputSource {
     /// The output of an earlier pass, indexed from zero.
     PassOutput(usize),
     /// A managed texture, indexed from zero in the attachment's `texture_ids` slice.
-    /// Loaded textures keep their native dimensions. An unloaded ID samples a
-    /// transparent 1x1 texture.
+    /// An unloaded ID samples a transparent 1x1 texture.
     Texture(usize),
 }
 
