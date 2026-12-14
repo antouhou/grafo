@@ -191,7 +191,7 @@ async fn request_render_device(
     Err(preferred_error)
 }
 
-enum DeviceCallbacks {
+enum DeviceCallbackPolicy {
     Install,
     Preserve,
 }
@@ -210,7 +210,7 @@ impl WgpuContext {
         adapter: Adapter,
         device: Device,
         queue: Queue,
-        callbacks: DeviceCallbacks,
+        callback_policy: DeviceCallbackPolicy,
     ) -> Self {
         let is_device_lost = Arc::new(AtomicBool::new(false));
         let device = Arc::new(device);
@@ -221,7 +221,7 @@ impl WgpuContext {
             texture_updates,
             Arc::clone(&is_device_lost),
         );
-        if let DeviceCallbacks::Install = callbacks {
+        if let DeviceCallbackPolicy::Install = callback_policy {
             device.on_uncaptured_error(Arc::new(|error| {
                 error!(%error, "WGPU error");
             }));
@@ -262,7 +262,7 @@ impl WgpuContext {
             adapter,
             device,
             queue,
-            DeviceCallbacks::Install,
+            DeviceCallbackPolicy::Install,
         ))
     }
 
@@ -280,7 +280,7 @@ impl WgpuContext {
             adapter.clone(),
             device.clone(),
             queue.clone(),
-            DeviceCallbacks::Preserve,
+            DeviceCallbackPolicy::Preserve,
         ))
     }
 

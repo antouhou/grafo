@@ -1,4 +1,4 @@
-use super::{copy_readback_rows, ReadbackError};
+use super::{copy_readback_rows, validate_readback_size, ReadbackError};
 use crate::render_backend::render_target::{PixelFormat, PixelLayout, PixmapMut};
 use wgpu::{Limits, TextureFormat};
 
@@ -10,12 +10,12 @@ fn byte_readback_limit_includes_gpu_row_padding() {
     };
     for format in [PixelFormat::Bgra8, PixelFormat::Rgba8] {
         let at_limit = PixelLayout::tightly_packed((8192, 8192), format).unwrap();
-        super::validate_readback_size(at_limit, &limits).unwrap();
+        validate_readback_size(at_limit, &limits).unwrap();
 
         let layout = PixelLayout::tightly_packed((8193, 8129), format).unwrap();
         assert!((layout.byte_len() as u64) < limits.max_buffer_size);
         assert!(matches!(
-            super::validate_readback_size(layout, &limits),
+            validate_readback_size(layout, &limits),
             Err(ReadbackError::BufferSizeLimit {
                 required: 268_452_096,
                 maximum: 268_435_456,
@@ -32,14 +32,14 @@ fn only_argb_readback_requires_the_padded_buffer_to_fit_a_storage_binding() {
         ..Limits::default()
     };
     let at_limit = PixelLayout::tightly_packed((64, 3), PixelFormat::Argb32).unwrap();
-    super::validate_readback_size(at_limit, &limits).unwrap();
+    validate_readback_size(at_limit, &limits).unwrap();
 
     let size = (65, 2);
     let bytes = PixelLayout::tightly_packed(size, PixelFormat::Bgra8).unwrap();
-    super::validate_readback_size(bytes, &limits).unwrap();
+    validate_readback_size(bytes, &limits).unwrap();
     let words = PixelLayout::tightly_packed(size, PixelFormat::Argb32).unwrap();
     assert!(matches!(
-        super::validate_readback_size(words, &limits),
+        validate_readback_size(words, &limits),
         Err(ReadbackError::BufferSizeLimit {
             required: 1024,
             maximum: 768,

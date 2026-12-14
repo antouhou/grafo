@@ -22,6 +22,28 @@ use wgpu::{
 };
 
 impl WgpuBackend {
+    fn finish_dirty_region(&mut self) {
+        let resources = &mut self.resources;
+        resources.shape_execution.texture_materials.finish_render();
+        resources.shape_execution.coverage_cache.finish_render();
+        resources.shape_execution.clip_coverage.finish_render();
+        resources
+            .effect_execution
+            .finish_render(&mut resources.textures.work_textures);
+
+        let (_collected_shape_mask_effect_results, _collected_shape_masks) =
+            resources.textures.collect_unused_shape_mask_effects();
+        resources.textures.recycle_submitted();
+
+        #[cfg(feature = "render_metrics")]
+        {
+            resources.shape_mask_effect_cache_metrics.collected_results =
+                _collected_shape_mask_effect_results as u64;
+            resources.shape_mask_effect_cache_metrics.collected_masks =
+                _collected_shape_masks as u64;
+        }
+    }
+
     /// Updates the retained image and any caller-owned view in one submission.
     pub(in crate::wgpu_backend) fn update_retained_output<'scene>(
         &mut self,
@@ -156,28 +178,6 @@ impl WgpuBackend {
         #[cfg(feature = "render_metrics")]
         {
             resources.pipeline_switch_counts = _metrics.pipeline_switches;
-        }
-    }
-
-    fn finish_dirty_region(&mut self) {
-        let resources = &mut self.resources;
-        resources.shape_execution.texture_materials.finish_render();
-        resources.shape_execution.coverage_cache.finish_render();
-        resources.shape_execution.clip_coverage.finish_render();
-        resources
-            .effect_execution
-            .finish_render(&mut resources.textures.work_textures);
-
-        let (_collected_shape_mask_effect_results, _collected_shape_masks) =
-            resources.textures.collect_unused_shape_mask_effects();
-        resources.textures.recycle_submitted();
-
-        #[cfg(feature = "render_metrics")]
-        {
-            resources.shape_mask_effect_cache_metrics.collected_results =
-                _collected_shape_mask_effect_results as u64;
-            resources.shape_mask_effect_cache_metrics.collected_masks =
-                _collected_shape_masks as u64;
         }
     }
 
