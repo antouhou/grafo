@@ -7,9 +7,18 @@ use crate::wgpu_backend::{BackendCreationError, SurfaceError, WgpuBackend, WgpuC
 use crate::{HdrHeadroomConfig, Surface, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions};
 use std::sync::Arc;
 use wgpu::wgt::WgpuHasDisplayHandle;
-use wgpu::{Instance, InstanceDescriptor, Surface as WgpuSurface, SurfaceTarget};
+use wgpu::{
+    Adapter, Device, Instance, InstanceDescriptor, Queue, Surface as WgpuSurface, SurfaceTarget,
+};
 
 impl SceneContext<Arc<WgpuContext>> {
+    fn from_backend(backend: WgpuContext, texture_updates: TextureUpdatePublisher) -> Self {
+        Self {
+            backend: Arc::new(backend),
+            state: SceneStateContext::new(texture_updates),
+        }
+    }
+
     async fn from_instance(
         instance: Instance,
         surface: Option<&WgpuSurface<'_>>,
@@ -18,10 +27,32 @@ impl SceneContext<Arc<WgpuContext>> {
         let texture_updates = TextureUpdatePublisher::default();
         let backend =
             WgpuContext::try_new(texture_updates.clone(), instance, surface, format_config).await?;
-        Ok(Self {
-            backend: Arc::new(backend),
-            state: SceneStateContext::new(texture_updates),
-        })
+        Ok(Self::from_backend(backend, texture_updates))
+    }
+
+    /// Creates a context from an existing WGPU device and its queue.
+    /// Pass the instance and adapter used to create the device.
+    /// Forward device loss from your callback using [`Self::device_loss_notifier`].
+    pub fn try_from_device(
+        instance: &Instance,
+        adapter: &Adapter,
+        device: &Device,
+        queue: &Queue,
+    ) -> Result<Self, BackendCreationError> {
+        let texture_updates = TextureUpdatePublisher::default();
+        let backend = WgpuContext::try_from_device(
+            texture_updates.clone(),
+            instance,
+            adapter,
+            device,
+            queue,
+        )?;
+        Ok(Self::from_backend(backend, texture_updates))
+    }
+
+    /// Returns a function that marks the context as lost and wakes pending texture uploads.
+    pub fn device_loss_notifier(&self) -> impl Fn() + Send + Sync + 'static {
+        self.backend.device_loss_notifier()
     }
 
     /// Creates a WGPU context without a surface.

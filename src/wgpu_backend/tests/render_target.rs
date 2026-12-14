@@ -1,3 +1,4 @@
+use super::{device_descriptor, noop_device, noop_instance};
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::scene_state::SceneStateContext;
 use crate::wgpu_backend::retained_output::RetainedOutput;
@@ -9,23 +10,14 @@ use crate::{
 use pollster::block_on;
 use std::sync::{mpsc, Arc};
 use wgpu::{
-    BackendOptions, Backends, ErrorFilter, Extent3d, Instance, InstanceDescriptor,
-    NoopBackendOptions, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
+    ErrorFilter, Extent3d, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
 };
 
 fn noop_context() -> SceneContext {
-    let instance = Instance::new(InstanceDescriptor {
-        backends: Backends::NOOP,
-        backend_options: BackendOptions {
-            noop: NoopBackendOptions::enabled(),
-            ..Default::default()
-        },
-        ..InstanceDescriptor::new_without_display_handle()
-    });
     let updates = TextureUpdatePublisher::default();
     let backend = block_on(WgpuContext::try_new(
         updates.clone(),
-        instance,
+        noop_instance(),
         None,
         SurfaceFormatConfig::AutoSdr,
     ))
@@ -109,13 +101,12 @@ fn view_damage_is_partial_only_for_consecutive_renders_to_the_same_view() {
 }
 
 #[test]
-fn unchanged_view_skips_submission_until_damage_or_a_view_switch() {
-    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, 1).unwrap();
-    let backend = scene.backend();
-    let queue = Arc::clone(&backend.queue);
-    let texture = backend
-        .device
-        .create_texture(&texture_descriptor(TextureFormat::Rgba8Unorm));
+fn unchanged_view_skips_submission_on_the_supplied_queue_until_damage_or_a_view_switch() {
+    let (instance, adapter, device, queue) = noop_device(&device_descriptor());
+    let validation = device.push_error_scope(ErrorFilter::Validation);
+    let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
+    let mut scene = Scene::try_new(context, (16, 8), 1.0, 1).unwrap();
+    let texture = device.create_texture(&texture_descriptor(TextureFormat::Rgba8Unorm));
     let view = texture.create_view(&Default::default());
     scene.render(&view).unwrap();
 
@@ -143,6 +134,7 @@ fn unchanged_view_skips_submission_until_damage_or_a_view_switch() {
         .render(&texture.create_view(&Default::default()))
         .unwrap();
     received.try_recv().unwrap();
+    assert!(block_on(validation.pop()).is_none());
 }
 
 #[test]

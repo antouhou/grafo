@@ -1,3 +1,4 @@
+use super::{device_descriptor, noop_instance};
 use crate::commands::TexturePlacement;
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
 use crate::core::{BlendMode, EffectInput, EffectInputSource, EffectPass};
@@ -13,18 +14,15 @@ use crate::wgpu_backend::execution::shapes::{ShapeGeometryType, ShapeShaderType,
 use crate::wgpu_backend::pipeline;
 use crate::wgpu_backend::resources::{RendererPipelineResources, ShapePipelines};
 use crate::wgpu_backend::retained_output::{
-    OutputColorFormat, RetainedOutput, RetainedOutputResources, SurfacePresentation,
+    OutputColorFormat, RetainedOutput, SurfacePresentation,
 };
-use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 use crate::wgpu_backend::texture_sampling::{ShapeTextureSamplingModes, TextureSamplingMode};
 use crate::wgpu_backend::WgpuContext;
 use grafo_test_scenes::shaders::{BOKEH_WGSL, DISSOLVE_MAP_WGSL, DISSOLVE_WGSL, REFRACTION_WGSL};
-use std::sync::{atomic::AtomicBool, Arc};
 use wgpu::hal::{api::Noop, Instance as HalInstance};
 use wgpu::{
-    Backend, BackendOptions, Backends, CompositeAlphaMode, Device, DeviceDescriptor,
-    DownlevelFlags, ErrorFilter, ErrorScopeGuard, Instance, InstanceDescriptor, Limits,
-    NoopBackendOptions, TextureFormat,
+    Backend, CompositeAlphaMode, Device, DownlevelFlags, ErrorFilter, ErrorScopeGuard,
+    TextureFormat,
 };
 
 /// A procedural pass with no texture inputs.
@@ -82,14 +80,7 @@ const BLEND_MODES: [(BlendMode, bool); 28] = [
 ];
 
 fn validation_context(requires_16_byte_bindings: bool) -> WgpuContext {
-    let instance = Instance::new(InstanceDescriptor {
-        backends: Backends::NOOP,
-        backend_options: BackendOptions {
-            noop: NoopBackendOptions::enabled(),
-            ..Default::default()
-        },
-        ..InstanceDescriptor::new_without_display_handle()
-    });
+    let instance = noop_instance();
     // Only reduce capabilities of an adapter enumerated from this instance.
     let adapter = unsafe {
         let hal_instance = instance.as_hal::<Noop>().unwrap();
@@ -108,32 +99,17 @@ fn validation_context(requires_16_byte_bindings: bool) -> WgpuContext {
             .contains(DownlevelFlags::BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED),
         !requires_16_byte_bindings,
     );
-    let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
-        required_limits: Limits {
-            max_inter_stage_shader_variables: 10,
-            ..Limits::default()
-        },
-        ..Default::default()
-    }))
-    .unwrap();
-    let device = Arc::new(device);
-    let queue = Arc::new(queue);
-    let is_device_lost = Arc::new(AtomicBool::new(false));
-    WgpuContext {
-        instance: Arc::new(instance),
-        adapter: Arc::new(adapter),
-        supports_base_vertex: true,
-        retained_output_resources: RetainedOutputResources::new(&device),
-        texture_manager: WgpuTextureManager::new(
-            Arc::clone(&device),
-            Arc::clone(&queue),
-            TextureUpdatePublisher::default(),
-            Arc::clone(&is_device_lost),
-        ),
-        device,
-        queue,
-        is_device_lost,
-    }
+    let mut descriptor = device_descriptor();
+    descriptor.required_limits.max_inter_stage_shader_variables = 10;
+    let (device, queue) = pollster::block_on(adapter.request_device(&descriptor)).unwrap();
+    WgpuContext::try_from_device(
+        TextureUpdatePublisher::default(),
+        &instance,
+        &adapter,
+        &device,
+        &queue,
+    )
+    .unwrap()
 }
 
 fn collect_validation_error(scope: ErrorScopeGuard, name: &str, failures: &mut Vec<String>) {

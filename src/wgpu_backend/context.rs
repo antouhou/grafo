@@ -13,11 +13,9 @@ use std::sync::{
 };
 use tracing::{error, info, warn};
 use wgpu::rwh::HandleError;
-#[cfg(feature = "performance_measurement")]
-use wgpu::Features;
 use wgpu::{
     Adapter, Backends, CompositeAlphaMode, Device, DeviceDescriptor, DeviceType, DisplayHdrInfo,
-    DownlevelFlags, Instance, Limits, PowerPreference, Queue, RequestAdapterOptions,
+    DownlevelFlags, Features, Instance, Limits, PowerPreference, Queue, RequestAdapterOptions,
     Surface as WgpuSurface, SurfaceTarget, TextureFormat, TextureUsages,
 };
 
@@ -63,6 +61,16 @@ pub enum BackendCreationError {
     /// The GPU device could not be created.
     #[error("GPU device creation failed: {0}")]
     DeviceCreationFailed(#[from] wgpu::RequestDeviceError),
+    /// The supplied device was created without features required by Grafo.
+    #[error("Missing required device features: {0:?}")]
+    MissingDeviceFeatures(Features),
+    /// The supplied device does not meet a required WGPU limit.
+    #[error("Insufficient device limit {name}: required {required}, available {available}")]
+    InsufficientDeviceLimit {
+        name: &'static str,
+        required: u64,
+        available: u64,
+    },
     /// The display provider could not supply a native handle.
     #[error("Could not obtain the display handle: {0}")]
     DisplayHandle(#[from] HandleError),
@@ -86,15 +94,8 @@ impl RenderContext for Arc<WgpuContext> {
     }
 }
 
-async fn open_render_device(
-    adapter: &Adapter,
-    surface: Option<&WgpuSurface<'_>>,
-    format_config: SurfaceFormatConfig,
-) -> Result<(Device, Queue), BackendCreationError> {
-    if let Some(surface) = surface {
-        surface_format_settings(&surface.get_capabilities(adapter), format_config)?;
-    }
-    let descriptor = DeviceDescriptor {
+fn render_device_descriptor() -> DeviceDescriptor<'static> {
+    DeviceDescriptor {
         required_limits: Limits {
             // The highest vertex-to-fragment location in Grafo's shaders is 9.
             max_inter_stage_shader_variables: 10,
@@ -103,8 +104,48 @@ async fn open_render_device(
         #[cfg(feature = "performance_measurement")]
         required_features: Features::TIMESTAMP_QUERY | Features::DEPTH32FLOAT_STENCIL8,
         ..Default::default()
-    };
-    Ok(adapter.request_device(&descriptor).await?)
+    }
+}
+
+fn validate_render_device(adapter: &Adapter, device: &Device) -> Result<(), BackendCreationError> {
+    let mut descriptor = render_device_descriptor();
+    let missing = descriptor.required_features - device.features();
+    if !missing.is_empty() {
+        return Err(BackendCreationError::MissingDeviceFeatures(missing));
+    }
+
+    // Strict WebGPU hides native limits on the adapter as well as the device.
+    if adapter
+        .limits()
+        .max_buffers_and_acceleration_structures_per_shader_stage
+        == 0
+    {
+        descriptor.required_limits.zero_native_only();
+    }
+    let mut result = Ok(());
+    descriptor.required_limits.check_limits_with_fail_fn(
+        &device.limits(),
+        true,
+        |name, required, available| {
+            result = Err(BackendCreationError::InsufficientDeviceLimit {
+                name,
+                required,
+                available,
+            });
+        },
+    );
+    result
+}
+
+async fn open_render_device(
+    adapter: &Adapter,
+    surface: Option<&WgpuSurface<'_>>,
+    format_config: SurfaceFormatConfig,
+) -> Result<(Device, Queue), BackendCreationError> {
+    if let Some(surface) = surface {
+        surface_format_settings(&surface.get_capabilities(adapter), format_config)?;
+    }
+    Ok(adapter.request_device(&render_device_descriptor()).await?)
 }
 
 async fn request_render_device(
@@ -150,6 +191,11 @@ async fn request_render_device(
     Err(preferred_error)
 }
 
+enum DeviceCallbacks {
+    Install,
+    Preserve,
+}
+
 impl WgpuContext {
     pub(super) fn ensure_available(&self) -> Result<(), WgpuBackendError> {
         if self.is_device_lost.load(Ordering::Relaxed) {
@@ -167,12 +213,43 @@ impl WgpuContext {
     ) -> Result<Self, BackendCreationError> {
         let (adapter, device, queue) =
             request_render_device(&instance, compatible_surface, format_config).await?;
-        let instance = Arc::new(instance);
-        let adapter = Arc::new(adapter);
+        Ok(Self::from_device(
+            texture_updates,
+            instance,
+            adapter,
+            device,
+            queue,
+            DeviceCallbacks::Install,
+        ))
+    }
+
+    pub(crate) fn try_from_device(
+        texture_updates: TextureUpdatePublisher,
+        instance: &Instance,
+        adapter: &Adapter,
+        device: &Device,
+        queue: &Queue,
+    ) -> Result<Self, BackendCreationError> {
+        validate_render_device(adapter, device)?;
+        Ok(Self::from_device(
+            texture_updates,
+            instance.clone(),
+            adapter.clone(),
+            device.clone(),
+            queue.clone(),
+            DeviceCallbacks::Preserve,
+        ))
+    }
+
+    fn from_device(
+        texture_updates: TextureUpdatePublisher,
+        instance: Instance,
+        adapter: Adapter,
+        device: Device,
+        queue: Queue,
+        callbacks: DeviceCallbacks,
+    ) -> Self {
         let is_device_lost = Arc::new(AtomicBool::new(false));
-        device.on_uncaptured_error(Arc::new(|error| {
-            error!(%error, "WGPU error");
-        }));
         let device = Arc::new(device);
         let queue = Arc::new(queue);
         let texture_manager = WgpuTextureManager::new(
@@ -181,27 +258,34 @@ impl WgpuContext {
             texture_updates,
             Arc::clone(&is_device_lost),
         );
-        let notify_uploads = texture_manager.device_loss_notifier();
-        let callback_device_lost = Arc::clone(&is_device_lost);
-        device.set_device_lost_callback(move |reason, message| {
-            callback_device_lost.store(true, Ordering::Relaxed);
-            notify_uploads();
-            error!(?reason, %message, "WGPU device lost");
-        });
+        if let DeviceCallbacks::Install = callbacks {
+            device.on_uncaptured_error(Arc::new(|error| {
+                error!(%error, "WGPU error");
+            }));
+            let notify_device_loss = texture_manager.device_loss_notifier();
+            device.set_device_lost_callback(move |reason, message| {
+                notify_device_loss();
+                error!(?reason, %message, "WGPU device lost");
+            });
+        }
 
-        Ok(Self {
-            instance,
+        Self {
+            instance: Arc::new(instance),
             supports_base_vertex: adapter
                 .get_downlevel_capabilities()
                 .flags
                 .contains(DownlevelFlags::BASE_VERTEX),
-            adapter,
+            adapter: Arc::new(adapter),
             retained_output_resources: RetainedOutputResources::new(&device),
             texture_manager,
             device,
             queue,
             is_device_lost,
-        })
+        }
+    }
+
+    pub(crate) fn device_loss_notifier(&self) -> impl Fn() + Send + Sync + 'static {
+        self.texture_manager.device_loss_notifier()
     }
 }
 

@@ -59,8 +59,10 @@ impl TextureUploadQueue {
     pub(in crate::wgpu_backend) fn device_loss_notifier(
         &self,
     ) -> impl Fn() + Send + Sync + 'static {
+        let device_lost = Arc::clone(&self.device_lost);
         let capacity = Arc::downgrade(&self.capacity);
         move || {
+            device_lost.store(true, Ordering::Release);
             if let Some(capacity) = capacity.upgrade() {
                 capacity.fail(TextureTransferError::DeviceLost);
             }
