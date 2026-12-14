@@ -32,7 +32,7 @@ impl WgpuBackend {
         let effect_registry = EffectRegistry::new(&device);
 
         let supports_base_vertex = context.supports_base_vertex;
-        let mut backend = Self {
+        Self {
             context,
             device,
             queue,
@@ -74,11 +74,7 @@ impl WgpuBackend {
                     aggregated_instance_metadata_buffer: None,
                 },
             },
-        };
-
-        backend.recreate_msaa_texture();
-        backend.recreate_depth_stencil_texture();
-        backend
+        }
     }
 
     pub(in crate::wgpu_backend) fn set_render_format(&mut self, render_format: TextureFormat) {
