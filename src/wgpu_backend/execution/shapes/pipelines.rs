@@ -109,7 +109,7 @@ pub(in crate::wgpu_backend) struct ShapePipelineLayouts {
 }
 
 impl ShapePipelineLayouts {
-    pub fn new(device: &Device, gradient: Option<BindGroupLayout>) -> Self {
+    pub fn new(device: &Device) -> Self {
         Self {
             uniform: pipeline::create_uniform_bind_group_layout(device),
             background_texture: Arc::new(pipeline::create_shape_texture_bind_group_layout(
@@ -120,8 +120,7 @@ impl ShapePipelineLayouts {
                 device,
                 "shape_foreground_texture",
             )),
-            gradient: gradient
-                .unwrap_or_else(|| pipeline::create_gradient_bind_group_layout(device)),
+            gradient: pipeline::create_gradient_bind_group_layout(device),
             under_fill: pipeline::create_texture_material_bind_group_layout(device),
             gradient_under_fill: pipeline::create_gradient_texture_material_bind_group_layout(
                 device,
@@ -405,6 +404,12 @@ impl ShapePipelineVariants {
             compiler,
             geometry: Default::default(),
         }
+    }
+
+    pub fn reconfigure(&mut self, format: TextureFormat, sample_count: u32) {
+        self.compiler.format = format;
+        self.compiler.sample_count = sample_count;
+        self.geometry = ClipMaskPipelines::default();
     }
 }
 

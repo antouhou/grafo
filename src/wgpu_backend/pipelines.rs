@@ -16,18 +16,17 @@ use wgpu::{
 };
 
 impl ShapePipelines {
-    pub(in crate::wgpu_backend) fn new(
+    fn new(
         context: &WgpuContext,
         format: TextureFormat,
         physical_size: (u32, u32),
         scale_factor: f64,
         msaa_sample_count: u32,
-        gradient_layout: Option<BindGroupLayout>,
     ) -> Self {
         let device = &context.device;
         let canvas_logical_size = to_logical(physical_size, scale_factor);
 
-        let layouts = ShapePipelineLayouts::new(device, gradient_layout);
+        let layouts = ShapePipelineLayouts::new(device);
         let and_uniforms = Uniforms::new(
             canvas_logical_size.0,
             canvas_logical_size.1,
@@ -142,7 +141,6 @@ impl RendererPipelineResources {
             physical_size,
             scale_factor,
             msaa_sample_count,
-            None,
         );
         let composite_resources =
             effects::compile_composite_pipeline(device, format, msaa_sample_count);

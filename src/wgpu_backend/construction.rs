@@ -5,7 +5,7 @@ use super::execution::effects::{
 use super::execution::shapes::ShapeExecutionResources;
 use super::execution::textures::IntermediateTextureResources;
 use super::resources::{
-    BackdropPipelineResources, BackendResources, Buffers, RendererPipelineResources, ShapePipelines,
+    BackdropPipelineResources, BackendResources, Buffers, RendererPipelineResources,
 };
 use super::{WgpuBackend, WgpuContext};
 use crate::core::Viewport;
@@ -94,15 +94,10 @@ impl WgpuBackend {
     }
 
     pub(in crate::wgpu_backend) fn recreate_pipelines(&mut self) {
-        let resources = ShapePipelines::new(
-            &self.context,
-            self.render_format,
-            self.viewport.physical_size,
-            self.viewport.scale_factor,
-            self.msaa_sample_count,
-            Some(self.pipeline_resources.shapes.layouts.gradient.clone()),
-        );
-        self.pipeline_resources.shapes = resources;
+        self.pipeline_resources
+            .shapes
+            .variants
+            .reconfigure(self.render_format, self.msaa_sample_count);
         self.resources
             .shape_execution
             .texture_materials
@@ -134,19 +129,9 @@ impl WgpuBackend {
                 .bind_group_layout,
         );
 
-        // Gradient layouts and their uploaded resources remain valid across MSAA changes.
-        let shapes = &mut self.resources.shape_execution;
-        for resources in shapes.draws.values_mut() {
+        for resources in self.resources.shape_execution.draws.values_mut() {
             resources.clear_under_fill_binding();
         }
-        shapes.coverage_cache.rebind(
-            shapes
-                .draws
-                .values_mut()
-                .filter_map(|resources| resources.path_coverage.as_mut()),
-            &self.device,
-            &self.pipeline_resources.shapes,
-        );
 
         self.resources
             .effect_execution

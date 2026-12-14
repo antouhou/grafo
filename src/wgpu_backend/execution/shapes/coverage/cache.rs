@@ -1,11 +1,10 @@
 use super::placement::CoveragePlacement;
-use super::uploads::{CoverageStorage, CoverageUploads};
+use super::uploads::CoverageUploads;
 use super::{CoverageAllocation, CoverageBuffers, CoverageBuilder, PathCoverage};
 use crate::core::cache::{CachedTessellation, FrameCache};
 use crate::core::vertex::InstanceTransform;
 use crate::core::Viewport;
 use crate::wgpu_backend::resources::ShapePipelines;
-use ahash::{HashMap, HashMapExt};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 use wgpu::{Device, Queue};
@@ -127,42 +126,6 @@ impl CoverageCache {
         self.seal_pending();
         self.uploads
             .upload(device, queue, pipelines, &mut self.buffers);
-    }
-
-    pub(in crate::wgpu_backend) fn rebind<'a>(
-        &mut self,
-        coverage: impl Iterator<Item = &'a mut PathCoverage>,
-        device: &Device,
-        pipelines: &ShapePipelines,
-    ) {
-        self.entries.clear();
-        self.buffers.clear();
-        let mut rebound = HashMap::new();
-        for coverage in coverage {
-            let previous = &coverage.allocation;
-            let storage = rebound
-                .entry(Arc::as_ptr(&previous.storage) as usize)
-                .or_insert_with(|| {
-                    if let Some(buffers) = previous.storage.buffers.get() {
-                        let mut buffers = buffers.clone();
-                        buffers.rebind(device, pipelines);
-                        Arc::new(CoverageStorage {
-                            buffers: OnceLock::from(buffers),
-                            geometry: previous.storage.geometry.clone(),
-                        })
-                    } else {
-                        Arc::clone(&previous.storage)
-                    }
-                });
-            let (allocation, _) = self.entries.get_or_insert_with(coverage.key.clone(), || {
-                Arc::new(CoverageAllocation {
-                    storage: Arc::clone(storage),
-                    range: previous.range,
-                    bounds: previous.bounds,
-                })
-            });
-            coverage.allocation = Arc::clone(allocation);
-        }
     }
 
     pub(in crate::wgpu_backend) fn finish_render(&mut self) {
