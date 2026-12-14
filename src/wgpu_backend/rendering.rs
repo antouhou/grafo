@@ -181,7 +181,17 @@ impl WgpuBackend {
         }
     }
 
-    pub(in crate::wgpu_backend) fn prepare_resources(&mut self) {
+    pub(in crate::wgpu_backend) fn prepare_resources(
+        &mut self,
+        root_scissor: Option<UnsignedPhysicalRect>,
+    ) {
+        if root_scissor.is_none() {
+            self.resources
+                .shape_execution
+                .coverage_cache
+                .discard_unused();
+            return;
+        }
         self.resources.shape_execution.coverage_cache.upload(
             &self.device,
             &self.queue,
@@ -204,9 +214,7 @@ impl WgpuBackend {
     ) {
         #[cfg(feature = "render_metrics")]
         let start = Instant::now();
-        if root_scissor.is_some() {
-            self.prepare_resources();
-        }
+        self.prepare_resources(root_scissor);
         #[cfg(feature = "render_metrics")]
         let prepared = Instant::now();
 
@@ -233,7 +241,7 @@ impl WgpuBackend {
     ) -> Result<(), SurfaceError> {
         #[cfg(feature = "render_metrics")]
         let frame_render_loop_started_at = Instant::now();
-        self.prepare_resources();
+        self.prepare_resources(root_scissor);
 
         #[cfg(feature = "render_metrics")]
         let after_prepare = Instant::now();

@@ -89,10 +89,13 @@ pub(super) struct CoverageUploads {
 }
 
 impl CoverageUploads {
-    pub(super) fn clear_caches(&mut self) {
-        // Live draws can still reference uploads queued before the first render.
+    pub(super) fn discard_unused(&mut self) {
         self.pending
             .retain(|pending| Arc::strong_count(&pending.storage) > 1);
+    }
+
+    pub(super) fn clear_caches(&mut self) {
+        self.discard_unused();
         for pending in &mut self.pending {
             pending.geometry.clear_caches();
         }

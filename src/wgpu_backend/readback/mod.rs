@@ -300,7 +300,7 @@ impl WgpuBackend {
         #[cfg(feature = "render_metrics")]
         let render_started_at = Instant::now();
 
-        self.prepare_resources();
+        self.prepare_resources(root_scissor);
 
         #[cfg(feature = "render_metrics")]
         let preparation_finished_at = Instant::now();
@@ -375,7 +375,7 @@ impl WgpuBackend {
         #[cfg(feature = "render_metrics")]
         let render_started_at = Instant::now();
 
-        self.prepare_resources();
+        self.prepare_resources(root_scissor);
 
         #[cfg(feature = "render_metrics")]
         let preparation_finished_at = Instant::now();

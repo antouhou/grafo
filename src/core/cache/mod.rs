@@ -78,6 +78,12 @@ where
         self.current_frame.insert(cache_key, value);
     }
 
+    pub(crate) fn remove(&mut self, cache_key: &K) -> Option<V> {
+        self.current_frame
+            .remove(cache_key)
+            .or_else(|| self.previous_frame.remove(cache_key))
+    }
+
     pub(crate) fn retain(&mut self, mut predicate: impl FnMut(&K, &mut V) -> bool) {
         self.previous_frame
             .retain(|cache_key, value| predicate(cache_key, value));

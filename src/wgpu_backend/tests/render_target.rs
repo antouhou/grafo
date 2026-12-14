@@ -1,6 +1,7 @@
 use super::{device_descriptor, noop_device, noop_instance};
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::scene_state::SceneStateContext;
+use crate::wgpu_backend::execution::shapes::coverage::PathCoverage;
 use crate::wgpu_backend::gradient::GradientCache;
 use crate::wgpu_backend::retained_output::RetainedOutput;
 use crate::wgpu_backend::WgpuContext;
@@ -137,6 +138,98 @@ fn unchanged_view_skips_submission_on_the_supplied_queue_until_damage_or_a_view_
         .unwrap();
     received.try_recv().unwrap();
     assert!(pollster::block_on(validation.pop()).is_none());
+}
+
+fn path_coverage(scene: &Scene, id: usize) -> &PathCoverage {
+    scene.backend().resources.shape_execution.draws[&id]
+        .path_coverage
+        .as_ref()
+        .unwrap()
+}
+
+#[test]
+fn offscreen_replacements_release_coverage_without_submitting_work() {
+    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, 1).unwrap();
+    let device = Arc::clone(&scene.backend().device);
+    let view = device
+        .create_texture(&texture_descriptor(TextureFormat::Rgba8Unorm))
+        .create_view(&Default::default());
+    scene.render(&view).unwrap();
+    let (sent, received) = mpsc::channel();
+    scene.backend().queue.on_submitted_work_done(move || {
+        let _ = sent.send(());
+    });
+
+    let rectangle = |left| Shape::rect([(left, 1.0), (left + 4.0, 7.0)]);
+    let id = scene
+        .add_shape(rectangle(20.0), None, None, ShapeDrawOptions::new())
+        .unwrap();
+    for left in 21..=52 {
+        let previous = path_coverage(&scene, id);
+        let tessellation = Arc::downgrade(&previous.tessellation);
+        let allocation = Arc::downgrade(&previous.allocation);
+        scene
+            .replace_with_shape(id, rectangle(left as f32), None, ShapeDrawOptions::new())
+            .unwrap();
+        scene.render(&view).unwrap();
+        assert!(allocation.upgrade().is_none());
+        assert!(tessellation.upgrade().is_none());
+    }
+    assert_eq!(received.try_recv(), Err(mpsc::TryRecvError::Empty));
+    scene
+        .replace_with_shape(id, rectangle(1.0), None, ShapeDrawOptions::new())
+        .unwrap();
+    scene.render(&view).unwrap();
+    received.try_recv().unwrap();
+}
+
+#[test]
+fn shared_offscreen_coverage_survives_until_the_last_draw_is_removed() {
+    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, 1).unwrap();
+    let view = scene
+        .backend()
+        .device
+        .create_texture(&texture_descriptor(TextureFormat::Rgba8Unorm))
+        .create_view(&Default::default());
+    scene
+        .load_shape(Shape::rect([(20.0, 1.0), (24.0, 7.0)]), 1, None)
+        .unwrap();
+    let add_draw = |scene: &mut Scene| {
+        scene
+            .add_cached_shape(1, None, ShapeDrawOptions::new())
+            .unwrap()
+    };
+    let first = add_draw(&mut scene);
+    scene.clear_caches();
+    scene.render(&view).unwrap();
+    scene
+        .replace_with_cached_shape(first, 1, ShapeDrawOptions::new())
+        .unwrap();
+    scene.render(&view).unwrap();
+    let second = add_draw(&mut scene);
+    let shared = Arc::downgrade(&path_coverage(&scene, first).allocation);
+    assert!(Arc::ptr_eq(
+        &shared.upgrade().unwrap(),
+        &path_coverage(&scene, second).allocation
+    ));
+    scene.remove_subtrees([second], |_| {});
+    scene.render(&view).unwrap();
+
+    let third = add_draw(&mut scene);
+    assert!(Arc::ptr_eq(
+        &shared.upgrade().unwrap(),
+        &path_coverage(&scene, third).allocation
+    ));
+    scene.clear();
+    let requeued = add_draw(&mut scene);
+    scene.render(&view).unwrap();
+    assert!(Arc::ptr_eq(
+        &shared.upgrade().unwrap(),
+        &path_coverage(&scene, requeued).allocation
+    ));
+    scene.clear();
+    scene.render(&view).unwrap();
+    assert!(shared.upgrade().is_none());
 }
 
 #[test]

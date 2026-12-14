@@ -54,6 +54,7 @@ pub(in crate::wgpu_backend) struct CoverageCache {
     builder: CoverageBuilder,
     uploads: CoverageUploads,
     buffers: Vec<CoverageBuffers>,
+    released_keys: Vec<CoverageKey>,
     retained: Vec<(CoverageKey, Arc<CoverageAllocation>)>,
 }
 
@@ -63,6 +64,7 @@ impl CoverageCache {
         self.builder.clear_caches();
         self.uploads.clear_caches();
         self.buffers = Vec::new();
+        self.released_keys = Vec::new();
         self.retained = Vec::new();
     }
 
@@ -72,6 +74,7 @@ impl CoverageCache {
             builder: CoverageBuilder::default(),
             uploads: CoverageUploads::default(),
             buffers: Vec::new(),
+            released_keys: Vec::new(),
             retained: Vec::new(),
         }
     }
@@ -102,12 +105,35 @@ impl CoverageCache {
         }
     }
 
-    pub(in crate::wgpu_backend) fn retain(&mut self, coverage: PathCoverage) {
-        self.entries.insert(coverage.key, coverage.allocation);
+    pub(in crate::wgpu_backend) fn release_draw(&mut self, coverage: PathCoverage) {
+        // Only the departing draw and the cache can remain after the last use.
+        if Arc::strong_count(&coverage.allocation) <= 2 {
+            self.released_keys.push(coverage.key.clone());
+        }
+        // A draw that survived clear_caches may have an older allocation for this key.
+        self.entries
+            .get_or_insert_with(coverage.key, || coverage.allocation);
+    }
+
+    pub(in crate::wgpu_backend) fn discard_unused(&mut self) {
+        if self.released_keys.is_empty() {
+            return;
+        }
+        for key in self.released_keys.drain(..) {
+            let Some(allocation) = self.entries.remove(&key) else {
+                continue;
+            };
+            // The same path may have been queued again before rendering.
+            if Arc::strong_count(&allocation) > 1 {
+                self.entries.insert(key, allocation);
+            }
+        }
+        self.uploads.discard_unused();
     }
 
     pub(in crate::wgpu_backend) fn reset_for_viewport(&mut self, viewport: Viewport) {
         self.entries.clear();
+        self.released_keys.clear();
         self.uploads.clear();
         self.buffers.clear();
         self.builder.trim_row_buckets(viewport.physical_size.1);
@@ -129,6 +155,7 @@ impl CoverageCache {
     }
 
     pub(in crate::wgpu_backend) fn finish_render(&mut self) {
+        self.released_keys.clear();
         self.buffers.clear();
         for (key, coverage) in self.entries.end_frame() {
             match Arc::try_unwrap(coverage) {
