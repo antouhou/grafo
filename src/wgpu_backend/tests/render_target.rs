@@ -11,7 +11,8 @@ use crate::{
     SurfaceFormatConfig, TransformInstance, UnsignedPhysicalRect, Viewport, WgpuBackend,
     WgpuBackendError,
 };
-use std::sync::{mpsc, Arc};
+use std::sync::mpsc::{self, TryRecvError};
+use std::sync::Arc;
 use wgpu::{
     ErrorFilter, Extent3d, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
     COPY_BYTES_PER_ROW_ALIGNMENT,
@@ -115,10 +116,10 @@ fn unchanged_view_skips_submission_on_the_supplied_queue_until_damage_or_a_view_
     scene.render(&view).unwrap();
 
     // The NOOP queue runs work-done callbacks on the next submit or poll.
-    let (sent, received) = mpsc::channel();
-    queue.on_submitted_work_done(move || sent.send(()).unwrap());
+    let (completion_sender, completion_receiver) = mpsc::channel();
+    queue.on_submitted_work_done(move || completion_sender.send(()).unwrap());
     scene.render(&view.clone()).unwrap();
-    assert_eq!(received.try_recv(), Err(mpsc::TryRecvError::Empty));
+    assert_eq!(completion_receiver.try_recv(), Err(TryRecvError::Empty));
     scene
         .add_shape(
             Shape::rect([(1.0, 1.0), (3.0, 3.0)]),
@@ -128,16 +129,16 @@ fn unchanged_view_skips_submission_on_the_supplied_queue_until_damage_or_a_view_
         )
         .unwrap();
     scene.render(&view).unwrap();
-    received.try_recv().unwrap();
+    completion_receiver.try_recv().unwrap();
 
-    let (sent, received) = mpsc::channel();
-    queue.on_submitted_work_done(move || sent.send(()).unwrap());
+    let (completion_sender, completion_receiver) = mpsc::channel();
+    queue.on_submitted_work_done(move || completion_sender.send(()).unwrap());
     scene.render(&view).unwrap();
-    assert_eq!(received.try_recv(), Err(mpsc::TryRecvError::Empty));
+    assert_eq!(completion_receiver.try_recv(), Err(TryRecvError::Empty));
     scene
         .render(&texture.create_view(&Default::default()))
         .unwrap();
-    received.try_recv().unwrap();
+    completion_receiver.try_recv().unwrap();
     assert!(pollster::block_on(validation.pop()).is_none());
 }
 
@@ -156,9 +157,9 @@ fn offscreen_replacements_release_coverage_without_submitting_work() {
         .create_texture(&texture_descriptor(TextureFormat::Rgba8Unorm))
         .create_view(&Default::default());
     scene.render(&view).unwrap();
-    let (sent, received) = mpsc::channel();
+    let (completion_sender, completion_receiver) = mpsc::channel();
     scene.backend().queue.on_submitted_work_done(move || {
-        let _ = sent.send(());
+        let _ = completion_sender.send(());
     });
 
     let rectangle = |left| Shape::rect([(left, 1.0), (left + 4.0, 7.0)]);
@@ -176,12 +177,12 @@ fn offscreen_replacements_release_coverage_without_submitting_work() {
         assert!(allocation.upgrade().is_none());
         assert!(tessellation.upgrade().is_none());
     }
-    assert_eq!(received.try_recv(), Err(mpsc::TryRecvError::Empty));
+    assert_eq!(completion_receiver.try_recv(), Err(TryRecvError::Empty));
     scene
         .replace_with_shape(id, rectangle(1.0), None, ShapeDrawOptions::new())
         .unwrap();
     scene.render(&view).unwrap();
-    received.try_recv().unwrap();
+    completion_receiver.try_recv().unwrap();
 }
 
 #[test]
@@ -268,6 +269,10 @@ fn shared_offscreen_coverage_survives_until_the_last_draw_is_removed() {
     assert!(shared.upgrade().is_none());
 }
 
+fn gradient_cache(scene: &Scene) -> &GradientCache {
+    &scene.backend().resources.shape_execution.gradient_cache
+}
+
 #[test]
 fn offscreen_gradient_replacements_upload_only_the_first_visible_material() {
     let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, 1).unwrap();
@@ -282,9 +287,9 @@ fn offscreen_gradient_replacements_upload_only_the_first_visible_material() {
         .unwrap();
     scene.render(&view).unwrap();
 
-    let (sent, received) = mpsc::channel();
+    let (completion_sender, completion_receiver) = mpsc::channel();
     scene.backend().queue.on_submitted_work_done(move || {
-        let _ = sent.send(());
+        let _ = completion_sender.send(());
     });
     let gradient = |red| {
         Gradient::linear(LinearGradientDesc::new(
@@ -310,7 +315,7 @@ fn offscreen_gradient_replacements_upload_only_the_first_visible_material() {
             .unwrap();
         scene.render(&view).unwrap();
     }
-    assert_eq!(received.try_recv(), Err(mpsc::TryRecvError::Empty));
+    assert_eq!(completion_receiver.try_recv(), Err(TryRecvError::Empty));
     gradient_cache(&scene).assert_no_uploads();
 
     // Reveal the retained shape without replacing its paint.
@@ -319,17 +324,13 @@ fn offscreen_gradient_replacements_upload_only_the_first_visible_material() {
         .create_texture(&descriptor)
         .create_view(&Default::default());
     scene.render(&wider_view).unwrap();
-    received.try_recv().unwrap();
+    completion_receiver.try_recv().unwrap();
     let material = Arc::downgrade(gradient_cache(&scene).only_material(&gradient(32)));
 
     scene.clear_caches();
     scene.render(&wider_view).unwrap();
     assert!(material.upgrade().is_some());
     gradient_cache(&scene).assert_no_uploads();
-}
-
-fn gradient_cache(scene: &Scene) -> &GradientCache {
-    &scene.backend().resources.shape_execution.gradient_cache
 }
 
 #[test]
