@@ -4,13 +4,15 @@ use crate::scene_state::SceneStateContext;
 use crate::wgpu_backend::retained_output::RetainedOutput;
 use crate::wgpu_backend::WgpuContext;
 use crate::{
-    RenderBackend, Scene, SceneContext, Shape, ShapeDrawOptions, SurfaceFormatConfig,
-    UnsignedPhysicalRect, Viewport, WgpuBackend, WgpuBackendError,
+    PixelFormat, Pixmap, ReadbackError, RenderBackend, Scene, SceneContext, Shape,
+    ShapeDrawOptions, SurfaceFormatConfig, UnsignedPhysicalRect, Viewport, WgpuBackend,
+    WgpuBackendError,
 };
 use pollster::block_on;
 use std::sync::{mpsc, Arc};
 use wgpu::{
     ErrorFilter, Extent3d, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
+    COPY_BYTES_PER_ROW_ALIGNMENT,
 };
 
 fn noop_context() -> SceneContext {
@@ -181,6 +183,31 @@ fn fresh_texture_views_reuse_the_retained_image_for_unchanged_frames() {
         block_on(validation.pop()).map(|error| error.to_string()),
         None
     );
+}
+
+#[test]
+fn oversized_pixmap_readback_preserves_the_scene_and_pixels() {
+    // One pixel per row keeps the CPU buffer small while GPU row padding exceeds the limit.
+    let mut descriptor = device_descriptor();
+    let maximum = descriptor.required_limits.max_buffer_size;
+    let height = u32::try_from(maximum / u64::from(COPY_BYTES_PER_ROW_ALIGNMENT) + 1).unwrap();
+    descriptor.required_limits.max_texture_dimension_2d = height;
+    let (instance, adapter, device, queue) = noop_device(&descriptor);
+    let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
+    let mut scene = Scene::try_new(context, (8, 8), 1.0, 1).unwrap();
+    let original_format = scene.backend().render_format;
+    let mut pixels = Pixmap::new((1, height), PixelFormat::Rgba8).unwrap();
+    pixels.pixels_mut().fill(42);
+
+    assert!(matches!(
+        scene.render(&mut pixels),
+        Err(WgpuBackendError::Readback(
+            ReadbackError::BufferSizeLimit { .. }
+        ))
+    ));
+    assert_eq!(scene.size(), (8, 8));
+    assert_eq!(scene.backend().render_format, original_format);
+    assert!(pixels.pixels().iter().all(|&byte| byte == 42));
 }
 
 #[test]

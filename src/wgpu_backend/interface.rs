@@ -1,6 +1,6 @@
 use super::render_target::{texture_view_format, WgpuRenderTarget};
 use super::texture_manager::WgpuTextureManager;
-use super::{WgpuBackend, WgpuBackendError};
+use super::{readback, WgpuBackend, WgpuBackendError};
 use crate::commands::{RenderCommand, ShapeDrawId};
 use crate::core::shape::ShapeInstance;
 use crate::core::{EffectPass, Viewport};
@@ -154,7 +154,9 @@ impl RenderBackend for WgpuBackend {
                 self.set_render_format(texture_view_format(view)?)
             }
             WgpuRenderTarget::Pixmap(pixels) => {
-                let format = match pixels.layout().format() {
+                let layout = pixels.layout();
+                readback::validate_readback_size(layout, &self.device.limits())?;
+                let format = match layout.format() {
                     PixelFormat::Bgra8 | PixelFormat::Argb32 => TextureFormat::Bgra8UnormSrgb,
                     PixelFormat::Rgba8 => TextureFormat::Rgba8UnormSrgb,
                 };
