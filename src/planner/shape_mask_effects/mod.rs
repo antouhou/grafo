@@ -1,15 +1,16 @@
 use crate::commands::{
-    DrawClip, EffectApplication, MaskTarget, RenderOperation, ShapeDrawId, ShapeMaskDraw, Target,
+    DrawClip, EffectCommandConfig, MaskTarget, RenderOperation, ShapeDrawId, ShapeMaskDraw, Target,
     TextureComposite, TexturePlacement,
 };
 use crate::core::vertex::TextureUvTransform;
-use crate::core::{effect, geometry};
-use crate::core::{BlendMode, MathRect, Size, UnsignedPhysicalRect, Viewport};
+use crate::core::{geometry, BlendMode, MathRect, UnsignedPhysicalRect, Viewport};
 use crate::planner::commands::TraversalCommands;
 use crate::planner::content_effects::content_intersects_damage;
 use crate::planner::TextureIdAllocator;
 use crate::scene_state::content_groups::ContentGroup;
-use crate::scene_state::effects::parameters::EffectParameterStorage;
+use crate::scene_state::effects::argument_storage::{
+    EffectParameterStorage, EffectTextureIdsStorage,
+};
 use crate::scene_state::effects::ShapeMaskEffectInstance;
 use crate::scene_state::types::DrawTreeNode;
 use ahash::HashMap;
@@ -40,28 +41,21 @@ pub(super) fn append_shape_mask_effect<'scene>(
     tree: &Tree<DrawTreeNode>,
     node_id: usize,
     effect: &ShapeMaskEffectInstance,
-    parameters: &'scene EffectParameterStorage,
+    parameters_storage: &'scene EffectParameterStorage,
+    texture_ids_storage: &'scene EffectTextureIdsStorage,
     viewport: Viewport,
     maximum_texture_dimension: u32,
 ) {
-    let Some(DrawTreeNode::CachedShape(shape)) = tree.get(node_id) else {
+    let Some(node @ DrawTreeNode::CachedShape(shape)) = tree.get(node_id) else {
         return;
     };
-    if !shape.has_geometry() {
+    if !effect.can_render(node, viewport, maximum_texture_dimension) {
+        if shape.has_geometry() {
+            tracing::warn!(node_id, "skipping oversized shape mask effect texture");
+        }
         return;
     }
     let bounds = effect.bounds;
-    let [width, height] = bounds.texture_size;
-    if effect::validate_texture_size(
-        Size::new(width, height),
-        viewport.physical_size.into(),
-        maximum_texture_dimension,
-    )
-    .is_err()
-    {
-        tracing::warn!(node_id, "skipping oversized shape mask effect texture");
-        return;
-    }
     let mask = texture_ids.allocate();
     let output = texture_ids.allocate();
     commands.push(RenderOperation::BeginTarget(Target::Mask(MaskTarget {
@@ -71,7 +65,7 @@ pub(super) fn append_shape_mask_effect<'scene>(
     commands.push(RenderOperation::DrawShapeMask(ShapeMaskDraw {
         shape: ShapeDrawId(node_id),
         clip: DrawClip {
-            scissor: UnsignedPhysicalRect::from_size(Size::new(width, height)),
+            scissor: UnsignedPhysicalRect::from_size(bounds.texture_size.into()),
             stencil_reference: 0,
         },
         local_physical_origin: bounds.local_physical_origin,
@@ -80,10 +74,12 @@ pub(super) fn append_shape_mask_effect<'scene>(
         downsample: effect.config.downsample,
     }));
     commands.push(RenderOperation::EndTarget);
-    let parameters = parameters.get(effect.parameters);
-    commands.push(RenderOperation::ApplyEffect(EffectApplication {
+    let parameters = parameters_storage.get(effect.parameters);
+    commands.push(RenderOperation::ApplyEffect(EffectCommandConfig {
         effect_id: effect.effect_id,
         parameters,
+        texture_ids: texture_ids_storage.get(effect.textures),
+        texture_ids_hash: effect.textures.hash,
         input: mask,
         output,
     }));

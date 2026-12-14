@@ -33,7 +33,13 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
             )
             .unwrap();
         scene
-            .set_subtree_effect(stroke, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+            .set_subtree_effect(
+                stroke,
+                8,
+                &[1, 2, 3, 4],
+                &[],
+                ContentEffectConfig::default(),
+            )
             .unwrap();
         let mut surface = surface();
         scene.render(&mut surface).unwrap();
@@ -126,7 +132,13 @@ fn clip_replacement_validates_only_surviving_text_glyphs() {
                 .unwrap()
         };
         scene
-            .set_shape_mask_effect(node, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
+            .set_shape_mask_effect(
+                node,
+                7,
+                &[1, 2, 3, 4],
+                &[],
+                ShapeMaskEffectConfig::default(),
+            )
             .unwrap();
         let text = if should_preserve_glyphs {
             scene
@@ -141,6 +153,7 @@ fn clip_replacement_validates_only_surviving_text_glyphs() {
                 ancestor,
                 8,
                 &[1, 2, 3, 4],
+                &[],
                 ShapeMaskEffectConfig::new().outset(f32::MAX),
             )
             .unwrap();
@@ -208,9 +221,10 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
             ReplacedNodeKind::Group,
         ] {
             let mut scene = scene();
+            scene.backend.texture_input_counts = &[(8, 3), (9, 2), (10, 2), (11, 1), (12, 3)];
             let ancestor = scene.add_group(None, Default::default()).unwrap();
             scene
-                .set_effect(ancestor, 8, &[1, 2, 3, 4], config)
+                .set_effect(ancestor, 8, &[1, 2, 3, 4], &[8, 80, 8], config)
                 .unwrap();
             let bounds = [(0.0, 0.0), (24.0, 24.0)];
             let node = match kind {
@@ -226,14 +240,20 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
             };
             let has_own_effect = !matches!(kind, ReplacedNodeKind::ClipRect);
             if has_own_effect {
-                scene.set_effect(node, 9, &[1, 2, 3, 4], config).unwrap();
+                scene
+                    .set_effect(node, 9, &[1, 2, 3, 4], &[9, 90], config)
+                    .unwrap();
             }
             let group = scene.add_group(Some(node), Default::default()).unwrap();
-            scene.set_effect(group, 10, &[1, 2, 3, 4], config).unwrap();
+            scene
+                .set_effect(group, 10, &[1, 2, 3, 4], &[10, 20], config)
+                .unwrap();
             let child = scene
                 .add_shape(Shape::rect(bounds), Some(group), None, options())
                 .unwrap();
-            scene.set_effect(child, 11, &[1, 2, 3, 4], config).unwrap();
+            scene
+                .set_effect(child, 11, &[1, 2, 3, 4], &[11], config)
+                .unwrap();
             let nested_text = scene
                 .add_text(Glyphs::new(&[10]), Some(group), options())
                 .unwrap();
@@ -282,16 +302,24 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
             } else {
                 (8, Some(ancestor))
             };
+            let texture_ids: &[u64] = if has_own_effect {
+                &[9, 90]
+            } else {
+                &[8, 80, 8]
+            };
             for &id in &glyphs {
                 let effect = scene.state.node_effects(id).get(config.kind()).unwrap();
                 assert_eq!(
                     (effect.instance.effect_id, effect.source_group_id),
                     expected
                 );
+                assert_eq!(scene.effect_texture_ids(&effect), texture_ids);
             }
             scene.render(&mut surface).unwrap();
             assert_eq!(surface.resource().draws, glyphs);
-            scene.set_effect(node, 12, &[1, 2, 3, 4], config).unwrap();
+            scene
+                .set_effect(node, 12, &[1, 2, 3, 4], &[12, 21, 12], config)
+                .unwrap();
             scene.render(&mut surface).unwrap();
             assert_eq!(surface.resource().effects, [12, 12]);
 
@@ -300,6 +328,10 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
                 .replace_with_text(node, Glyphs::new(&[22]), options())
                 .is_err());
             assert_eq!(glyph_ids(&scene, node), glyphs);
+            for &id in &glyphs {
+                let effect = scene.state.node_effects(id).get(config.kind()).unwrap();
+                assert_eq!(scene.effect_texture_ids(&effect), [12, 21, 12]);
+            }
             assert!(scene.dirty_bounds.is_none());
             scene.backend.registration_failure = None;
             scene
@@ -310,6 +342,9 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
                 .all(|&id| scene.state.draw_tree.get(id).is_none()));
             scene.render(&mut surface).unwrap();
             assert_eq!(surface.resource().effects, [12]);
+            let glyph = glyph_ids(&scene, node)[0];
+            let effect = scene.state.node_effects(glyph).get(config.kind()).unwrap();
+            assert_eq!(scene.effect_texture_ids(&effect), [12, 21, 12]);
             scene
                 .replace_with_text(node, Glyphs::new(&[]), options())
                 .unwrap();
@@ -329,7 +364,13 @@ fn discarded_children_do_not_restrict_text_effect_bounds() {
         let mut scene = scene();
         let ancestor = scene.add_group(None, Default::default()).unwrap();
         scene
-            .set_shape_mask_effect(ancestor, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
+            .set_shape_mask_effect(
+                ancestor,
+                7,
+                &[1, 2, 3, 4],
+                &[],
+                ShapeMaskEffectConfig::default(),
+            )
             .unwrap();
         let node = scene
             .add_shape(

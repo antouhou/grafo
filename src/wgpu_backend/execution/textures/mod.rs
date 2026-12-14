@@ -5,6 +5,7 @@ use super::target_uniforms::TargetUniformPool;
 use super::targets::ActiveTarget;
 use crate::commands::IntermediateTextureId;
 use crate::core::cache::FrameCache;
+use crate::render_backend::MaskEffectOutputCacheKey;
 use ahash::{HashMap, HashMapExt};
 pub(crate) use shape_mask_effects::{
     CachedShapeMask, ShapeMaskCache, ShapeMaskCacheKey, ShapeMaskEffectCacheKey,
@@ -168,6 +169,8 @@ impl IntermediateTextureResources {
         output: IntermediateTextureId,
         texture: IntermediateTextureId,
     ) {
+        self.pool
+            .retain_bucket_for(&self.sampled_textures[&texture].texture);
         self.reserve_planned(output);
         let IntermediateTextureId::Planned(index) = output else {
             unreachable!()
@@ -214,17 +217,26 @@ impl IntermediateTextureResources {
         (collected_results, collected_masks)
     }
 
-    pub(crate) fn invalidate_shape_mask_effect(&mut self, effect_id: u64) {
+    fn remove_mask_results(&mut self, matches: impl Fn(&MaskEffectOutputCacheKey) -> bool) {
         self.shape_mask_effect_results
             .retain(|cache_key, texture_id| {
-                if cache_key.effect_id == effect_id {
+                if matches(&cache_key.effect_key) {
                     if let Some(texture) = self.sampled_textures.remove(texture_id) {
-                        self.work_textures.push(texture.texture);
+                        // Invalidation runs between submissions, before encoding the redraw.
+                        self.pool.release(texture.texture);
                     }
                     return false;
                 }
                 true
             });
+    }
+
+    pub(crate) fn invalidate_shape_mask_effect(&mut self, effect_id: u64) {
+        self.remove_mask_results(|key| key.effect_id == effect_id);
+    }
+
+    pub(crate) fn invalidate_mask_results(&mut self, keys: &[MaskEffectOutputCacheKey]) {
+        self.remove_mask_results(|key| keys.binary_search(key).is_ok());
     }
 
     pub(crate) fn clear_shape_mask_effects(&mut self) {

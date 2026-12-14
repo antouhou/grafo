@@ -65,6 +65,14 @@ pub enum EffectResourceError {
         input_index: usize,
         referenced_pass: usize,
     },
+    #[error("Effect texture indices must be consecutive starting at zero (missing index {index})")]
+    MissingTextureIndex { index: usize },
+    #[error("Effect {effect_id} expects {expected} texture IDs, got {provided}")]
+    InvalidTextureInputCount {
+        effect_id: u64,
+        expected: usize,
+        provided: usize,
+    },
     /// Invalid effect parameters or configuration.
     #[error("Invalid effect parameters: {0}")]
     InvalidParams(String),

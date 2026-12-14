@@ -106,8 +106,11 @@ impl SceneState {
                 let DrawTreeNode::Group(group) = self.draw_tree.get_unchecked_mut(node_id) else {
                     unreachable!("effect index contains only group nodes");
                 };
-                group.effects.remove_effect(effect_id);
-                self.effect_parameters.request_compaction();
+                group.effects.remove_effect(
+                    effect_id,
+                    &mut self.effect_parameters_storage,
+                    &mut self.effect_texture_ids_storage,
+                );
             }
             if self.refresh_node_group_effect_sources(node_id) {
                 pending.extend_from_slice(self.draw_tree.children(node_id));
@@ -122,24 +125,32 @@ impl SceneState {
         node_id: usize,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: EffectConfig,
     ) {
-        let parameters = self.effect_parameters.store(params);
         let DrawTreeNode::Group(group) = self.draw_tree.get_unchecked_mut(node_id) else {
             unreachable!("effect target was checked before group dispatch");
         };
         let previous = group.effects;
+        let attachment = previous.get(config.kind());
+        let parameters = self
+            .effect_parameters_storage
+            .replace(attachment.map(|effect| effect.instance.parameters), params);
+        let textures = self.effect_texture_ids_storage.replace(
+            attachment.map(|effect| effect.instance.textures),
+            texture_ids,
+        );
         *group.effects.get_mut(config.kind()) = Some(EffectAttachment {
             instance: EffectInstance {
                 effect_id,
                 parameters,
+                textures,
             },
             config,
             source_group_id: None,
         });
         self.group_effect_index
             .replace(node_id, previous, group.effects);
-        self.effect_parameters.request_compaction();
         self.refresh_group_effect_sources(node_id);
     }
 
@@ -152,12 +163,15 @@ impl SceneState {
             unreachable!("effect target was checked before group dispatch");
         };
         let previous = group.effects;
-        if group.effects.get_mut(kind).take().is_none() {
+        let Some(removed) = group.effects.get_mut(kind).take() else {
             return false;
-        }
+        };
         self.group_effect_index
             .replace(node_id, previous, group.effects);
-        self.effect_parameters.request_compaction();
+        self.effect_parameters_storage
+            .release(removed.instance.parameters);
+        self.effect_texture_ids_storage
+            .release(removed.instance.textures);
         self.refresh_group_effect_sources(node_id);
         true
     }

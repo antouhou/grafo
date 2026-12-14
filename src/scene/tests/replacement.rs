@@ -167,12 +167,14 @@ fn shape_to_clip_replacement_restores_inheritance_and_preserves_overrides() {
             let mut scene = scene();
             let ancestor = scene.add_group(None, Default::default()).unwrap();
             scene
-                .set_effect(ancestor, 8, &[1, 2, 3, 4], config)
+                .set_effect(ancestor, 8, &[1, 2, 3, 4], &[], config)
                 .unwrap();
             let bounds = [(2.0, 2.0), (14.0, 14.0)];
             let parent = shape(&mut scene, bounds, ancestor);
             if has_own_effect {
-                scene.set_effect(parent, 9, &[1, 2, 3, 4], config).unwrap();
+                scene
+                    .set_effect(parent, 9, &[1, 2, 3, 4], &[], config)
+                    .unwrap();
             }
             let member = shape(&mut scene, bounds, parent);
             let descendant = shape(&mut scene, bounds, member);
@@ -183,11 +185,11 @@ fn shape_to_clip_replacement_restores_inheritance_and_preserves_overrides() {
             let nested_member = shape(&mut scene, bounds, nested_clip);
             let explicit_member = shape(&mut scene, bounds, parent);
             scene
-                .set_effect(explicit_member, 11, &[1, 2, 3, 4], config)
+                .set_effect(explicit_member, 11, &[1, 2, 3, 4], &[], config)
                 .unwrap();
             let overriding_group = scene.add_group(Some(parent), Default::default()).unwrap();
             scene
-                .set_effect(overriding_group, 10, &[1, 2, 3, 4], config)
+                .set_effect(overriding_group, 10, &[1, 2, 3, 4], &[], config)
                 .unwrap();
             let overridden_member = shape(&mut scene, bounds, overriding_group);
             let mut surface = surface();
@@ -206,7 +208,7 @@ fn shape_to_clip_replacement_restores_inheritance_and_preserves_overrides() {
             }
             scene.render(&mut surface).unwrap();
             scene
-                .set_effect(ancestor, 12, &[1, 2, 3, 4], config)
+                .set_effect(ancestor, 12, &[1, 2, 3, 4], &[], config)
                 .unwrap();
             scene.render(&mut surface).unwrap();
             for (node_id, expected) in inherited_members
@@ -234,14 +236,19 @@ fn shape_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     let mut scene = scene();
     let ancestor = scene.add_group(None, Default::default()).unwrap();
     scene
-        .set_shape_mask_effect(ancestor, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
+        .set_shape_mask_effect(
+            ancestor,
+            7,
+            &[1, 2, 3, 4],
+            &[],
+            ShapeMaskEffectConfig::default(),
+        )
         .unwrap();
     let parent = shape(&mut scene, [(2.0, 2.0), (14.0, 14.0)], ancestor);
     let child = shape(&mut scene, [(0.0, 0.0), (f32::MAX, f32::MAX)], parent);
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
     let registered_shapes = scene.backend.registered_shapes.clone();
-    let parameters = scene.state.effect_parameters.bytes.clone();
 
     let result = scene.replace_with_clipping_rect(
         parent,
@@ -260,8 +267,12 @@ fn shape_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     ));
     assert_eq!(scene.state.draw_tree.children(parent), &[child]);
     assert_eq!(scene.backend.registered_shapes, registered_shapes);
-    assert_eq!(scene.state.effect_parameters.bytes, parameters);
-    assert!(scene.state.shape_mask_effects.contains_key(&parent));
+    for (node, source) in [(ancestor, None), (parent, Some(ancestor))] {
+        let mask = scene.state.node_effects(node).shape_mask.unwrap();
+        assert_eq!(mask.instance.effect_id, 7);
+        assert_eq!(mask.source_group_id, source);
+        assert_eq!(scene.effect_parameters(&mask), [1, 2, 3, 4]);
+    }
     assert!(!scene.state.shape_mask_effects.contains_key(&child));
     assert!(!scene.state.has_text_glyphs());
     assert!(scene.dirty_bounds.is_none());
@@ -270,16 +281,29 @@ fn shape_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
 #[test]
 fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     let mut scene = scene();
+    scene.backend.texture_input_counts = &[(7, 1), (8, 3), (10, 3)];
     let ancestor = scene.add_group(None, Default::default()).unwrap();
     let group = scene.add_group(Some(ancestor), Default::default()).unwrap();
-    let attachments = [
-        (8, EffectConfig::Content(ContentEffectConfig::default())),
-        (9, EffectConfig::Backdrop(BackdropEffectConfig::default())),
-        (7, EffectConfig::ShapeMask(ShapeMaskEffectConfig::default())),
+    let attachments: [(u64, &[u64], EffectConfig); 3] = [
+        (
+            8,
+            &[81, 82, 81],
+            EffectConfig::Content(ContentEffectConfig::default()),
+        ),
+        (
+            9,
+            &[],
+            EffectConfig::Backdrop(BackdropEffectConfig::default()),
+        ),
+        (
+            7,
+            &[71],
+            EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
+        ),
     ];
-    for (effect_id, config) in attachments {
+    for (effect_id, texture_ids, config) in attachments {
         scene
-            .set_effect(group, effect_id, &[1, 2, 3, 4], config)
+            .set_effect(group, effect_id, &[1, 2, 3, 4], texture_ids, config)
             .unwrap();
     }
     let member = shape(&mut scene, [(11.0, 11.0), (12.0, 12.0)], group);
@@ -287,14 +311,14 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
         .set_shape_mask_effect(
             ancestor,
             10,
-            &[1, 2, 3, 4],
+            &[10; 4],
+            &[10; 3],
             ShapeMaskEffectConfig::new().outset(f32::MAX),
         )
         .unwrap();
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
     let registered_shapes = scene.backend.registered_shapes.clone();
-    let parameters = scene.state.effect_parameters.bytes.clone();
 
     let result = scene.replace_with_clipping_rect(
         group,
@@ -316,9 +340,12 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     ));
     assert_eq!(scene.state.draw_tree.children(group), &[member]);
     assert_eq!(scene.backend.registered_shapes, registered_shapes);
-    assert_eq!(scene.state.effect_parameters.bytes, parameters);
     assert!(scene.dirty_bounds.is_none());
-    for (effect_id, config) in attachments {
+    let mask = scene.state.node_effects(ancestor).shape_mask.unwrap();
+    assert_eq!(mask.instance.effect_id, 10);
+    assert_eq!(scene.effect_parameters(&mask), [10; 4]);
+    assert_eq!(scene.effect_texture_ids(&mask), [10; 3]);
+    for (effect_id, texture_ids, config) in attachments {
         for (node_id, source_group_id) in [(group, None), (member, Some(group))] {
             let effect = scene
                 .state
@@ -327,6 +354,8 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
                 .unwrap();
             assert_eq!(effect.instance.effect_id, effect_id);
             assert_eq!(effect.source_group_id, source_group_id);
+            assert_eq!(scene.effect_parameters(&effect), [1, 2, 3, 4]);
+            assert_eq!(scene.effect_texture_ids(&effect), texture_ids);
         }
     }
 
@@ -335,6 +364,7 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
             ancestor,
             10,
             &[1, 2, 3, 4],
+            &[10, 11, 10],
             ShapeMaskEffectConfig::default(),
         )
         .unwrap();
@@ -342,6 +372,7 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
     let effect = scene.state.node_effects(member).shape_mask.unwrap();
     assert_eq!(effect.instance.effect_id, 10);
     assert_eq!(effect.source_group_id, Some(ancestor));
+    assert_eq!(scene.effect_texture_ids(&effect), [10, 11, 10]);
     scene.render(&mut surface).unwrap();
     assert_eq!(surface.resource().effects, [10]);
 }
@@ -355,12 +386,17 @@ fn replacing_a_group_with_a_clip_restores_member_effects() {
     ] {
         for has_parent_effect in [false, true] {
             let mut scene = scene();
+            scene.backend.texture_input_counts = &[(8, 3), (9, 2), (10, 2), (11, 3)];
             let parent = scene.add_group(None, Default::default()).unwrap();
             if has_parent_effect {
-                scene.set_effect(parent, 8, &[1, 2, 3, 4], config).unwrap();
+                scene
+                    .set_effect(parent, 8, &[1, 2, 3, 4], &[8, 80, 8], config)
+                    .unwrap();
             }
             let group = scene.add_group(Some(parent), Default::default()).unwrap();
-            scene.set_effect(group, 9, &[1, 2, 3, 4], config).unwrap();
+            scene
+                .set_effect(group, 9, &[1, 2, 3, 4], &[9, 9], config)
+                .unwrap();
             let bounds = [(11.0, 11.0), (12.0, 12.0)];
             let member = shape(&mut scene, bounds, group);
             let nested = scene.add_group(Some(group), Default::default()).unwrap();
@@ -370,11 +406,11 @@ fn replacing_a_group_with_a_clip_restores_member_effects() {
             let nested_member = shape(&mut scene, bounds, nested_clip);
             let explicit_member = shape(&mut scene, bounds, group);
             scene
-                .set_effect(explicit_member, 9, &[1, 2, 3, 4], config)
+                .set_effect(explicit_member, 9, &[1, 2, 3, 4], &[19, 91], config)
                 .unwrap();
             let overriding_group = scene.add_group(Some(group), Default::default()).unwrap();
             scene
-                .set_effect(overriding_group, 10, &[1, 2, 3, 4], config)
+                .set_effect(overriding_group, 10, &[1, 2, 3, 4], &[10, 20], config)
                 .unwrap();
             let overridden_member = shape(&mut scene, bounds, overriding_group);
             let mut surface = surface();
@@ -403,15 +439,24 @@ fn replacing_a_group_with_a_clip_restores_member_effects() {
             );
             assert!(scene.dirty_bounds.is_none());
 
+            let kind = config.kind();
+            scene
+                .state
+                .assert_effect_texture_users(9, kind, &[member, nested_member]);
             clip(&mut scene, group, true);
+            scene.state.assert_effect_texture_users(9, kind, &[]);
             let new_member = shape(&mut scene, bounds, group);
             let inherited_effect = has_parent_effect.then_some((8, Some(parent)));
-            for (node_id, expected) in [
-                (member, inherited_effect),
-                (nested_member, inherited_effect),
-                (new_member, inherited_effect),
-                (explicit_member, Some((9, None))),
-                (overridden_member, Some((10, Some(overriding_group)))),
+            for (node_id, expected, texture_ids) in [
+                (member, inherited_effect, &[8, 80, 8][..]),
+                (nested_member, inherited_effect, &[8, 80, 8][..]),
+                (new_member, inherited_effect, &[8, 80, 8][..]),
+                (explicit_member, Some((9, None)), &[19, 91][..]),
+                (
+                    overridden_member,
+                    Some((10, Some(overriding_group))),
+                    &[10, 20][..],
+                ),
             ] {
                 let effect = scene.state.node_effects(node_id).get(config.kind());
                 assert_eq!(
@@ -419,10 +464,15 @@ fn replacing_a_group_with_a_clip_restores_member_effects() {
                     expected,
                     "{config:?}, node {node_id}, parent effect: {has_parent_effect}"
                 );
+                if let Some(effect) = effect {
+                    assert_eq!(scene.effect_texture_ids(&effect), texture_ids);
+                }
             }
             scene.render(&mut surface).unwrap();
 
-            scene.set_effect(parent, 11, &[1, 2, 3, 4], config).unwrap();
+            scene
+                .set_effect(parent, 11, &[1, 2, 3, 4], &[11, 31, 11], config)
+                .unwrap();
             scene.render(&mut surface).unwrap();
             let mut effect_ids = surface.resource().effects.clone();
             effect_ids.sort_unstable();
@@ -432,6 +482,19 @@ fn replacing_a_group_with_a_clip_restores_member_effects() {
             let mut effect_ids = surface.resource().effects.clone();
             effect_ids.sort_unstable();
             assert_eq!(effect_ids, [10, 11, 11, 11, 11]);
+            let effect = scene
+                .state
+                .node_effects(explicit_member)
+                .get(config.kind())
+                .unwrap();
+            assert_eq!(effect.source_group_id, Some(parent));
+            assert_eq!(scene.effect_texture_ids(&effect), [11, 31, 11]);
+            scene.state.assert_effect_texture_users(19, kind, &[]);
+            scene.state.assert_effect_texture_users(
+                11,
+                kind,
+                &[member, nested_member, new_member, explicit_member],
+            );
         }
     }
 }
@@ -445,10 +508,16 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     let second = shape(&mut scene, [(4.0, 4.0), (8.0, 8.0)], parent);
     let sibling = queue_shape(&mut scene, false);
     scene
-        .set_subtree_effect(first, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+        .set_subtree_effect(first, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
         .unwrap();
     scene
-        .set_backdrop_effect(parent, 7, &[1, 2, 3, 4], BackdropEffectConfig::default())
+        .set_backdrop_effect(
+            parent,
+            7,
+            &[1, 2, 3, 4],
+            &[],
+            BackdropEffectConfig::default(),
+        )
         .unwrap();
     let old_effect = *scene.state.shape_mask_effect(parent).unwrap();
     let old_capture = scene.state.backdrop_effects[&parent].capture_bounds;
@@ -486,7 +555,6 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     assert!(!scene.state.backdrop_effects.contains_key(&parent));
     assert!(!scene.state.content_groups.contains_key(&parent));
     assert!(scene.state.content_groups.contains_key(&first));
-    assert_eq!(scene.state.effect_parameters.bytes.len(), 16);
     scene
         .replace_with_cached_shape(parent, 1, ShapeDrawOptions::new())
         .unwrap();
@@ -494,7 +562,8 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     scene.render(&mut surface).unwrap();
     assert_eq!(surface.resource().shape_masks, 0);
     assert!(surface.resource().effects.contains(&8));
-    assert_eq!(scene.state.effect_parameters.bytes.len(), 4);
+    let effect = scene.state.node_effects(first).content.unwrap();
+    assert_eq!(scene.effect_parameters(&effect), [1, 2, 3, 4]);
 }
 
 #[test]
@@ -590,6 +659,7 @@ fn clip_damage_is_bounded_and_deferred_before_backdrop_expansion_and_planning() 
             backdrop,
             7,
             &[1, 2, 3, 4],
+            &[],
             BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect([
                 (20.0, 20.0),
                 (24.0, 24.0),

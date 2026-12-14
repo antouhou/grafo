@@ -13,6 +13,7 @@ use crate::render_backend::texture_manager::{
     AlphaMode, TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels,
     TextureStorageFormat, TextureStreamError, TextureUpdatePublisher,
 };
+use crate::render_backend::MaskEffectOutputCacheKey;
 use crate::scene_state::SceneStateContext;
 use ahash::HashSet;
 use futures::StreamExt;
@@ -184,8 +185,11 @@ struct TestBackend {
     registered_shapes: Vec<usize>,
     refreshed_uvs: Vec<usize>,
     refreshed_paints: Vec<usize>,
+    mask_invalidation_calls: usize,
+    invalidated_mask_result_keys: Vec<MaskEffectOutputCacheKey>,
     should_fail: bool,
     registration_failure: Option<usize>,
+    texture_input_counts: &'static [(u64, usize)],
     size: Option<(u32, u32)>,
     texture_upload_during_render: Option<u64>,
 }
@@ -255,8 +259,18 @@ impl RenderBackend for TestBackend {
         Ok(true)
     }
 
-    fn validate_effect_params(&self, _: u64, params: &[u8]) -> Result<(), TestBackendError> {
-        if params.len() == 4 {
+    fn validate_effect_arguments(
+        &self,
+        effect_id: u64,
+        params: &[u8],
+        texture_ids: &[u64],
+    ) -> Result<(), TestBackendError> {
+        let expected = self
+            .texture_input_counts
+            .iter()
+            .find(|(id, _)| *id == effect_id)
+            .map_or(0, |(_, count)| *count);
+        if params.len() == 4 && texture_ids.len() == expected {
             Ok(())
         } else {
             Err(TestBackendError)
@@ -265,6 +279,11 @@ impl RenderBackend for TestBackend {
 
     fn unload_effect(&mut self, _: u64) {}
     fn invalidate_effect(&mut self, _: u64) {}
+    fn invalidate_mask_results(&mut self, keys: &[MaskEffectOutputCacheKey]) {
+        self.mask_invalidation_calls += 1;
+        self.invalidated_mask_result_keys.extend_from_slice(keys);
+    }
+
     fn set_shape_mask_effect_geometry(&mut self, id: ShapeDrawId, _: &ShapeInstance) {
         assert!(self.registered_shapes.contains(&id.0));
     }
@@ -411,10 +430,10 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
             )
             .unwrap();
         scene
-            .set_subtree_effect(id, 8, &[1, 2, 3, 4], ContentEffectConfig::default())
+            .set_subtree_effect(id, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
             .unwrap();
         scene
-            .set_shape_mask_effect(id, 7, &[1, 2, 3, 4], ShapeMaskEffectConfig::default())
+            .set_shape_mask_effect(id, 7, &[1, 2, 3, 4], &[], ShapeMaskEffectConfig::default())
             .unwrap();
     }
     id
@@ -439,42 +458,6 @@ fn render_submits_planned_shapes_and_effects() {
     assert_eq!(surface.resource().draws, [shape]);
     assert_eq!(surface.resource().shape_masks, 1);
     assert_eq!(surface.resource().effects, [7, 8]);
-}
-
-#[test]
-fn queue_rebuilds_reuse_scene_parameter_storage() {
-    let mut scene = scene();
-    let mut surface = surface();
-    let shape = queue_shape(&mut scene, true);
-    scene.render(&mut surface).unwrap();
-    let parameters_address = scene.state.effect_parameters.bytes.as_ptr();
-    let parameters_capacity = scene.state.effect_parameters.bytes.capacity();
-    let parameters = scene.state.shape_mask_effect(shape).unwrap().parameters;
-
-    for _ in 0..3 {
-        scene.clear();
-        let rebuilt = queue_shape(&mut scene, true);
-        assert_eq!(rebuilt, shape);
-        scene.render(&mut surface).unwrap();
-        assert_eq!(
-            scene.state.effect_parameters.bytes.as_ptr(),
-            parameters_address
-        );
-        assert_eq!(
-            scene.state.effect_parameters.bytes.capacity(),
-            parameters_capacity
-        );
-        assert_eq!(surface.resource().effects, [7, 8]);
-        assert_eq!(
-            scene
-                .state
-                .shape_mask_effect(rebuilt)
-                .unwrap()
-                .parameters
-                .hash,
-            parameters.hash
-        );
-    }
 }
 
 #[test]

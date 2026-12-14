@@ -18,6 +18,7 @@ use crate::wgpu_backend::retained_output::{
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 use crate::wgpu_backend::texture_sampling::{ShapeTextureSamplingModes, TextureSamplingMode};
 use crate::wgpu_backend::WgpuContext;
+use grafo_test_scenes::shaders::{BOKEH_WGSL, DISSOLVE_MAP_WGSL, DISSOLVE_WGSL, REFRACTION_WGSL};
 use std::sync::{atomic::AtomicBool, Arc};
 use wgpu::hal::{api::Noop, Instance as HalInstance};
 use wgpu::{
@@ -372,7 +373,7 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
                             },
                             EffectInput {
                                 name: "tint",
-                                source: EffectInputSource::PassOutput(0),
+                                source: EffectInputSource::Texture(0),
                             },
                             EffectInput {
                                 name: "combined",
@@ -387,6 +388,31 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
                 ],
             )
             .unwrap();
+        for (source, names) in [
+            (DISSOLVE_MAP_WGSL, &["thresholds"][..]),
+            (DISSOLVE_WGSL, &["original", "transition", "destination"]),
+            (REFRACTION_WGSL, &["backdrop", "displacement"]),
+            (BOKEH_WGSL, &["mask", "aperture"]),
+        ] {
+            let inputs: Vec<_> = names
+                .iter()
+                .map(|name| EffectInput {
+                    name,
+                    source: EffectInputSource::Source,
+                })
+                .collect();
+            registry
+                .load(
+                    device,
+                    format,
+                    2,
+                    &[EffectPass {
+                        source,
+                        inputs: &inputs,
+                    }],
+                )
+                .unwrap();
+        }
         registry.recreate_pipelines(device, format);
         collect_validation_error(scope, &format!("effect pipelines {format:?}"), failures);
     }

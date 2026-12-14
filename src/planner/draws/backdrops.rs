@@ -1,6 +1,6 @@
 use super::{DrawPlanner, DrawPlanningInput};
 use crate::commands::{
-    CaptureConfig, EffectApplication, RenderOperation, ShapeTextureLayer, ShapeTextureSource,
+    CaptureConfig, EffectCommandConfig, RenderOperation, ShapeTextureLayer, ShapeTextureSource,
     TextureSamplingCoordinates,
 };
 use crate::core::{geometry, TextureSampling, UnsignedPhysicalRect};
@@ -35,10 +35,12 @@ impl DrawPlanner {
                 effect.config.downsample,
             ),
         }));
-        let parameters = input.parameters.get(effect.effect.parameters);
-        output.push(RenderOperation::ApplyEffect(EffectApplication {
+        let parameters = input.parameters_storage.get(effect.effect.parameters);
+        output.push(RenderOperation::ApplyEffect(EffectCommandConfig {
             effect_id: effect.effect.effect_id,
             parameters,
+            texture_ids: input.texture_ids_storage.get(effect.effect.textures),
+            texture_ids_hash: effect.effect.textures.hash,
             input: capture,
             output: filtered,
         }));

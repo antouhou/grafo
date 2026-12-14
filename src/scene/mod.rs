@@ -10,13 +10,14 @@ use crate::core::{
 };
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
-use crate::render_backend::{RenderBackend, RenderContext};
+use crate::render_backend::{MaskEffectOutputCacheKey, RenderBackend, RenderContext};
 use crate::scene_state::effects::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig,
 };
 use crate::scene_state::paint::GroupFill;
 use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
-use crate::scene_state::{SceneError, SceneState, SceneStateContext};
+use crate::scene_state::{SceneError, SceneState, SceneStateContext, TextureUpdateTarget};
+use ahash::HashSet;
 use damage::{mark_dirty, mark_physical_dirty, mark_shape_mask_effect_dirty, PendingDamage};
 use draw_commands::{DrawCommand, NodeTarget};
 use groups::GroupEffectScratch;
@@ -85,6 +86,8 @@ pub struct Scene<B: RenderBackend> {
     group_effect_scratch: GroupEffectScratch,
     dirty_bounds: Option<UnsignedPhysicalRect>,
     pending_damage: PendingDamage,
+    updated_texture_targets: HashSet<TextureUpdateTarget>,
+    invalidated_mask_result_keys: Vec<MaskEffectOutputCacheKey>,
     #[cfg(feature = "render_metrics")]
     render_loop_metrics_tracker: RenderLoopMetricsTracker,
 }
@@ -101,6 +104,8 @@ impl<B: RenderBackend> Scene<B> {
             text_scratch: TextScratch::default(),
             group_effect_scratch: GroupEffectScratch::default(),
             pending_damage: PendingDamage::default(),
+            updated_texture_targets: HashSet::default(),
+            invalidated_mask_result_keys: Vec::new(),
             dirty_bounds: Some(UnsignedPhysicalRect::from_size(
                 viewport.physical_size.into(),
             )),
@@ -209,8 +214,8 @@ impl<B: RenderBackend> Scene<B> {
     /// Queues a shape without retaining it in the loaded-shape cache.
     /// Equal geometry IDs must identify identical fill and stroke geometry.
     /// Children inherit clipping unless their parent uses `clips_children(false)`.
-    /// If the draw mode is set to [`DrawMode::Stroke`], the node can't be used to attach children
-    /// to it.
+    /// If the draw mode is set to [`DrawMode::Stroke`](crate::DrawMode::Stroke) , the node can't
+    /// be used to attach children to it.
     pub fn add_shape(
         &mut self,
         shape: impl AsRef<Shape>,
@@ -258,8 +263,8 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Queues a loaded shape and prepares backend resources for this instance.
-    /// If the draw mode is set to [`DrawMode::Stroke`], the node can't be used to attach child
-    /// nodes to it.
+    /// If the draw mode is set to [`DrawMode::Stroke`](crate::DrawMode::Stroke) , the node can't
+    /// be used to attach child nodes to it.
     pub fn add_cached_shape(
         &mut self,
         cache_key: u64,
@@ -299,7 +304,7 @@ impl<B: RenderBackend> Scene<B> {
     /// Replaces one command with a shape and returns its unchanged ID.
     /// Equal geometry IDs must identify identical fill and stroke geometry.
     /// Parent, children and attached effects are preserved.
-    /// Children can't be added to a node that has draw mode set to [`DrawMode::Stroke`].
+    /// Children can't be added to a node that has draw mode set to [`DrawMode::Stroke`](crate::DrawMode::Stroke).
     /// Replacing a group moves its effects onto the shape. Descendants keep their own
     /// effects and those supplied by nested groups.
     pub fn replace_with_shape(
@@ -340,7 +345,7 @@ impl<B: RenderBackend> Scene<B> {
 
     /// Replaces one command with a loaded shape and returns its unchanged ID.
     /// Children and attached effects are retained.
-    /// Children can't be added to a node that has draw mode set to [`DrawMode::Stroke`].
+    /// Children can't be added to a node that has draw mode set to [`DrawMode::Stroke`](crate::DrawMode::Stroke).
     /// Group effects follow the same rules as [`Scene::replace_with_shape`].
     pub fn replace_with_cached_shape(
         &mut self,
@@ -441,6 +446,10 @@ impl<B: RenderBackend> Scene<B> {
         self.text_scratch.clear_caches();
         self.group_effect_scratch.clear_caches();
         self.pending_damage.clear_caches();
+        self.updated_texture_targets.clear();
+        self.updated_texture_targets.shrink_to_fit();
+        self.invalidated_mask_result_keys.clear();
+        self.invalidated_mask_result_keys.shrink_to_fit();
         self.backend.clear_caches();
         #[cfg(feature = "render_metrics")]
         self.render_loop_metrics_tracker
@@ -484,6 +493,7 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: ContentEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         if matches!(
@@ -494,12 +504,13 @@ impl<B: RenderBackend> Scene<B> {
                 node_id,
                 effect_id,
                 params,
+                texture_ids,
                 EffectConfig::Content(config),
             );
         }
         self.state.shape(node_id)?;
         self.backend
-            .validate_effect_params(effect_id, params)
+            .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
         let had_capture = self.has_content_capture(node_id);
         let previous_output = self.state.content_group_output(node_id);
@@ -507,6 +518,7 @@ impl<B: RenderBackend> Scene<B> {
             node_id,
             effect_id,
             params,
+            texture_ids,
             config,
             self.backend.maximum_texture_dimension(),
         )?;
@@ -555,6 +567,7 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: BackdropEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         if matches!(
@@ -565,17 +578,19 @@ impl<B: RenderBackend> Scene<B> {
                 node_id,
                 effect_id,
                 params,
+                texture_ids,
                 EffectConfig::Backdrop(config),
             );
         }
         self.state.shape(node_id)?;
         self.backend
-            .validate_effect_params(effect_id, params)
+            .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
         self.state.set_backdrop_effect(
             node_id,
             effect_id,
             params,
+            texture_ids,
             config,
             self.backend.maximum_texture_dimension(),
         )?;
@@ -609,6 +624,7 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: ShapeMaskEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         if matches!(
@@ -619,12 +635,13 @@ impl<B: RenderBackend> Scene<B> {
                 node_id,
                 effect_id,
                 params,
+                texture_ids,
                 EffectConfig::ShapeMask(config),
             );
         }
         self.state.shape(node_id)?;
         self.backend
-            .validate_effect_params(effect_id, params)
+            .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
         let old_bounds = self
             .state
@@ -636,6 +653,7 @@ impl<B: RenderBackend> Scene<B> {
             node_id,
             effect_id,
             params,
+            texture_ids,
             config,
             self.backend.maximum_texture_dimension(),
         )?;
@@ -695,6 +713,57 @@ impl<B: RenderBackend> Scene<B> {
         self.backend.is_dirty_region_overlay_enabled()
     }
 
+    fn process_texture_updates(&mut self, maximum_texture_dimension: u32) {
+        let viewport = self.state.viewport();
+        let dirty_bounds = &mut self.dirty_bounds;
+        let mask_keys = &mut self.invalidated_mask_result_keys;
+        self.state.drain_texture_updates();
+        self.updated_texture_targets.clear();
+        mask_keys.clear();
+        for target in self.state.texture_update_targets() {
+            if !self.updated_texture_targets.insert(target) {
+                continue;
+            }
+            match target {
+                TextureUpdateTarget::ShapePaint(shape_id) => {
+                    let DrawTreeNode::CachedShape(shape) =
+                        self.state.draw_tree.get_unchecked(shape_id)
+                    else {
+                        unreachable!("paint textures belong to shape nodes");
+                    };
+                    self.backend
+                        .refresh_uv(ShapeDrawId(shape_id), &shape.instance);
+                    mark_dirty(dirty_bounds, shape.logical_screen_bounds, viewport);
+                }
+                TextureUpdateTarget::EffectOutput { node_id, kind } => match kind {
+                    EffectAttachmentKind::Content => {
+                        mark_physical_dirty(dirty_bounds, self.state.content_group_output(node_id));
+                    }
+                    EffectAttachmentKind::Backdrop => {
+                        mark_physical_dirty(
+                            dirty_bounds,
+                            self.state.backdrop_effect_output(node_id),
+                        );
+                    }
+                    EffectAttachmentKind::ShapeMask => {
+                        let mask = &self.state.shape_mask_effects[&node_id];
+                        mask_keys.extend(mask.texture_cache_key());
+                        let node = self.state.draw_tree.get_unchecked(node_id);
+                        if mask.can_render(node, viewport, maximum_texture_dimension) {
+                            mark_shape_mask_effect_dirty(dirty_bounds, mask.bounds, viewport);
+                        }
+                    }
+                },
+            }
+        }
+        self.state.drain_unused_mask_keys_into(mask_keys);
+        if !mask_keys.is_empty() {
+            mask_keys.sort_unstable();
+            mask_keys.dedup();
+            self.backend.invalidate_mask_results(mask_keys);
+        }
+    }
+
     /// Renders the scene to `target`, resizing it to match the target's physical size.
     ///
     /// Pixmap pixels are ready on success and unchanged on error. Surface rendering
@@ -709,8 +778,8 @@ impl<B: RenderBackend> Scene<B> {
         B::Surface: 'target,
     {
         let mut target = target.into();
-        let maximum = self.backend.maximum_texture_dimension();
-        let size = target.validate_size(maximum)?;
+        let maximum_texture_dimension = self.backend.maximum_texture_dimension();
+        let size = target.validate_size(maximum_texture_dimension)?;
         if self.size() != size {
             self.resize(size);
         }
@@ -720,7 +789,7 @@ impl<B: RenderBackend> Scene<B> {
         if needs_full_redraw {
             self.dirty_bounds = Some(UnsignedPhysicalRect::from_size(size.into()));
         }
-        self.state.compact_effect_parameters();
+        self.state.compact_effect_storage();
         self.pending_damage
             .apply(&self.state, &mut self.dirty_bounds);
         let viewport = self.state.viewport();
@@ -732,23 +801,14 @@ impl<B: RenderBackend> Scene<B> {
                 viewport,
             );
         });
-        for (id, shape) in self.state.shapes_with_updated_textures() {
-            self.backend.refresh_uv(ShapeDrawId(id), &shape.instance);
-            mark_dirty(
-                &mut self.dirty_bounds,
-                shape.logical_screen_bounds,
-                viewport,
-            );
-        }
+        self.process_texture_updates(maximum_texture_dimension);
         self.dirty_bounds = self.state.expand_effect_damage(self.dirty_bounds);
         self.state.finish_preparation();
         // The command planning should be the last step: it needs expanded damage region to plan
         //  properly
-        let commands = self.planner.plan(
-            &self.state,
-            self.backend.maximum_texture_dimension(),
-            self.dirty_bounds,
-        );
+        let commands = self
+            .planner
+            .plan(&self.state, maximum_texture_dimension, self.dirty_bounds);
         self.backend.render(self.dirty_bounds, commands, target)?;
         self.dirty_bounds = None;
         #[cfg(feature = "render_metrics")]
@@ -781,22 +841,36 @@ impl<B: RenderBackend> Scene<B> {
         self.backend.resize(viewport);
     }
 
+    fn effect_parameters(&self, attachment: &EffectAttachment) -> &[u8] {
+        self.state
+            .effect_parameters_storage
+            .get(attachment.instance.parameters)
+            .bytes
+    }
+
+    fn effect_texture_ids(&self, attachment: &EffectAttachment) -> &[u64] {
+        self.state
+            .effect_texture_ids_storage
+            .get(attachment.instance.textures)
+    }
+
     fn set_effect(
         &mut self,
         node_id: usize,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: EffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         match config {
             EffectConfig::Content(config) => {
-                self.set_subtree_effect(node_id, effect_id, params, config)
+                self.set_subtree_effect(node_id, effect_id, params, texture_ids, config)
             }
             EffectConfig::Backdrop(config) => {
-                self.set_backdrop_effect(node_id, effect_id, params, config)
+                self.set_backdrop_effect(node_id, effect_id, params, texture_ids, config)
             }
             EffectConfig::ShapeMask(config) => {
-                self.set_shape_mask_effect(node_id, effect_id, params, config)
+                self.set_shape_mask_effect(node_id, effect_id, params, texture_ids, config)
             }
         }
     }
@@ -806,18 +880,17 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         attachment: EffectAttachment,
         parameters: &mut Vec<u8>,
+        texture_ids: &mut Vec<u64>,
     ) -> Result<(), EffectError<B::Error>> {
         parameters.clear();
-        parameters.extend_from_slice(
-            self.state
-                .effect_parameters
-                .get(attachment.instance.parameters)
-                .bytes,
-        );
+        parameters.extend_from_slice(self.effect_parameters(&attachment));
+        texture_ids.clear();
+        texture_ids.extend_from_slice(self.effect_texture_ids(&attachment));
         self.set_effect(
             node_id,
             attachment.instance.effect_id,
             parameters,
+            texture_ids,
             attachment.config,
         )?;
         self.state.set_shape_effect_source(
@@ -838,9 +911,15 @@ impl<B: RenderBackend> Scene<B> {
         }
         let mut scratch = mem::take(&mut self.group_effect_scratch);
         let result = effects.iter().copied().try_for_each(|effect| {
-            self.apply_stored_effect(node_id, effect, &mut scratch.parameters)
+            self.apply_stored_effect(
+                node_id,
+                effect,
+                &mut scratch.parameters,
+                &mut scratch.texture_ids,
+            )
         });
         scratch.parameters.clear();
+        scratch.texture_ids.clear();
         self.group_effect_scratch = scratch;
         result.map_err(|error| match error {
             EffectError::Scene(error) => DrawCommandError::Scene(error),

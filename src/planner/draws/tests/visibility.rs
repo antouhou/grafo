@@ -9,7 +9,9 @@ use crate::core::gradient::types::{
 use crate::core::shape::ShapeResources;
 use crate::planner::draws::{shape_material, should_skip_visible_draw};
 use crate::scene_state::content_groups::ContentGroup;
-use crate::scene_state::effects::parameters::{EffectParameterRange, EffectParametersHandle};
+use crate::scene_state::effects::argument_storage::{
+    EffectParameterStorage, EffectTextureIdsStorage,
+};
 use crate::scene_state::effects::ContentEffectInstance;
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::DrawTreeNode;
@@ -73,10 +75,8 @@ fn skip_visible_draw_rejects_content_effect_nodes() {
         ContentGroup::new(
             Some(ContentEffectInstance {
                 effect_id: 1,
-                parameters: EffectParametersHandle {
-                    range: EffectParameterRange { start: 0, end: 0 },
-                    hash: 0,
-                },
+                parameters: EffectParameterStorage::default().store(&[]),
+                textures: EffectTextureIdsStorage::default().store(&[]),
                 config: ContentEffectConfig::default(),
             }),
             &draw_tree_node,

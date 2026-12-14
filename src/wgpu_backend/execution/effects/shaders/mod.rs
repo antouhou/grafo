@@ -86,6 +86,8 @@ impl LoadedEffectPass {
 pub(crate) struct LoadedEffect {
     /// Compiled passes, executed in declaration order.
     pub passes: Vec<LoadedEffectPass>,
+    /// Number of texture IDs required from each attachment.
+    pub texture_input_count: usize,
     /// The user's parameter uniform layout at group 1.
     /// None if no pass uses user params. Shared across all passes that reference it.
     pub params_bind_group_layout: Option<BindGroupLayout>,
@@ -191,7 +193,7 @@ pub(crate) fn compile_effect(
     input_bind_group_layouts: &[BindGroupLayout],
     validator: &mut Validator,
 ) -> Result<LoadedEffect, EffectResourceError> {
-    let output_releases = inputs::validate_and_plan_releases(passes)?;
+    let input_plan = inputs::validate_and_plan(passes)?;
     let validated_passes = passes
         .iter()
         .enumerate()
@@ -215,7 +217,7 @@ pub(crate) fn compile_effect(
 
     for (pass_index, ((full_wgsl, pass_has_params), outputs_to_release)) in validated_passes
         .into_iter()
-        .zip(output_releases)
+        .zip(input_plan.output_releases)
         .enumerate()
     {
         let input_bind_group_layout = &input_bind_group_layouts[pass_index];
@@ -261,6 +263,7 @@ pub(crate) fn compile_effect(
 
     Ok(LoadedEffect {
         passes: compiled_passes,
+        texture_input_count: input_plan.texture_input_count,
         params_bind_group_layout,
     })
 }

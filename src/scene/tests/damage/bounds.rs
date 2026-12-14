@@ -248,6 +248,7 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
             path,
             7,
             &[1, 2, 3, 4],
+            &[],
             BackdropEffectConfig::new().padding(0.5),
         )
         .unwrap();

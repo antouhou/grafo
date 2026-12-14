@@ -17,6 +17,7 @@ pub(super) struct GroupEffectScratch {
     members: Vec<usize>,
     pending_member_effects: Vec<PendingMemberEffectAttachment>,
     pub(super) parameters: Vec<u8>,
+    pub(super) texture_ids: Vec<u64>,
     pub(super) removed_effects: Vec<(usize, EffectAttachmentKind)>,
 }
 
@@ -36,12 +37,10 @@ impl<B: RenderBackend> Scene<B> {
     ) -> Result<(), DrawCommandError<B::Error>> {
         for &attachment in effects.iter() {
             self.backend
-                .validate_effect_params(
+                .validate_effect_arguments(
                     attachment.instance.effect_id,
-                    self.state
-                        .effect_parameters
-                        .get(attachment.instance.parameters)
-                        .bytes,
+                    self.effect_parameters(&attachment),
+                    self.effect_texture_ids(&attachment),
                 )
                 .map_err(DrawCommandError::Backend)?;
             let kind = attachment.config.kind();
@@ -126,6 +125,7 @@ impl<B: RenderBackend> Scene<B> {
         members: &[usize],
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: EffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         if let EffectConfig::ShapeMask(config) = config {
@@ -141,7 +141,7 @@ impl<B: RenderBackend> Scene<B> {
             }
         }
         for &member_id in members {
-            self.set_effect(member_id, effect_id, params, config)?;
+            self.set_effect(member_id, effect_id, params, texture_ids, config)?;
             self.state
                 .set_shape_effect_source(member_id, config.kind(), Some(group_id));
         }
@@ -153,10 +153,11 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         effect_id: u64,
         params: &[u8],
+        texture_ids: &[u64],
         config: EffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         self.backend
-            .validate_effect_params(effect_id, params)
+            .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
         config.validate()?;
         let mut scratch = mem::take(&mut self.group_effect_scratch);
@@ -168,14 +169,20 @@ impl<B: RenderBackend> Scene<B> {
                 .get(config.kind())
                 .is_none_or(|effect| effect.source_group_id.is_some())
         });
-        let result =
-            self.set_group_member_effects(node_id, &scratch.members, effect_id, params, config);
+        let result = self.set_group_member_effects(
+            node_id,
+            &scratch.members,
+            effect_id,
+            params,
+            texture_ids,
+            config,
+        );
         scratch.members.clear();
         self.group_effect_scratch = scratch;
         result?;
 
         self.state
-            .set_group_effect(node_id, effect_id, params, config);
+            .set_group_effect(node_id, effect_id, params, texture_ids, config);
         Ok(())
     }
 
@@ -184,10 +191,11 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         kind: EffectAttachmentKind,
         parameters: &mut Vec<u8>,
+        texture_ids: &mut Vec<u64>,
     ) {
         if let Some(effect) = self.state.inherited_effects(node_id).get(kind) {
             if self
-                .apply_stored_effect(node_id, effect, parameters)
+                .apply_stored_effect(node_id, effect, parameters, texture_ids)
                 .is_err()
             {
                 tracing::warn!(
@@ -218,20 +226,32 @@ impl<B: RenderBackend> Scene<B> {
                 EffectAttachmentKind::Backdrop => self.remove_backdrop_effect(member_id),
                 EffectAttachmentKind::ShapeMask => self.remove_shape_mask_effect(member_id),
             }
-            self.restore_group_effect(member_id, kind, &mut scratch.parameters);
+            self.restore_group_effect(
+                member_id,
+                kind,
+                &mut scratch.parameters,
+                &mut scratch.texture_ids,
+            );
         }
         scratch.members.clear();
         scratch.parameters.clear();
+        scratch.texture_ids.clear();
         self.group_effect_scratch = scratch;
     }
 
     pub(super) fn restore_inherited_effects_after_detachment(&mut self) {
         let mut scratch = mem::take(&mut self.group_effect_scratch);
         for &(node_id, kind) in &scratch.removed_effects {
-            self.restore_group_effect(node_id, kind, &mut scratch.parameters);
+            self.restore_group_effect(
+                node_id,
+                kind,
+                &mut scratch.parameters,
+                &mut scratch.texture_ids,
+            );
         }
         scratch.removed_effects.clear();
         scratch.parameters.clear();
+        scratch.texture_ids.clear();
         self.group_effect_scratch = scratch;
     }
 

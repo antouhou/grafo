@@ -17,6 +17,13 @@ pub trait RenderContext {
     fn clear_caches(&self);
 }
 
+/// Identifies mask results that share an effect and its ordered texture inputs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct MaskEffectOutputCacheKey {
+    pub effect_id: u64,
+    pub texture_ids_hash: u64,
+}
+
 /// Owns execution resources and interprets incoming commands.
 /// Shapes are registered while queuing; rendering consumes commands in order.
 pub trait RenderBackend {
@@ -58,11 +65,22 @@ pub trait RenderBackend {
         passes: &[EffectPass<'_>],
     ) -> Result<bool, Self::Error>;
 
-    fn validate_effect_params(&self, effect_id: u64, params: &[u8]) -> Result<(), Self::Error>;
+    /// Checks the parameters and number of texture IDs before changing an attachment.
+    /// Texture IDs may refer to textures that are not currently loaded.
+    fn validate_effect_arguments(
+        &self,
+        effect_id: u64,
+        params: &[u8],
+        texture_ids: &[u64],
+    ) -> Result<(), Self::Error>;
 
     fn unload_effect(&mut self, effect_id: u64);
 
     fn invalidate_effect(&mut self, effect_id: u64);
+
+    /// Discards results for all parameter and geometry variants of the supplied keys.
+    /// The scene supplies sorted, unique keys. Preserve the underlying coverage masks.
+    fn invalidate_mask_results(&mut self, keys: &[MaskEffectOutputCacheKey]);
 
     fn set_shape_mask_effect_geometry(&mut self, id: ShapeDrawId, shape: &ShapeInstance);
 

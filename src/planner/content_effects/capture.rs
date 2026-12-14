@@ -1,5 +1,5 @@
 use crate::commands::{
-    CaptureConfig, CaptureSource, EffectApplication, IntermediateTextureId, RenderOperation,
+    CaptureConfig, CaptureSource, EffectCommandConfig, IntermediateTextureId, RenderOperation,
     Target, TextureComposite, TexturePlacement,
 };
 use crate::core::geometry;
@@ -8,7 +8,9 @@ use crate::core::{BlendMode, PhysicalRect, Size, UnsignedPhysicalRect};
 use crate::planner::commands::TraversalCommands;
 use crate::planner::TextureIdAllocator;
 use crate::scene_state::content_groups::ContentGroup;
-use crate::scene_state::effects::parameters::EffectParameterStorage;
+use crate::scene_state::effects::argument_storage::{
+    EffectParameterStorage, EffectTextureIdsStorage,
+};
 use crate::scene_state::effects::EffectInstance;
 
 #[derive(Clone, Copy)]
@@ -52,6 +54,7 @@ impl ContentCapture {
             effect: group.effect.map(|effect| EffectInstance {
                 effect_id: effect.effect_id,
                 parameters: effect.parameters,
+                textures: effect.textures,
             }),
             texture: texture_ids.allocate(),
             render_bounds,
@@ -103,15 +106,18 @@ impl ContentCapture {
         self,
         input_texture: IntermediateTextureId,
         blend_mode: BlendMode,
-        parameters: &'scene EffectParameterStorage,
+        parameters_storage: &'scene EffectParameterStorage,
+        texture_ids_storage: &'scene EffectTextureIdsStorage,
         output: &mut TraversalCommands<'scene>,
         texture_ids: &mut TextureIdAllocator,
     ) -> TextureComposite {
         let texture = if let Some(effect) = self.effect {
             let output_texture = texture_ids.allocate();
-            output.push(RenderOperation::ApplyEffect(EffectApplication {
+            output.push(RenderOperation::ApplyEffect(EffectCommandConfig {
                 effect_id: effect.effect_id,
-                parameters: parameters.get(effect.parameters),
+                parameters: parameters_storage.get(effect.parameters),
+                texture_ids: texture_ids_storage.get(effect.textures),
+                texture_ids_hash: effect.textures.hash,
                 input: input_texture,
                 output: output_texture,
             }));

@@ -65,7 +65,14 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
         {
             if has_effect {
                 scene
-                    .set_subtree_effect(node, effect_id, &[], ContentEffectConfig::default(), 4096)
+                    .set_subtree_effect(
+                        node,
+                        effect_id,
+                        &[],
+                        &[],
+                        ContentEffectConfig::default(),
+                        4096,
+                    )
                     .unwrap();
             }
         }
@@ -74,6 +81,7 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
                 child,
                 17,
                 &[1, 2, 3, 4],
+                &[],
                 ShapeMaskEffectConfig::default(),
                 4096,
             )
@@ -191,7 +199,7 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
             BlendMode::SourceOver,
         );
         scene
-            .set_subtree_effect(outer, 31, &[], ContentEffectConfig::default(), 4096)
+            .set_subtree_effect(outer, 31, &[], &[], ContentEffectConfig::default(), 4096)
             .unwrap();
         let inner = add_shape(
             &mut scene,
@@ -201,11 +209,11 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
         );
         if inner_has_effect {
             scene
-                .set_subtree_effect(inner, 37, &[], ContentEffectConfig::default(), 4096)
+                .set_subtree_effect(inner, 37, &[], &[], ContentEffectConfig::default(), 4096)
                 .unwrap();
         }
         scene
-            .set_backdrop_effect(inner, 41, &[], BackdropEffectConfig::default(), 4096)
+            .set_backdrop_effect(inner, 41, &[], &[], BackdropEffectConfig::default(), 4096)
             .unwrap();
         let mut planner = Planner::default();
         let damage = UnsignedPhysicalRect::from_size((32, 32).into());
@@ -305,6 +313,7 @@ fn captures_without_effects_prepare_child_masks_outside_surface_damage() {
                 child,
                 17,
                 &[1, 2, 3, 4],
+                &[],
                 ShapeMaskEffectConfig::default(),
                 4096,
             )

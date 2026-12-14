@@ -39,6 +39,7 @@ pub fn attach(scene: &mut Scene, node: usize, width: f32) -> Result<(), Benchmar
         node,
         EFFECT,
         bytemuck::bytes_of(&parameters),
+        &[],
         ShapeMaskEffectConfig::new().outsets(0.0, 0.0, OFFSET[0], OFFSET[1]),
     )?;
     Ok(())

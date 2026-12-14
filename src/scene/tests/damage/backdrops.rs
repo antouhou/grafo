@@ -45,7 +45,7 @@ fn backdrop(
 ) -> usize {
     let node = shape(scene, output);
     scene
-        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], capture(input))
+        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], &[], capture(input))
         .unwrap();
     node
 }
@@ -101,27 +101,27 @@ fn backdrop_mutations_damage_shape_and_reconstruct_current_capture() {
     scene.render(&mut surface).unwrap();
     let config = capture([(512.0, 128.0), (544.0, 160.0)]);
     scene
-        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], config)
+        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], &[], config)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((16, 128), (544, 160)));
 
     scene
-        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], config)
+        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], &[], config)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((16, 128), (544, 160)));
 
     let moved = capture([(768.0, 128.0), (800.0, 160.0)]);
     scene
-        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], moved)
+        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], &[], moved)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((16, 128), (800, 160)));
 
     let previous_capture = scene.state.backdrop_effects[&node].capture_bounds;
     assert!(scene
-        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], config.padding(-1.0))
+        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], &[], config.padding(-1.0))
         .is_err());
     let attachment = scene.state.backdrop_effects[&node];
     assert_eq!(attachment.config, moved);
@@ -140,19 +140,19 @@ fn backdrop_mutations_damage_shape_and_reconstruct_current_capture() {
 
     let oversized = capture([(0.0, 0.0), (1_000_000.0, 512.0)]);
     scene
-        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], oversized)
+        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], &[], oversized)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((16, 128), (48, 160)));
 
     scene
-        .set_backdrop_effect(node, 7, &[4, 3, 2, 1], oversized)
+        .set_backdrop_effect(node, 7, &[4, 3, 2, 1], &[], oversized)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((16, 128), (48, 160)));
 
     scene
-        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], oversized)
+        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], &[], oversized)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((16, 128), (48, 160)));
@@ -175,7 +175,7 @@ fn removed_backdrops_do_not_leave_dependencies_when_node_ids_are_reused() {
     scene.render(&mut surface).unwrap();
     let oversized = capture([(0.0, 0.0), (1_000_000.0, 512.0)]);
     scene
-        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], oversized)
+        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], &[], oversized)
         .unwrap();
     scene.render(&mut surface).unwrap();
     scene.unload_effect(7);
@@ -183,7 +183,7 @@ fn removed_backdrops_do_not_leave_dependencies_when_node_ids_are_reused() {
     assert_eq!(scene.backend.root_scissor, rect((512, 8), (536, 32)));
 
     scene
-        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], oversized)
+        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], &[], oversized)
         .unwrap();
     scene.render(&mut surface).unwrap();
     scene
@@ -202,7 +202,7 @@ fn removed_backdrops_do_not_leave_dependencies_when_node_ids_are_reused() {
     assert_eq!(scene.backend.root_scissor, rect((512, 8), (536, 32)));
 
     scene
-        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], capture(input))
+        .set_backdrop_effect(node, 7, &[1, 2, 3, 4], &[], capture(input))
         .unwrap();
     scene.render(&mut surface).unwrap();
     scene.remove_subtrees([node], |_| {});

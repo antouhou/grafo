@@ -7,7 +7,7 @@ use futures_util::future::{self, Either};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::pin;
-use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock};
 use std::task::{Poll, Waker};
 use tokio::sync::SetOnce;
 use wgpu::{CommandBuffer, CommandEncoderDescriptor, Extent3d, Origin3d, Queue, Texture};
@@ -217,6 +217,7 @@ impl TextureUploadOperation {
             self.texture_id,
             ManagedTexture {
                 texture,
+                sampling_view: OnceLock::new(),
                 storage_format,
                 commit_lock: Arc::clone(&commit_lock),
             },

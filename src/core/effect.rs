@@ -5,21 +5,21 @@
 //! - Shape mask effects process one shape's padded white geometric coverage mask,
 //!   without its fill, textures, or children. The result is drawn behind the shape.
 //! - Content effects process the node and its descendants. Input includes shape's own bound,
-//!   mask effect if any, and all content withing the shape's bounds. Output outsets reserve
+//!   mask effect if any, and all content within the shape's bounds. Output outsets reserve
 //!   transparent space around the input. The result replaces the captured content.
 //! - Backdrop effects process previously rendered scene pixels behind the node.
 //!   The result is drawn through the shape beneath its fill.
 //!
-//! These descriptions contain effect IDs, configuration, and parameter bytes.
 //! `Scene::load_effect()` loads an effect definition.
 //! `set_subtree_effect()`, `set_backdrop_effect()`, and `set_shape_mask_effect()`
-//! attach a loaded effect to a draw tree node. Each attachment can supply its own parameters.
+//! attach a loaded effect to a draw tree node. Each attachment supplies its own parameters
+//! and texture IDs.
 
 use crate::core::geometry;
 use crate::core::vertex::InstanceTransform;
 use crate::core::{MathRect, Size};
+pub(crate) use content::content_effect_output_bounds;
 pub use content::ContentEffectConfig;
-pub(crate) use content::{content_effect_output_bounds, content_input_bounds};
 use thiserror::Error;
 
 pub(crate) mod backdrops;
@@ -32,6 +32,9 @@ pub enum EffectInputSource {
     Source,
     /// The output of an earlier pass, indexed from zero.
     PassOutput(usize),
+    /// A managed texture, indexed from zero in the attachment's `texture_ids` slice.
+    /// An unloaded ID samples a transparent 1x1 texture.
+    Texture(usize),
 }
 
 /// A texture input exposed to the shader under its WGSL name.
@@ -50,17 +53,34 @@ pub struct EffectInput<'a> {
 /// Use the shared `s_input` sampler to sample inputs.
 /// Empty input lists are allowed. `PassOutput` may reference only earlier passes.
 /// `Source` always reads the original capture, including in later passes.
+/// Across all passes, `Texture` indices must start at zero and leave no gaps.
+/// An attachment is rejected unless it supplies exactly one ID per distinct index.
 /// Repeating a source under distinct names is allowed.
 ///
+/// # Example
+///
+/// Two existing sibling nodes, `left` and `right`, share one effect. The first
+/// pass produces a grayscale image. The second blends it with the original using
+/// a black-to-white mask. Reversing the mask reverses the fade.
+///
+/// `Texture(0)` selects the first ID in each attachment's `texture_ids` slice,
+/// so the same shader reads texture 42 on the left node and 43 on the right.
+///
 /// ```
-/// use grafo::{EffectInput, EffectInputSource, EffectPass};
+/// use grafo::{
+///     ContentEffectConfig, EffectError, EffectInput, EffectInputSource, EffectPass,
+///     Scene, TextureManager, TextureMipmaps,
+/// };
+/// # fn example(scene: &mut Scene, left: usize, right: usize) -> Result<(), EffectError> {
 ///
 /// let passes = [
 ///     EffectPass {
 ///         source: r#"
 ///             @fragment
 ///             fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-///                 return textureSample(image, s_input, uv) * 0.5;
+///                 let color = textureSample(image, s_input, uv);
+///                 let gray = dot(color.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+///                 return vec4<f32>(vec3<f32>(gray), color.a);
 ///             }
 ///         "#,
 ///         inputs: &[EffectInput { name: "image", source: EffectInputSource::Source }],
@@ -69,16 +89,36 @@ pub struct EffectInput<'a> {
 ///         source: r#"
 ///             @fragment
 ///             fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-///                 return mix(textureSample(original, s_input, uv),
-///                     textureSample(processed, s_input, uv), 0.5);
+///                 let color = textureSample(original, s_input, uv);
+///                 let gray = textureSample(grayscale, s_input, uv);
+///                 let amount = textureSample(mask, s_input, uv).r;
+///                 return mix(color, gray, amount);
 ///             }
 ///         "#,
 ///         inputs: &[
 ///             EffectInput { name: "original", source: EffectInputSource::Source },
-///             EffectInput { name: "processed", source: EffectInputSource::PassOutput(0) },
+///             EffectInput { name: "grayscale", source: EffectInputSource::PassOutput(0) },
+///             EffectInput { name: "mask", source: EffectInputSource::Texture(0) },
 ///         ],
 ///     },
 /// ];
+/// let effect_id = 7;
+/// scene.load_effect(effect_id, &passes)?;
+///
+/// let texture_manager = scene.texture_manager();
+/// let black_to_white = [0, 0, 0, 255, 255, 255, 255, 255];
+/// let white_to_black = [255, 255, 255, 255, 0, 0, 0, 255];
+/// texture_manager
+///     .allocate_texture_with_data(42, (2, 1), TextureMipmaps::None, &black_to_white)
+///     .map_err(EffectError::Backend)?;
+/// texture_manager
+///     .allocate_texture_with_data(43, (2, 1), TextureMipmaps::None, &white_to_black)
+///     .map_err(EffectError::Backend)?;
+///
+/// scene.set_subtree_effect(left, effect_id, &[], &[42], ContentEffectConfig::new())?;
+/// scene.set_subtree_effect(right, effect_id, &[], &[43], ContentEffectConfig::new())?;
+/// # Ok(())
+/// # }
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EffectPass<'a> {

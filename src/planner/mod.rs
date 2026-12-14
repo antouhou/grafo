@@ -75,7 +75,8 @@ impl Planner {
         self.shape_composites.clear();
         self.traversal.start(&DrawPlanningInput {
             tree: &state.draw_tree,
-            parameters: &state.effect_parameters,
+            parameters_storage: &state.effect_parameters_storage,
+            texture_ids_storage: &state.effect_texture_ids_storage,
             content_groups: &state.content_groups,
             backdrop_effects: &state.backdrop_effects,
             shape_mask_effects: &self.shape_composites,
@@ -125,7 +126,8 @@ impl<'state> CommandIterator<'state, '_> {
             &self.state.draw_tree,
             node_id,
             effect,
-            &self.state.effect_parameters,
+            &self.state.effect_parameters_storage,
+            &self.state.effect_texture_ids_storage,
             self.state.viewport(),
             self.maximum_texture_dimension,
         );
@@ -202,7 +204,8 @@ impl<'state> Iterator for CommandIterator<'state, '_> {
                     let progressed = self.planner.traversal.advance(
                         &DrawPlanningInput {
                             tree: &self.state.draw_tree,
-                            parameters: &self.state.effect_parameters,
+                            parameters_storage: &self.state.effect_parameters_storage,
+                            texture_ids_storage: &self.state.effect_texture_ids_storage,
                             content_groups: &self.state.content_groups,
                             backdrop_effects: &self.state.backdrop_effects,
                             shape_mask_effects: &self.planner.shape_composites,

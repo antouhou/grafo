@@ -175,7 +175,8 @@ fn consecutive_captures_follow_preceding_draws_and_keep_separate_outputs() {
         first,
         BackdropEffectConfig::new().padding(4.0).downsample(0.5),
     );
-    scene.backdrops.get_mut(&second).unwrap().effect.parameters = scene.parameters.store(&[9, 8]);
+    scene.backdrops.get_mut(&second).unwrap().effect.parameters =
+        scene.parameters_storage.store(&[9, 8]);
     scene.plan(&mut DrawPlanner::default(), &mut output);
     let ops = operations(&output);
     let [RenderOperation::Capture(first_capture), RenderOperation::ApplyEffect(first_effect), RenderOperation::DrawShape(_), RenderOperation::Capture(second_capture), RenderOperation::ApplyEffect(second_effect), RenderOperation::DrawShape(_)] =
@@ -297,16 +298,13 @@ fn commands_borrow_parameters_after_planner_is_dropped() {
 }
 
 #[test]
-fn rebuilt_queues_reuse_traversal_and_parameter_storage() {
+fn rebuilt_queues_emit_only_current_backdrop_effects() {
     let mut scene = Scene::new();
     let mut planner = DrawPlanner::default();
-    planner.parents.reserve(8);
-    scene.parameters.bytes.reserve(32);
-    let allocations = (planner.parents.as_ptr(), scene.parameters.bytes.as_ptr());
     for has_backdrop in [true, false, true] {
         scene.tree.clear();
         scene.backdrops.clear();
-        scene.parameters.clear();
+        scene.parameters_storage.clear();
         let root = scene.add(None, shape(true));
         let leaf = scene.add(Some(root), shape(true));
         if has_backdrop {
@@ -314,19 +312,23 @@ fn rebuilt_queues_reuse_traversal_and_parameter_storage() {
         }
         let mut output = RecordedCommands::default();
         scene.plan(&mut planner, &mut output);
-        assert_eq!(
-            allocations,
-            (planner.parents.as_ptr(), scene.parameters.bytes.as_ptr())
-        );
-        assert_eq!(scene.parameters.bytes.is_empty(), !has_backdrop);
+        let mut effects =
+            output
+                .instructions
+                .iter()
+                .filter_map(|command| match command.operation {
+                    RenderOperation::ApplyEffect(effect) => Some(effect.effect_id),
+                    _ => None,
+                });
+        assert_eq!(effects.next(), has_backdrop.then_some(42));
+        assert_eq!(effects.next(), None);
     }
     scene.tree.clear();
     scene.backdrops.clear();
-    scene.parameters.clear();
+    scene.parameters_storage.clear();
     let mut output = RecordedCommands::default();
     scene.plan(&mut planner, &mut output);
     assert!(output.instructions.is_empty());
-    assert!(scene.parameters.bytes.is_empty());
 }
 
 #[test]

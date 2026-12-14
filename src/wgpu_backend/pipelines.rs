@@ -10,62 +10,10 @@ use crate::wgpu_backend::pipeline::Uniforms;
 use std::sync::Arc;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{
-    AddressMode, BindGroupLayout, BufferUsages, Device, FilterMode, MipmapFilterMode,
-    SamplerDescriptor, TextureFormat,
+    AddressMode, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindingResource,
+    BufferUsages, Device, FilterMode, MipmapFilterMode, Sampler, SamplerDescriptor, TextureFormat,
+    TextureView,
 };
-
-fn create_transparent_texture_view_and_sampler(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    label: &'static str,
-) -> (wgpu::TextureView, wgpu::Sampler) {
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some(label),
-        size: wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8UnormSrgb,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    let transparent: [u8; 4] = [0, 0, 0, 0];
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        &transparent,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(4),
-            rows_per_image: Some(1),
-        },
-        wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-    );
-
-    let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-        address_mode_u: wgpu::AddressMode::ClampToEdge,
-        address_mode_v: wgpu::AddressMode::ClampToEdge,
-        address_mode_w: wgpu::AddressMode::ClampToEdge,
-        mag_filter: wgpu::FilterMode::Linear,
-        min_filter: wgpu::FilterMode::Linear,
-        mipmap_filter: MipmapFilterMode::Linear,
-        ..Default::default()
-    });
-    (view, sampler)
-}
 
 impl ShapePipelines {
     pub(in crate::wgpu_backend) fn new(
@@ -77,7 +25,6 @@ impl ShapePipelines {
         gradient_layout: Option<BindGroupLayout>,
     ) -> Self {
         let device = &context.device;
-        let queue = &context.queue;
         let canvas_logical_size = to_logical(physical_size, scale_factor);
 
         let layouts = ShapePipelineLayouts::new(device, gradient_layout);
@@ -126,16 +73,19 @@ impl ShapePipelines {
             ..Default::default()
         });
 
+        let (transparent, sampler) = context.texture_manager.transparent_texture_and_sampler();
         let default_background_texture_bind_group =
             WgpuBackend::create_default_shape_texture_bind_group(
                 device,
-                queue,
+                &transparent.view,
+                sampler,
                 &layouts.background_texture,
             );
         let default_foreground_texture_bind_group =
             WgpuBackend::create_default_shape_texture_bind_group(
                 device,
-                queue,
+                &transparent.view,
+                sampler,
                 &layouts.foreground_texture,
             );
         Self {
@@ -226,26 +176,21 @@ impl RendererPipelineResources {
 
 impl WgpuBackend {
     fn create_default_shape_texture_bind_group(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        shape_texture_bind_group_layout: &wgpu::BindGroupLayout,
-    ) -> wgpu::BindGroup {
-        let (view, sampler) = create_transparent_texture_view_and_sampler(
-            device,
-            queue,
-            "default_transparent_texture",
-        );
-
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
+        device: &Device,
+        texture_view: &TextureView,
+        sampler: &Sampler,
+        shape_texture_bind_group_layout: &BindGroupLayout,
+    ) -> BindGroup {
+        device.create_bind_group(&BindGroupDescriptor {
             layout: shape_texture_bind_group_layout,
             entries: &[
-                wgpu::BindGroupEntry {
+                BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
+                    resource: BindingResource::TextureView(texture_view),
                 },
-                wgpu::BindGroupEntry {
+                BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
+                    resource: BindingResource::Sampler(sampler),
                 },
             ],
             label: Some("default_shape_texture_bind_group_transparent"),

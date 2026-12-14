@@ -1,7 +1,7 @@
 use super::Planner;
 use crate::commands::{
-    ClipDraw, ClipGeometry, DrawClip, IntermediateTextureId, RenderCommand, RenderOperation,
-    ShapeDrawId,
+    ClipDraw, ClipGeometry, DrawClip, EffectCommandConfig, IntermediateTextureId, RenderCommand,
+    RenderOperation, ShapeDrawId,
 };
 use crate::core::{
     BackdropEffectConfig, Color, ContentEffectConfig, Shape, ShapeDrawOptions,
@@ -34,6 +34,8 @@ struct EffectSnapshot {
     output: IntermediateTextureId,
     parameters: Vec<u8>,
     parameter_hash: u64,
+    texture_ids: Vec<u64>,
+    texture_ids_hash: u64,
     clip: DrawClip,
 }
 
@@ -50,10 +52,33 @@ fn effect_snapshots(commands: &[RenderCommand<'_>]) -> Vec<EffectSnapshot> {
                 output: effect.output,
                 parameters: effect.parameters.bytes.to_vec(),
                 parameter_hash: effect.parameters.hash,
+                texture_ids: effect.texture_ids.to_vec(),
+                texture_ids_hash: effect.texture_ids_hash,
                 clip: command.clip,
             })
         })
         .collect()
+}
+
+fn assert_effect_arguments_borrow_scene(
+    scene: &SceneState,
+    node_id: usize,
+    effect: EffectCommandConfig<'_>,
+) {
+    let attachments = scene.node_effects(node_id);
+    let stored = attachments
+        .iter()
+        .find(|attachment| attachment.instance.effect_id == effect.effect_id)
+        .unwrap()
+        .instance;
+    let parameters = scene.effect_parameters_storage.get(stored.parameters);
+    let texture_ids = scene.effect_texture_ids_storage.get(stored.textures);
+    assert_eq!(effect.parameters.bytes, parameters.bytes);
+    assert_eq!(effect.parameters.bytes.as_ptr(), parameters.bytes.as_ptr());
+    assert_eq!(effect.parameters.hash, parameters.hash);
+    assert_eq!(effect.texture_ids, texture_ids);
+    assert_eq!(effect.texture_ids.as_ptr(), texture_ids.as_ptr());
+    assert_eq!(effect.texture_ids_hash, stored.textures.hash);
 }
 
 fn add_shape(scene: &mut SceneState, parent: Option<usize>) -> usize {
@@ -109,14 +134,68 @@ fn add_rectangle(
 
 fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
     scene
-        .set_shape_mask_effect(node, 17, parameters, ShapeMaskEffectConfig::default(), 4096)
+        .set_shape_mask_effect(
+            node,
+            17,
+            parameters,
+            &[node as u64, 17, 17],
+            ShapeMaskEffectConfig::default(),
+            4096,
+        )
         .unwrap();
     scene
-        .set_subtree_effect(node, 18, parameters, ContentEffectConfig::default(), 4096)
+        .set_subtree_effect(
+            node,
+            18,
+            parameters,
+            &[18, node as u64, 18],
+            ContentEffectConfig::default(),
+            4096,
+        )
         .unwrap();
     scene
-        .set_backdrop_effect(node, 19, parameters, BackdropEffectConfig::default(), 4096)
+        .set_backdrop_effect(
+            node,
+            19,
+            parameters,
+            &[u64::MAX, node as u64, 19],
+            BackdropEffectConfig::default(),
+            4096,
+        )
         .unwrap();
+}
+
+#[test]
+fn mask_texture_hash_tracks_ordered_ids_across_replacements() {
+    let mut scene = scene();
+    let mut planner = Planner::default();
+    let node = add_shape(&mut scene, None);
+    let mut planned_hash = |texture_ids: &[u64]| {
+        scene
+            .set_shape_mask_effect(
+                node,
+                17,
+                &[],
+                texture_ids,
+                ShapeMaskEffectConfig::default(),
+                4096,
+            )
+            .unwrap();
+        scene.compact_effect_storage();
+        planner
+            .plan(&scene, 4096, full_damage(&scene))
+            .find_map(|command| match command.operation {
+                RenderOperation::ApplyEffect(effect) => Some(effect.texture_ids_hash),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let original = planned_hash(&[7, 9, 7]);
+    assert_ne!(original, planned_hash(&[7, 7, 9]));
+    assert_ne!(original, planned_hash(&[7, 9, 8]));
+    assert_ne!(original, planned_hash(&[7, 9]));
+    assert_ne!(original, planned_hash(&[]));
+    assert_eq!(original, planned_hash(&[7, 9, 7]));
 }
 
 #[test]
@@ -133,10 +212,24 @@ fn parameter_compaction_preserves_replanned_effects() {
     assert!(planner.shape_composites.contains_key(&removed));
     scene.remove_subtrees_with([removed], |_, _, _, _| {});
     scene
-        .set_subtree_effect(root, 18, &[2; 4], ContentEffectConfig::default(), 4096)
+        .set_subtree_effect(
+            root,
+            18,
+            &[2; 4],
+            &[22, 21, 22],
+            ContentEffectConfig::default(),
+            4096,
+        )
         .unwrap();
     scene
-        .set_backdrop_effect(root, 19, &[3; 4], BackdropEffectConfig::default(), 4096)
+        .set_backdrop_effect(
+            root,
+            19,
+            &[3; 4],
+            &[u64::MAX],
+            BackdropEffectConfig::default(),
+            4096,
+        )
         .unwrap();
     let expected = effect_snapshots(
         &planner
@@ -148,10 +241,14 @@ fn parameter_compaction_preserves_replanned_effects() {
         .map(|command| format!("{command:?}"))
         .collect();
     for _ in 0..2 {
-        scene.compact_effect_parameters();
-        assert_eq!(scene.effect_parameters.bytes.len(), 12);
+        scene.compact_effect_storage();
         let commands: Vec<_> = planner.plan(&scene, 4096, full_damage(&scene)).collect();
         assert_eq!(effect_snapshots(&commands), expected);
+        for command in &commands {
+            if let RenderOperation::ApplyEffect(effect) = command.operation {
+                assert_effect_arguments_borrow_scene(&scene, root, effect);
+            }
+        }
         assert_eq!(
             commands
                 .iter()
@@ -176,8 +273,9 @@ fn parameter_compaction_preserves_replanned_effects_with_empty_parameters() {
             .plan(&scene, 4096, full_damage(&scene))
             .collect::<Vec<_>>(),
     );
-    scene.compact_effect_parameters();
-    assert!(scene.effect_parameters.bytes.is_empty());
+    assert_eq!(expected.len(), 3);
+    assert!(expected.iter().all(|effect| effect.parameters.is_empty()));
+    scene.compact_effect_storage();
     assert_eq!(
         effect_snapshots(
             &planner
@@ -216,28 +314,27 @@ fn dropping_each_partial_traversal_preserves_the_next_complete_stream() {
 }
 
 #[test]
-fn yielded_parameters_borrow_the_scene_independently_of_planner_scratch() {
+fn yielded_effect_arguments_borrow_the_scene_independently_of_planner_scratch() {
     let mut scene = scene();
     let root = add_shape(&mut scene, None);
     attach_effects(&mut scene, root, &[1, 2, 3, 4]);
     let mut planner = Planner::default();
-    let parameters = planner
+    let effects: Vec<_> = planner
         .plan(&scene, 4096, full_damage(&scene))
-        .find_map(|command| match command.operation {
-            RenderOperation::ApplyEffect(effect) => Some(effect.parameters),
+        .filter_map(|command| match command.operation {
+            RenderOperation::ApplyEffect(effect) => Some(effect),
             _ => None,
         })
-        .unwrap();
+        .collect();
+    assert_eq!(effects.len(), 3);
+    planner.clear_caches();
     planner
         .plan(&scene, 4096, full_damage(&scene))
         .for_each(drop);
-    let stored = scene.shape_mask_effect(root).unwrap().parameters;
-    assert_eq!(
-        parameters.bytes.as_ptr(),
-        scene.effect_parameters.get(stored).bytes.as_ptr()
-    );
-    assert_eq!(parameters.bytes, &[1, 2, 3, 4]);
-    assert_eq!(parameters.hash, stored.hash);
+    for effect in effects {
+        assert_effect_arguments_borrow_scene(&scene, root, effect);
+        assert_eq!(effect.parameters.bytes, &[1, 2, 3, 4]);
+    }
 }
 
 #[test]
@@ -312,16 +409,24 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
         let node = add_rectangle(&mut scene, None, [(12.0, 12.0), (16.0, 16.0)], true);
         let child = if is_content_effect {
             scene
-                .set_shape_mask_effect(node, 22, &[], ShapeMaskEffectConfig::default(), 4096)
+                .set_shape_mask_effect(node, 22, &[], &[], ShapeMaskEffectConfig::default(), 4096)
                 .unwrap();
             scene
-                .set_subtree_effect(node, 17, &[], ContentEffectConfig::new().outset(4.0), 4096)
+                .set_subtree_effect(
+                    node,
+                    17,
+                    &[],
+                    &[],
+                    ContentEffectConfig::new().outset(4.0),
+                    4096,
+                )
                 .unwrap();
             let child = add_rectangle(&mut scene, Some(node), [(13.0, 13.0), (15.0, 15.0)], true);
             scene
                 .set_shape_mask_effect(
                     child,
                     23,
+                    &[],
                     &[],
                     ShapeMaskEffectConfig::new().outset(0.5),
                     4096,
@@ -333,6 +438,7 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
                 .set_shape_mask_effect(
                     node,
                     17,
+                    &[],
                     &[],
                     ShapeMaskEffectConfig::new().outset(4.0),
                     4096,
@@ -431,7 +537,7 @@ fn visible_masks_are_prepared_before_main_draws() {
             true,
         );
         scene
-            .set_shape_mask_effect(node, 17, &[], ShapeMaskEffectConfig::default(), 4096)
+            .set_shape_mask_effect(node, 17, &[], &[], ShapeMaskEffectConfig::default(), 4096)
             .unwrap();
     }
     let mut planner = Planner::default();

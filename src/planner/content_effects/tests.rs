@@ -10,7 +10,9 @@ use crate::planner::draws::{DrawPlanner, DrawPlanningInput};
 use crate::planner::tests::RecordedCommands;
 use crate::planner::TextureIdAllocator;
 use crate::scene_state::content_groups::ContentGroup;
-use crate::scene_state::effects::parameters::EffectParameterStorage;
+use crate::scene_state::effects::argument_storage::{
+    EffectParameterStorage, EffectTextureIdsStorage,
+};
 use crate::scene_state::effects::{BackdropEffectInstance, ContentEffectInstance, EffectInstance};
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::{ClipRectDrawData, DrawTreeNode};
@@ -130,7 +132,8 @@ fn snapshot(plan: &RecordedCommands) -> Vec<Command> {
 }
 
 struct Scene {
-    parameters: EffectParameterStorage,
+    parameters_storage: EffectParameterStorage,
+    texture_ids_storage: EffectTextureIdsStorage,
     tree: Tree<DrawTreeNode>,
     groups: HashMap<usize, ContentGroup>,
     backdrops: HashMap<usize, BackdropEffectInstance>,
@@ -141,7 +144,8 @@ struct Scene {
 impl Scene {
     fn new() -> Self {
         Self {
-            parameters: EffectParameterStorage::default(),
+            parameters_storage: EffectParameterStorage::default(),
+            texture_ids_storage: EffectTextureIdsStorage::default(),
             tree: Tree::new(),
             groups: HashMap::new(),
             backdrops: HashMap::new(),
@@ -175,7 +179,8 @@ impl Scene {
             ContentGroup::new(
                 Some(ContentEffectInstance {
                     effect_id,
-                    parameters: self.parameters.store(&effect_id.to_le_bytes()),
+                    parameters: self.parameters_storage.store(&effect_id.to_le_bytes()),
+                    textures: self.texture_ids_storage.store(&[]),
                     config,
                 }),
                 self.tree.get(node).unwrap(),
@@ -205,7 +210,8 @@ impl Scene {
             BackdropEffectInstance::new(
                 EffectInstance {
                     effect_id: 99,
-                    parameters: self.parameters.store(&[9; 4]),
+                    parameters: self.parameters_storage.store(&[9; 4]),
+                    textures: self.texture_ids_storage.store(&[]),
                 },
                 BackdropEffectConfig::new().padding(4.0).downsample(0.5),
                 self.tree.get(node).unwrap().logical_screen_bounds(),
@@ -228,7 +234,8 @@ impl Scene {
         output.push(RenderOperation::BeginTarget(Target::Surface));
         let input = DrawPlanningInput {
             tree: &self.tree,
-            parameters: &self.parameters,
+            parameters_storage: &self.parameters_storage,
+            texture_ids_storage: &self.texture_ids_storage,
             content_groups: &self.groups,
             backdrop_effects: &self.backdrops,
             shape_mask_effects: &self.shapes,

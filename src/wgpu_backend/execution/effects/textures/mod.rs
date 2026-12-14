@@ -116,18 +116,30 @@ impl OffscreenTexturePool {
         }
     }
 
+    /// Return a texture whose last use has already been submitted.
+    pub fn release(&mut self, texture: PooledTexture) {
+        self.available
+            .entry(texture.descriptor)
+            .or_default()
+            .recycle(texture.texture_id, texture);
+    }
+
+    /// Keep existing bucket storage while a cached output can return to it.
+    pub fn retain_bucket_for(&mut self, texture: &PooledTexture) {
+        if let Some(bucket) = self.available.get_mut(&texture.descriptor) {
+            bucket.should_retain_when_empty = true;
+        }
+    }
+
     /// Retain the submitted working set and release surplus textures from earlier renders.
     pub fn recycle(&mut self, textures: &mut Vec<PooledTexture>) {
         for bucket in self.available.values_mut() {
             bucket.discard_unused();
         }
         for texture in textures.drain(..) {
-            self.available
-                .entry(texture.descriptor)
-                .or_default()
-                .recycle(texture.texture_id, texture);
+            self.release(texture);
         }
-        self.available.retain(|_, bucket| !bucket.is_empty());
+        self.available.retain(|_, bucket| bucket.finish_frame());
     }
 
     /// Viewport or MSAA changes invalidate transient target sizes and bindings.

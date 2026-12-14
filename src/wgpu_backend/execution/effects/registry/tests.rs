@@ -61,6 +61,16 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
         )
     };
     assert!(load(&mut registry, &inputs).unwrap());
+    assert_eq!(registry.loaded[&7].texture_input_count, 0);
+    registry.validate_arguments(7, &[], &[]).unwrap();
+    assert!(matches!(
+        registry.validate_arguments(7, &[], &[42]),
+        Err(EffectResourceError::InvalidTextureInputCount {
+            expected: 0,
+            provided: 1,
+            ..
+        })
+    ));
     assert!(!load(&mut registry, &inputs).unwrap());
     inputs[0].name = "source";
     assert!(load(&mut registry, &inputs).unwrap());
@@ -84,6 +94,37 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
         Err(EffectResourceError::InvalidPassReference { pass_index: 1, .. })
     ));
     assert!(!load(&mut registry, &valid).unwrap());
+
+    inputs[0].source = EffectInputSource::Texture(0);
+    inputs[1].source = EffectInputSource::Texture(1);
+    assert!(load(&mut registry, &inputs).unwrap());
+    assert_eq!(registry.loaded[&7].texture_input_count, 2);
+    inputs[0].source = EffectInputSource::Texture(1);
+    inputs[1].source = EffectInputSource::Texture(0);
+    assert!(load(&mut registry, &inputs).unwrap());
+    let valid = inputs;
+    inputs[1].source = EffectInputSource::Texture(1);
+    assert!(matches!(
+        load(&mut registry, &inputs),
+        Err(EffectResourceError::MissingTextureIndex { index: 0 })
+    ));
+    assert!(!load(&mut registry, &valid).unwrap());
+    assert_eq!(registry.loaded[&7].texture_input_count, 2);
+    registry.validate_arguments(7, &[], &[42, 42]).unwrap();
+    for ids in [&[42][..], &[42, 43, 44]] {
+        assert!(matches!(
+            registry.validate_arguments(7, &[], ids),
+            Err(EffectResourceError::InvalidTextureInputCount {
+                effect_id: 7,
+                expected: 2,
+                provided,
+            }) if provided == ids.len()
+        ));
+    }
+    assert!(matches!(
+        registry.validate_arguments(7, &[1, 2, 3, 4], &[42, 43]),
+        Err(EffectResourceError::InvalidParams(_))
+    ));
 }
 
 #[test]

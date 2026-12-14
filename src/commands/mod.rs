@@ -53,7 +53,7 @@ pub enum RenderOperation<'scene> {
     EndTarget,
     DrawShapeMask(ShapeMaskDraw),
     Capture(CaptureConfig),
-    ApplyEffect(EffectApplication<'scene>),
+    ApplyEffect(EffectCommandConfig<'scene>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -92,9 +92,12 @@ pub struct EffectParameters<'scene> {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct EffectApplication<'scene> {
+pub struct EffectCommandConfig<'scene> {
     pub effect_id: u64,
     pub parameters: EffectParameters<'scene>,
+    pub texture_ids: &'scene [u64],
+    /// Hash of the ordered texture IDs computed at attachment time.
+    pub texture_ids_hash: u64,
     pub input: IntermediateTextureId,
     pub output: IntermediateTextureId,
 }

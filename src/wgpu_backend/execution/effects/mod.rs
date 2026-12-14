@@ -1,3 +1,4 @@
+use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 pub(crate) use bindings::backdrop_layer_params;
 pub(crate) use composite::{
     compile_backdrop_layer_composite_pipeline, compile_composite_pipeline,
@@ -36,6 +37,8 @@ impl AppliedEffectOutput {
 pub(crate) struct EffectPassRunConfig<'a> {
     pub(crate) effect_id: u64,
     pub(crate) params: &'a [u8],
+    pub(crate) texture_ids: &'a [u64],
+    pub(crate) texture_manager: &'a WgpuTextureManager,
     pub(crate) source_texture: &'a PooledTexture,
     pub(crate) effect_sampler: &'a Sampler,
     pub(crate) composite_bind_group_layout: &'a BindGroupLayout,
@@ -69,7 +72,11 @@ pub(crate) fn apply_effect_passes(
         });
 
     let pass_textures = &mut resources.pass_textures;
-    pass_textures.begin(loaded_effect.passes.len());
+    pass_textures.begin(
+        loaded_effect.passes.len(),
+        config.texture_manager,
+        config.texture_ids,
+    );
     for (pass_index, effect_pass) in loaded_effect.passes.iter().enumerate() {
         let output_texture = pass_textures.take_reusable().unwrap_or_else(|| {
             texture_pool.acquire_color_only(
@@ -80,10 +87,10 @@ pub(crate) fn apply_effect_passes(
                 1,
             )
         });
-        let inputs = effect_pass.inputs.iter().map(|input| {
-            let texture = pass_textures.input(input.source, config.source_texture);
-            (texture.sampling_texture(), texture.sampling_view())
-        });
+        let inputs = effect_pass
+            .inputs
+            .iter()
+            .map(|input| pass_textures.input(input.source, config.source_texture));
         let input_bind_group = resources.input_bindings.prepare(
             device,
             &effect_pass.input_bind_group_layout,

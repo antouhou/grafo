@@ -83,6 +83,7 @@ impl WgpuBackend {
             device: &self.device,
             queue: &self.queue,
             registry: &self.effect_registry,
+            texture_manager: &pipeline_resources.shapes.texture_manager,
             sampler: &pipeline_resources.effect_sampler,
             composite_layout: &pipeline_resources.composite_resources.bind_group_layout,
             format: self.render_format,

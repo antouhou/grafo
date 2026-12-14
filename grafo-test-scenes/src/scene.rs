@@ -3,10 +3,10 @@
 use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{
-    BlurParams, DropShadowParams, CONSTANT_GRAY_WGSL, HORIZONTAL_BLUR_WGSL,
-    LEFT_CAPTURE_MARGIN_WGSL, PADDED_BACKDROP_SAMPLING_WGSL, PASSTHROUGH_WGSL,
-    ROTATE_COLOR_CHANNELS_WGSL, SHADOW_TINT_WGSL, SHAPE_DROP_WGSL, VERTICAL_BLUR_WGSL,
-    WAVE_DISTORTION_WGSL,
+    BlurParams, DissolveParams, DropShadowParams, BOKEH_WGSL, CONSTANT_GRAY_WGSL,
+    DISSOLVE_MAP_WGSL, DISSOLVE_WGSL, HORIZONTAL_BLUR_WGSL, LEFT_CAPTURE_MARGIN_WGSL,
+    PADDED_BACKDROP_SAMPLING_WGSL, PASSTHROUGH_WGSL, REFRACTION_WGSL, ROTATE_COLOR_CHANNELS_WGSL,
+    SHADOW_TINT_WGSL, SHAPE_DROP_WGSL, VERTICAL_BLUR_WGSL, WAVE_DISTORTION_WGSL,
 };
 use futures::executor::block_on;
 use futures::stream;
@@ -23,7 +23,7 @@ use grafo::{
     RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
     ShapeTextureFitMode, ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource,
     TextureManager, TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
-    TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
+    TexturePixels, TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -34,7 +34,7 @@ use std::slice;
 
 const TILE_SIZE: u32 = 80;
 const COLUMNS: u32 = 10;
-const ROWS: u32 = 12;
+const ROWS: u32 = 13;
 
 pub const CANVAS_WIDTH: u32 = TILE_SIZE * COLUMNS;
 pub const CANVAS_HEIGHT: u32 = TILE_SIZE * ROWS;
@@ -45,6 +45,9 @@ const SHAPE_DROP_EFFECT_ID: u64 = 3;
 const DROP_SHADOW_EFFECT_ID: u64 = 4;
 const COLOR_CHANNEL_EFFECT_ID: u64 = 5;
 const WAVE_DISTORTION_EFFECT_ID: u64 = 6;
+const DISSOLVE_EFFECT_ID: u64 = 121;
+const REFRACTION_EFFECT_ID: u64 = 124;
+const BOKEH_EFFECT_ID: u64 = 127;
 const CHECKERBOARD_TEXTURE_ID: u64 = 100;
 const SOLID_GREEN_TEXTURE_ID: u64 = 101;
 const BANDED_20X20_TEXTURE_ID: u64 = 102;
@@ -52,9 +55,18 @@ const SOLID_RED_TEXTURE_ID: u64 = 103;
 const TRANSLUCENT_CHECKERBOARD_TEXTURE_ID: u64 = 104;
 const TRANSLUCENT_RED_TEXTURE_ID: u64 = 105;
 const HALF_GREEN_TEXTURE_ID: u64 = 106;
+const MOUNTAIN_TEXTURE_ID: u64 = 121_000;
+pub const CITY_TEXTURE_ID: u64 = 121_001;
+const BURN_MAP_ID: u64 = 122_000;
+const PIXEL_WIPE_MAP_ID: u64 = 123_000;
+const RIBBONS_TEXTURE_ID: u64 = 124_000;
+pub const FISHEYE_MAP_ID: u64 = 125_000;
+const FLUTED_MAP_ID: u64 = 126_000;
+pub const HEART_APERTURE_ID: u64 = 128_000;
+const STAR_APERTURE_ID: u64 = 129_000;
 
 /// Returns the top-left pixel of the tile. Tile numbers start at one.
-fn tile_origin(tile_number: u32) -> (f32, f32) {
+pub fn tile_origin(tile_number: u32) -> (f32, f32) {
     let index = tile_number - 1;
     let column = index % COLUMNS;
     let row = index / COLUMNS;
@@ -127,6 +139,7 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
                 offset: [2.0, 3.0],
                 color: [0.0, 0.0, 0.0, 0.6],
             }),
+            &[],
             ShapeMaskEffectConfig::new().outset(8.0),
         )
         .unwrap();
@@ -134,6 +147,7 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
         .set_subtree_effect(
             text,
             COLOR_CHANNEL_EFFECT_ID,
+            &[],
             &[],
             ContentEffectConfig::new(),
         )
@@ -185,6 +199,7 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
         .set_backdrop_effect(
             text,
             COLOR_CHANNEL_EFFECT_ID,
+            &[],
             &[],
             BackdropEffectConfig::default(),
         )
@@ -279,12 +294,19 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     scene
-        .set_backdrop_effect(panel, 90_001, &[], BackdropEffectConfig::new().padding(8.0))
+        .set_backdrop_effect(
+            panel,
+            90_001,
+            &[],
+            &[],
+            BackdropEffectConfig::new().padding(8.0),
+        )
         .unwrap();
     scene
         .set_subtree_effect(
             panel,
             PASSTHROUGH_EFFECT_ID,
+            &[],
             &[],
             ContentEffectConfig::new(),
         )
@@ -293,6 +315,7 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
         .set_subtree_effect(
             group,
             PASSTHROUGH_EFFECT_ID,
+            &[],
             &[],
             ContentEffectConfig::new().outset(4.0).downsample(0.5),
         )
@@ -327,6 +350,7 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
             .set_subtree_effect(
                 node,
                 PASSTHROUGH_EFFECT_ID,
+                &[],
                 &[],
                 ContentEffectConfig::new().outset(2.0).downsample(0.5),
             )
@@ -596,6 +620,7 @@ fn tile_89_rectangle_coverage_effects(scene: &mut Scene) -> Vec<PixelExpectation
                 node,
                 PASSTHROUGH_EFFECT_ID,
                 &[],
+                &[],
                 ShapeMaskEffectConfig::default(),
             )
             .unwrap();
@@ -604,6 +629,7 @@ fn tile_89_rectangle_coverage_effects(scene: &mut Scene) -> Vec<PixelExpectation
                 .set_subtree_effect(
                     node,
                     PASSTHROUGH_EFFECT_ID,
+                    &[],
                     &[],
                     ContentEffectConfig::default(),
                 )
@@ -630,6 +656,7 @@ fn tile_89_rectangle_coverage_effects(scene: &mut Scene) -> Vec<PixelExpectation
         .set_backdrop_effect(
             panel,
             COLOR_CHANNEL_EFFECT_ID,
+            &[],
             &[],
             BackdropEffectConfig::default(),
         )
@@ -664,6 +691,7 @@ fn tile_89_rectangle_coverage_effects(scene: &mut Scene) -> Vec<PixelExpectation
         .set_shape_mask_effect(
             mask,
             PASSTHROUGH_EFFECT_ID,
+            &[],
             &[],
             ShapeMaskEffectConfig::new().downsample(0.5),
         )
@@ -797,6 +825,7 @@ fn tile_85_replacement_preserves_effects_and_children(scene: &mut Scene) -> Vec<
             parent,
             SHAPE_DROP_EFFECT_ID,
             &[],
+            &[],
             ShapeMaskEffectConfig::new().outset(6.0),
         )
         .unwrap();
@@ -805,6 +834,7 @@ fn tile_85_replacement_preserves_effects_and_children(scene: &mut Scene) -> Vec<
             parent,
             COLOR_CHANNEL_EFFECT_ID,
             &[],
+            &[],
             BackdropEffectConfig::default(),
         )
         .unwrap();
@@ -812,6 +842,7 @@ fn tile_85_replacement_preserves_effects_and_children(scene: &mut Scene) -> Vec<
         .set_subtree_effect(
             parent,
             COLOR_CHANNEL_EFFECT_ID,
+            &[],
             &[],
             ContentEffectConfig::default(),
         )
@@ -879,6 +910,7 @@ fn tile_86_negative_w_shapes_and_effects(scene: &mut Scene) -> Vec<PixelExpectat
         .set_shape_mask_effect(
             effect_shape,
             SHAPE_DROP_EFFECT_ID,
+            &[],
             &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
@@ -971,6 +1003,7 @@ fn tile_74_backdrop_stencil_ordering(scene: &mut Scene) -> Vec<PixelExpectation>
             .set_backdrop_effect(
                 panel_id,
                 PASSTHROUGH_EFFECT_ID,
+                &[],
                 &[],
                 BackdropEffectConfig::default(),
             )
@@ -3006,6 +3039,7 @@ fn tile_27_group_blur_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
             id,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
+            &[],
             ContentEffectConfig::new().outset(blur_params.radius),
         )
         .expect("Failed to set content effect");
@@ -3076,6 +3110,7 @@ fn tile_28_group_blur_with_children(scene: &mut Scene) -> Vec<PixelExpectation> 
             parent_id,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
+            &[],
             ContentEffectConfig::new().outset(blur_params.radius),
         )
         .expect("Failed to set content effect");
@@ -3162,6 +3197,7 @@ fn tile_29_backdrop_blur_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
             panel_id,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
+            &[],
             BackdropEffectConfig::default(),
         )
         .expect("Failed to set backdrop effect");
@@ -3243,6 +3279,7 @@ fn tile_30_backdrop_blur_nonleaf(scene: &mut Scene) -> Vec<PixelExpectation> {
             panel_id,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
+            &[],
             BackdropEffectConfig::default(),
         )
         .expect("Failed to set backdrop effect");
@@ -3343,6 +3380,7 @@ fn tile_31_backdrop_under_scissor(scene: &mut Scene) -> Vec<PixelExpectation> {
             panel_id,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
+            &[],
             BackdropEffectConfig::default(),
         )
         .expect("Failed to set backdrop effect");
@@ -4148,6 +4186,7 @@ fn tile_45_gradient_group_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
             id,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
+            &[],
             ContentEffectConfig::new().outset(blur_params.radius),
         )
         .expect("Failed to set content effect");
@@ -4242,6 +4281,7 @@ fn tile_46_gradient_backdrop_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
             panel_id,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
+            &[],
             BackdropEffectConfig::default(),
         )
         .expect("Failed to set backdrop effect");
@@ -4689,6 +4729,7 @@ fn tile_52_backdrop_overflow_visible_children(scene: &mut Scene) -> Vec<PixelExp
             panel_id,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
+            &[],
             BackdropEffectConfig::default(),
         )
         .expect("Failed to set backdrop effect");
@@ -4880,6 +4921,7 @@ fn tile_55_backdrop_capture_screen_rect(scene: &mut Scene) -> Vec<PixelExpectati
             panel_id,
             PASSTHROUGH_EFFECT_ID,
             &[],
+            &[],
             BackdropEffectConfig::new()
                 .capture_area(BackdropCaptureArea::ScreenRect([
                     (ox + 5.0, oy + 10.0),
@@ -4950,6 +4992,7 @@ fn tile_56_backdrop_capture_downsampled(scene: &mut Scene) -> Vec<PixelExpectati
             panel_id,
             PASSTHROUGH_EFFECT_ID,
             &[],
+            &[],
             BackdropEffectConfig::new()
                 .capture_area(BackdropCaptureArea::ScreenRect([
                     (ox + 5.0, oy + 10.0),
@@ -5015,6 +5058,7 @@ fn tile_57_gradient_backdrop_oversized_capture_falls_back(
         .set_backdrop_effect(
             panel_id,
             PASSTHROUGH_EFFECT_ID,
+            &[],
             &[],
             BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect([
                 (0.0, 0.0),
@@ -5085,6 +5129,7 @@ fn tile_58_backdrop_budgeted_capture_falls_back(scene: &mut Scene) -> Vec<PixelE
         .set_backdrop_effect(
             panel_id,
             PASSTHROUGH_EFFECT_ID,
+            &[],
             &[],
             BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect([
                 (ox + 5.0, oy + 10.0),
@@ -5176,6 +5221,7 @@ fn tile_59_backdrop_node_bounds_offscreen_preserves_size(
             panel_id,
             PASSTHROUGH_EFFECT_ID,
             &[],
+            &[],
             BackdropEffectConfig::default(),
         )
         .expect("Failed to set offscreen node-bounds backdrop effect");
@@ -5248,6 +5294,7 @@ fn tile_60_cached_shape_mask_effect_rect(scene: &mut Scene) -> Vec<PixelExpectat
             shape_id,
             SHAPE_DROP_EFFECT_ID,
             &[],
+            &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
         .expect("Failed to attach rectangular cached shape mask effect");
@@ -5312,6 +5359,7 @@ fn tile_61_cached_shape_mask_effect_path_clipped(scene: &mut Scene) -> Vec<Pixel
             path_id,
             SHAPE_DROP_EFFECT_ID,
             &[],
+            &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
         .expect("Failed to attach path cached shape mask effect");
@@ -5366,6 +5414,7 @@ fn tile_62_cached_shape_mask_effect_inside_content_effect(
             shape_id,
             SHAPE_DROP_EFFECT_ID,
             &[],
+            &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
         .unwrap();
@@ -5373,6 +5422,7 @@ fn tile_62_cached_shape_mask_effect_inside_content_effect(
         .set_subtree_effect(
             shape_id,
             PASSTHROUGH_EFFECT_ID,
+            &[],
             &[],
             ContentEffectConfig::default(),
         )
@@ -5426,6 +5476,7 @@ fn tile_63_cached_shape_mask_effect_with_backdrop(scene: &mut Scene) -> Vec<Pixe
             panel_id,
             SHAPE_DROP_EFFECT_ID,
             &[],
+            &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
         .unwrap();
@@ -5433,6 +5484,7 @@ fn tile_63_cached_shape_mask_effect_with_backdrop(scene: &mut Scene) -> Vec<Pixe
         .set_backdrop_effect(
             panel_id,
             PASSTHROUGH_EFFECT_ID,
+            &[],
             &[],
             BackdropEffectConfig::default(),
         )
@@ -5499,6 +5551,7 @@ fn tile_64_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<PixelExpecta
             card_id,
             DROP_SHADOW_EFFECT_ID,
             bytemuck::bytes_of(&shadow_params),
+            &[],
             ShapeMaskEffectConfig::new().outsets(8.0, 8.0, 20.0, 22.0),
         )
         .expect("Failed to attach visual drop shadow effect");
@@ -5508,6 +5561,7 @@ fn tile_64_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<PixelExpecta
             card_id,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&backdrop_blur_params),
+            &[],
             BackdropEffectConfig::default(),
         )
         .expect("Failed to attach backdrop blur to shadowed card");
@@ -5634,6 +5688,7 @@ fn tile_65_grouped_shape_mask_effect_in_backdrop(scene: &mut Scene) -> Vec<Pixel
             panel_id,
             SHAPE_DROP_EFFECT_ID,
             &[],
+            &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
         .expect("Failed to attach grouped cached shape mask effect");
@@ -5642,6 +5697,7 @@ fn tile_65_grouped_shape_mask_effect_in_backdrop(scene: &mut Scene) -> Vec<Pixel
             panel_id,
             PASSTHROUGH_EFFECT_ID,
             &[],
+            &[],
             BackdropEffectConfig::default(),
         )
         .expect("Failed to attach grouped backdrop effect");
@@ -5649,6 +5705,7 @@ fn tile_65_grouped_shape_mask_effect_in_backdrop(scene: &mut Scene) -> Vec<Pixel
         .set_subtree_effect(
             group_root_id,
             PASSTHROUGH_EFFECT_ID,
+            &[],
             &[],
             ContentEffectConfig::default(),
         )
@@ -5712,6 +5769,7 @@ fn tile_66_same_node_shape_backdrop_and_content_effects(
             panel_id,
             SHAPE_DROP_EFFECT_ID,
             &[],
+            &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
         .expect("Failed to attach same-node cached shape mask effect");
@@ -5720,6 +5778,7 @@ fn tile_66_same_node_shape_backdrop_and_content_effects(
             panel_id,
             PASSTHROUGH_EFFECT_ID,
             &[],
+            &[],
             BackdropEffectConfig::default(),
         )
         .expect("Failed to attach same-node backdrop effect");
@@ -5727,6 +5786,7 @@ fn tile_66_same_node_shape_backdrop_and_content_effects(
         .set_subtree_effect(
             panel_id,
             PASSTHROUGH_EFFECT_ID,
+            &[],
             &[],
             ContentEffectConfig::default(),
         )
@@ -5803,6 +5863,7 @@ fn tile_67_downsampled_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<
             card_id,
             DROP_SHADOW_EFFECT_ID,
             bytemuck::bytes_of(&shadow_params),
+            &[],
             ShapeMaskEffectConfig::new()
                 .outsets(8.0, 8.0, 20.0, 22.0)
                 .downsample(0.5),
@@ -5814,6 +5875,7 @@ fn tile_67_downsampled_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<
             card_id,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&backdrop_blur_params),
+            &[],
             BackdropEffectConfig::default(),
         )
         .expect("Failed to attach backdrop blur to downsampled shadow card");
@@ -6046,6 +6108,7 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
             shape,
             SHAPE_DROP_EFFECT_ID,
             &[],
+            &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
         .unwrap();
@@ -6054,6 +6117,7 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
             shape,
             PASSTHROUGH_EFFECT_ID,
             &[],
+            &[],
             BackdropEffectConfig::default(),
         )
         .unwrap();
@@ -6061,6 +6125,7 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
         .set_subtree_effect(
             nested,
             nested_effect_id,
+            &[],
             &[],
             ContentEffectConfig::default(),
         )
@@ -6076,6 +6141,7 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
             outer,
             tint_effect_id,
             bytemuck::bytes_of(&tint),
+            &[],
             ContentEffectConfig::default(),
         )
         .unwrap();
@@ -6152,6 +6218,7 @@ fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> 
             group,
             PASSTHROUGH_EFFECT_ID,
             &[],
+            &[],
             ContentEffectConfig::default(),
         )
         .unwrap();
@@ -6203,6 +6270,7 @@ fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> 
             .set_backdrop_effect(
                 panel,
                 effect_id,
+                &[],
                 &[],
                 BackdropEffectConfig::new().padding(8.0).downsample(0.5),
             )
@@ -6307,7 +6375,7 @@ fn tile_75_under_fill_with_user_textures(scene: &mut Scene) -> Vec<PixelExpectat
                 BackdropEffectConfig::new().padding(4.0).downsample(0.5)
             };
             scene
-                .set_backdrop_effect(panel, COLOR_CHANNEL_EFFECT_ID, &[], config)
+                .set_backdrop_effect(panel, COLOR_CHANNEL_EFFECT_ID, &[], &[], config)
                 .unwrap();
             let left_color = match (capture_is_rejected, uses_gradient) {
                 (false, false) => [225, 137, 187],
@@ -6367,6 +6435,7 @@ fn tile_76_rotated_under_fill_sampling(scene: &mut Scene) -> Vec<PixelExpectatio
             group,
             PASSTHROUGH_EFFECT_ID,
             &[],
+            &[],
             ContentEffectConfig::default(),
         )
         .unwrap();
@@ -6384,6 +6453,7 @@ fn tile_76_rotated_under_fill_sampling(scene: &mut Scene) -> Vec<PixelExpectatio
         .set_backdrop_effect(
             panel,
             COLOR_CHANNEL_EFFECT_ID,
+            &[],
             &[],
             BackdropEffectConfig::new().padding(6.0).downsample(0.5),
         )
@@ -6455,6 +6525,7 @@ fn tile_consecutive_captures_under_inherited_clips(
             .set_subtree_effect(
                 container,
                 PASSTHROUGH_EFFECT_ID,
+                &[],
                 &[],
                 ContentEffectConfig::default(),
             )
@@ -6554,6 +6625,7 @@ fn tile_consecutive_captures_under_inherited_clips(
                 panel,
                 effect_id,
                 parameters,
+                &[],
                 BackdropEffectConfig::new().padding(6.0),
             )
             .unwrap();
@@ -6722,6 +6794,7 @@ fn tile_79_capture_before_first_group_draw(scene: &mut Scene) -> Vec<PixelExpect
             group,
             PASSTHROUGH_EFFECT_ID,
             &[],
+            &[],
             ContentEffectConfig::default(),
         )
         .unwrap();
@@ -6729,6 +6802,7 @@ fn tile_79_capture_before_first_group_draw(scene: &mut Scene) -> Vec<PixelExpect
         .set_backdrop_effect(
             group,
             WAVE_DISTORTION_EFFECT_ID,
+            &[],
             &[],
             BackdropEffectConfig::new().padding(6.0),
         )
@@ -6749,6 +6823,7 @@ fn tile_79_capture_before_first_group_draw(scene: &mut Scene) -> Vec<PixelExpect
             child,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&BlurParams::new(6.0)),
+            &[],
             BackdropEffectConfig::new().padding(6.0),
         )
         .unwrap();
@@ -6854,6 +6929,7 @@ fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpe
             overflow,
             SHAPE_DROP_EFFECT_ID,
             &[],
+            &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
         .unwrap();
@@ -6870,6 +6946,7 @@ fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpe
             group,
             PASSTHROUGH_EFFECT_ID,
             &[],
+            &[],
             ContentEffectConfig::default(),
         )
         .unwrap();
@@ -6885,6 +6962,7 @@ fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpe
         .set_backdrop_effect(
             empty_backdrop,
             PASSTHROUGH_EFFECT_ID,
+            &[],
             &[],
             BackdropEffectConfig::default(),
         )
@@ -7026,6 +7104,7 @@ fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelEx
                 card,
                 DROP_SHADOW_EFFECT_ID,
                 bytemuck::bytes_of(&shadow_parameters),
+                &[],
                 ShapeMaskEffectConfig::new().outset(12.0),
             )
             .unwrap();
@@ -7039,6 +7118,7 @@ fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelEx
                 card,
                 backdrop_effect_id,
                 backdrop_parameters,
+                &[],
                 BackdropEffectConfig::new().padding(6.0),
             )
             .unwrap();
@@ -7047,6 +7127,7 @@ fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelEx
         .set_subtree_effect(
             group,
             PASSTHROUGH_EFFECT_ID,
+            &[],
             &[],
             ContentEffectConfig::default(),
         )
@@ -7162,6 +7243,7 @@ fn tile_82_group_dependencies_in_layered_backdrops(scene: &mut Scene) -> Vec<Pix
             wavy_card,
             WAVE_DISTORTION_EFFECT_ID,
             &[],
+            &[],
             ContentEffectConfig::new().outsets(4.0, 2.0, 4.0, 2.0),
         )
         .unwrap();
@@ -7196,6 +7278,7 @@ fn tile_82_group_dependencies_in_layered_backdrops(scene: &mut Scene) -> Vec<Pix
             frosted_panel,
             PASSTHROUGH_EFFECT_ID,
             &[],
+            &[],
             BackdropEffectConfig::new().padding(4.0).downsample(0.5),
         )
         .unwrap();
@@ -7204,6 +7287,7 @@ fn tile_82_group_dependencies_in_layered_backdrops(scene: &mut Scene) -> Vec<Pix
             frosted_group,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&BlurParams::new(4.0)),
+            &[],
             ContentEffectConfig::new().outset(4.0),
         )
         .unwrap();
@@ -7211,6 +7295,7 @@ fn tile_82_group_dependencies_in_layered_backdrops(scene: &mut Scene) -> Vec<Pix
         .set_subtree_effect(
             outer_group,
             PASSTHROUGH_EFFECT_ID,
+            &[],
             &[],
             ContentEffectConfig::default(),
         )
@@ -7467,6 +7552,7 @@ fn tile_83_nested_target_restoration(scene: &mut Scene) -> Vec<PixelExpectation>
             middle,
             WAVE_DISTORTION_EFFECT_ID,
             &[],
+            &[],
             ContentEffectConfig::new().outsets(4.0, 2.0, 4.0, 2.0),
         )
         .unwrap();
@@ -7475,6 +7561,7 @@ fn tile_83_nested_target_restoration(scene: &mut Scene) -> Vec<PixelExpectation>
             inner,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&BlurParams::new(4.0)),
+            &[],
             ContentEffectConfig::new().outset(4.0),
         )
         .unwrap();
@@ -7483,6 +7570,7 @@ fn tile_83_nested_target_restoration(scene: &mut Scene) -> Vec<PixelExpectation>
             .set_subtree_effect(
                 group,
                 PASSTHROUGH_EFFECT_ID,
+                &[],
                 &[],
                 ContentEffectConfig::default(),
             )
@@ -7809,6 +7897,7 @@ fn tile_95_stroke_shadow_and_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
                 offset: [3.0, 4.0],
                 color: [0.0, 0.0, 0.0, 0.75],
             }),
+            &[],
             ShapeMaskEffectConfig::new().outset(8.0),
         )
         .unwrap();
@@ -7826,6 +7915,7 @@ fn tile_95_stroke_shadow_and_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
             blur,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
+            &[],
             ContentEffectConfig::new().outset(blur_params.radius),
         )
         .unwrap();
@@ -7894,6 +7984,7 @@ fn tile_96_stroke_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
             ring,
             BLUR_EFFECT_ID,
             bytemuck::bytes_of(&BlurParams::new(4.0)),
+            &[],
             BackdropEffectConfig::new().padding(4.0),
         )
         .unwrap();
@@ -8298,6 +8389,7 @@ fn tile_80_color_preparation(scene: &mut Scene) -> Vec<PixelExpectation> {
                         panel,
                         PASSTHROUGH_EFFECT_ID,
                         &[],
+                        &[],
                         BackdropEffectConfig::new(),
                     )
                     .unwrap();
@@ -8441,7 +8533,7 @@ fn clipped_gray_tile(
         .unwrap();
     if uses_backdrop {
         scene
-            .set_backdrop_effect(child, 90_011, &[], BackdropEffectConfig::default())
+            .set_backdrop_effect(child, 90_011, &[], &[], BackdropEffectConfig::default())
             .unwrap();
     }
     add_clip_outline(scene, bounds, 12.0);
@@ -8516,7 +8608,7 @@ fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y:
         )
         .unwrap();
     scene
-        .set_subtree_effect(layer, 90_012, &[], ContentEffectConfig::default())
+        .set_subtree_effect(layer, 90_012, &[], &[], ContentEffectConfig::default())
         .unwrap();
     layer
 }
@@ -9036,6 +9128,7 @@ fn tile_119_clipped_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
             child,
             PASSTHROUGH_EFFECT_ID,
             &[],
+            &[],
             BackdropEffectConfig::default(),
         )
         .unwrap();
@@ -9243,6 +9336,283 @@ fn hdr_blend_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations
 }
 
+fn load_tile_texture(scene: &Scene, texture_id: u64, png: &[u8]) {
+    let image = image::load_from_memory(png).unwrap().into_rgba8();
+    scene
+        .texture_manager()
+        .allocate_texture_with_pixels(
+            texture_id,
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            TexturePixels::rgba8_srgb(&image, image.dimensions(), AlphaMode::Straight),
+        )
+        .unwrap();
+}
+
+fn dissolve_tiles(scene: &mut Scene, panel: &Shape) {
+    load_tile_texture(
+        scene,
+        MOUNTAIN_TEXTURE_ID,
+        include_bytes!("../assets/mountains.png"),
+    );
+    load_tile_texture(scene, CITY_TEXTURE_ID, include_bytes!("../assets/city.png"));
+    load_tile_texture(scene, BURN_MAP_ID, include_bytes!("../assets/burn.png"));
+    load_tile_texture(
+        scene,
+        PIXEL_WIPE_MAP_ID,
+        include_bytes!("../assets/pixel-wipe.png"),
+    );
+    scene
+        .load_effect(
+            DISSOLVE_EFFECT_ID,
+            &[
+                EffectPass {
+                    source: DISSOLVE_MAP_WGSL,
+                    inputs: &[EffectInput {
+                        name: "thresholds",
+                        source: EffectInputSource::Texture(1),
+                    }],
+                },
+                EffectPass {
+                    source: DISSOLVE_WGSL,
+                    inputs: &[
+                        EffectInput {
+                            name: "original",
+                            source: EffectInputSource::Source,
+                        },
+                        EffectInput {
+                            name: "transition",
+                            source: EffectInputSource::PassOutput(0),
+                        },
+                        EffectInput {
+                            name: "destination",
+                            source: EffectInputSource::Texture(0),
+                        },
+                    ],
+                },
+            ],
+        )
+        .unwrap();
+    for (tile, caption, map) in [
+        (121, "CONTENT", None),
+        (122, "BURN", Some(BURN_MAP_ID)),
+        (123, "PIXEL WIPE", Some(PIXEL_WIPE_MAP_ID)),
+    ] {
+        let (x, y) = tile_origin(tile);
+        add_tile_caption(scene, caption, (x + 40.0, y + 4.0));
+        let node = scene
+            .add_shape(
+                panel,
+                None,
+                None,
+                ShapeDrawOptions::new()
+                    .transform(TransformInstance::translation(x, y))
+                    .background_texture_id(MOUNTAIN_TEXTURE_ID),
+            )
+            .unwrap();
+        if let Some(map) = map {
+            scene
+                .set_subtree_effect(
+                    node,
+                    DISSOLVE_EFFECT_ID,
+                    bytemuck::bytes_of(&DissolveParams {
+                        progress: 0.5,
+                        glow_offset: 0.01,
+                        glow_width: 0.044,
+                        core_width: 0.018,
+                    }),
+                    &[CITY_TEXTURE_ID, map],
+                    ContentEffectConfig::new(),
+                )
+                .unwrap();
+        }
+    }
+}
+
+fn refraction_tiles(scene: &mut Scene, panel: &Shape) {
+    load_tile_texture(
+        scene,
+        RIBBONS_TEXTURE_ID,
+        include_bytes!("../assets/ribbons.png"),
+    );
+    load_tile_texture(
+        scene,
+        FISHEYE_MAP_ID,
+        include_bytes!("../assets/fisheye.png"),
+    );
+    load_tile_texture(scene, FLUTED_MAP_ID, include_bytes!("../assets/fluted.png"));
+    scene
+        .load_effect(
+            REFRACTION_EFFECT_ID,
+            &[EffectPass {
+                source: REFRACTION_WGSL,
+                inputs: &[
+                    EffectInput {
+                        name: "backdrop",
+                        source: EffectInputSource::Source,
+                    },
+                    EffectInput {
+                        name: "displacement",
+                        source: EffectInputSource::Texture(0),
+                    },
+                ],
+            }],
+        )
+        .unwrap();
+    let lens = Shape::rounded_rect([(15.0, 20.0), (65.0, 70.0)], BorderRadii::new(25.0));
+    for (tile, caption, map) in [
+        (124, "BACKDROP", None),
+        (125, "FISHEYE", Some(FISHEYE_MAP_ID)),
+        (126, "FLUTED", Some(FLUTED_MAP_ID)),
+    ] {
+        let (x, y) = tile_origin(tile);
+        add_tile_caption(scene, caption, (x + 40.0, y + 4.0));
+        let options = ShapeDrawOptions::new().transform(TransformInstance::translation(x, y));
+        scene
+            .add_shape(
+                panel,
+                None,
+                None,
+                options.clone().background_texture_id(RIBBONS_TEXTURE_ID),
+            )
+            .unwrap();
+        if let Some(map) = map {
+            let node = scene.add_shape(&lens, None, None, options).unwrap();
+            scene
+                .set_backdrop_effect(
+                    node,
+                    REFRACTION_EFFECT_ID,
+                    &[],
+                    &[map],
+                    BackdropEffectConfig::new(),
+                )
+                .unwrap();
+        }
+    }
+}
+
+fn bokeh_tiles(scene: &mut Scene, panel: &Shape) {
+    load_tile_texture(
+        scene,
+        HEART_APERTURE_ID,
+        include_bytes!("../assets/heart.png"),
+    );
+    load_tile_texture(
+        scene,
+        STAR_APERTURE_ID,
+        include_bytes!("../assets/star.png"),
+    );
+    scene
+        .load_effect(
+            BOKEH_EFFECT_ID,
+            &[EffectPass {
+                source: BOKEH_WGSL,
+                inputs: &[
+                    EffectInput {
+                        name: "mask",
+                        source: EffectInputSource::Source,
+                    },
+                    EffectInput {
+                        name: "aperture",
+                        source: EffectInputSource::Texture(0),
+                    },
+                ],
+            }],
+        )
+        .unwrap();
+
+    let mut lights = Path::builder();
+    for (x, y) in [
+        (17.0, 32.0),
+        (39.0, 26.0),
+        (60.0, 30.0),
+        (30.0, 46.0),
+        (51.0, 47.0),
+        (18.0, 63.0),
+        (41.0, 63.0),
+        (62.0, 62.0),
+    ] {
+        lights.add_rectangle(
+            &Box2D::new((x - 1.0, y - 1.0).into(), (x + 1.0, y + 1.0).into()),
+            Winding::Positive,
+        );
+    }
+    scene
+        .load_shape(Shape::path(lights.build()), 127_000, Some(127_000))
+        .unwrap();
+    for (tile, caption, aperture) in [
+        (127, "MASK", None),
+        (128, "HEART BOKEH", Some(HEART_APERTURE_ID)),
+        (129, "STAR BOKEH", Some(STAR_APERTURE_ID)),
+    ] {
+        let (x, y) = tile_origin(tile);
+        add_tile_caption(scene, caption, (x + 40.0, y + 4.0));
+        let options = ShapeDrawOptions::new().transform(TransformInstance::translation(x, y));
+        scene
+            .add_shape(
+                panel,
+                None,
+                None,
+                options.clone().color(Color::rgb(12, 16, 42)),
+            )
+            .unwrap();
+        let node = scene
+            .add_cached_shape(127_000, None, options.color(Color::WHITE))
+            .unwrap();
+        if let Some(aperture) = aperture {
+            scene
+                .set_shape_mask_effect(
+                    node,
+                    BOKEH_EFFECT_ID,
+                    &[],
+                    &[aperture],
+                    ShapeMaskEffectConfig::new().outset(11.0),
+                )
+                .unwrap();
+        }
+    }
+}
+
+fn texture_effect_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let panel = Shape::rounded_rect([(6.0, 15.0), (74.0, 75.0)], BorderRadii::new(4.0));
+    dissolve_tiles(scene, &panel);
+    refraction_tiles(scene, &panel);
+    bokeh_tiles(scene, &panel);
+
+    [
+        (121, 12, 18, (239, 57, 73), "t121_sunset"),
+        (121, 51, 37, (255, 247, 185), "t121_sun"),
+        (122, 12, 18, (25, 25, 100), "t122_city"),
+        (122, 40, 44, (255, 248, 206), "t122_burning_edge"),
+        (122, 51, 37, (255, 247, 185), "t122_sun"),
+        (123, 12, 18, (25, 25, 100), "t123_city"),
+        (123, 40, 44, (168, 28, 75), "t123_mountain"),
+        (123, 51, 37, (42, 120, 219), "t123_pixel_in_sun"),
+        (124, 27, 42, (255, 178, 34), "t124_gold_ribbon"),
+        (124, 51, 46, (22, 32, 67), "t124_navy_ribbon"),
+        (125, 27, 42, (255, 80, 73), "t125_magnified_red"),
+        (125, 51, 46, (137, 25, 78), "t125_magnified_plum"),
+        (125, 9, 42, (56, 73, 195), "t125_outside_lens"),
+        (126, 27, 42, (255, 249, 207), "t126_fluted_cream"),
+        (126, 51, 46, (56, 73, 195), "t126_fluted_blue"),
+        (126, 9, 42, (56, 73, 195), "t126_outside_lens"),
+        (127, 17, 32, (255, 255, 255), "t127_light"),
+        (127, 20, 32, (12, 16, 42), "t127_no_bloom"),
+        (128, 17, 32, (255, 255, 255), "t128_light"),
+        (128, 20, 32, (236, 35, 96), "t128_pink_heart"),
+        (128, 43, 19, (229, 84, 96), "t128_heart_in_outset"),
+        (129, 17, 32, (255, 255, 255), "t129_light"),
+        (129, 20, 32, (107, 213, 253), "t129_blue_star"),
+        (129, 43, 19, (12, 16, 42), "t129_between_rays"),
+    ]
+    .into_iter()
+    .map(|(tile, x, y, (red, green, blue), label)| {
+        let (left, top) = tile_origin(tile);
+        PixelExpectation::opaque(left as u32 + x, top as u32 + y, red, green, blue, label)
+    })
+    .collect()
+}
+
 /// Queues the tile grid and returns its expected pixel colors.
 /// The headless regression test and visual_test_grid example share this scene.
 pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
@@ -9387,6 +9757,7 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(mipmap_sampling_tile(scene, 118, TextureMipmaps::None));
     expectations.extend(tile_119_clipped_sampling(scene));
     expectations.extend(tile_100_hdr_sampling(scene));
+    expectations.extend(texture_effect_tiles(scene));
 
     expectations
 }
