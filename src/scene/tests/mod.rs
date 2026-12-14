@@ -13,7 +13,7 @@ use crate::render_backend::texture_manager::{
     AlphaMode, TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels,
     TextureStorageFormat, TextureStreamError, TextureUpdatePublisher,
 };
-use crate::render_backend::MaskEffectCacheKey;
+use crate::render_backend::MaskEffectOutputCacheKey;
 use crate::scene_state::SceneStateContext;
 use ahash::HashSet;
 use futures::StreamExt;
@@ -186,7 +186,7 @@ struct TestBackend {
     refreshed_uvs: Vec<usize>,
     refreshed_paints: Vec<usize>,
     mask_invalidation_calls: usize,
-    invalidated_mask_result_keys: Vec<MaskEffectCacheKey>,
+    invalidated_mask_result_keys: Vec<MaskEffectOutputCacheKey>,
     should_fail: bool,
     registration_failure: Option<usize>,
     texture_input_counts: &'static [(u64, usize)],
@@ -279,7 +279,7 @@ impl RenderBackend for TestBackend {
 
     fn unload_effect(&mut self, _: u64) {}
     fn invalidate_effect(&mut self, _: u64) {}
-    fn invalidate_mask_results(&mut self, keys: &[MaskEffectCacheKey]) {
+    fn invalidate_mask_results(&mut self, keys: &[MaskEffectOutputCacheKey]) {
         self.mask_invalidation_calls += 1;
         self.invalidated_mask_result_keys.extend_from_slice(keys);
     }

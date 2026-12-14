@@ -10,7 +10,7 @@ use crate::core::{
 };
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
-use crate::render_backend::{MaskEffectCacheKey, RenderBackend, RenderContext};
+use crate::render_backend::{MaskEffectOutputCacheKey, RenderBackend, RenderContext};
 use crate::scene_state::effects::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig,
 };
@@ -87,7 +87,7 @@ pub struct Scene<B: RenderBackend> {
     dirty_bounds: Option<UnsignedPhysicalRect>,
     pending_damage: PendingDamage,
     updated_texture_targets: HashSet<TextureUpdateTarget>,
-    invalidated_mask_result_keys: Vec<MaskEffectCacheKey>,
+    invalidated_mask_result_keys: Vec<MaskEffectOutputCacheKey>,
     #[cfg(feature = "render_metrics")]
     render_loop_metrics_tracker: RenderLoopMetricsTracker,
 }
@@ -713,7 +713,7 @@ impl<B: RenderBackend> Scene<B> {
         self.backend.is_dirty_region_overlay_enabled()
     }
 
-    fn process_texture_updates(&mut self) {
+    fn process_texture_updates(&mut self, maximum_texture_dimension: u32) {
         let viewport = self.state.viewport();
         let dirty_bounds = &mut self.dirty_bounds;
         let mask_keys = &mut self.invalidated_mask_result_keys;
@@ -748,7 +748,10 @@ impl<B: RenderBackend> Scene<B> {
                     EffectAttachmentKind::ShapeMask => {
                         let mask = &self.state.shape_mask_effects[&node_id];
                         mask_keys.extend(mask.texture_cache_key());
-                        mark_shape_mask_effect_dirty(dirty_bounds, mask.bounds, viewport);
+                        let node = self.state.draw_tree.get_unchecked(node_id);
+                        if mask.can_render(node, viewport, maximum_texture_dimension) {
+                            mark_shape_mask_effect_dirty(dirty_bounds, mask.bounds, viewport);
+                        }
                     }
                 },
             }
@@ -775,8 +778,8 @@ impl<B: RenderBackend> Scene<B> {
         B::Surface: 'target,
     {
         let mut target = target.into();
-        let maximum = self.backend.maximum_texture_dimension();
-        let size = target.validate_size(maximum)?;
+        let maximum_texture_dimension = self.backend.maximum_texture_dimension();
+        let size = target.validate_size(maximum_texture_dimension)?;
         if self.size() != size {
             self.resize(size);
         }
@@ -798,16 +801,14 @@ impl<B: RenderBackend> Scene<B> {
                 viewport,
             );
         });
-        self.process_texture_updates();
+        self.process_texture_updates(maximum_texture_dimension);
         self.dirty_bounds = self.state.expand_effect_damage(self.dirty_bounds);
         self.state.finish_preparation();
         // The command planning should be the last step: it needs expanded damage region to plan
         //  properly
-        let commands = self.planner.plan(
-            &self.state,
-            self.backend.maximum_texture_dimension(),
-            self.dirty_bounds,
-        );
+        let commands = self
+            .planner
+            .plan(&self.state, maximum_texture_dimension, self.dirty_bounds);
         self.backend.render(self.dirty_bounds, commands, target)?;
         self.dirty_bounds = None;
         #[cfg(feature = "render_metrics")]

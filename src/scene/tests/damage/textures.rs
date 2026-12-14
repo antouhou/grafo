@@ -8,7 +8,7 @@ use crate::render_backend::render_target::Surface;
 use crate::render_backend::texture_manager::{
     AlphaMode, TextureManager, TextureMipmaps, TexturePixels,
 };
-use crate::render_backend::MaskEffectCacheKey;
+use crate::render_backend::MaskEffectOutputCacheKey;
 use crate::scene_state::SceneStateContext;
 
 const WHITE_PIXEL: TexturePixels<'static> =
@@ -133,7 +133,7 @@ fn attach_mask(
     scene: &mut Scene<TestBackend>,
     node_id: usize,
     texture_ids: &[u64],
-) -> MaskEffectCacheKey {
+) -> MaskEffectOutputCacheKey {
     scene
         .set_shape_mask_effect(
             node_id,
@@ -143,7 +143,7 @@ fn attach_mask(
             ShapeMaskEffectConfig::default(),
         )
         .unwrap();
-    MaskEffectCacheKey {
+    MaskEffectOutputCacheKey {
         effect_id: 7,
         texture_ids_hash: scene
             .state
@@ -197,6 +197,44 @@ fn texture_updates_invalidate_matching_mask_inputs_in_one_batch() {
     assert_eq!(scene.backend.invalidated_mask_result_keys, expected);
     assert_eq!(scene.backend.root_scissor, rect((7, 7), (49, 25)));
     assert_eq!(surface.resource().shape_masks, 2);
+}
+
+#[test]
+fn texture_updates_invalidate_skipped_masks_without_redrawing() {
+    let manager = TestTextureManager::default();
+    let (mut scene, mut surface) = scene(manager.clone());
+    scene.backend.texture_input_counts = &[(7, 1)];
+    let empty = scene
+        .add_shape(
+            Shape::builder().build(),
+            Some(0),
+            None,
+            ShapeDrawOptions::new(),
+        )
+        .unwrap();
+    for (node_id, texture_id, outset) in [(1, 42, 128.0), (empty, 43, 8.0)] {
+        scene
+            .set_shape_mask_effect(
+                node_id,
+                7,
+                &[1, 2, 3, 4],
+                &[texture_id],
+                ShapeMaskEffectConfig::new().outset(outset),
+            )
+            .unwrap();
+        scene.render(&mut surface).unwrap();
+        assert_eq!(surface.resource().shape_masks, 0);
+        let mask = scene.state.shape_mask_effect(node_id).unwrap();
+        let key = mask.texture_cache_key().unwrap();
+
+        manager
+            .allocate_texture(texture_id, (1, 1), TextureMipmaps::None)
+            .unwrap();
+        scene.render(&mut surface).unwrap();
+        assert_eq!(scene.backend.invalidated_mask_result_keys, [key]);
+        assert_eq!(scene.backend.root_scissor, None);
+        scene.backend.invalidated_mask_result_keys.clear();
+    }
 }
 
 #[test]

@@ -127,7 +127,7 @@ impl OffscreenTexturePool {
     /// Keep existing bucket storage while a cached output can return to it.
     pub fn retain_bucket_for(&mut self, texture: &PooledTexture) {
         if let Some(bucket) = self.available.get_mut(&texture.descriptor) {
-            bucket.retain_when_empty = true;
+            bucket.should_retain_when_empty = true;
         }
     }
 

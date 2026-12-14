@@ -2,7 +2,7 @@ use super::effect_damage::{EffectDamageEntry, EffectDamageKind};
 use super::effects::{ContentEffectInstance, ShapeMaskEffectInstance};
 use super::types::DrawTreeNode;
 use super::SceneState;
-use crate::core::effect::{content_effect_output_bounds, content_input_bounds};
+use crate::core::effect::content_effect_output_bounds;
 use crate::core::{geometry, BlendMode, MathRect, PhysicalRect, UnsignedPhysicalRect, Viewport};
 
 pub(super) fn requires_content_group(
@@ -19,15 +19,13 @@ fn content_input_bounds_for_node(
     viewport: Viewport,
     maximum_texture_dimension: u32,
 ) -> MathRect {
-    let shape_mask_effect_bounds = shape_mask_effect
-        .filter(|_| matches!(node, DrawTreeNode::CachedShape(shape) if shape.has_geometry()))
-        .map(|effect| effect.bounds);
-    content_input_bounds(
-        node.logical_screen_bounds(),
-        shape_mask_effect_bounds,
-        viewport.physical_size.into(),
-        maximum_texture_dimension,
-    )
+    let bounds = node.logical_screen_bounds();
+    match shape_mask_effect {
+        Some(mask) if mask.can_render(node, viewport, maximum_texture_dimension) => {
+            bounds.union(&mask.bounds.logical_screen_bounds)
+        }
+        _ => bounds,
+    }
 }
 
 /// A content capture's optional effect and physical input and output bounds.

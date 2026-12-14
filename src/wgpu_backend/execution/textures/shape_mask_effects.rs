@@ -1,6 +1,6 @@
 use super::super::effects::PooledTexture;
 use crate::core::cache::{CachedTessellation, FrameCache};
-use crate::render_backend::MaskEffectCacheKey;
+use crate::render_backend::MaskEffectOutputCacheKey;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use wgpu::TextureFormat;
@@ -46,7 +46,7 @@ impl Hash for ShapeMaskCacheKey {
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ShapeMaskEffectCacheKey {
     pub mask_key: ShapeMaskCacheKey,
-    pub effect_key: MaskEffectCacheKey,
+    pub effect_key: MaskEffectOutputCacheKey,
     /// Content hash computed when parameter bytes are stored in the scene.
     pub parameters_hash: u64,
 }

@@ -18,8 +18,8 @@
 use crate::core::geometry;
 use crate::core::vertex::InstanceTransform;
 use crate::core::{MathRect, Size};
+pub(crate) use content::content_effect_output_bounds;
 pub use content::ContentEffectConfig;
-pub(crate) use content::{content_effect_output_bounds, content_input_bounds};
 use thiserror::Error;
 
 pub(crate) mod backdrops;

@@ -11,7 +11,7 @@ use super::textures::{
 };
 use crate::commands::{EffectCommandConfig, IntermediateTextureId, MaskTarget, ShapeMaskDraw};
 use crate::core::vertex::InstanceTransform;
-use crate::render_backend::MaskEffectCacheKey;
+use crate::render_backend::MaskEffectOutputCacheKey;
 #[cfg(feature = "render_metrics")]
 use crate::wgpu_backend::metrics::ShapeMaskEffectCacheMetrics;
 use crate::wgpu_backend::resources::Buffers;
@@ -229,7 +229,7 @@ impl ShapeMaskEffectExecutionResources<'_> {
         assert_eq!(mask.texture, command.input);
         let key = ShapeMaskEffectCacheKey {
             mask_key: mask.key,
-            effect_key: MaskEffectCacheKey {
+            effect_key: MaskEffectOutputCacheKey {
                 effect_id: command.effect_id,
                 texture_ids_hash: command.texture_ids_hash,
             },

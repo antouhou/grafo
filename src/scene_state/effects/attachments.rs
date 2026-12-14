@@ -7,7 +7,7 @@ use super::{
 };
 use crate::core::effect::{BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectConfig};
 use crate::core::UnsignedPhysicalRect;
-use crate::render_backend::MaskEffectCacheKey;
+use crate::render_backend::MaskEffectOutputCacheKey;
 use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::texture_index::TextureIndex;
 use crate::scene_state::types::{DrawTreeNode, GroupEffectSources};
@@ -239,7 +239,10 @@ impl SceneState {
     }
 
     /// A detached binding can still be shared by another mask.
-    pub(crate) fn drain_unused_mask_keys_into(&mut self, output: &mut Vec<MaskEffectCacheKey>) {
+    pub(crate) fn drain_unused_mask_keys_into(
+        &mut self,
+        output: &mut Vec<MaskEffectOutputCacheKey>,
+    ) {
         if self.detached_mask_effect_keys.is_empty() {
             return;
         }

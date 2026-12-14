@@ -19,7 +19,7 @@ pub trait RenderContext {
 
 /// Identifies mask results that share an effect and its ordered texture inputs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct MaskEffectCacheKey {
+pub struct MaskEffectOutputCacheKey {
     pub effect_id: u64,
     pub texture_ids_hash: u64,
 }
@@ -80,7 +80,7 @@ pub trait RenderBackend {
 
     /// Discards results for all parameter and geometry variants of the supplied keys.
     /// The scene supplies sorted, unique keys. Preserve the underlying coverage masks.
-    fn invalidate_mask_results(&mut self, keys: &[MaskEffectCacheKey]);
+    fn invalidate_mask_results(&mut self, keys: &[MaskEffectOutputCacheKey]);
 
     fn set_shape_mask_effect_geometry(&mut self, id: ShapeDrawId, shape: &ShapeInstance);
 

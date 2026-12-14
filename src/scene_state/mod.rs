@@ -4,7 +4,7 @@ use crate::core::shape::{CachedShapeHandle, Shape, ShapeInstance, ShapeResources
 use crate::core::vertex::InstanceTransform;
 use crate::core::{geometry, UnsignedPhysicalRect, Viewport};
 use crate::render_backend::texture_manager::{TextureUpdatePublisher, TextureUpdateSubscription};
-use crate::render_backend::MaskEffectCacheKey;
+use crate::render_backend::MaskEffectOutputCacheKey;
 use ahash::{HashMap, HashMapExt, HashSet, RandomState};
 use content_groups::ContentGroup;
 use easy_tree::Tree;
@@ -79,7 +79,7 @@ pub(crate) struct SceneState {
     pub(crate) backdrop_effects: HashMap<usize, BackdropEffectInstance>,
     effect_damage: EffectDamage,
     pub(crate) shape_mask_effects: HashMap<usize, ShapeMaskEffectInstance>,
-    detached_mask_effect_keys: HashSet<MaskEffectCacheKey>,
+    detached_mask_effect_keys: HashSet<MaskEffectOutputCacheKey>,
     text_glyphs: HashSet<usize>,
     group_effect_source_scratch: Vec<usize>,
     group_effect_index: GroupEffectIndex,

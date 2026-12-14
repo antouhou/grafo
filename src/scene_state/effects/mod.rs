@@ -3,10 +3,10 @@ use super::effect_damage::{EffectDamageEntry, EffectDamageKind};
 use super::types::DrawTreeNode;
 use super::{SceneError, SceneState};
 use crate::core::effect::{
-    BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectBounds, ShapeMaskEffectConfig,
+    self, BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectBounds, ShapeMaskEffectConfig,
 };
 use crate::core::{geometry, Viewport};
-use crate::render_backend::MaskEffectCacheKey;
+use crate::render_backend::MaskEffectOutputCacheKey;
 use argument_storage::EffectArgumentHandle;
 pub(super) use attachments::release_effect_arguments;
 pub(crate) use attachments::{
@@ -34,9 +34,27 @@ pub(crate) struct ShapeMaskEffectInstance {
 }
 
 impl ShapeMaskEffectInstance {
-    pub(crate) fn texture_cache_key(&self) -> Option<MaskEffectCacheKey> {
+    pub(crate) fn can_render(
+        &self,
+        node: &DrawTreeNode,
+        viewport: Viewport,
+        maximum_texture_dimension: u32,
+    ) -> bool {
+        let DrawTreeNode::CachedShape(shape) = node else {
+            return false;
+        };
+        shape.has_geometry()
+            && effect::validate_texture_size(
+                self.bounds.texture_size.into(),
+                viewport.physical_size.into(),
+                maximum_texture_dimension,
+            )
+            .is_ok()
+    }
+
+    pub(crate) fn texture_cache_key(&self) -> Option<MaskEffectOutputCacheKey> {
         let range = self.textures.range;
-        (range.start != range.end).then_some(MaskEffectCacheKey {
+        (range.start != range.end).then_some(MaskEffectOutputCacheKey {
             effect_id: self.effect_id,
             texture_ids_hash: self.textures.hash,
         })

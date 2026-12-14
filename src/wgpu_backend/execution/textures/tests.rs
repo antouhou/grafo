@@ -5,7 +5,7 @@ use super::{
 use crate::commands::IntermediateTextureId;
 use crate::core::cache::CachedTessellation;
 use crate::core::vertex::CustomVertex;
-use crate::render_backend::MaskEffectCacheKey;
+use crate::render_backend::MaskEffectOutputCacheKey;
 use lyon::tessellation::VertexBuffers;
 use std::sync::Arc;
 use wgpu::{Device, DeviceDescriptor, TextureFormat};
@@ -34,7 +34,7 @@ fn cache_key(
             downsample_bits: 1.0f32.to_bits(),
             texture_format: TextureFormat::Bgra8UnormSrgb,
         },
-        effect_key: MaskEffectCacheKey {
+        effect_key: MaskEffectOutputCacheKey {
             effect_id: 7,
             texture_ids_hash: 3,
         },

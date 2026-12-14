@@ -1,5 +1,5 @@
-use crate::core::effect::{self, ShapeMaskEffectBounds};
-use crate::core::{geometry, MathRect, PhysicalRect, Size, Viewport};
+use crate::core::effect;
+use crate::core::{geometry, MathRect, PhysicalRect, Viewport};
 use tracing::warn;
 
 /// Output padding around a content effect's input, in logical screen pixels.
@@ -81,25 +81,6 @@ fn padded_output_bounds(input_bounds: MathRect, config: ContentEffectConfig) -> 
         )
             .into(),
     )
-}
-
-pub(crate) fn content_input_bounds(
-    shape_bounds: MathRect,
-    shape_mask_effect_bounds: Option<ShapeMaskEffectBounds>,
-    viewport_size: Size,
-    maximum_texture_dimension: u32,
-) -> MathRect {
-    let Some(bounds) = shape_mask_effect_bounds.filter(|bounds| {
-        effect::validate_texture_size(
-            Size::new(bounds.texture_size[0], bounds.texture_size[1]),
-            viewport_size,
-            maximum_texture_dimension,
-        )
-        .is_ok()
-    }) else {
-        return shape_bounds;
-    };
-    shape_bounds.union(&bounds.logical_screen_bounds)
 }
 
 pub(crate) fn content_effect_output_bounds(
