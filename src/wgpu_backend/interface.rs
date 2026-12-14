@@ -1,4 +1,4 @@
-use super::render_target::{texture_view_format, WgpuRenderTarget};
+use super::render_target::{self, WgpuRenderTarget};
 use super::texture_manager::WgpuTextureManager;
 use super::{readback, WgpuBackend, WgpuBackendError};
 use crate::commands::{RenderCommand, ShapeDrawId};
@@ -151,7 +151,7 @@ impl RenderBackend for WgpuBackend {
         match target {
             WgpuRenderTarget::Surface(surface) => self.prepare_surface(surface)?,
             WgpuRenderTarget::TextureView(view) => {
-                self.set_render_format(texture_view_format(view)?)
+                self.set_render_format(render_target::validate_texture_target(view)?)
             }
             WgpuRenderTarget::Pixmap(pixels) => {
                 let layout = pixels.layout();

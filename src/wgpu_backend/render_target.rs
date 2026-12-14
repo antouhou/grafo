@@ -67,7 +67,9 @@ impl<'target> From<&'target TextureView> for WgpuRenderTarget<'target> {
     }
 }
 
-pub(super) fn texture_view_format(view: &TextureView) -> Result<TextureFormat, WgpuBackendError> {
+pub(super) fn validate_texture_target(
+    view: &TextureView,
+) -> Result<TextureFormat, WgpuBackendError> {
     let texture = view.texture();
     if texture.dimension() != TextureDimension::D2
         || texture.sample_count() != 1

@@ -204,43 +204,6 @@ impl WgpuContext {
         Ok(())
     }
 
-    /// Creates a device, command queue, and texture manager that scenes can share.
-    pub(crate) async fn try_new(
-        texture_updates: TextureUpdatePublisher,
-        instance: Instance,
-        compatible_surface: Option<&WgpuSurface<'_>>,
-        format_config: SurfaceFormatConfig,
-    ) -> Result<Self, BackendCreationError> {
-        let (adapter, device, queue) =
-            request_render_device(&instance, compatible_surface, format_config).await?;
-        Ok(Self::from_device(
-            texture_updates,
-            instance,
-            adapter,
-            device,
-            queue,
-            DeviceCallbacks::Install,
-        ))
-    }
-
-    pub(crate) fn try_from_device(
-        texture_updates: TextureUpdatePublisher,
-        instance: &Instance,
-        adapter: &Adapter,
-        device: &Device,
-        queue: &Queue,
-    ) -> Result<Self, BackendCreationError> {
-        validate_render_device(adapter, device)?;
-        Ok(Self::from_device(
-            texture_updates,
-            instance.clone(),
-            adapter.clone(),
-            device.clone(),
-            queue.clone(),
-            DeviceCallbacks::Preserve,
-        ))
-    }
-
     fn from_device(
         texture_updates: TextureUpdatePublisher,
         instance: Instance,
@@ -282,6 +245,43 @@ impl WgpuContext {
             queue,
             is_device_lost,
         }
+    }
+
+    /// Creates a device, command queue, and texture manager that scenes can share.
+    pub(crate) async fn try_new(
+        texture_updates: TextureUpdatePublisher,
+        instance: Instance,
+        compatible_surface: Option<&WgpuSurface<'_>>,
+        format_config: SurfaceFormatConfig,
+    ) -> Result<Self, BackendCreationError> {
+        let (adapter, device, queue) =
+            request_render_device(&instance, compatible_surface, format_config).await?;
+        Ok(Self::from_device(
+            texture_updates,
+            instance,
+            adapter,
+            device,
+            queue,
+            DeviceCallbacks::Install,
+        ))
+    }
+
+    pub(crate) fn try_from_device(
+        texture_updates: TextureUpdatePublisher,
+        instance: &Instance,
+        adapter: &Adapter,
+        device: &Device,
+        queue: &Queue,
+    ) -> Result<Self, BackendCreationError> {
+        validate_render_device(adapter, device)?;
+        Ok(Self::from_device(
+            texture_updates,
+            instance.clone(),
+            adapter.clone(),
+            device.clone(),
+            queue.clone(),
+            DeviceCallbacks::Preserve,
+        ))
     }
 
     pub(crate) fn device_loss_notifier(&self) -> impl Fn() + Send + Sync + 'static {

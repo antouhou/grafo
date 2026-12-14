@@ -336,7 +336,7 @@ impl RetainedOutput {
     }
 
     /// A new destination needs all pixels, even if the retained image did not change.
-    pub(super) fn view_update<'view>(
+    pub(super) fn plan_view_update<'view>(
         &mut self,
         output: Option<&'view TextureView>,
         damage: Option<UnsignedPhysicalRect>,
@@ -374,14 +374,14 @@ impl RetainedOutput {
                 Some("retained_output_blit"),
             )
         });
-        let partial =
+        let is_partial_update =
             region.width() != self.texture.width() || region.height() != self.texture.height();
         targets::blit_texture(
             encoder,
             output,
             &pipelines.backdrops.texture_blit_pipeline,
             binding,
-            partial.then_some(region),
+            is_partial_update.then_some(region),
             "write_retained_output",
         );
     }

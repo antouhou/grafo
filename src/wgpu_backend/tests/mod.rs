@@ -1,4 +1,3 @@
-use pollster::block_on;
 #[cfg(feature = "performance_measurement")]
 use wgpu::Features;
 use wgpu::{
@@ -35,7 +34,8 @@ fn device_descriptor() -> DeviceDescriptor<'static> {
 
 fn noop_device(descriptor: &DeviceDescriptor<'_>) -> (Instance, Adapter, Device, Queue) {
     let instance = noop_instance();
-    let adapter = block_on(instance.request_adapter(&RequestAdapterOptions::default())).unwrap();
-    let (device, queue) = block_on(adapter.request_device(descriptor)).unwrap();
+    let adapter =
+        pollster::block_on(instance.request_adapter(&RequestAdapterOptions::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(descriptor)).unwrap();
     (instance, adapter, device, queue)
 }

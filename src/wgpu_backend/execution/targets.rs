@@ -10,6 +10,18 @@ use wgpu::{
     TextureView,
 };
 
+pub(in crate::wgpu_backend) fn set_scissor(
+    render_pass: &mut RenderPass<'_>,
+    scissor: UnsignedPhysicalRect,
+) {
+    render_pass.set_scissor_rect(
+        scissor.min.x,
+        scissor.min.y,
+        scissor.width(),
+        scissor.height(),
+    );
+}
+
 pub(in crate::wgpu_backend) fn blit_texture(
     encoder: &mut CommandEncoder,
     output: &TextureView,
@@ -44,18 +56,6 @@ pub(in crate::wgpu_backend) fn blit_texture(
         set_scissor(&mut pass, scissor);
     }
     pass.draw(0..3, 0..1);
-}
-
-pub(in crate::wgpu_backend) fn set_scissor(
-    render_pass: &mut RenderPass<'_>,
-    scissor: UnsignedPhysicalRect,
-) {
-    render_pass.set_scissor_rect(
-        scissor.min.x,
-        scissor.min.y,
-        scissor.width(),
-        scissor.height(),
-    );
 }
 
 #[derive(Clone, Copy)]

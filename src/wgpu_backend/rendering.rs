@@ -45,7 +45,7 @@ impl WgpuBackend {
                 self.msaa_sample_count,
             )
         });
-        let view_update = retained.view_update(output, root_scissor);
+        let view_update = retained.plan_view_update(output, root_scissor);
         if root_scissor.is_some() || view_update.is_some() {
             let mut encoder = self
                 .device

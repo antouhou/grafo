@@ -4,7 +4,6 @@ use crate::{
     TextureMipmaps, TexturePixelLayout, TextureStreamError, WgpuBackendError,
 };
 use futures::{stream, FutureExt};
-use pollster::block_on;
 use std::pin::pin;
 use std::sync::{mpsc, Arc};
 use wgpu::{
@@ -15,10 +14,10 @@ use wgpu::{
 #[test]
 fn supplied_device_keeps_application_callbacks() {
     let (instance, adapter, device, queue) = noop_device(&device_descriptor());
-    let (lost, loss) = mpsc::channel();
-    device.set_device_lost_callback(move |reason, _| lost.send(reason).unwrap());
-    let (errors, error) = mpsc::channel();
-    device.on_uncaptured_error(Arc::new(move |cause| errors.send(cause).unwrap()));
+    let (device_loss_sender, device_loss_receiver) = mpsc::channel();
+    device.set_device_lost_callback(move |reason, _| device_loss_sender.send(reason).unwrap());
+    let (error_sender, error_receiver) = mpsc::channel();
+    device.on_uncaptured_error(Arc::new(move |cause| error_sender.send(cause).unwrap()));
 
     let _context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
 
@@ -29,10 +28,16 @@ fn supplied_device_keeps_application_callbacks() {
         usage: BufferUsages::empty(),
         mapped_at_creation: false,
     });
-    assert!(matches!(error.try_recv(), Ok(Error::Validation { .. })));
+    assert!(matches!(
+        error_receiver.try_recv(),
+        Ok(Error::Validation { .. })
+    ));
     device.destroy();
     device.poll(PollType::wait_indefinitely()).unwrap();
-    assert_eq!(loss.try_recv().unwrap(), DeviceLostReason::Destroyed);
+    assert_eq!(
+        device_loss_receiver.try_recv().unwrap(),
+        DeviceLostReason::Destroyed
+    );
 }
 
 #[test]
@@ -82,8 +87,9 @@ fn omitted_native_limits_are_valid_only_when_the_adapter_hides_them() {
     let mut descriptor = noop_instance_descriptor();
     descriptor.flags |= InstanceFlags::STRICT_WEBGPU_COMPLIANCE;
     let instance = Instance::new(descriptor);
-    let adapter = block_on(instance.request_adapter(&RequestAdapterOptions::default())).unwrap();
-    let (device, queue) = block_on(adapter.request_device(&device_descriptor())).unwrap();
+    let adapter =
+        pollster::block_on(instance.request_adapter(&RequestAdapterOptions::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(&device_descriptor())).unwrap();
     let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
     let mut scene = Scene::try_new(context, (8, 8), 1.0, 1).unwrap();
     let mut pixels = Pixmap::new((8, 8), PixelFormat::Rgba8).unwrap();

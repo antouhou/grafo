@@ -8,7 +8,6 @@ use crate::{
     ShapeDrawOptions, SurfaceFormatConfig, UnsignedPhysicalRect, Viewport, WgpuBackend,
     WgpuBackendError,
 };
-use pollster::block_on;
 use std::sync::{mpsc, Arc};
 use wgpu::{
     ErrorFilter, Extent3d, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
@@ -17,7 +16,7 @@ use wgpu::{
 
 fn noop_context() -> SceneContext {
     let updates = TextureUpdatePublisher::default();
-    let backend = block_on(WgpuContext::try_new(
+    let backend = pollster::block_on(WgpuContext::try_new(
         updates.clone(),
         noop_instance(),
         None,
@@ -84,20 +83,20 @@ fn view_damage_is_partial_only_for_consecutive_renders_to_the_same_view() {
     let full = UnsignedPhysicalRect::from_size((16, 8).into());
     let damage = Some(UnsignedPhysicalRect::new((4, 2).into(), (8, 5).into()));
     assert_eq!(
-        retained.view_update(Some(&first), damage),
+        retained.plan_view_update(Some(&first), damage),
         Some((&first, full))
     );
     assert_eq!(
-        retained.view_update(Some(&first), damage),
+        retained.plan_view_update(Some(&first), damage),
         Some(&first).zip(damage)
     );
     assert_eq!(
-        retained.view_update(Some(&second), damage),
+        retained.plan_view_update(Some(&second), damage),
         Some((&second, full))
     );
-    assert_eq!(retained.view_update(None, damage), None);
+    assert_eq!(retained.plan_view_update(None, damage), None);
     assert_eq!(
-        retained.view_update(Some(&second), None),
+        retained.plan_view_update(Some(&second), None),
         Some((&second, full))
     );
 }
@@ -136,7 +135,7 @@ fn unchanged_view_skips_submission_on_the_supplied_queue_until_damage_or_a_view_
         .render(&texture.create_view(&Default::default()))
         .unwrap();
     received.try_recv().unwrap();
-    assert!(block_on(validation.pop()).is_none());
+    assert!(pollster::block_on(validation.pop()).is_none());
 }
 
 #[test]
@@ -180,7 +179,7 @@ fn fresh_texture_views_reuse_the_retained_image_for_unchanged_frames() {
         );
     }
     assert_eq!(
-        block_on(validation.pop()).map(|error| error.to_string()),
+        pollster::block_on(validation.pop()).map(|error| error.to_string()),
         None
     );
 }
@@ -254,7 +253,7 @@ fn invalid_texture_targets_preserve_the_scene_size() {
     scene.render(&view(&descriptor)).unwrap();
     assert_eq!(scene.size(), (16, 8));
     assert_eq!(
-        block_on(validation.pop()).map(|error| error.to_string()),
+        pollster::block_on(validation.pop()).map(|error| error.to_string()),
         None
     );
 }
