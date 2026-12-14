@@ -43,7 +43,7 @@ pub(in crate::wgpu_backend) fn supports_projection(
     .is_finite()
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(in crate::wgpu_backend) struct CoverageBuffers {
     tiles: Option<Buffer>,
     projections: Option<Buffer>,
@@ -295,7 +295,7 @@ impl CoverageBuffers {
         self.range.solid_tile_count = mesh.solid_tile_count;
     }
 
-    pub(in crate::wgpu_backend) fn rebind(&mut self, device: &Device, pipelines: &ShapePipelines) {
+    fn rebind(&mut self, device: &Device, pipelines: &ShapePipelines) {
         self.bind_group = create_bind_group(
             device,
             &pipelines.layouts.uniform,

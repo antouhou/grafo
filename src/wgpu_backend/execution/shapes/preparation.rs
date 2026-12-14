@@ -4,7 +4,6 @@ use crate::commands::ShapeDrawId;
 use crate::core::shape::{DrawMode, ShapeInstance};
 use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
 use crate::core::{Fill, Viewport};
-use crate::wgpu_backend::resources::ShapePipelines;
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 use crate::wgpu_backend::texture_sampling;
 use crate::wgpu_backend::types::GeometryBufferError;
@@ -13,7 +12,6 @@ use crate::wgpu_backend::vertex::{
 };
 use crate::ShapeTextureFitMode;
 use ahash::HashMap;
-use wgpu::{Device, Queue};
 
 /// Prepares linear premultiplied RGBA for instance color uploads.
 pub(super) fn prepare_solid_fill_color(fill: Option<&Fill>) -> [f32; 4] {
@@ -158,22 +156,12 @@ impl ShapeExecutionResources {
         &mut self,
         id: ShapeDrawId,
         shape: &ShapeInstance,
-        device: &Device,
-        queue: &Queue,
-        pipelines: &ShapePipelines,
     ) {
         let resources = self
             .draws
             .get_mut(&id.0)
             .expect("paint update requires a registered shape");
-        resources.refresh_gradient_material(
-            &shape.fill,
-            &mut self.gradient_cache,
-            device,
-            queue,
-            &pipelines.layouts.gradient,
-            &pipelines.linear_clamp_sampler,
-        );
+        resources.refresh_gradient(shape.fill.as_ref());
         resources.clear_under_fill_binding();
         if let Some(location) = resources.geometry_buffer_location {
             self.instance_colors[location.instance_index].color =
@@ -204,13 +192,11 @@ impl ShapeExecutionResources {
         metadata.texture_uv_transform_layer1 = foreground;
     }
 
-    /// Appends shape data to shared buffers and resolves material bindings.
+    /// Appends shape data to shared buffers and records its paint.
     pub(in crate::wgpu_backend) fn prepare_draw(
         &mut self,
         cached_shape_data: &ShapeInstance,
-        device: &Device,
-        queue: &Queue,
-        pipelines: &ShapePipelines,
+        texture_manager: &WgpuTextureManager,
         scale_factor: f64,
         physical_size: (u32, u32),
     ) -> Result<ShapeDrawResources, GeometryBufferError> {
@@ -228,14 +214,7 @@ impl ShapeExecutionResources {
                 },
             ));
         }
-        resources.refresh_gradient_material(
-            &cached_shape_data.fill,
-            &mut self.gradient_cache,
-            device,
-            queue,
-            &pipelines.layouts.gradient,
-            &pipelines.linear_clamp_sampler,
-        );
+        resources.refresh_gradient(cached_shape_data.fill.as_ref());
         let geometry_range = if resources.path_coverage.is_some() {
             (!tessellation.vertex_buffers.indices.is_empty())
                 .then_some(GeometryBufferRange::default())
@@ -251,7 +230,7 @@ impl ShapeExecutionResources {
             let texture_uv_transforms = compute_texture_uv_transforms(
                 cached_shape_data.texture_mapping_size(),
                 cached_shape_data,
-                &pipelines.texture_manager,
+                texture_manager,
                 scale_factor,
             );
             let color = prepare_solid_fill_color(cached_shape_data.fill.as_ref());

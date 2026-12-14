@@ -1,7 +1,7 @@
 use super::WgpuBackend;
 use crate::commands::RenderCommand;
 use crate::core::color;
-use crate::render_backend::render_target::{PixelFormat, PixmapMut};
+use crate::render_backend::render_target::{PixelFormat, PixelLayout, PixmapMut};
 #[cfg(feature = "render_metrics")]
 use crate::wgpu_backend::metrics::PhaseTimings;
 use crate::wgpu_backend::pipeline::{
@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use thiserror::Error;
 use wgpu::{
     BindGroup, BindGroupLayout, Buffer, BufferAsyncError, BufferDescriptor, BufferUsages,
-    CommandEncoderDescriptor, ComputePassDescriptor, ComputePipeline, Device, MapMode,
+    CommandEncoderDescriptor, ComputePassDescriptor, ComputePipeline, Device, Limits, MapMode,
     MapRangeError, PollError, PollType, TextureFormat,
 };
 
@@ -26,6 +26,8 @@ mod mapping;
 /// An offscreen render could not read its pixels into the output buffer.
 #[derive(Error, Debug)]
 pub enum ReadbackError {
+    #[error("Readback requires {required} bytes, exceeding the limit of {maximum} bytes")]
+    BufferSizeLimit { required: u64, maximum: u64 },
     #[error("Texture format {0:?} cannot be read into an eight-bit pixel surface")]
     UnsupportedFormat(TextureFormat),
     #[error("Failed to wait for GPU readback: {0}")]
@@ -36,6 +38,26 @@ pub enum ReadbackError {
     MapRange(#[from] MapRangeError),
     #[error("Readback mapping callback was dropped before reporting a result")]
     MapCallbackDropped,
+}
+
+pub(super) fn validate_readback_size(
+    layout: PixelLayout,
+    limits: &Limits,
+) -> Result<(), ReadbackError> {
+    let (width, height) = layout.size();
+    let (_, padded_bytes_per_row) = compute_padded_bytes_per_row(width, 4);
+    let required = u64::from(padded_bytes_per_row) * u64::from(height);
+    let maximum = match layout.format() {
+        PixelFormat::Bgra8 | PixelFormat::Rgba8 => limits.max_buffer_size,
+        // ARGB packing binds the entire padded input as a storage buffer.
+        PixelFormat::Argb32 => limits
+            .max_buffer_size
+            .min(limits.max_storage_buffer_binding_size),
+    };
+    if required > maximum {
+        return Err(ReadbackError::BufferSizeLimit { required, maximum });
+    }
+    Ok(())
 }
 
 fn validate_readback_format(format: TextureFormat) -> Result<(), ReadbackError> {
@@ -278,7 +300,7 @@ impl WgpuBackend {
         #[cfg(feature = "render_metrics")]
         let render_started_at = Instant::now();
 
-        self.prepare_resources();
+        self.prepare_resources(root_scissor);
 
         #[cfg(feature = "render_metrics")]
         let preparation_finished_at = Instant::now();
@@ -290,7 +312,7 @@ impl WgpuBackend {
             Some(resources) if resources.physical_size == physical_size => resources,
             _ => ByteReadbackResources::new(&self.device, physical_size),
         };
-        self.update_retained_output(root_scissor, commands);
+        self.update_retained_output(root_scissor, commands, None);
         let retained = self
             .retained_output
             .as_ref()
@@ -353,7 +375,7 @@ impl WgpuBackend {
         #[cfg(feature = "render_metrics")]
         let render_started_at = Instant::now();
 
-        self.prepare_resources();
+        self.prepare_resources(root_scissor);
 
         #[cfg(feature = "render_metrics")]
         let preparation_finished_at = Instant::now();
@@ -363,7 +385,7 @@ impl WgpuBackend {
             .take()
             .unwrap_or_else(|| ArgbReadbackResources::new(&self.device, (width, height)));
         resources.resize(&self.device, (width, height));
-        self.update_retained_output(root_scissor, commands);
+        self.update_retained_output(root_scissor, commands, None);
         let retained = self
             .retained_output
             .as_ref()

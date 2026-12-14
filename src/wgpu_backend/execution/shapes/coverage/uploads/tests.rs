@@ -1,7 +1,9 @@
 use super::{CoverageUploads, SHARED_BUFFER_BYTES};
 use crate::core::{BorderRadii, Shape, TransformInstance, Viewport};
 use crate::scene_state::{SceneState, SceneStateContext};
-use crate::wgpu_backend::execution::shapes::coverage::{CoverageBuilder, CoverageGeometry};
+use crate::wgpu_backend::execution::shapes::coverage::{
+    CoverageBuilder, CoverageCache, CoverageGeometry,
+};
 use std::sync::Arc;
 
 fn sloped_stripes_with_solid_span(stripe_count: u32, height: f32) -> Shape {
@@ -25,6 +27,42 @@ fn sloped_stripes_with_solid_span(stripe_count: u32, height: f32) -> Shape {
         .line_to((left, height))
         .close()
         .build()
+}
+
+#[test]
+fn discarded_draws_release_only_unreferenced_pending_uploads() {
+    let viewport = Viewport {
+        physical_size: (32, 16),
+        scale_factor: 1.0,
+    };
+    let mut scene = SceneState::new(SceneStateContext::default(), viewport);
+    let shape = scene
+        .tessellate(&Shape::rect([(1.0, 1.0), (5.0, 5.0)]), None)
+        .unwrap();
+    let mut cache = CoverageCache::new();
+    let prepare = |cache: &mut CoverageCache, x| {
+        cache.prepare(
+            &shape.fill_tessellation,
+            Some(TransformInstance::translation(x, 0.0)),
+            viewport,
+        )
+    };
+    let first = prepare(&mut cache, 0.0);
+    let first_upload = Arc::downgrade(&first.allocation.storage);
+    cache.seal_pending();
+    let second = prepare(&mut cache, 0.25);
+    let shared = prepare(&mut cache, 0.5);
+    assert!(Arc::ptr_eq(
+        &second.allocation.storage,
+        &shared.allocation.storage
+    ));
+
+    cache.release_draw(first);
+    cache.release_draw(second);
+    cache.discard_unused();
+    assert!(first_upload.upgrade().is_none());
+    cache.seal_pending();
+    assert!(shared.allocation.storage.geometry.get().is_some());
 }
 
 #[test]

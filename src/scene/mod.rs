@@ -768,25 +768,21 @@ impl<B: RenderBackend> Scene<B> {
     ///
     /// Pixmap pixels are ready on success and unchanged on error. Surface rendering
     /// submits and presents the frame, though GPU work may still be pending.
-    /// Retains the scene and output image for later renders. Changes to shapes, effects, or
-    /// textures redraw only the affected areas. An unchanged scene preserves the image.
+    /// For targets that support incremental updates, preserve their contents
+    /// between calls so the backend can skip unchanged pixels.
     pub fn render<'target>(
         &mut self,
-        target: impl Into<RenderTarget<'target, B::Surface>>,
-    ) -> Result<(), B::Error>
-    where
-        B::Surface: 'target,
-    {
+        target: impl Into<B::Target<'target>>,
+    ) -> Result<(), B::Error> {
         let mut target = target.into();
         let maximum_texture_dimension = self.backend.maximum_texture_dimension();
         let size = target.validate_size(maximum_texture_dimension)?;
-        if self.size() != size {
-            self.resize(size);
-        }
         #[cfg(feature = "render_metrics")]
         let started_at = Instant::now();
         let needs_full_redraw = self.backend.prepare_target(&mut target)?;
-        if needs_full_redraw {
+        if self.size() != size {
+            self.resize(size);
+        } else if needs_full_redraw {
             self.dirty_bounds = Some(UnsignedPhysicalRect::from_size(size.into()));
         }
         self.state.compact_effect_storage();

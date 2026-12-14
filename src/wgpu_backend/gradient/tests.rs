@@ -1,4 +1,4 @@
-use super::{encode_ramp_texel_f16, GpuGradientColorParams, GradientCache};
+use super::{encode_ramp_texel_f16, GpuGradientColorParams, GradientCache, GradientMaterial};
 use crate::core::gradient::types::{
     ColorInterpolation, ConicGradientDesc, Gradient, GradientRamp, GradientStop,
     GradientStopOffset, GradientUnits, HueInterpolationMethod, LinearGradientDesc,
@@ -8,6 +8,25 @@ use crate::core::Color;
 use half::f16;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::Arc;
+
+impl GradientCache {
+    pub(in crate::wgpu_backend) fn assert_no_uploads(&self) {
+        assert!(self.materials.is_empty());
+        assert!(self.ramp_textures.is_empty());
+        assert!(self.default_ramp_texture.is_none());
+    }
+
+    pub(in crate::wgpu_backend) fn only_material(
+        &self,
+        gradient: &Gradient,
+    ) -> &Arc<GradientMaterial> {
+        assert_eq!(self.materials.len(), 1);
+        assert_eq!(self.ramp_textures.len(), 1);
+        let (key, material) = self.materials.peek_lru().unwrap();
+        assert_eq!(key.ramp_key, gradient.data().ramp_cache_key);
+        material
+    }
+}
 
 #[test]
 fn conic_periods_resolve_in_core_before_gpu_parameter_packing() {

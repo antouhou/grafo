@@ -1,4 +1,4 @@
-use super::RenderTargetError;
+use super::{RenderTarget, RenderTargetError};
 use crate::render_backend::pixel_buffer;
 
 /// RGB is premultiplied in linear space, then encoded as sRGB. Alpha is linear.
@@ -108,6 +108,18 @@ impl<'pixels> PixmapMut<'pixels> {
     }
 }
 
+impl RenderTarget for PixmapMut<'_> {
+    fn size(&self) -> (u32, u32) {
+        self.layout.size()
+    }
+}
+
+impl<'target> From<&'target mut PixmapMut<'_>> for PixmapMut<'target> {
+    fn from(pixels: &'target mut PixmapMut<'_>) -> Self {
+        pixels.as_mut()
+    }
+}
+
 /// A pixel buffer with owned, resizable storage.
 pub struct Pixmap {
     pixels: Vec<u8>,
@@ -155,5 +167,11 @@ impl Pixmap {
             pixels: &mut self.pixels,
             layout: self.layout,
         }
+    }
+}
+
+impl<'target> From<&'target mut Pixmap> for PixmapMut<'target> {
+    fn from(pixels: &'target mut Pixmap) -> Self {
+        pixels.as_mut()
     }
 }

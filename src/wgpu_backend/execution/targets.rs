@@ -5,7 +5,7 @@ use crate::commands::Target;
 use crate::UnsignedPhysicalRect;
 use std::sync::Arc;
 use wgpu::{
-    Color, CommandEncoder, LoadOp, Operations, RenderPass, RenderPassColorAttachment,
+    BindGroup, Color, CommandEncoder, LoadOp, Operations, RenderPass, RenderPassColorAttachment,
     RenderPassDepthStencilAttachment, RenderPassDescriptor, RenderPipeline, StoreOp, Texture,
     TextureView,
 };
@@ -20,6 +20,42 @@ pub(in crate::wgpu_backend) fn set_scissor(
         scissor.width(),
         scissor.height(),
     );
+}
+
+pub(in crate::wgpu_backend) fn blit_texture(
+    encoder: &mut CommandEncoder,
+    output: &TextureView,
+    pipeline: &RenderPipeline,
+    binding: &BindGroup,
+    scissor: Option<UnsignedPhysicalRect>,
+    label: &str,
+) {
+    let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+        label: Some(label),
+        color_attachments: &[Some(RenderPassColorAttachment {
+            depth_slice: None,
+            view: output,
+            resolve_target: None,
+            ops: Operations {
+                load: if scissor.is_some() {
+                    LoadOp::Load
+                } else {
+                    LoadOp::Clear(Color::TRANSPARENT)
+                },
+                store: StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, binding, &[]);
+    if let Some(scissor) = scissor {
+        set_scissor(&mut pass, scissor);
+    }
+    pass.draw(0..3, 0..1);
 }
 
 #[derive(Clone, Copy)]

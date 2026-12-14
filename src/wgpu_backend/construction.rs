@@ -5,7 +5,7 @@ use super::execution::effects::{
 use super::execution::shapes::ShapeExecutionResources;
 use super::execution::textures::IntermediateTextureResources;
 use super::resources::{
-    BackdropPipelineResources, BackendResources, Buffers, RendererPipelineResources, ShapePipelines,
+    BackdropPipelineResources, BackendResources, Buffers, RendererPipelineResources,
 };
 use super::{WgpuBackend, WgpuContext};
 use crate::core::Viewport;
@@ -32,7 +32,7 @@ impl WgpuBackend {
         let effect_registry = EffectRegistry::new(&device);
 
         let supports_base_vertex = context.supports_base_vertex;
-        let mut backend = Self {
+        Self {
             context,
             device,
             queue,
@@ -74,11 +74,7 @@ impl WgpuBackend {
                     aggregated_instance_metadata_buffer: None,
                 },
             },
-        };
-
-        backend.recreate_msaa_texture();
-        backend.recreate_depth_stencil_texture();
-        backend
+        }
     }
 
     pub(in crate::wgpu_backend) fn set_render_format(&mut self, render_format: TextureFormat) {
@@ -89,19 +85,15 @@ impl WgpuBackend {
             .recreate_pipelines(&self.device, render_format);
         self.render_format = render_format;
         self.recreate_pipelines();
-        self.recreate_msaa_texture();
+        // The scene may resize after target preparation. Allocate at the final size.
+        self.invalidate_color_targets();
     }
 
     pub(in crate::wgpu_backend) fn recreate_pipelines(&mut self) {
-        let resources = ShapePipelines::new(
-            &self.context,
-            self.render_format,
-            self.viewport.physical_size,
-            self.viewport.scale_factor,
-            self.msaa_sample_count,
-            Some(self.pipeline_resources.shapes.layouts.gradient.clone()),
-        );
-        self.pipeline_resources.shapes = resources;
+        self.pipeline_resources
+            .shapes
+            .variants
+            .reconfigure(self.render_format, self.msaa_sample_count);
         self.resources
             .shape_execution
             .texture_materials
@@ -133,19 +125,9 @@ impl WgpuBackend {
                 .bind_group_layout,
         );
 
-        // Gradient layouts and their uploaded resources remain valid across MSAA changes.
-        let shapes = &mut self.resources.shape_execution;
-        for resources in shapes.draws.values_mut() {
+        for resources in self.resources.shape_execution.draws.values_mut() {
             resources.clear_under_fill_binding();
         }
-        shapes.coverage_cache.rebind(
-            shapes
-                .draws
-                .values_mut()
-                .filter_map(|resources| resources.path_coverage.as_mut()),
-            &self.device,
-            &self.pipeline_resources.shapes,
-        );
 
         self.resources
             .effect_execution

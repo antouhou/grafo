@@ -7,6 +7,7 @@ use execution::effects::EffectRegistry;
 use metrics::PhaseTimings;
 pub use readback::ReadbackError;
 use readback::{ArgbReadbackResources, ByteReadbackResources};
+pub use render_target::WgpuRenderTarget;
 use resources::{BackendResources, RendererPipelineResources};
 use retained_output::{RetainedOutput, RetainedOutputResources};
 use std::sync::{atomic::AtomicBool, Arc};
@@ -30,6 +31,7 @@ pub mod metrics;
 mod pipeline;
 mod pipelines;
 pub(in crate::wgpu_backend) mod readback;
+mod render_target;
 mod rendering;
 pub(in crate::wgpu_backend) mod resources;
 mod retained_output;
@@ -74,7 +76,7 @@ pub struct WgpuBackend {
     /// MSAA sample count. A value of 1 disables MSAA.
     pub(in crate::wgpu_backend) msaa_sample_count: u32,
 
-    /// The multisampled color texture. `None` when MSAA is disabled.
+    /// `None` when MSAA is disabled. Lazily allocated on the first draw
     pub(in crate::wgpu_backend) msaa_color_texture: Option<wgpu::Texture>,
     pub(in crate::wgpu_backend) msaa_color_texture_view: Option<wgpu::TextureView>,
 

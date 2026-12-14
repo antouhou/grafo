@@ -1,5 +1,8 @@
+use super::execution::effects;
 use super::execution::targets::{self, RegionClear};
-use crate::core::UnsignedPhysicalRect;
+use super::resources::RendererPipelineResources;
+use super::texture_sampling::TextureSamplerKey;
+use crate::core::{TextureMipmapMode, UnsignedPhysicalRect};
 use crate::render_backend::render_target::{
     CompressionCurve, SurfaceColorSpace, SurfaceFormat, DEFAULT_REFERENCE_WHITE_NITS,
 };
@@ -264,12 +267,14 @@ impl RetainedOutputResources {
     }
 }
 
-/// One persistent image shared by surface presentation and pixmap readback.
+/// One persistent image shared by all destinations of this scene.
 pub(super) struct RetainedOutput {
     pub texture: Texture,
     pub view: TextureView,
     clear_pipeline: RenderPipeline,
     present_binding: BindGroup,
+    blit_binding: Option<BindGroup>,
+    last_output_view: Option<TextureView>,
 }
 
 impl RetainedOutput {
@@ -325,7 +330,60 @@ impl RetainedOutput {
             view,
             clear_pipeline,
             present_binding,
+            blit_binding: None,
+            last_output_view: None,
         }
+    }
+
+    /// A new destination needs all pixels, even if the retained image did not change.
+    pub(super) fn plan_view_update<'view>(
+        &mut self,
+        output: Option<&'view TextureView>,
+        damage: Option<UnsignedPhysicalRect>,
+    ) -> Option<(&'view TextureView, UnsignedPhysicalRect)> {
+        if self.last_output_view.as_ref() == output {
+            return output.zip(damage);
+        }
+        self.last_output_view = output.cloned();
+        let view = output?;
+        let size = (self.texture.width(), self.texture.height());
+        Some((view, UnsignedPhysicalRect::from_size(size.into())))
+    }
+
+    pub(super) fn write_to_view(
+        &mut self,
+        device: &Device,
+        pipelines: &RendererPipelineResources,
+        encoder: &mut CommandEncoder,
+        output: &TextureView,
+        region: UnsignedPhysicalRect,
+    ) {
+        let binding = self.blit_binding.get_or_insert_with(|| {
+            // The two images have identical dimensions. Keep adjacent texels separate.
+            let sampler = pipelines
+                .shapes
+                .texture_manager
+                .sampler(TextureSamplerKey::Nearest {
+                    mipmap: TextureMipmapMode::None,
+                });
+            effects::create_texture_sample_bind_group(
+                device,
+                &pipelines.composite_resources.bind_group_layout,
+                &self.view,
+                sampler,
+                Some("retained_output_blit"),
+            )
+        });
+        let is_partial_update =
+            region.width() != self.texture.width() || region.height() != self.texture.height();
+        targets::blit_texture(
+            encoder,
+            output,
+            &pipelines.backdrops.texture_blit_pipeline,
+            binding,
+            is_partial_update.then_some(region),
+            "write_retained_output",
+        );
     }
 
     /// Clears changed pixels at the start of the scene's first render pass.

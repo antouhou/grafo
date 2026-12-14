@@ -41,6 +41,38 @@ struct TestSurface {
     effects: Vec<u64>,
 }
 
+enum TestTarget<'target> {
+    Surface(&'target mut Surface<TestSurface>),
+    Pixmap(PixmapMut<'target>),
+}
+
+impl RenderTarget for TestTarget<'_> {
+    fn size(&self) -> (u32, u32) {
+        match self {
+            Self::Surface(surface) => surface.size(),
+            Self::Pixmap(pixels) => pixels.size(),
+        }
+    }
+}
+
+impl<'target> From<&'target mut Surface<TestSurface>> for TestTarget<'target> {
+    fn from(surface: &'target mut Surface<TestSurface>) -> Self {
+        Self::Surface(surface)
+    }
+}
+
+impl<'target> From<&'target mut Pixmap> for TestTarget<'target> {
+    fn from(pixels: &'target mut Pixmap) -> Self {
+        Self::Pixmap(pixels.into())
+    }
+}
+
+impl<'target> From<PixmapMut<'target>> for TestTarget<'target> {
+    fn from(pixels: PixmapMut<'target>) -> Self {
+        Self::Pixmap(pixels)
+    }
+}
+
 #[derive(Debug, Error, PartialEq, Eq)]
 #[error("backend unavailable")]
 struct TestBackendError;
@@ -195,7 +227,7 @@ struct TestBackend {
 }
 
 impl RenderBackend for TestBackend {
-    type Surface = TestSurface;
+    type Target<'target> = TestTarget<'target>;
     type Error = TestBackendError;
     type TextureManager = TestTextureManager;
     fn register_shape(
@@ -302,10 +334,7 @@ impl RenderBackend for TestBackend {
         self.is_dirty_region_overlay_enabled
     }
 
-    fn prepare_target(
-        &mut self,
-        _: &mut RenderTarget<'_, Self::Surface>,
-    ) -> Result<bool, Self::Error> {
+    fn prepare_target(&mut self, _: &mut Self::Target<'_>) -> Result<bool, Self::Error> {
         Ok(false)
     }
 
@@ -313,7 +342,7 @@ impl RenderBackend for TestBackend {
         &mut self,
         root_scissor: Option<UnsignedPhysicalRect>,
         commands: impl Iterator<Item = RenderCommand<'scene>>,
-        surface: RenderTarget<'_, TestSurface>,
+        target: Self::Target<'_>,
     ) -> Result<(), Self::Error> {
         if self.should_fail {
             return Err(TestBackendError);
@@ -326,9 +355,9 @@ impl RenderBackend for TestBackend {
             )?;
         }
         self.root_scissor = root_scissor;
-        let surface = match surface {
-            RenderTarget::Surface(surface) => surface.resource_mut(),
-            RenderTarget::Pixmap(mut pixels) => {
+        let surface = match target {
+            TestTarget::Surface(surface) => surface.resource_mut(),
+            TestTarget::Pixmap(mut pixels) => {
                 let layout = pixels.layout();
                 for row in 0..layout.size().1 as usize {
                     let start = row * layout.stride();

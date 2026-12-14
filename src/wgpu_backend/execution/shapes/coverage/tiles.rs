@@ -54,7 +54,7 @@ pub(in crate::wgpu_backend) struct CoverageDrawMetadata {
     pub bounds: UnsignedPhysicalRect,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub(crate) struct CoverageGeometry {
     pub tiles: Vec<CoverageTile>,
     pub projections: Vec<CoverageProjection>,

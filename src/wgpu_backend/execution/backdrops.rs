@@ -1,6 +1,6 @@
 use super::effects::{self, EffectExecutionResources, OffscreenTexturePool, PooledTexture};
 use super::instructions::ExecutionResources;
-use super::targets::SurfaceTarget;
+use super::targets::{self, SurfaceTarget};
 use super::textures::IntermediateTextureResources;
 use crate::commands::{CaptureConfig, CaptureSource, Target};
 use crate::core::{geometry, PhysicalRect, Size, UnsignedPhysicalRect};
@@ -146,26 +146,14 @@ fn downsample_capture(
         context.effects.composite_layout,
         context.effects.sampler,
     );
-    let mut render_pass = encoder.begin_render_pass(&RenderPassDescriptor {
-        label: Some("backdrop_capture_downsample"),
-        color_attachments: &[Some(RenderPassColorAttachment {
-            depth_slice: None,
-            view: &output_texture.color_view,
-            resolve_target: None,
-            ops: Operations {
-                load: LoadOp::Clear(Color::TRANSPARENT),
-                store: StoreOp::Store,
-            },
-        })],
-        depth_stencil_attachment: None,
-        timestamp_writes: None,
-        occlusion_query_set: None,
-        multiview_mask: None,
-    });
-    render_pass.set_pipeline(context.texture_blit_pipeline);
-    render_pass.set_bind_group(0, binding, &[]);
-    render_pass.draw(0..3, 0..1);
-    drop(render_pass);
+    targets::blit_texture(
+        encoder,
+        &output_texture.color_view,
+        context.texture_blit_pipeline,
+        binding,
+        None,
+        "backdrop_capture_downsample",
+    );
     output_texture
 }
 

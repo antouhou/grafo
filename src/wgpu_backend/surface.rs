@@ -159,12 +159,19 @@ impl Surface<WgpuSurfaceState> {
 }
 
 impl WgpuBackend {
+    fn invalidate_render_targets(&mut self) {
+        self.invalidate_color_targets();
+        self.depth_stencil_texture = None;
+        self.depth_stencil_view = None;
+    }
+
     pub(in crate::wgpu_backend) fn resize(&mut self, viewport: Viewport) {
         if self.context.ensure_available().is_err() {
             return;
         }
-        let should_rebuild_coverage = self.viewport.physical_size != viewport.physical_size
-            || self.viewport.scale_factor != viewport.scale_factor;
+        let physical_size_changed = self.viewport.physical_size != viewport.physical_size;
+        let should_rebuild_coverage =
+            physical_size_changed || self.viewport.scale_factor != viewport.scale_factor;
         self.viewport = viewport;
         let new_physical_size = viewport.physical_size;
 
@@ -205,8 +212,9 @@ impl WgpuBackend {
             }
         }
 
-        self.recreate_msaa_texture();
-        self.recreate_depth_stencil_texture();
+        if physical_size_changed {
+            self.invalidate_render_targets();
+        }
     }
 
     pub fn set_msaa_samples(&mut self, samples: u32) {
@@ -217,8 +225,7 @@ impl WgpuBackend {
 
         self.msaa_sample_count = sample_count;
         self.recreate_pipelines();
-        self.recreate_msaa_texture();
-        self.recreate_depth_stencil_texture();
+        self.invalidate_render_targets();
     }
 
     pub(in crate::wgpu_backend) fn normalize_msaa_sample_count(requested: u32) -> u32 {
@@ -235,24 +242,23 @@ impl WgpuBackend {
         }
     }
 
-    pub(in crate::wgpu_backend) fn recreate_msaa_texture(&mut self) {
+    pub(super) fn invalidate_color_targets(&mut self) {
         self.retained_output = None;
-        if self.msaa_sample_count > 1 {
-            let texture = create_msaa_color_texture(
-                &self.device,
-                self.viewport.physical_size,
-                self.render_format,
-                self.msaa_sample_count,
-            );
-            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-            self.msaa_color_texture = Some(texture);
-            self.msaa_color_texture_view = Some(view);
-        } else {
-            self.msaa_color_texture = None;
-            self.msaa_color_texture_view = None;
-        }
-
+        self.msaa_color_texture = None;
+        self.msaa_color_texture_view = None;
         self.resources.textures.pool.clear();
+    }
+
+    pub(in crate::wgpu_backend) fn recreate_msaa_texture(&mut self) {
+        let texture = create_msaa_color_texture(
+            &self.device,
+            self.viewport.physical_size,
+            self.render_format,
+            self.msaa_sample_count,
+        );
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        self.msaa_color_texture = Some(texture);
+        self.msaa_color_texture_view = Some(view);
     }
 
     /// Recreate the cached depth/stencil texture to match current physical size and MSAA settings.
