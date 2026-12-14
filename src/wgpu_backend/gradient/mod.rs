@@ -174,10 +174,10 @@ fn encode_ramp_texel_f16(texel: [f32; 4]) -> [u16; 4] {
 
 /// Creates a 1D ramp texture from the baked ramp data.
 /// Returns `(texture, texture_view)`.
-pub(crate) fn create_ramp_texture(
+fn create_ramp_texture(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
-    ramp: &[[f32; 4]],
+    ramp: &[[u16; 4]],
 ) -> (wgpu::Texture, wgpu::TextureView) {
     let width = ramp.len() as u32;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -196,8 +196,6 @@ pub(crate) fn create_ramp_texture(
         view_formats: &[],
     });
 
-    let upload_ramp: Vec<[u16; 4]> = ramp.iter().copied().map(encode_ramp_texel_f16).collect();
-
     queue.write_texture(
         wgpu::TexelCopyTextureInfo {
             texture: &texture,
@@ -205,7 +203,7 @@ pub(crate) fn create_ramp_texture(
             origin: wgpu::Origin3d::ZERO,
             aspect: wgpu::TextureAspect::All,
         },
-        bytemuck::cast_slice(&upload_ramp),
+        bytemuck::cast_slice(ramp),
         wgpu::TexelCopyBufferLayout {
             offset: 0,
             bytes_per_row: Some(width * 8), // Four f16 channels take eight bytes per texel.
@@ -223,14 +221,6 @@ pub(crate) fn create_ramp_texture(
         ..Default::default()
     });
     (texture, view)
-}
-
-/// Creates a default 1D ramp texture with one transparent texel.
-pub(crate) fn create_default_ramp_texture(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-) -> (wgpu::Texture, wgpu::TextureView) {
-    create_ramp_texture(device, queue, &[[0.0, 0.0, 0.0, 0.0]])
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -294,6 +284,7 @@ pub(crate) struct GradientMaterial {
 
 pub(crate) struct GradientCache {
     ramps: LruCache<GradientRampCacheKey, GradientRamp>,
+    ramp_upload: Vec<[u16; 4]>,
     ramp_textures: LruCache<GradientRampCacheKey, Arc<CachedGradientRampTexture>>,
     materials: LruCache<GradientMaterialCacheKey, Arc<GradientMaterial>>,
     default_ramp_texture: Option<Arc<CachedGradientRampTexture>>,
@@ -302,6 +293,7 @@ pub(crate) struct GradientCache {
 impl GradientCache {
     pub(in crate::wgpu_backend) fn clear_caches(&mut self) {
         self.ramps = empty_lru_cache(self.ramps.cap());
+        self.ramp_upload = Vec::new();
         self.ramp_textures = empty_lru_cache(self.ramp_textures.cap());
         self.materials = empty_lru_cache(self.materials.cap());
         self.default_ramp_texture = None;
@@ -313,6 +305,7 @@ impl GradientCache {
                 NonZeroUsize::new(MAX_GRADIENT_RAMP_CACHE_SIZE)
                     .expect("gradient ramp cache size must be greater than 0"),
             ),
+            ramp_upload: Vec::new(),
             ramp_textures: LruCache::new(
                 NonZeroUsize::new(MAX_GRADIENT_RAMP_CACHE_SIZE)
                     .expect("gradient ramp cache size must be greater than 0"),
@@ -334,7 +327,7 @@ impl GradientCache {
             return default_ramp_texture.clone();
         }
 
-        let (texture, view) = create_default_ramp_texture(device, queue);
+        let (texture, view) = create_ramp_texture(device, queue, &[[0; 4]]);
         let default_ramp_texture = Arc::new(CachedGradientRampTexture {
             _texture: texture,
             view: Arc::new(view),
@@ -370,7 +363,10 @@ impl GradientCache {
         }
 
         let ramp = self.get_or_create_ramp(gradient_data);
-        let (texture, view) = create_ramp_texture(device, queue, ramp.as_slice());
+        self.ramp_upload.clear();
+        self.ramp_upload
+            .extend(ramp.as_slice().iter().copied().map(encode_ramp_texel_f16));
+        let (texture, view) = create_ramp_texture(device, queue, &self.ramp_upload);
         let ramp_texture = Arc::new(CachedGradientRampTexture {
             _texture: texture,
             view: Arc::new(view),

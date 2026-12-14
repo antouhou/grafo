@@ -1,12 +1,13 @@
 use super::{device_descriptor, noop_device, noop_instance};
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::scene_state::SceneStateContext;
+use crate::wgpu_backend::gradient::GradientCache;
 use crate::wgpu_backend::retained_output::RetainedOutput;
 use crate::wgpu_backend::WgpuContext;
 use crate::{
-    PixelFormat, Pixmap, ReadbackError, RenderBackend, Scene, SceneContext, Shape,
-    ShapeDrawOptions, SurfaceFormatConfig, UnsignedPhysicalRect, Viewport, WgpuBackend,
-    WgpuBackendError,
+    Color, Gradient, GradientStop, LinearGradientDesc, LinearGradientLine, PixelFormat, Pixmap,
+    ReadbackError, RenderBackend, Scene, SceneContext, Shape, ShapeDrawOptions,
+    SurfaceFormatConfig, UnsignedPhysicalRect, Viewport, WgpuBackend, WgpuBackendError,
 };
 use std::sync::{mpsc, Arc};
 use wgpu::{
@@ -136,6 +137,70 @@ fn unchanged_view_skips_submission_on_the_supplied_queue_until_damage_or_a_view_
         .unwrap();
     received.try_recv().unwrap();
     assert!(pollster::block_on(validation.pop()).is_none());
+}
+
+#[test]
+fn offscreen_gradient_replacements_upload_only_the_first_visible_material() {
+    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, 1).unwrap();
+    let device = Arc::clone(&scene.backend().device);
+    let mut descriptor = texture_descriptor(TextureFormat::Rgba8Unorm);
+    let view = device
+        .create_texture(&descriptor)
+        .create_view(&Default::default());
+    let shape = Shape::rect([(20.0, 1.0), (28.0, 7.0)]);
+    let id = scene
+        .add_shape(&shape, None, Some(1), ShapeDrawOptions::new())
+        .unwrap();
+    scene.render(&view).unwrap();
+
+    let (sent, received) = mpsc::channel();
+    scene.backend().queue.on_submitted_work_done(move || {
+        let _ = sent.send(());
+    });
+    let gradient = |red| {
+        Gradient::linear(LinearGradientDesc::new(
+            LinearGradientLine {
+                start: [20.0, 0.0],
+                end: [28.0, 0.0],
+            },
+            [
+                GradientStop::auto(Color::rgb(red, 0, 0)),
+                GradientStop::auto(Color::WHITE),
+            ],
+        ))
+        .unwrap()
+    };
+    for red in 1..=32 {
+        scene
+            .replace_with_shape(
+                id,
+                &shape,
+                Some(1),
+                ShapeDrawOptions::new().fill(gradient(red).into()),
+            )
+            .unwrap();
+        scene.render(&view).unwrap();
+    }
+    assert_eq!(received.try_recv(), Err(mpsc::TryRecvError::Empty));
+    gradient_cache(&scene).assert_no_uploads();
+
+    // Reveal the retained shape without replacing its paint.
+    descriptor.size.width = 32;
+    let wider_view = device
+        .create_texture(&descriptor)
+        .create_view(&Default::default());
+    scene.render(&wider_view).unwrap();
+    received.try_recv().unwrap();
+    let material = Arc::downgrade(gradient_cache(&scene).only_material(&gradient(32)));
+
+    scene.clear_caches();
+    scene.render(&wider_view).unwrap();
+    assert!(material.upgrade().is_some());
+    gradient_cache(&scene).assert_no_uploads();
+}
+
+fn gradient_cache(scene: &Scene) -> &GradientCache {
+    &scene.backend().resources.shape_execution.gradient_cache
 }
 
 #[test]

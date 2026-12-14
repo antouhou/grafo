@@ -1,17 +1,20 @@
 use super::{
-    ShapeDrawResources, ShapeExecutionResources, ShapeShaderType, TextureSamplingCoordinatesUniform,
+    DrawGradient, ShapeDrawResources, ShapeExecutionResources, ShapeShaderType,
+    TextureSamplingCoordinatesUniform,
 };
-use crate::commands::{ShapeDraw, ShapeDrawMaterial, ShapeTextureLayer, ShapeTextureSource};
+use crate::commands::{
+    ShapeDraw, ShapeDrawId, ShapeDrawMaterial, ShapeTextureLayer, ShapeTextureSource,
+};
 use crate::core::slot_pool::SlotPool;
+use crate::wgpu_backend::execution::instructions::ExecutionContext;
 use crate::wgpu_backend::execution::textures::IntermediateTextureResources;
 use crate::wgpu_backend::execution::uniforms;
-use crate::wgpu_backend::gradient::{GpuGradientColorParams, GpuMaterialParams};
-use crate::wgpu_backend::resources::ShapePipelines;
+use crate::wgpu_backend::gradient::{GpuGradientColorParams, GpuMaterialParams, GradientMaterial};
 use crate::wgpu_backend::texture_sampling::{ShapeTextureSamplingModes, TextureSamplerKey};
 use std::mem;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindingResource, Buffer,
-    CommandEncoder, Device, Queue, Sampler, Texture, TextureView,
+    CommandEncoder, Device, Sampler, Texture, TextureView,
 };
 
 impl From<ShapeDrawMaterial> for ShapeShaderType {
@@ -120,19 +123,25 @@ fn create_material_binding(
 }
 
 impl ShapeDrawResources {
+    fn gradient_material(&self) -> &GradientMaterial {
+        let Some(DrawGradient::Prepared(material)) = &self.gradient else {
+            unreachable!("gradient fills have a prepared material binding")
+        };
+        material
+    }
+
     /// Draws reference reusable bindings whose allocation lifetime survives queue clearing.
-    #[allow(clippy::too_many_arguments)]
     fn prepare_texture_material(
         &mut self,
         has_gradient_fill: bool,
         encoder: &mut CommandEncoder,
         layer: ShapeTextureLayer,
         materials: &mut TextureMaterialPool,
-        device: &Device,
-        queue: &Queue,
-        pipelines: &ShapePipelines,
+        context: &ExecutionContext<'_>,
         textures: &IntermediateTextureResources,
     ) {
+        let device = context.device;
+        let pipelines = &context.pipelines.shapes;
         let managed_texture;
         let texture = match layer.source {
             ShapeTextureSource::None => unreachable!("under-fill materials have a texture"),
@@ -148,18 +157,14 @@ impl ShapeDrawResources {
         let sampling_coordinates =
             TextureSamplingCoordinatesUniform::from(layer.sampling_coordinates);
         let sampler = TextureSamplerKey::from(layer.sampling);
-        let gradient = has_gradient_fill.then(|| {
-            self.gradient_material
-                .as_ref()
-                .expect("gradient material was uploaded")
-        });
+        let gradient = has_gradient_fill.then(|| self.gradient_material());
         let params = GpuMaterialParams::for_texture_sampling_coordinates(sampling_coordinates);
         let gradient_view = gradient.map(|material| material.ramp_view.as_ref().clone());
         let slot = materials.slots.acquire(TextureMaterialSlot::default);
         let buffer = uniforms::prepare_buffer(
             &mut slot.params_buffer,
             device,
-            queue,
+            context.queue,
             &params,
             "shape_texture_material_params",
         );
@@ -217,13 +222,7 @@ impl ShapeDrawResources {
                     .expect("under-fill textures have a prepared material binding"),
             )
         } else if material.has_gradient_fill {
-            Some(
-                &self
-                    .gradient_material
-                    .as_deref()
-                    .expect("gradient fills have a prepared material binding")
-                    .bind_group,
-            )
+            Some(&self.gradient_material().bind_group)
         } else {
             None
         }
@@ -231,19 +230,39 @@ impl ShapeDrawResources {
 }
 
 impl ShapeExecutionResources {
-    #[allow(clippy::too_many_arguments)]
+    pub(in crate::wgpu_backend) fn prepare_gradient(
+        &mut self,
+        id: ShapeDrawId,
+        context: &ExecutionContext<'_>,
+    ) {
+        let draw = self.draws.get_mut(&id.0).expect("draw was registered");
+        let Some(DrawGradient::Pending(gradient)) = &draw.gradient else {
+            return;
+        };
+        let pipelines = &context.pipelines.shapes;
+        let material = self.gradient_cache.get_or_create_material(
+            gradient.data(),
+            context.device,
+            context.queue,
+            &pipelines.layouts.gradient,
+            &pipelines.linear_clamp_sampler,
+        );
+        draw.gradient = Some(DrawGradient::Prepared(material));
+    }
+
     pub(in crate::wgpu_backend) fn prepare_texture_material(
         &mut self,
         encoder: &mut CommandEncoder,
         draw: ShapeDraw,
-        device: &Device,
-        queue: &Queue,
-        pipelines: &ShapePipelines,
+        context: &ExecutionContext<'_>,
         textures: &IntermediateTextureResources,
     ) {
         let Some(layer) = draw.material.under_fill_texture else {
             return;
         };
+        if draw.material.has_gradient_fill {
+            self.prepare_gradient(draw.id, context);
+        }
         self.draws
             .get_mut(&draw.id.0)
             .expect("material draw was uploaded")
@@ -252,9 +271,7 @@ impl ShapeExecutionResources {
                 encoder,
                 layer,
                 &mut self.texture_materials,
-                device,
-                queue,
-                pipelines,
+                context,
                 textures,
             );
     }

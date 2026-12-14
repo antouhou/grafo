@@ -1,7 +1,7 @@
 use super::composites::CompositeExecutionResources;
 use crate::commands::{ShapeDraw, ShapeDrawId};
 use crate::core::cache::CachedTessellation;
-use crate::core::gradient::types::Fill;
+use crate::core::gradient::types::{Fill, Gradient};
 use crate::core::shape::DrawMode;
 use crate::core::vertex::{CustomVertex, InstanceTransform};
 use crate::wgpu_backend::gradient::{GradientCache, GradientMaterial};
@@ -16,7 +16,7 @@ pub(in crate::wgpu_backend) use pipelines::{
 };
 pub(crate) use sampling::TextureSamplingCoordinatesUniform;
 use std::sync::Arc;
-use wgpu::{BindGroup, BindGroupLayout, Device, Queue, Sampler};
+use wgpu::BindGroup;
 
 mod buffers;
 mod compaction;
@@ -32,6 +32,12 @@ pub(crate) struct ShapeBufferLocation {
     pub(crate) instance_index: usize,
 }
 
+#[derive(Debug)]
+enum DrawGradient {
+    Pending(Gradient),
+    Prepared(Arc<GradientMaterial>),
+}
+
 /// GPU locations and material bindings for one CPU shape description.
 #[derive(Debug, Default)]
 pub(in crate::wgpu_backend) struct ShapeDrawResources {
@@ -39,7 +45,7 @@ pub(in crate::wgpu_backend) struct ShapeDrawResources {
     /// Retained only for draws with a shape mask effect, to identify cached coverage masks.
     pub(crate) mask_tessellation: Option<Arc<CachedTessellation>>,
     pub(crate) geometry_buffer_location: Option<ShapeBufferLocation>,
-    gradient_material: Option<Arc<GradientMaterial>>,
+    gradient: Option<DrawGradient>,
     texture_material_bind_group: Option<BindGroup>,
 }
 
@@ -48,23 +54,10 @@ impl ShapeDrawResources {
         self.texture_material_bind_group = None;
     }
 
-    pub(crate) fn refresh_gradient_material(
-        &mut self,
-        fill: &Option<Fill>,
-        gradient_cache: &mut GradientCache,
-        device: &Device,
-        queue: &Queue,
-        layout: &BindGroupLayout,
-        sampler: &Sampler,
-    ) {
-        self.gradient_material = match fill.as_ref() {
-            Some(Fill::Gradient(gradient)) => Some(gradient_cache.get_or_create_material(
-                gradient.data(),
-                device,
-                queue,
-                layout,
-                sampler,
-            )),
+    fn refresh_gradient(&mut self, fill: Option<&Fill>) {
+        // Offscreen paint changes can go indefinitely without a queue submission.
+        self.gradient = match fill {
+            Some(Fill::Gradient(gradient)) => Some(DrawGradient::Pending(gradient.clone())),
             _ => None,
         };
     }

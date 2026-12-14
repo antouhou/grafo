@@ -21,9 +21,7 @@ impl RenderBackend for WgpuBackend {
     ) -> Result<(), Self::Error> {
         let resources = self.resources.shape_execution.prepare_draw(
             shape,
-            &self.device,
-            &self.queue,
-            &self.pipeline_resources.shapes,
+            &self.pipeline_resources.shapes.texture_manager,
             self.viewport.scale_factor,
             self.viewport.physical_size,
         )?;
@@ -41,13 +39,7 @@ impl RenderBackend for WgpuBackend {
     }
 
     fn refresh_paint(&mut self, id: ShapeDrawId, shape: &ShapeInstance) {
-        self.resources.shape_execution.refresh_paint(
-            id,
-            shape,
-            &self.device,
-            &self.queue,
-            &self.pipeline_resources.shapes,
-        );
+        self.resources.shape_execution.refresh_paint(id, shape);
     }
 
     fn unregister_shapes(&mut self, ids: &[ShapeDrawId]) {

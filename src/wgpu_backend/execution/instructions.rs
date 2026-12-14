@@ -202,12 +202,16 @@ fn should_end_draw_pass(command: &RenderCommand, has_clip_mask: bool) -> bool {
     }
 }
 
-fn prepare_shape_clip(
+fn prepare_shape_draw(
     pass: &mut DrawPass<'_, '_>,
     draw: ShapeDraw,
     shapes: &mut ShapeExecutionResources,
     context: &ExecutionContext<'_>,
 ) {
+    // Under-fill textures need the gradient before the pass starts for the buffer copy.
+    if draw.material.has_gradient_fill && draw.material.under_fill_texture.is_none() {
+        shapes.prepare_gradient(draw.id, context);
+    }
     pass.prepared_clip_mask = pass.clip_coverage.as_ref().and_then(|clip| {
         let is_fully_inside =
             shapes.draws[&draw.id.0]
@@ -243,7 +247,7 @@ fn execute_draw_command(
     };
     match command.operation {
         RenderOperation::DrawShape(draw) => {
-            prepare_shape_clip(pass, draw, shapes, context);
+            prepare_shape_draw(pass, draw, shapes, context);
             pass.queue_leaf_draw(draw, effective_clip, shapes, pending_batch);
         }
         RenderOperation::DrawShapeAndIncrementStencil(draw) => {
@@ -257,7 +261,7 @@ fn execute_draw_command(
             );
             let previous_stencil = pass.stencil_reference;
             if let ClipGeometry::Shape(shape) = draw.geometry {
-                prepare_shape_clip(pass, shape, shapes, context);
+                prepare_shape_draw(pass, shape, shapes, context);
                 if combined.is_some() {
                     if !shapes.has_transparent_paint(shape) {
                         pass.set_scissor(effective_clip.scissor);
@@ -380,9 +384,7 @@ fn execute_draw_pass<'scene>(
         resources.shapes.prepare_texture_material(
             encoder,
             draw,
-            resources.context.device,
-            resources.context.queue,
-            &resources.context.pipelines.shapes,
+            resources.context,
             resources.textures,
         );
     }
