@@ -12,6 +12,31 @@ use wgpu::{
 };
 
 #[test]
+fn supplied_device_can_reduce_unused_texture_limits() {
+    let mut descriptor = DeviceDescriptor::default();
+    // Grafo samples 1D ramps and 2D images, so 3D texture capacity is irrelevant.
+    descriptor.required_limits.max_texture_dimension_3d = 256;
+    let (instance, adapter, device, queue) = noop_device(&descriptor);
+    SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
+}
+
+#[test]
+fn supplied_device_must_support_the_last_shape_varying() {
+    let mut descriptor = device_descriptor();
+    // Nine slots leave vertex-to-fragment location 9 unavailable.
+    descriptor.required_limits.max_inter_stage_shader_variables = 9;
+    let (instance, adapter, device, queue) = noop_device(&descriptor);
+    assert!(matches!(
+        SceneContext::try_from_device(&instance, &adapter, &device, &queue),
+        Err(SceneCreationError::InsufficientDeviceLimit {
+            name: "max_inter_stage_shader_variables",
+            required: 10,
+            available: 9,
+        })
+    ));
+}
+
+#[test]
 fn supplied_device_keeps_application_callbacks() {
     let (instance, adapter, device, queue) = noop_device(&device_descriptor());
     let (device_loss_sender, device_loss_receiver) = mpsc::channel();

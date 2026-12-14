@@ -3,7 +3,9 @@ use super::surface_format::{
     resolve_surface_display_settings, surface_format_settings, SurfaceOutputLuminance,
 };
 use super::texture_manager::WgpuTextureManager;
+use super::vertex::InstanceMetadata;
 use super::{SurfaceError, WgpuBackend, WgpuBackendError, WgpuContext, WgpuSurfaceState};
+use crate::core::gradient::types::RAMP_RESOLUTION;
 use crate::render_backend::render_target::{Surface, SurfaceFormatConfig, SurfaceOptions};
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::render_backend::RenderContext;
@@ -13,10 +15,12 @@ use std::sync::{
 };
 use tracing::{error, info, warn};
 use wgpu::rwh::HandleError;
+#[cfg(feature = "performance_measurement")]
+use wgpu::Features;
 use wgpu::{
-    Adapter, Backends, CompositeAlphaMode, Device, DeviceDescriptor, DeviceType, DisplayHdrInfo,
-    DownlevelFlags, Features, Instance, Limits, PowerPreference, Queue, RequestAdapterOptions,
-    Surface as WgpuSurface, SurfaceTarget, TextureFormat, TextureUsages,
+    Adapter, Backend, Backends, CompositeAlphaMode, Device, DeviceDescriptor, DeviceType,
+    DisplayHdrInfo, DownlevelFlags, Instance, Limits, PowerPreference, Queue,
+    RequestAdapterOptions, Surface as WgpuSurface, SurfaceTarget, TextureFormat, TextureUsages,
 };
 
 fn pick_alpha_mode(alpha_modes: &[CompositeAlphaMode], transparent: bool) -> CompositeAlphaMode {
@@ -61,9 +65,9 @@ pub enum BackendCreationError {
     /// The GPU device could not be created.
     #[error("GPU device creation failed: {0}")]
     DeviceCreationFailed(#[from] wgpu::RequestDeviceError),
-    /// The supplied device was created without features required by Grafo.
-    #[error("Missing required device features: {0:?}")]
-    MissingDeviceFeatures(Features),
+    /// The adapter cannot run the coverage or blend shaders.
+    #[error("Missing required shader capabilities: {0:?}")]
+    MissingDownlevelFlags(DownlevelFlags),
     /// The supplied device does not meet a required WGPU limit.
     #[error("Insufficient device limit {name}: required {required}, available {available}")]
     InsufficientDeviceLimit {
@@ -94,46 +98,101 @@ impl RenderContext for Arc<WgpuContext> {
     }
 }
 
-fn render_device_descriptor() -> DeviceDescriptor<'static> {
-    DeviceDescriptor {
-        required_limits: Limits {
-            // The highest vertex-to-fragment location in Grafo's shaders is 9.
-            max_inter_stage_shader_variables: 10,
-            ..Limits::default()
-        },
-        #[cfg(feature = "performance_measurement")]
-        required_features: Features::TIMESTAMP_QUERY | Features::DEPTH32FLOAT_STENCIL8,
-        ..Default::default()
+// Inherit unrelated limits so they never disqualify a caller's device.
+fn minimum_render_limits(base: Limits) -> Limits {
+    let defaults = Limits::default();
+    Limits {
+        // Each sampled gradient occupies one full 1D ramp.
+        max_texture_dimension_1d: RAMP_RESOLUTION as u32,
+        // Scene creation and resize allocate attachments before target validation.
+        max_texture_dimension_2d: defaults.max_texture_dimension_2d,
+        // Each 2D texture occupies a single array layer.
+        max_texture_array_layers: 1,
+        // Shapes bind coverage, background, foreground and material separately.
+        max_bind_groups: 4,
+        // A textured shape uses all four groups and all four vertex streams together.
+        max_bind_groups_plus_vertex_buffers: 8,
+        // The coverage group holds a target uniform and four storage buffers.
+        max_bindings_per_bind_group: 5,
+        // A gradient with under-fill can also sample both image layers.
+        max_sampled_textures_per_shader_stage: 4,
+        // Each of those four textures has its own sampler.
+        max_samplers_per_shader_stage: 4,
+        // Vertices read tiles and projections. Fragments read path and clip coverage.
+        max_storage_buffers_per_shader_stage: 2,
+        // Shapes use both target and material uniforms.
+        max_uniform_buffers_per_shader_stage: 2,
+        // Native backends count four vertex streams, two uniforms and two storage buffers.
+        max_buffers_and_acceleration_structures_per_shader_stage: 8,
+        // Effect parameters bind as a single uniform without a per-effect size check.
+        max_uniform_buffer_binding_size: defaults.max_uniform_buffer_binding_size,
+        // Coverage binds whole growing buffers without checking each binding size.
+        max_storage_buffer_binding_size: defaults.max_storage_buffer_binding_size,
+        // Shared geometry buffers grow with the scene without a per-upload size check.
+        max_buffer_size: defaults.max_buffer_size,
+        // Tessellated shapes stream geometry, transforms, colors and metadata.
+        max_vertex_buffers: 4,
+        // Coverage translation occupies vertex input location 13.
+        max_vertex_attributes: 14,
+        // Instance metadata is the widest vertex stream.
+        max_vertex_buffer_array_stride: InstanceMetadata::STRIDE as u32,
+        // The highest vertex-to-fragment location in the shape shaders is 9.
+        max_inter_stage_shader_variables: 10,
+        // Each render pass writes to a single color target.
+        max_color_attachments: 1,
+        // An RGBA16Float output needs four two-byte channels per sample.
+        max_color_attachment_bytes_per_sample: 8,
+        // The ARGB packing shader processes one pixel per invocation in a 16x16 tile.
+        max_compute_invocations_per_workgroup: 16 * 16,
+        // Each workgroup spans 16 pixels horizontally.
+        max_compute_workgroup_size_x: 16,
+        // Each workgroup spans 16 rows.
+        max_compute_workgroup_size_y: 16,
+        // The shader processes one image plane.
+        max_compute_workgroup_size_z: 1,
+        // Cover the longest texture edge in 16-pixel groups, up to WGPU's usual grid size.
+        max_compute_workgroups_per_dimension: base
+            .max_texture_dimension_2d
+            .div_ceil(16)
+            .min(defaults.max_compute_workgroups_per_dimension),
+        ..base
     }
 }
 
-fn validate_render_device(adapter: &Adapter, device: &Device) -> Result<(), BackendCreationError> {
-    let mut descriptor = render_device_descriptor();
-    let missing = descriptor.required_features - device.features();
+fn validate_render_device(adapter: &Adapter, limits: &Limits) -> Result<(), BackendCreationError> {
+    // Both shader stages read coverage buffers.
+    let required = DownlevelFlags::VERTEX_STORAGE
+        | DownlevelFlags::FRAGMENT_STORAGE
+        // Blending uses sample_index even at one sample.
+        | DownlevelFlags::MULTISAMPLED_SHADING
+        // ARGB readback packs rows on the GPU.
+        | DownlevelFlags::COMPUTE_SHADERS;
+    let missing = required - adapter.get_downlevel_capabilities().flags;
     if !missing.is_empty() {
-        return Err(BackendCreationError::MissingDeviceFeatures(missing));
+        return Err(BackendCreationError::MissingDownlevelFlags(missing));
     }
 
+    let mut minimum = minimum_render_limits(limits.clone());
+    if adapter.get_info().backend == Backend::Dx12 {
+        // D3D12 shares one descriptor heap across all live scenes and bindings.
+        minimum.max_non_sampler_bindings = Limits::default().max_non_sampler_bindings;
+    }
     // Strict WebGPU hides native limits on the adapter as well as the device.
     if adapter
         .limits()
         .max_buffers_and_acceleration_structures_per_shader_stage
         == 0
     {
-        descriptor.required_limits.zero_native_only();
+        minimum.zero_native_only();
     }
     let mut result = Ok(());
-    descriptor.required_limits.check_limits_with_fail_fn(
-        &device.limits(),
-        true,
-        |name, required, available| {
-            result = Err(BackendCreationError::InsufficientDeviceLimit {
-                name,
-                required,
-                available,
-            });
-        },
-    );
+    minimum.check_limits_with_fail_fn(limits, true, |name, required, available| {
+        result = Err(BackendCreationError::InsufficientDeviceLimit {
+            name,
+            required,
+            available,
+        });
+    });
     result
 }
 
@@ -145,7 +204,18 @@ async fn open_render_device(
     if let Some(surface) = surface {
         surface_format_settings(&surface.get_capabilities(adapter), format_config)?;
     }
-    Ok(adapter.request_device(&render_device_descriptor()).await?)
+    // Keep WGPU's usual capacity wherever the adapter supports it.
+    let required_limits = Limits::default().or_worse_values_from(&adapter.limits());
+    validate_render_device(adapter, &required_limits)?;
+    let descriptor = DeviceDescriptor {
+        required_limits,
+        // Measurement features are optional for rendering.
+        #[cfg(feature = "performance_measurement")]
+        required_features: adapter.features()
+            & (Features::TIMESTAMP_QUERY | Features::DEPTH32FLOAT_STENCIL8),
+        ..Default::default()
+    };
+    Ok(adapter.request_device(&descriptor).await?)
 }
 
 async fn request_render_device(
@@ -273,7 +343,7 @@ impl WgpuContext {
         device: &Device,
         queue: &Queue,
     ) -> Result<Self, BackendCreationError> {
-        validate_render_device(adapter, device)?;
+        validate_render_device(adapter, &device.limits())?;
         Ok(Self::from_device(
             texture_updates,
             instance.clone(),
