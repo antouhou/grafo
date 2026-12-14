@@ -5,6 +5,7 @@ use crate::core::cache::{CachedTessellation, FrameCache};
 use crate::core::vertex::InstanceTransform;
 use crate::core::Viewport;
 use crate::wgpu_backend::resources::ShapePipelines;
+use ahash::HashSet;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 use wgpu::{Device, Queue};
@@ -54,7 +55,7 @@ pub(in crate::wgpu_backend) struct CoverageCache {
     builder: CoverageBuilder,
     uploads: CoverageUploads,
     buffers: Vec<CoverageBuffers>,
-    released_keys: Vec<CoverageKey>,
+    released_keys: HashSet<CoverageKey>,
     retained: Vec<(CoverageKey, Arc<CoverageAllocation>)>,
 }
 
@@ -64,7 +65,7 @@ impl CoverageCache {
         self.builder.clear_caches();
         self.uploads.clear_caches();
         self.buffers = Vec::new();
-        self.released_keys = Vec::new();
+        self.released_keys = HashSet::default();
         self.retained = Vec::new();
     }
 
@@ -74,7 +75,7 @@ impl CoverageCache {
             builder: CoverageBuilder::default(),
             uploads: CoverageUploads::default(),
             buffers: Vec::new(),
-            released_keys: Vec::new(),
+            released_keys: HashSet::default(),
             retained: Vec::new(),
         }
     }
@@ -108,7 +109,7 @@ impl CoverageCache {
     pub(in crate::wgpu_backend) fn release_draw(&mut self, coverage: PathCoverage) {
         // Only the departing draw and the cache can remain after the last use.
         if Arc::strong_count(&coverage.allocation) <= 2 {
-            self.released_keys.push(coverage.key.clone());
+            self.released_keys.insert(coverage.key.clone());
         }
         // A draw that survived clear_caches may have an older allocation for this key.
         self.entries
@@ -119,7 +120,7 @@ impl CoverageCache {
         if self.released_keys.is_empty() {
             return;
         }
-        for key in self.released_keys.drain(..) {
+        for key in self.released_keys.drain() {
             let Some(allocation) = self.entries.remove(&key) else {
                 continue;
             };

@@ -8,7 +8,8 @@ use crate::wgpu_backend::WgpuContext;
 use crate::{
     Color, Gradient, GradientStop, LinearGradientDesc, LinearGradientLine, PixelFormat, Pixmap,
     ReadbackError, RenderBackend, Scene, SceneContext, Shape, ShapeDrawOptions,
-    SurfaceFormatConfig, UnsignedPhysicalRect, Viewport, WgpuBackend, WgpuBackendError,
+    SurfaceFormatConfig, TransformInstance, UnsignedPhysicalRect, Viewport, WgpuBackend,
+    WgpuBackendError,
 };
 use std::sync::{mpsc, Arc};
 use wgpu::{
@@ -181,6 +182,41 @@ fn offscreen_replacements_release_coverage_without_submitting_work() {
         .unwrap();
     scene.render(&view).unwrap();
     received.try_recv().unwrap();
+}
+
+#[test]
+fn repeated_clears_without_rendering_keep_one_release_per_coverage_key() {
+    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, 1).unwrap();
+    let view = scene
+        .backend()
+        .device
+        .create_texture(&texture_descriptor(TextureFormat::Rgba8Unorm))
+        .create_view(&Default::default());
+    scene.render(&view).unwrap();
+    scene
+        .load_shape(Shape::rect([(20.0, 1.0), (24.0, 7.0)]), 1, None)
+        .unwrap();
+
+    let queue_and_clear = |scene: &mut Scene, x| {
+        let options = ShapeDrawOptions::new().transform(TransformInstance::translation(x, 0.0));
+        let id = scene.add_cached_shape(1, None, options).unwrap();
+        let coverage = path_coverage(scene, id);
+        let tessellation = Arc::downgrade(&coverage.tessellation);
+        let allocation = Arc::downgrade(&coverage.allocation);
+        scene.clear();
+        (tessellation, allocation)
+    };
+    let (tessellation, first) = queue_and_clear(&mut scene, 0.0);
+    let (_, second) = queue_and_clear(&mut scene, 0.5);
+    let initial_owners = tessellation.strong_count();
+    for _ in 0..32 {
+        queue_and_clear(&mut scene, 0.0);
+        queue_and_clear(&mut scene, 0.5);
+    }
+    assert_eq!(tessellation.strong_count(), initial_owners);
+    scene.render(&view).unwrap();
+    assert!(first.upgrade().is_none());
+    assert!(second.upgrade().is_none());
 }
 
 #[test]
