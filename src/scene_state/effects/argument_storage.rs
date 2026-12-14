@@ -69,11 +69,11 @@ impl<T: Copy + Hash + PartialEq> EffectArgumentStorage<T> {
         self.slices.needs_compaction()
     }
 
-    pub(crate) fn compact(&mut self, argument: &mut EffectArgumentHandle<T>) {
+    pub(crate) fn mark_for_compaction(&mut self, argument: &mut EffectArgumentHandle<T>) {
         self.slices.mark_for_compaction(&mut argument.range);
     }
 
-    pub(crate) fn finish_compaction(&mut self) {
+    pub(crate) fn compact(&mut self) {
         self.slices.compact();
     }
 

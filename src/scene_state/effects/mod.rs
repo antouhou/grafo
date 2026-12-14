@@ -130,11 +130,13 @@ impl SceneState {
             &mut self.shape_mask_effects,
             &mut self.draw_tree,
         ) {
-            self.effect_parameters_storage.compact(parameters);
-            self.effect_texture_ids_storage.compact(textures);
+            self.effect_parameters_storage
+                .mark_for_compaction(parameters);
+            self.effect_texture_ids_storage
+                .mark_for_compaction(textures);
         }
-        self.effect_parameters_storage.finish_compaction();
-        self.effect_texture_ids_storage.finish_compaction();
+        self.effect_parameters_storage.compact();
+        self.effect_texture_ids_storage.compact();
     }
 
     pub(crate) fn shape_mask_effect(
