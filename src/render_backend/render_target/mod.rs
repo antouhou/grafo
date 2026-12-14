@@ -1,4 +1,4 @@
-//! Surface and pixmap render targets.
+//! Render target contract, platform surfaces and pixel buffers.
 
 use super::PixelBufferError;
 pub use pixels::{PixelFormat, PixelLayout, Pixmap, PixmapMut};
@@ -110,22 +110,13 @@ impl<Resource> Surface<Resource> {
     }
 }
 
-/// A surface or pixel buffer to render into.
-pub enum RenderTarget<'target, Resource> {
-    Surface(&'target mut Surface<Resource>),
-    Pixmap(PixmapMut<'target>),
-}
-
-impl<Resource> RenderTarget<'_, Resource> {
-    pub fn size(&self) -> (u32, u32) {
-        match self {
-            Self::Surface(surface) => surface.size(),
-            Self::Pixmap(pixels) => pixels.layout().size(),
-        }
-    }
+/// A destination supported by a rendering backend.
+pub trait RenderTarget {
+    /// Physical width and height in pixels.
+    fn size(&self) -> (u32, u32);
 
     /// Returns the dimensions if both are nonzero and at most `maximum`.
-    pub fn validate_size(&self, maximum: u32) -> Result<(u32, u32), RenderTargetError> {
+    fn validate_size(&self, maximum: u32) -> Result<(u32, u32), RenderTargetError> {
         let size = self.size();
         if size.0 == 0 || size.1 == 0 {
             return Err(RenderTargetError::InvalidSize);
@@ -134,30 +125,6 @@ impl<Resource> RenderTarget<'_, Resource> {
             return Err(RenderTargetError::SizeLimit { size, maximum });
         }
         Ok(size)
-    }
-}
-
-impl<'target, Resource> From<&'target mut Surface<Resource>> for RenderTarget<'target, Resource> {
-    fn from(surface: &'target mut Surface<Resource>) -> Self {
-        Self::Surface(surface)
-    }
-}
-
-impl<'target, Resource> From<PixmapMut<'target>> for RenderTarget<'target, Resource> {
-    fn from(pixels: PixmapMut<'target>) -> Self {
-        Self::Pixmap(pixels)
-    }
-}
-
-impl<'target, Resource> From<&'target mut Pixmap> for RenderTarget<'target, Resource> {
-    fn from(pixels: &'target mut Pixmap) -> Self {
-        Self::Pixmap(pixels.as_mut())
-    }
-}
-
-impl<'target, Resource> From<&'target mut PixmapMut<'_>> for RenderTarget<'target, Resource> {
-    fn from(pixels: &'target mut PixmapMut<'_>) -> Self {
-        Self::Pixmap(pixels.as_mut())
     }
 }
 

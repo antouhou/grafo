@@ -68,6 +68,7 @@ pub use wgpu_backend::texture_manager::WgpuTextureManager;
 pub use wgpu_backend::{
     BackendCreationError as SceneCreationError, EffectResourceError, EffectShaderError,
     GeometryBufferError, ReadbackError, SurfaceError, WgpuBackend, WgpuBackendError,
+    WgpuRenderTarget,
 };
 use wgpu_backend::{WgpuContext, WgpuSurfaceState};
 

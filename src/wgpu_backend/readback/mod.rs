@@ -290,7 +290,7 @@ impl WgpuBackend {
             Some(resources) if resources.physical_size == physical_size => resources,
             _ => ByteReadbackResources::new(&self.device, physical_size),
         };
-        self.update_retained_output(root_scissor, commands);
+        self.update_retained_output(root_scissor, commands, None);
         let retained = self
             .retained_output
             .as_ref()
@@ -363,7 +363,7 @@ impl WgpuBackend {
             .take()
             .unwrap_or_else(|| ArgbReadbackResources::new(&self.device, (width, height)));
         resources.resize(&self.device, (width, height));
-        self.update_retained_output(root_scissor, commands);
+        self.update_retained_output(root_scissor, commands, None);
         let retained = self
             .retained_output
             .as_ref()

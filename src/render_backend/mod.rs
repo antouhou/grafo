@@ -27,8 +27,8 @@ pub struct MaskEffectOutputCacheKey {
 /// Owns execution resources and interprets incoming commands.
 /// Shapes are registered while queuing; rendering consumes commands in order.
 pub trait RenderBackend {
-    /// Backend resources stored in a `Surface`.
-    type Surface;
+    /// Destinations the backend accepts for one render call.
+    type Target<'target>: RenderTarget;
     /// Error type shared by all fallible backend operations.
     type Error: From<RenderTargetError>;
     type TextureManager: TextureManager<Error = Self::Error>;
@@ -102,13 +102,10 @@ pub trait RenderBackend {
         false
     }
 
-    /// Configures the target before rendering.
-    /// Return `true` to signal that the target has been reconfigured and a full frame redraw is
-    /// required; Return `false` if configuration hasn't changed and redraw damaged region is enough.
-    fn prepare_target(
-        &mut self,
-        target: &mut RenderTarget<'_, Self::Surface>,
-    ) -> Result<bool, Self::Error>;
+    /// Checks and configures the target after size validation. The scene calls
+    /// [`resize`](Self::resize) if needed only after this succeeds.
+    /// Return `true` if the new configuration requires a full redraw.
+    fn prepare_target(&mut self, target: &mut Self::Target<'_>) -> Result<bool, Self::Error>;
 
     /// Renders `commands` at the target's dimensions.
     /// Preserve the previous image outside `root_scissor`. Clear and redraw
@@ -126,6 +123,6 @@ pub trait RenderBackend {
         &mut self,
         root_scissor: Option<UnsignedPhysicalRect>,
         commands: impl Iterator<Item = RenderCommand<'scene>>,
-        target: RenderTarget<'_, Self::Surface>,
+        target: Self::Target<'_>,
     ) -> Result<(), Self::Error>;
 }

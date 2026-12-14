@@ -7,6 +7,7 @@ use crate::render_backend::PixelBufferError;
 use naga::front::wgsl::ParseError;
 use naga::valid::ValidationError;
 use naga::WithSpan;
+use wgpu::TextureFormat;
 
 /// Why an effect shader was rejected.
 #[derive(Debug, Clone, thiserror::Error)]
@@ -101,6 +102,10 @@ pub enum WgpuBackendError {
     DeviceLost,
     #[error(transparent)]
     Output(#[from] RenderTargetError),
+    #[error("Texture output requires a single-sampled 2D texture with RENDER_ATTACHMENT and without TRANSIENT_ATTACHMENT")]
+    InvalidTextureTarget,
+    #[error("Unsupported output texture format: {0:?}")]
+    UnsupportedTextureTargetFormat(TextureFormat),
     #[error(transparent)]
     Surface(#[from] SurfaceError),
     #[error(transparent)]

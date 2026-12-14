@@ -1,5 +1,5 @@
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
-pub(crate) use bindings::backdrop_layer_params;
+pub(crate) use bindings::{backdrop_layer_params, create_texture_sample_bind_group};
 pub(crate) use composite::{
     compile_backdrop_layer_composite_pipeline, compile_composite_pipeline,
     compile_texture_blit_pipeline, CompositePipelineResources,

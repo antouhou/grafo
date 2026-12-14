@@ -235,8 +235,15 @@ impl WgpuBackend {
         }
     }
 
-    pub(in crate::wgpu_backend) fn recreate_msaa_texture(&mut self) {
+    pub(super) fn invalidate_color_targets(&mut self) {
         self.retained_output = None;
+        self.msaa_color_texture = None;
+        self.msaa_color_texture_view = None;
+        self.resources.textures.pool.clear();
+    }
+
+    pub(in crate::wgpu_backend) fn recreate_msaa_texture(&mut self) {
+        self.invalidate_color_targets();
         if self.msaa_sample_count > 1 {
             let texture = create_msaa_color_texture(
                 &self.device,
@@ -247,12 +254,7 @@ impl WgpuBackend {
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
             self.msaa_color_texture = Some(texture);
             self.msaa_color_texture_view = Some(view);
-        } else {
-            self.msaa_color_texture = None;
-            self.msaa_color_texture_view = None;
         }
-
-        self.resources.textures.pool.clear();
     }
 
     /// Recreate the cached depth/stencil texture to match current physical size and MSAA settings.

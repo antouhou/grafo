@@ -1,15 +1,16 @@
+use super::render_target::{texture_view_format, WgpuRenderTarget};
 use super::texture_manager::WgpuTextureManager;
-use super::{WgpuBackend, WgpuBackendError, WgpuSurfaceState};
+use super::{WgpuBackend, WgpuBackendError};
 use crate::commands::{RenderCommand, ShapeDrawId};
 use crate::core::shape::ShapeInstance;
 use crate::core::{EffectPass, Viewport};
-use crate::render_backend::render_target::{PixelFormat, RenderTarget};
+use crate::render_backend::render_target::PixelFormat;
 use crate::render_backend::{MaskEffectOutputCacheKey, RenderBackend};
 use crate::UnsignedPhysicalRect;
 use wgpu::TextureFormat;
 
 impl RenderBackend for WgpuBackend {
-    type Surface = WgpuSurfaceState;
+    type Target<'target> = WgpuRenderTarget<'target>;
     type Error = WgpuBackendError;
     type TextureManager = WgpuTextureManager;
 
@@ -145,21 +146,14 @@ impl RenderBackend for WgpuBackend {
         self.is_dirty_region_overlay_enabled
     }
 
-    fn prepare_target(
-        &mut self,
-        target: &mut RenderTarget<'_, Self::Surface>,
-    ) -> Result<bool, Self::Error> {
+    fn prepare_target(&mut self, target: &mut Self::Target<'_>) -> Result<bool, Self::Error> {
         self.context.ensure_available()?;
-        let size = target.validate_size(self.maximum_texture_dimension())?;
-        if self.viewport.physical_size != size {
-            self.resize(Viewport {
-                physical_size: size,
-                ..self.viewport
-            });
-        }
         match target {
-            RenderTarget::Surface(surface) => self.prepare_surface(surface)?,
-            RenderTarget::Pixmap(pixels) => {
+            WgpuRenderTarget::Surface(surface) => self.prepare_surface(surface)?,
+            WgpuRenderTarget::TextureView(view) => {
+                self.set_render_format(texture_view_format(view)?)
+            }
+            WgpuRenderTarget::Pixmap(pixels) => {
                 let format = match pixels.layout().format() {
                     PixelFormat::Bgra8 | PixelFormat::Argb32 => TextureFormat::Bgra8UnormSrgb,
                     PixelFormat::Rgba8 => TextureFormat::Rgba8UnormSrgb,
@@ -174,15 +168,19 @@ impl RenderBackend for WgpuBackend {
         &mut self,
         root_scissor: Option<UnsignedPhysicalRect>,
         commands: impl Iterator<Item = RenderCommand<'scene>>,
-        target: RenderTarget<'_, Self::Surface>,
+        target: Self::Target<'_>,
     ) -> Result<(), Self::Error> {
         self.context.ensure_available()?;
         self.resources.shape_execution.compact_draw_buffers();
         let result = match target {
-            RenderTarget::Surface(surface) => self
+            WgpuRenderTarget::Surface(surface) => self
                 .render_surface(root_scissor, commands, surface)
                 .map_err(WgpuBackendError::Surface),
-            RenderTarget::Pixmap(mut pixels) => {
+            WgpuRenderTarget::TextureView(view) => {
+                self.render_texture_view(root_scissor, commands, view);
+                Ok(())
+            }
+            WgpuRenderTarget::Pixmap(mut pixels) => {
                 if pixels.layout().format() == PixelFormat::Argb32 {
                     self.render_argb_pixels(root_scissor, commands, &mut pixels)
                 } else {

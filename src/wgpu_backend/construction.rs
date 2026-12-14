@@ -89,7 +89,8 @@ impl WgpuBackend {
             .recreate_pipelines(&self.device, render_format);
         self.render_format = render_format;
         self.recreate_pipelines();
-        self.recreate_msaa_texture();
+        // The scene may resize after target preparation. Allocate at the final size.
+        self.invalidate_color_targets();
     }
 
     pub(in crate::wgpu_backend) fn recreate_pipelines(&mut self) {
