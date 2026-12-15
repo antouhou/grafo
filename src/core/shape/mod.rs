@@ -11,8 +11,8 @@ use lyon::geom::euclid::default::Transform3D;
 use lyon::path::{Builder, Path, PathEvent, Winding};
 pub use lyon::path::{FillRule, LineCap};
 use lyon::tessellation::{
-    BuffersBuilder, FillOptions, FillVertex, FillVertexConstructor, TessellationError,
-    VertexBuffers,
+    BuffersBuilder, FillOptions, FillVertex, FillVertexConstructor, GeometryBuilderError,
+    TessellationError, VertexBuffers,
 };
 pub(crate) use resources::ShapeResources;
 use std::sync::Arc;
@@ -67,9 +67,13 @@ impl CachedShapeHandle {
             return Ok(cached_shape);
         }
 
+        let fill_tessellation = Arc::new(shape.clone()).tessellate_fill(shape_resources)?;
+        let stroke_tessellation = fill_tessellation
+            .source
+            .tessellate_stroke(shape_resources)?;
         let cached_shape = Self {
-            fill_tessellation: shape.tessellate_fill(shape_resources)?,
-            stroke_tessellation: shape.tessellate_stroke(shape_resources)?,
+            fill_tessellation,
+            stroke_tessellation,
             geometry_id,
         };
         shape_resources
@@ -79,7 +83,7 @@ impl CachedShapeHandle {
     }
 
     pub(crate) fn from_fill_events(
-        events: impl IntoIterator<Item = PathEvent>,
+        events: &[PathEvent],
         shape_resources: &mut ShapeResources,
         geometry_id: u64,
     ) -> Result<Self, TessellationError> {
@@ -87,9 +91,25 @@ impl CachedShapeHandle {
             return Ok(cached_shape);
         }
 
+        let mut path = Path::builder();
+        for &event in events {
+            // Lyon's path builder asserts that all input points are finite.
+            let finite = match event {
+                PathEvent::Quadratic { ctrl, to, .. } => ctrl.is_finite() && to.is_finite(),
+                PathEvent::Cubic {
+                    ctrl1, ctrl2, to, ..
+                } => ctrl1.is_finite() && ctrl2.is_finite() && to.is_finite(),
+                _ => event.to().is_finite(),
+            };
+            if !finite {
+                return Err(GeometryBuilderError::InvalidVertex.into());
+            }
+            path.path_event(event);
+        }
         let cached_shape = Self {
             fill_tessellation: PathShape::tessellate_fill_events(
-                events,
+                Arc::new(Shape::path(path.build())),
+                events.iter().copied(),
                 FillRule::NonZero,
                 false,
                 shape_resources,
@@ -210,6 +230,7 @@ fn compute_vertex_bounds(vertices: &[CustomVertex]) -> [(f32, f32); 2] {
 }
 
 fn finalize_path_tessellation(
+    source: Arc<Shape>,
     mut buffers: VertexBuffers<CustomVertex, u32>,
     is_rounded_rect: bool,
     shape_resources: &mut ShapeResources,
@@ -231,6 +252,7 @@ fn finalize_path_tessellation(
         .then(|| RoundedRectBoundary::new(&mut boundary_edges))
         .flatten();
     Arc::new(CachedTessellation {
+        source,
         is_rect: false,
         boundary_edges,
         rounded_rect_boundary,
@@ -320,11 +342,12 @@ impl Shape {
     }
 
     fn tessellate_fill(
-        &self,
+        self: &Arc<Self>,
         shape_resources: &mut ShapeResources,
     ) -> Result<Arc<CachedTessellation>, TessellationError> {
         match &self.geometry {
             ShapeGeometry::Path(path_shape) => PathShape::tessellate_fill_events(
+                Arc::clone(self),
                 path_shape.path.iter(),
                 path_shape.fill_rule,
                 path_shape.is_rounded_rect,
@@ -377,6 +400,7 @@ impl Shape {
                     .collect();
 
                 Ok(Arc::new(CachedTessellation {
+                    source: Arc::clone(self),
                     is_rect: true,
                     boundary_edges,
                     rounded_rect_boundary: None,
@@ -468,6 +492,7 @@ impl PathShape {
     }
 
     fn tessellate_fill_events(
+        source: Arc<Shape>,
         events: impl IntoIterator<Item = PathEvent>,
         fill_rule: FillRule,
         is_rounded_rect: bool,
@@ -481,6 +506,7 @@ impl PathShape {
             &mut BuffersBuilder::new(&mut buffers, FillVertexConverter),
         )?;
         Ok(finalize_path_tessellation(
+            source,
             buffers,
             is_rounded_rect,
             shape_resources,

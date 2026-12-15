@@ -148,7 +148,7 @@ impl StrokeVertexConstructor<CustomVertex> for StrokeVertexConverter {
 
 impl Shape {
     pub(super) fn tessellate_stroke(
-        &self,
+        self: &Arc<Self>,
         shape_resources: &mut ShapeResources,
     ) -> Result<Option<Arc<CachedTessellation>>, ShapeTessellationError> {
         let Some(stroke) = self.stroke() else {
@@ -193,7 +193,8 @@ impl Shape {
             return Err(StrokeGeometryError::UnrepresentableMesh.into());
         }
 
-        let tessellation = finalize_path_tessellation(buffers, false, shape_resources);
+        let tessellation =
+            finalize_path_tessellation(Arc::clone(self), buffers, false, shape_resources);
         if !tessellation
             .texture_mapping_size
             .into_iter()

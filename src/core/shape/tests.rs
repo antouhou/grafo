@@ -1,4 +1,8 @@
-use super::{CachedShapeHandle, LineCap, Shape, ShapeResources, StrokeGeometryOptions};
+use super::{
+    CachedShapeHandle, LineCap, Shape, ShapeGeometry, ShapeResources, StrokeGeometryOptions,
+};
+use lyon::math::point;
+use lyon::path::{Path, PathEvent};
 use std::sync::Arc;
 
 #[test]
@@ -40,6 +44,50 @@ fn tessellation_reuse_survives_queue_rebuilds_in_independent_caches() {
             &rebuilt_triangle.fill_tessellation
         ));
     }
+}
+
+#[test]
+fn fill_and_stroke_retain_the_same_source_after_the_handle_is_dropped() {
+    let cached = CachedShapeHandle::new(
+        &Shape::rect([(0.0, 0.0), (20.0, 20.0)]).with_stroke(StrokeGeometryOptions::new(2.0)),
+        &mut ShapeResources::new(),
+        None,
+    )
+    .unwrap();
+    let fill = Arc::clone(&cached.fill_tessellation);
+    let stroke = Arc::clone(cached.stroke_tessellation.as_ref().unwrap());
+    drop(cached);
+    assert!(Arc::ptr_eq(&fill.source, &stroke.source));
+    assert_eq!(stroke.source.stroke().unwrap().width, 2.0);
+}
+
+#[test]
+fn nonfinite_empty_glyph_contour_returns_an_error() {
+    let at = point(f32::NAN, 0.0);
+    let events = [
+        PathEvent::Begin { at },
+        PathEvent::End {
+            last: at,
+            first: at,
+            close: true,
+        },
+    ];
+    assert!(CachedShapeHandle::from_fill_events(&events, &mut ShapeResources::new(), 1).is_err());
+}
+
+#[test]
+fn cached_glyph_retains_the_original_curve() {
+    let mut resources = ShapeResources::new();
+    let mut builder = Path::builder();
+    builder.begin((0.0, 0.0).into());
+    builder.quadratic_bezier_to((5.0, 12.0).into(), (10.0, 0.0).into());
+    builder.close();
+    let events: Vec<_> = builder.build().iter().collect();
+    let cached = CachedShapeHandle::from_fill_events(&events, &mut resources, 1).unwrap();
+    let ShapeGeometry::Path(retained) = &cached.fill_tessellation.source.geometry else {
+        panic!("expected a glyph path");
+    };
+    assert!(retained.path.iter().eq(events));
 }
 
 #[test]

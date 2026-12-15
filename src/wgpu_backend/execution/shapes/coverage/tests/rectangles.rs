@@ -97,6 +97,7 @@ fn rectangle_tiles_match_pixel_overlap_and_general_coverage() {
         let scale = [0.5, 1.0, 1.25, 2.0][index % 4];
         let cached = scene.tessellate(&Shape::rect(bounds), None).unwrap();
         let generic = CachedTessellation {
+            source: Arc::clone(&cached.fill_tessellation.source),
             is_rect: false,
             boundary_edges: cached.fill_tessellation.boundary_edges.clone(),
             rounded_rect_boundary: None,

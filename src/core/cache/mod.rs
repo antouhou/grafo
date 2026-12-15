@@ -1,5 +1,5 @@
 use crate::core::shape::boundary::{PathBoundaryEdge, RoundedRectBoundary};
-use crate::core::shape::CachedShapeHandle;
+use crate::core::shape::{CachedShapeHandle, Shape};
 use crate::core::vertex::CustomVertex;
 use ahash::{HashMap, HashMapExt};
 use lyon::tessellation::VertexBuffers;
@@ -10,6 +10,8 @@ use std::sync::Arc;
 
 #[derive(Debug)]
 pub struct CachedTessellation {
+    /// Original shape shared by its fill and stroke tessellations.
+    pub(crate) source: Arc<Shape>,
     pub(crate) is_rect: bool,
     pub(crate) boundary_edges: Vec<PathBoundaryEdge>,
     pub(crate) rounded_rect_boundary: Option<RoundedRectBoundary>,

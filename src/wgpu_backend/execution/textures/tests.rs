@@ -5,6 +5,7 @@ use super::{
 use crate::commands::IntermediateTextureId;
 use crate::core::cache::CachedTessellation;
 use crate::core::vertex::CustomVertex;
+use crate::core::Shape;
 use crate::render_backend::MaskEffectOutputCacheKey;
 use lyon::tessellation::VertexBuffers;
 use std::sync::Arc;
@@ -12,6 +13,7 @@ use wgpu::{Device, DeviceDescriptor, TextureFormat};
 
 fn tessellation() -> Arc<CachedTessellation> {
     Arc::new(CachedTessellation {
+        source: Arc::new(Shape::rect([(0.0, 0.0), (10.0, 10.0)])),
         is_rect: false,
         boundary_edges: Vec::new(),
         rounded_rect_boundary: None,

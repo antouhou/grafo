@@ -91,11 +91,8 @@ impl SceneState {
         let Some(GlyphContent::Outline(events)) = source.glyph_content(key) else {
             return Ok(None);
         };
-        let shape = CachedShapeHandle::from_fill_events(
-            events.iter().copied(),
-            &mut self.shape_resources,
-            geometry_id,
-        )?;
+        let shape =
+            CachedShapeHandle::from_fill_events(events, &mut self.shape_resources, geometry_id)?;
         let has_geometry = !shape.fill_vertex_buffers().vertices.is_empty();
         let mut glyph_usage = self
             .context

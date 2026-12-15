@@ -84,6 +84,7 @@ fn rounded_rect_sweep_matches_general_coverage() {
                 "{bounds:?}, {radii:?}"
             );
             let generic = CachedTessellation {
+                source: Arc::clone(&tessellation.source),
                 is_rect: false,
                 boundary_edges: tessellation.boundary_edges.clone(),
                 rounded_rect_boundary: None,
