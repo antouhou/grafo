@@ -2,6 +2,7 @@ use super::types::DrawTreeNode;
 use super::{SceneError, SceneState};
 use crate::core::{CachedShapeHandle, GlyphContent, TextSource};
 use ahash::{HashMap, HashSet};
+use lyon::path::PathEvent;
 use std::any;
 
 #[derive(Default)]
@@ -66,6 +67,34 @@ impl SceneState {
         self.text_glyphs.insert(node_id);
     }
 
+    fn load_outline_glyph(
+        &mut self,
+        events: &[PathEvent],
+        geometry_id: u64,
+    ) -> Result<Option<u64>, SceneError> {
+        let shape =
+            CachedShapeHandle::from_fill_events(events, &mut self.shape_resources, geometry_id)?;
+        let has_outline = shape.has_outline();
+        let mut glyph_usage = self
+            .context
+            .glyph_usage
+            .write()
+            .expect("shared glyph usage lock poisoned");
+        self.context
+            .loaded_shapes
+            .write()
+            .expect("shared shape cache lock poisoned")
+            .entry(geometry_id)
+            .or_insert(shape);
+        if has_outline {
+            glyph_usage.insert(geometry_id);
+        } else {
+            glyph_usage.counts.entry(geometry_id).or_default();
+            glyph_usage.glyphs_to_remove.insert(geometry_id);
+        }
+        Ok(has_outline.then_some(geometry_id))
+    }
+
     pub(crate) fn load_glyph<Source: TextSource>(
         &mut self,
         source: &mut Source,
@@ -88,36 +117,15 @@ impl SceneState {
             return Ok(Some(geometry_id));
         }
         drop(glyph_usage);
-        let events = match source.glyph_content(key) {
-            Some(GlyphContent::Outline(events)) => events,
+        match source.glyph_content(key) {
+            Some(GlyphContent::Outline(events)) => self.load_outline_glyph(events, geometry_id),
             Some(GlyphContent::ColorVector(_)) => {
                 // TODO: Extract the color glyph's paths and paint commands.
-                return Ok(None);
+                Ok(None)
             }
-            Some(GlyphContent::Bitmap(_)) => return Ok(None),
-            None => return Ok(None),
-        };
-        let shape =
-            CachedShapeHandle::from_fill_events(events, &mut self.shape_resources, geometry_id)?;
-        let has_outline = shape.has_outline();
-        let mut glyph_usage = self
-            .context
-            .glyph_usage
-            .write()
-            .expect("shared glyph usage lock poisoned");
-        self.context
-            .loaded_shapes
-            .write()
-            .expect("shared shape cache lock poisoned")
-            .entry(geometry_id)
-            .or_insert(shape);
-        if has_outline {
-            glyph_usage.insert(geometry_id);
-        } else {
-            glyph_usage.counts.entry(geometry_id).or_default();
-            glyph_usage.glyphs_to_remove.insert(geometry_id);
+            Some(GlyphContent::Bitmap(_)) => Ok(None),
+            None => Ok(None),
         }
-        Ok(has_outline.then_some(geometry_id))
     }
 
     pub(crate) fn release_glyph(&mut self, glyph_key: u64) {
