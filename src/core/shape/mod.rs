@@ -95,14 +95,14 @@ impl CachedShapeHandle {
         let mut path = Path::builder();
         for &event in events {
             // Lyon's path builder asserts that all input points are finite.
-            let finite = match event {
+            let has_finite_coordinates = match event {
                 PathEvent::Quadratic { ctrl, to, .. } => ctrl.is_finite() && to.is_finite(),
                 PathEvent::Cubic {
                     ctrl1, ctrl2, to, ..
                 } => ctrl1.is_finite() && ctrl2.is_finite() && to.is_finite(),
                 _ => event.to().is_finite(),
             };
-            if !finite {
+            if !has_finite_coordinates {
                 return Err(GeometryBuilderError::InvalidVertex.into());
             }
             path.path_event(event);

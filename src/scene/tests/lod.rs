@@ -60,22 +60,22 @@ fn zoom_refines_cached_fills_and_strokes_without_changing_other_draws() {
 #[test]
 fn direct_and_cached_draws_share_tessellations_at_the_same_physical_scale() {
     let context = SceneStateContext::default();
-    let mut first = Scene::from_parts(TestBackend::default(), context.clone());
-    let mut second = Scene::from_parts(TestBackend::default(), context);
-    second.change_scale_factor(2.0).unwrap();
+    let mut direct_scene = Scene::from_parts(TestBackend::default(), context.clone());
+    let mut cached_scene = Scene::from_parts(TestBackend::default(), context);
+    cached_scene.change_scale_factor(2.0).unwrap();
     let shape = stroked_curve();
-    first.load_shape(&shape, 1, Some(2)).unwrap();
-    let direct_draw = first
+    direct_scene.load_shape(&shape, 1, Some(2)).unwrap();
+    let direct_draw = direct_scene
         .add_shape(&shape, None, Some(2), draw_options(DrawMode::Fill, 8.0))
         .unwrap();
-    let cached_draw = second
+    let cached_draw = cached_scene
         .add_cached_shape(1, None, draw_options(DrawMode::Fill, 4.0))
         .unwrap();
     assert!(Arc::ptr_eq(
-        mesh(&first, direct_draw),
-        mesh(&second, cached_draw)
+        mesh(&direct_scene, direct_draw),
+        mesh(&cached_scene, cached_draw)
     ));
-    first
+    direct_scene
         .replace_with_shape(
             direct_draw,
             &shape,
@@ -84,15 +84,15 @@ fn direct_and_cached_draws_share_tessellations_at_the_same_physical_scale() {
         )
         .unwrap();
     assert!(!Arc::ptr_eq(
-        mesh(&first, direct_draw),
-        mesh(&second, cached_draw)
+        mesh(&direct_scene, direct_draw),
+        mesh(&cached_scene, cached_draw)
     ));
-    first
+    direct_scene
         .replace_with_shape(direct_draw, &shape, None, draw_options(DrawMode::Fill, 8.0))
         .unwrap();
     assert_eq!(
-        mesh(&first, direct_draw).vertex_buffers.indices,
-        mesh(&second, cached_draw).vertex_buffers.indices
+        mesh(&direct_scene, direct_draw).vertex_buffers.indices,
+        mesh(&cached_scene, cached_draw).vertex_buffers.indices
     );
 }
 
