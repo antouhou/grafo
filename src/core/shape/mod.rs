@@ -74,7 +74,8 @@ impl CachedShapeHandle {
         let source = Arc::new(shape.clone());
         let cached_shape = Self {
             fill_tessellation: CachedTessellationData::new(Arc::clone(&source), base_fill),
-            stroke_tessellation: base_stroke.map(|stroke| CachedTessellationData::new(source, stroke)),
+            stroke_tessellation: base_stroke
+                .map(|stroke| CachedTessellationData::new(source, stroke)),
             geometry_id,
         };
         shape_resources
