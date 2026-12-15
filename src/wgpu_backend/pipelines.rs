@@ -76,14 +76,14 @@ impl ShapePipelines {
         let default_background_texture_bind_group =
             WgpuBackend::create_default_shape_texture_bind_group(
                 device,
-                &transparent.view,
+                transparent,
                 sampler,
                 &layouts.background_texture,
             );
         let default_foreground_texture_bind_group =
             WgpuBackend::create_default_shape_texture_bind_group(
                 device,
-                &transparent.view,
+                transparent,
                 sampler,
                 &layouts.foreground_texture,
             );

@@ -1,7 +1,7 @@
 use super::PooledTexture;
 use crate::core::EffectInputSource;
-use crate::wgpu_backend::texture_manager::{SampledTexture, WgpuTextureManager};
-use wgpu::{Texture, TextureView};
+use crate::wgpu_backend::texture_manager::WgpuTextureManager;
+use wgpu::TextureView;
 
 #[cfg(test)]
 mod tests;
@@ -9,7 +9,7 @@ mod tests;
 /// Managed inputs for the current effect and pooled outputs retained until submission.
 #[derive(Default)]
 pub(super) struct EffectPassTextures {
-    texture_inputs: Vec<SampledTexture>,
+    texture_inputs: Vec<TextureView>,
     outputs: Vec<Option<PooledTexture>>,
     available: Vec<PooledTexture>,
     retained: Vec<PooledTexture>,
@@ -34,18 +34,15 @@ impl EffectPassTextures {
         &'a self,
         source: EffectInputSource,
         original: &'a PooledTexture,
-    ) -> (&'a Texture, &'a TextureView) {
+    ) -> &'a TextureView {
         let texture = match source {
             EffectInputSource::Source => original,
             EffectInputSource::PassOutput(index) => self.outputs[index]
                 .as_ref()
                 .expect("validated pass inputs remain live until their last consumer"),
-            EffectInputSource::Texture(index) => {
-                let input = &self.texture_inputs[index];
-                return (&input.texture, &input.view);
-            }
+            EffectInputSource::Texture(index) => return &self.texture_inputs[index],
         };
-        (texture.sampling_texture(), texture.sampling_view())
+        texture.sampling_view()
     }
 
     pub(super) fn store(&mut self, pass_index: usize, texture: PooledTexture) {

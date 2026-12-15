@@ -56,7 +56,7 @@ fn input_counts_prepare_compatible_bind_groups() {
             .collect();
         let sampler = device.create_sampler(&SamplerDescriptor::default());
         let mut bindings = EffectInputBindings::default();
-        bindings.prepare(&device, &layout, &sampler, textures.iter().zip(&views));
+        bindings.prepare(&device, &layout, &sampler, views.iter());
         bindings.finish_render();
     }
 }
@@ -73,28 +73,23 @@ fn reordered_bindings_reuse_resources_and_unused_combinations_expire() {
         lod_max_clamp: 1.0,
         ..Default::default()
     });
-    let textures = [texture(&device), texture(&device), texture(&device)];
+    let shared = texture(&device);
+    let textures = [shared.clone(), shared, texture(&device)];
     let views = textures
         .each_ref()
         .map(|texture| texture.create_view(&TextureViewDescriptor::default()));
     let mut bindings = EffectInputBindings::default();
-    let first = bindings.prepare(&device, layout, &sampler, textures.iter().zip(&views));
+    let first = bindings.prepare(&device, layout, &sampler, views.iter());
     let reordered = bindings.prepare(
         &device,
         layout,
         &sampler,
-        [
-            (&textures[1], &views[1]),
-            (&textures[0], &views[0]),
-            (&textures[2], &views[2]),
-        ]
-        .into_iter(),
+        [&views[1], &views[0], &views[2]].into_iter(),
     );
-    let different_sampler =
-        bindings.prepare(&device, layout, &other_sampler, textures.iter().zip(&views));
+    let different_sampler = bindings.prepare(&device, layout, &other_sampler, views.iter());
     assert_ne!(first, reordered);
     assert_ne!(first, different_sampler);
-    let lookup_pointer = bindings.lookup_key.as_ref().unwrap().textures.as_ptr();
+    let lookup_pointer = bindings.lookup_key.as_ref().unwrap().views.as_ptr();
     bindings.finish_render();
 
     assert_eq!(
@@ -102,34 +97,29 @@ fn reordered_bindings_reuse_resources_and_unused_combinations_expire() {
             &device,
             layout,
             &sampler,
-            [
-                (&textures[1], &views[1]),
-                (&textures[0], &views[0]),
-                (&textures[2], &views[2]),
-            ]
-            .into_iter(),
+            [&views[1], &views[0], &views[2],].into_iter(),
         ),
         reordered,
     );
     for _ in 0..8 {
         assert_eq!(
-            bindings.prepare(&device, layout, &sampler, textures.iter().zip(&views)),
+            bindings.prepare(&device, layout, &sampler, views.iter()),
             first,
         );
         let lookup = bindings.lookup_key.as_ref().unwrap();
-        assert!(lookup.textures.is_empty());
-        assert_eq!(lookup.textures.as_ptr(), lookup_pointer);
+        assert!(lookup.views.is_empty());
+        assert_eq!(lookup.views.as_ptr(), lookup_pointer);
     }
     bindings.finish_render();
     assert_ne!(
-        bindings.prepare(&device, layout, &other_sampler, textures.iter().zip(&views)),
+        bindings.prepare(&device, layout, &other_sampler, views.iter()),
         different_sampler,
         "unused combinations must expire even while every input texture remains alive",
     );
     bindings.finish_render();
     bindings.finish_render();
     assert_ne!(
-        bindings.prepare(&device, layout, &sampler, textures.iter().zip(&views)),
+        bindings.prepare(&device, layout, &sampler, views.iter()),
         first,
         "an unused render cycle must release previously used combinations",
     );
@@ -149,43 +139,20 @@ fn changing_input_sets_reuse_evicted_key_buffers_without_retaining_texture_handl
         .map(|texture| texture.create_view(&TextureViewDescriptor::default()))
         .collect();
     let mut bindings = EffectInputBindings::default();
-    bindings.prepare(
-        &device,
-        layout,
-        &sampler,
-        textures[..3].iter().zip(&views[..3]),
-    );
+    bindings.prepare(&device, layout, &sampler, views[..3].iter());
     bindings.finish_render();
-    bindings.prepare(
-        &device,
-        layout,
-        &sampler,
-        textures[3..].iter().zip(&views[3..]),
-    );
+    bindings.prepare(&device, layout, &sampler, views[3..].iter());
     bindings.finish_render();
     assert_eq!(bindings.key_buffers.len(), 1);
     let first_key_pointer = bindings.key_buffers[0].as_ptr();
     let key_capacity = bindings.key_buffers[0].capacity();
-    let lookup_pointer = bindings.lookup_key.as_ref().unwrap().textures.as_ptr();
-    bindings.prepare(
-        &device,
-        layout,
-        &sampler,
-        textures[..3].iter().zip(&views[..3]),
-    );
+    let lookup_pointer = bindings.lookup_key.as_ref().unwrap().views.as_ptr();
+    bindings.prepare(&device, layout, &sampler, views[..3].iter());
     bindings.finish_render();
     let second_key_pointer = bindings.key_buffers[0].as_ptr();
     assert_ne!(first_key_pointer, second_key_pointer);
-    for (inputs, input_views) in textures
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .zip(views.as_chunks::<3>().0)
-        .cycle()
-        .skip(1)
-        .take(16)
-    {
-        bindings.prepare(&device, layout, &sampler, inputs.iter().zip(input_views));
+    for input_views in views.as_chunks::<3>().0.iter().cycle().skip(1).take(16) {
+        bindings.prepare(&device, layout, &sampler, input_views.iter());
         assert!(bindings.key_buffers.is_empty());
         bindings.finish_render();
         assert_eq!(bindings.key_buffers.len(), 1);
@@ -194,8 +161,8 @@ fn changing_input_sets_reuse_evicted_key_buffers_without_retaining_texture_handl
         assert!([first_key_pointer, second_key_pointer].contains(&recycled.as_ptr()));
         assert_eq!(recycled.capacity(), key_capacity);
         let lookup = bindings.lookup_key.as_ref().unwrap();
-        assert!(lookup.textures.is_empty());
-        assert_eq!(lookup.textures.as_ptr(), lookup_pointer);
+        assert!(lookup.views.is_empty());
+        assert_eq!(lookup.views.as_ptr(), lookup_pointer);
     }
     bindings.finish_render();
     assert_eq!(bindings.key_buffers.len(), 2);

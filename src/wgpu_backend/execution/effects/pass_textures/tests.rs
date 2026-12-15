@@ -37,7 +37,7 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
     manager
         .allocate_texture(42, (8, 2), TextureMipmaps::None)
         .unwrap();
-    let managed = manager.texture(42).unwrap();
+    let managed_view = manager.texture_view(42).unwrap();
     let mut pool = OffscreenTexturePool::new();
     let original = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 4);
     let mut textures = EffectPassTextures::default();
@@ -45,21 +45,18 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
     let (transparent, _) = manager.transparent_texture_and_sampler();
     assert_eq!(
         textures.input(EffectInputSource::Texture(0), &original),
-        (&transparent.texture, &transparent.view)
+        transparent
     );
-    let (texture, view) = textures.input(EffectInputSource::Texture(1), &original);
-    assert_eq!(texture, &managed);
-    assert_eq!((texture.width(), texture.height()), (8, 2));
-    let managed_view = view.clone();
+    let view = textures.input(EffectInputSource::Texture(1), &original);
+    assert_eq!(view, &managed_view);
+    assert_eq!((view.texture().width(), view.texture().height()), (8, 2));
     manager
         .allocate_texture(42, (2, 1), TextureMipmaps::None)
         .unwrap();
     let first = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
-    let first_texture = first.color_texture.clone();
     let first_view = first.color_view.clone();
     textures.store(0, first);
     let second = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
-    let second_texture = second.color_texture.clone();
     let second_view = second.color_view.clone();
     textures.store(1, second);
     let unused = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
@@ -70,22 +67,19 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
     assert_eq!(output.texture_id, unused_id);
     assert_eq!(
         textures.input(EffectInputSource::Source, &original),
-        (
-            original.resolve_texture.as_ref().unwrap(),
-            original.resolve_view.as_ref().unwrap(),
-        )
+        original.resolve_view.as_ref().unwrap()
     );
     assert_eq!(
         textures.input(EffectInputSource::PassOutput(0), &original),
-        (&first_texture, &first_view)
+        &first_view
     );
     assert_eq!(
         textures.input(EffectInputSource::PassOutput(1), &original),
-        (&second_texture, &second_view)
+        &second_view
     );
     assert_eq!(
         textures.input(EffectInputSource::Texture(1), &original),
-        (&managed, &managed_view)
+        &managed_view
     );
     textures.store(3, output);
     textures.release(&[0, 1]);
@@ -102,8 +96,8 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
         .all(|texture| texture.texture_id != result.texture_id));
 
     textures.begin(1, &manager, &[42]);
-    let (texture, view) = textures.input(EffectInputSource::Texture(0), &original);
-    assert_eq!(texture, &manager.texture(42).unwrap());
+    let view = textures.input(EffectInputSource::Texture(0), &original);
+    assert_eq!(view, &manager.texture_view(42).unwrap());
     assert_ne!(view, &managed_view);
     assert!(textures.take_reusable().is_none());
     let next_output = pool.acquire_color_only(&device, 8, 8, TextureFormat::Rgba8Unorm, 1);
