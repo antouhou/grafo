@@ -1,6 +1,7 @@
 use super::types::DrawTreeNode;
 use super::{SceneError, SceneState};
 use crate::core::{CachedShapeHandle, GlyphContent, TextSource};
+use crate::{ColorGlyph, GlyphPaintCommand};
 use ahash::{HashMap, HashSet};
 use lyon::path::PathEvent;
 use std::any;
@@ -95,6 +96,15 @@ impl SceneState {
         Ok(has_outline.then_some(geometry_id))
     }
 
+    fn load_color_vector(
+        &mut self,
+        _glyph: &ColorGlyph,
+        _glyph_id: u64,
+    ) -> Result<Option<u64>, SceneError> {
+        // TODO: Extract the color glyph's paths and paint commands.
+        Ok(None)
+    }
+
     pub(crate) fn load_glyph<Source: TextSource>(
         &mut self,
         source: &mut Source,
@@ -119,10 +129,7 @@ impl SceneState {
         drop(glyph_usage);
         match source.glyph_content(key) {
             Some(GlyphContent::Outline(events)) => self.load_outline_glyph(events, geometry_id),
-            Some(GlyphContent::ColorVector(_)) => {
-                // TODO: Extract the color glyph's paths and paint commands.
-                Ok(None)
-            }
+            Some(GlyphContent::ColorVector(glyph)) => self.load_color_vector(&glyph, geometry_id),
             Some(GlyphContent::Bitmap(_)) => Ok(None),
             None => Ok(None),
         }
