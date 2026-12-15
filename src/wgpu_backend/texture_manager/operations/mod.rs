@@ -1,13 +1,14 @@
 use super::{
-    BindGroupCache, ManagedTexture, TextureManagerError, TextureTransferError, WgpuTextureManager,
+    BindGroupCache, ManagedTexture, TextureManagerError, TextureSource, TextureTransferError,
+    WgpuTextureManager,
 };
-use crate::render_backend::texture_manager::{TextureStorageFormat, TextureUpdatePublisher};
+use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::wgpu_backend::WgpuBackendError;
 use futures_util::future::{self, Either};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::pin;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::task::{Poll, Waker};
 use tokio::sync::SetOnce;
 use wgpu::{CommandBuffer, CommandEncoderDescriptor, Extent3d, Origin3d, Queue, Texture};
@@ -151,14 +152,19 @@ impl TextureUploadOperations {
 }
 
 impl TextureUploadOperation {
-    pub(super) fn check(&self) -> Result<(), WgpuBackendError> {
-        if let Some(error) = self.operations.failure.get() {
-            Err(error.clone().into())
-        } else if self.cancellation.is_cancelled() {
+    fn check_cancellation(&self) -> Result<(), WgpuBackendError> {
+        if self.cancellation.is_cancelled() {
             Err(TextureManagerError::UploadCancelled.into())
         } else {
             Ok(())
         }
+    }
+
+    pub(super) fn check(&self) -> Result<(), WgpuBackendError> {
+        if let Some(error) = self.operations.failure.get() {
+            return Err(error.clone().into());
+        }
+        self.check_cancellation()
     }
 
     pub(super) fn cancelled(&self) -> impl Future<Output = ()> + '_ {
@@ -194,11 +200,10 @@ impl TextureUploadOperation {
         }
     }
 
-    pub(super) fn commit_allocation(
+    pub(super) fn commit_registration(
         mut self,
         manager: &WgpuTextureManager,
-        texture: Texture,
-        storage_format: TextureStorageFormat,
+        source: TextureSource,
     ) -> Result<(), WgpuBackendError> {
         let commit_lock = manager.texture_commit_lock(self.texture_id);
         let _commit_guard = commit_lock.lock().expect("texture commit lock poisoned");
@@ -207,7 +212,10 @@ impl TextureUploadOperation {
             .pending
             .lock()
             .expect("pending uploads lock poisoned");
-        self.check()?;
+        match &source {
+            TextureSource::Internal { .. } => self.check()?,
+            TextureSource::External { .. } => self.check_cancellation()?,
+        }
         manager.ensure_available()?;
         let mut texture_storage = manager.texture_storage.write().unwrap();
         let mut bind_group_cache = manager.shape_bind_group_cache.write().unwrap();
@@ -216,9 +224,7 @@ impl TextureUploadOperation {
         texture_storage.insert(
             self.texture_id,
             ManagedTexture {
-                texture,
-                sampling_view: OnceLock::new(),
-                storage_format,
+                source,
                 commit_lock: Arc::clone(&commit_lock),
             },
         );
@@ -249,13 +255,17 @@ impl TextureUploadOperation {
         let destination = storage
             .get(&self.texture_id)
             .ok_or(TextureManagerError::TextureNotFound(self.texture_id))?;
-        destination.validate_update(origin, (patch.width(), patch.height()))?;
+        let (texture, _) = destination.source.upload_destination(
+            self.texture_id,
+            origin,
+            (patch.width(), patch.height()),
+        )?;
         let mut encoder = manager
             .device
             .create_command_encoder(&CommandEncoderDescriptor {
                 label: Some("commit_texture_upload"),
             });
-        let mut target = destination.texture.as_image_copy();
+        let mut target = texture.as_image_copy();
         target.origin = Origin3d {
             x: origin.0,
             y: origin.1,
@@ -270,7 +280,7 @@ impl TextureUploadOperation {
                 depth_or_array_layers: 1,
             },
         );
-        manager.generate_mipmaps(&mut encoder, &destination.texture);
+        manager.generate_mipmaps(&mut encoder, texture);
         Ok(TextureUpdateSubmission {
             commands: encoder.finish(),
             _commit_guard: commit_guard,

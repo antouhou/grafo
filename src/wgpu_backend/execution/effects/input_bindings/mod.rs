@@ -2,23 +2,21 @@ use crate::core::cache::FrameCache;
 use smallvec::SmallVec;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindingResource, Device,
-    Sampler, Texture, TextureView,
+    Sampler, TextureView,
 };
 
 #[derive(PartialEq, Eq, Hash)]
 struct EffectInputBindingKey {
     layout: BindGroupLayout,
     sampler: Sampler,
-    textures: Vec<Texture>,
+    views: Vec<TextureView>,
 }
 
-fn create_input_bind_group<'view>(
-    device: &Device,
-    key: &EffectInputBindingKey,
-    views: impl ExactSizeIterator<Item = &'view TextureView>,
-) -> BindGroup {
-    let sampler_binding = views.len() as u32;
-    let mut entries: SmallVec<[BindGroupEntry<'_>; 5]> = views
+fn create_input_bind_group(device: &Device, key: &EffectInputBindingKey) -> BindGroup {
+    let sampler_binding = key.views.len() as u32;
+    let mut entries: SmallVec<[BindGroupEntry<'_>; 5]> = key
+        .views
+        .iter()
         .enumerate()
         .map(|(binding, view)| BindGroupEntry {
             binding: binding as u32,
@@ -39,7 +37,7 @@ fn create_input_bind_group<'view>(
 pub(super) struct EffectInputBindings {
     entries: FrameCache<EffectInputBindingKey, BindGroup>,
     lookup_key: Option<EffectInputBindingKey>,
-    key_buffers: Vec<Vec<Texture>>,
+    key_buffers: Vec<Vec<TextureView>>,
 }
 
 impl Default for EffectInputBindings {
@@ -53,13 +51,12 @@ impl Default for EffectInputBindings {
 }
 
 impl EffectInputBindings {
-    /// Each input pairs a texture with its default sampling view.
     pub(super) fn prepare<'texture>(
         &mut self,
         device: &Device,
         layout: &BindGroupLayout,
         sampler: &Sampler,
-        inputs: impl ExactSizeIterator<Item = (&'texture Texture, &'texture TextureView)> + Clone,
+        inputs: impl ExactSizeIterator<Item = &'texture TextureView>,
     ) -> BindGroup {
         let input_count = inputs.len();
         let lookup_key = self
@@ -67,36 +64,34 @@ impl EffectInputBindings {
             .get_or_insert_with(|| EffectInputBindingKey {
                 layout: layout.clone(),
                 sampler: sampler.clone(),
-                textures: Vec::with_capacity(input_count),
+                views: Vec::with_capacity(input_count),
             });
         lookup_key.layout = layout.clone();
         lookup_key.sampler = sampler.clone();
-        lookup_key.textures.reserve(input_count);
-        lookup_key
-            .textures
-            .extend(inputs.clone().map(|(texture, _)| texture.clone()));
+        lookup_key.views.reserve(input_count);
+        lookup_key.views.extend(inputs.cloned());
         if let Some(binding) = self.entries.get(lookup_key) {
-            lookup_key.textures.clear();
+            lookup_key.views.clear();
             return binding;
         }
 
-        let mut textures = self.key_buffers.pop().unwrap_or_default();
-        textures.extend(lookup_key.textures.iter().cloned());
+        let mut views = self.key_buffers.pop().unwrap_or_default();
+        views.extend(lookup_key.views.iter().cloned());
         let key = EffectInputBindingKey {
             layout: layout.clone(),
             sampler: sampler.clone(),
-            textures,
+            views,
         };
-        let binding = create_input_bind_group(device, &key, inputs.map(|(_, view)| view));
+        let binding = create_input_bind_group(device, &key);
         self.entries.insert(key, binding.clone());
-        lookup_key.textures.clear();
+        lookup_key.views.clear();
         binding
     }
 
     pub(super) fn finish_render(&mut self) {
         for (mut key, _) in self.entries.end_frame() {
-            key.textures.clear();
-            self.key_buffers.push(key.textures);
+            key.views.clear();
+            self.key_buffers.push(key.views);
         }
     }
 }

@@ -39,8 +39,8 @@ impl WgpuTextureManager {
         let entry = textures
             .get(&texture_id)
             .ok_or(TextureManagerError::TextureNotFound(texture_id))?;
-        entry.validate_update(origin, size)?;
-        Ok(entry.storage_format)
+        let (_, storage_format) = entry.source.upload_destination(texture_id, origin, size)?;
+        Ok(storage_format)
     }
 
     pub(super) fn upload_slice(

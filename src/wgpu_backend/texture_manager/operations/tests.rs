@@ -5,7 +5,7 @@ use crate::render_backend::texture_manager::{
     TextureStorageFormat, TextureStreamError, TextureUpdatePublisher,
 };
 use crate::wgpu_backend::pipeline;
-use crate::wgpu_backend::texture_manager::TextureManagerError;
+use crate::wgpu_backend::texture_manager::{TextureManagerError, TextureSource};
 use crate::wgpu_backend::texture_sampling::TextureSamplerKey;
 use crate::wgpu_backend::WgpuBackendError;
 use futures::channel::oneshot;
@@ -22,7 +22,7 @@ use std::thread;
 use std::time::Duration;
 use wgpu::{
     Backend, BackendOptions, Backends, DeviceDescriptor, Instance, InstanceDescriptor,
-    NoopBackendOptions, RequestAdapterOptions, TextureUsages,
+    NoopBackendOptions, RequestAdapterOptions, Texture, TextureUsages, TextureView,
 };
 
 struct CancellationWake(mpsc::Sender<()>);
@@ -51,6 +51,22 @@ fn texture_manager() -> WgpuTextureManager {
         TextureUpdatePublisher::default(),
         Arc::new(AtomicBool::new(false)),
     )
+}
+
+fn internal_texture(manager: &WgpuTextureManager, id: u64) -> Texture {
+    let storage = manager.texture_storage.read().unwrap();
+    let TextureSource::Internal { texture, .. } = &storage[&id].source else {
+        panic!("expected internal texture");
+    };
+    texture.clone()
+}
+
+fn cached_view(manager: &WgpuTextureManager, id: u64) -> Option<TextureView> {
+    let storage = manager.texture_storage.read().unwrap();
+    let TextureSource::Internal { sampling_view, .. } = &storage[&id].source else {
+        panic!("expected internal texture");
+    };
+    sampling_view.get().cloned()
 }
 
 #[test]
@@ -83,10 +99,7 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
             manager
                 .allocate_texture_with_format(42, (4, 4), storage_format, mipmaps)
                 .unwrap();
-            assert!(manager.texture_storage.read().unwrap()[&42]
-                .sampling_view
-                .get()
-                .is_none());
+            assert!(cached_view(&manager, 42).is_none());
             let bindings: Vec<_> = sampler_keys
                 .iter()
                 .map(|&sampler| {
@@ -95,11 +108,7 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
                         .unwrap()
                 })
                 .collect();
-            let sampling_view = manager.texture_storage.read().unwrap()[&42]
-                .sampling_view
-                .get()
-                .unwrap()
-                .clone();
+            let sampling_view = cached_view(&manager, 42).unwrap();
             assert_eq!(manager.size(), (2, 22));
             let unique_bindings: HashSet<_> = bindings.iter().map(Arc::as_ptr).collect();
             assert_eq!(unique_bindings.len(), bindings.len());
@@ -113,12 +122,7 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
                     TexturePixels::rgba8_srgb(&[255; 4], (1, 1), AlphaMode::Opaque),
                 )
                 .unwrap();
-            assert_eq!(
-                manager.texture_storage.read().unwrap()[&42]
-                    .sampling_view
-                    .get(),
-                Some(&sampling_view)
-            );
+            assert_eq!(cached_view(&manager, 42), Some(sampling_view.clone()));
             for (&sampler, binding) in sampler_keys.iter().zip(&bindings) {
                 assert!(Arc::ptr_eq(
                     binding,
@@ -150,10 +154,7 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
             manager
                 .allocate_texture_with_format(42, (1, 1), storage_format, TextureMipmaps::None)
                 .unwrap();
-            assert!(manager.texture_storage.read().unwrap()[&42]
-                .sampling_view
-                .get()
-                .is_none());
+            assert!(cached_view(&manager, 42).is_none());
             assert_eq!(manager.size(), (2, 1));
             for (&sampler, previous) in sampler_keys.iter().zip(&bindings) {
                 let replacement = manager
@@ -161,12 +162,7 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
                     .unwrap();
                 assert!(!Arc::ptr_eq(previous, &replacement));
             }
-            assert_ne!(
-                manager.texture_storage.read().unwrap()[&42]
-                    .sampling_view
-                    .get(),
-                Some(&sampling_view)
-            );
+            assert_ne!(cached_view(&manager, 42), Some(sampling_view));
             manager.remove_texture(42);
             assert_eq!(manager.size(), (1, 1));
             assert!(manager
@@ -180,28 +176,16 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
             ));
         }
     }
-    let texture = manager.texture(43).unwrap();
-    let sampling_view = manager.texture_storage.read().unwrap()[&43]
-        .sampling_view
-        .get()
-        .unwrap()
-        .clone();
+    let texture = internal_texture(&manager, 43);
+    let sampling_view = cached_view(&manager, 43).unwrap();
     manager.clear_caches();
     assert_eq!(manager.size(), (1, 0));
-    assert_eq!(manager.texture(43), Some(texture));
-    assert!(manager.texture_storage.read().unwrap()[&43]
-        .sampling_view
-        .get()
-        .is_none());
+    assert_eq!(internal_texture(&manager, 43), texture);
+    assert!(cached_view(&manager, 43).is_none());
     manager
         .get_or_create_shape_bind_group(&layout, 43, TextureSamplerKey::default())
         .unwrap();
-    assert_ne!(
-        manager.texture_storage.read().unwrap()[&43]
-            .sampling_view
-            .get(),
-        Some(&sampling_view)
-    );
+    assert_ne!(cached_view(&manager, 43), Some(sampling_view));
     manager.clear();
     assert_eq!(manager.size(), (0, 0));
 }
@@ -346,7 +330,7 @@ fn mipmapped_uploads_and_partial_updates_keep_the_allocation_policy() {
             manager
                 .allocate_texture_with_pixels(42, storage_format, mipmaps, pixels)
                 .unwrap();
-            let texture = manager.texture(42).unwrap();
+            let texture = internal_texture(&manager, 42);
             assert_eq!(
                 texture.mip_level_count(),
                 if mipmaps == TextureMipmaps::Generate {
@@ -360,18 +344,18 @@ fn mipmapped_uploads_and_partial_updates_keep_the_allocation_policy() {
 
             let patch = TexturePixels::rgba8_srgb(&[0, 255, 0, 128], (1, 1), AlphaMode::Straight);
             manager.load_data_into_texture(42, (6, 2), patch).unwrap();
-            assert_eq!(manager.texture(42).unwrap(), texture);
+            assert_eq!(internal_texture(&manager, 42), texture);
             changes.drain_into(&mut changed_ids);
             assert_eq!(changed_ids, [42]);
 
             let source = stream::iter(patch.bytes.chunks(1).map(Ok::<_, ()>));
             block_on(manager.stream_data_into_texture(42, (0, 0), patch.layout, source)).unwrap();
-            assert_eq!(manager.texture(42).unwrap(), texture);
+            assert_eq!(internal_texture(&manager, 42), texture);
             changes.drain_into(&mut changed_ids);
             assert_eq!(changed_ids, [42]);
 
             assert!(manager.load_data_into_texture(42, (7, 2), patch).is_err());
-            assert_eq!(manager.texture(42).unwrap(), texture);
+            assert_eq!(internal_texture(&manager, 42), texture);
             changes.drain_into(&mut changed_ids);
             assert!(changed_ids.is_empty());
         }
@@ -384,7 +368,7 @@ fn streamed_mipmapped_replacement_preserves_old_texture_until_complete() {
     manager
         .allocate_texture(42, (4, 4), TextureMipmaps::Generate)
         .unwrap();
-    let original = manager.texture(42).unwrap();
+    let original = internal_texture(&manager, 42);
     let mut changes = manager.updates.subscribe();
     let mut changed_ids = Vec::new();
     let layout = TexturePixelLayout::rgba8_srgb((512, 513), AlphaMode::Opaque);
@@ -400,7 +384,7 @@ fn streamed_mipmapped_replacement_preserves_old_texture_until_complete() {
         )),
         Err(TextureStreamError::Source(()))
     ));
-    assert_eq!(manager.texture(42).unwrap(), original);
+    assert_eq!(internal_texture(&manager, 42), original);
     changes.drain_into(&mut changed_ids);
     assert!(changed_ids.is_empty());
 
@@ -415,19 +399,19 @@ fn streamed_mipmapped_replacement_preserves_old_texture_until_complete() {
         source,
     ))
     .unwrap();
-    assert_ne!(manager.texture(42).unwrap(), original);
-    assert_eq!(manager.texture(42).unwrap().mip_level_count(), 4);
+    assert_ne!(internal_texture(&manager, 42), original);
+    assert_eq!(internal_texture(&manager, 42).mip_level_count(), 4);
     changes.drain_into(&mut changed_ids);
     assert_eq!(changed_ids, [42]);
 
     manager
         .allocate_texture_with_data(42, (1, 9), TextureMipmaps::None, &bytes)
         .unwrap();
-    assert_eq!(manager.texture(42).unwrap().mip_level_count(), 1);
+    assert_eq!(internal_texture(&manager, 42).mip_level_count(), 1);
     manager
         .allocate_texture_with_data(42, (1, 9), TextureMipmaps::Generate, &bytes)
         .unwrap();
-    assert_eq!(manager.texture(42).unwrap().mip_level_count(), 4);
+    assert_eq!(internal_texture(&manager, 42).mip_level_count(), 4);
     manager
         .allocate_texture(42, (1, 1), TextureMipmaps::Generate)
         .unwrap();
@@ -438,5 +422,5 @@ fn streamed_mipmapped_replacement_preserves_old_texture_until_complete() {
             TexturePixels::rgba8_srgb(&bytes[..4], (1, 1), AlphaMode::Opaque),
         )
         .unwrap();
-    assert_eq!(manager.texture(42).unwrap().mip_level_count(), 1);
+    assert_eq!(internal_texture(&manager, 42).mip_level_count(), 1);
 }

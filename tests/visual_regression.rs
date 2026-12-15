@@ -2,6 +2,10 @@
 //! Run with `cargo test --test visual_regression`.
 
 use futures::executor::block_on;
+use grafo::wgpu::{
+    Extent3d, TexelCopyBufferLayout, TexelCopyTextureInfo, TextureDescriptor, TextureDimension,
+    TextureFormat, TextureUsages, TextureView, TextureViewDescriptor, TextureViewDimension,
+};
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
     ColorInterpolation, ContentEffectConfig, DrawCommandError, EffectError, EffectInput,
@@ -36,15 +40,19 @@ fn create_headless_scene_with_size_and_scale(
     physical_size: (u32, u32),
     scale_factor: f64,
 ) -> Option<Scene> {
-    let context = match block_on(SceneContext::try_new()) {
-        Ok(context) => context,
+    let context = create_headless_context()?;
+    Some(Scene::try_new(context, physical_size, scale_factor, 1).expect("create headless scene"))
+}
+
+fn create_headless_context() -> Option<SceneContext> {
+    match block_on(SceneContext::try_new()) {
+        Ok(context) => Some(context),
         Err(SceneCreationError::AdapterNotAvailable(_)) => {
             println!("Skipping test: no suitable GPU adapter available.");
-            return None;
+            None
         }
         Err(error) => panic!("Failed to create scene context: {error}"),
-    };
-    Some(Scene::try_new(context, physical_size, scale_factor, 1).expect("create headless scene"))
+    }
 }
 
 fn assert_pixels_match(pixel_buffer: &[u8], expectations: &[PixelExpectation]) {
@@ -1272,6 +1280,148 @@ fn assert_fitted_texture_pixels(pixels: &[u8], fit_mode: ShapeTextureFitMode, si
             "{fit_mode:?}, texture {size:?}, offset ({x}, {y})"
         );
     }
+}
+
+fn mip_layer_views(context: &SceneContext, colors: [[u8; 4]; 2]) -> [TextureView; 2] {
+    let array = context.device().create_texture(&TextureDescriptor {
+        size: Extent3d {
+            depth_or_array_layers: 2,
+            width: 8,
+            height: 8,
+        },
+        mip_level_count: 2,
+        usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        label: None,
+        dimension: TextureDimension::D2,
+        sample_count: 1,
+        format: TextureFormat::Rgba8UnormSrgb,
+        view_formats: &[],
+    });
+    let layers = colors.map(|color| color.repeat(16));
+    context.queue().write_texture(
+        TexelCopyTextureInfo {
+            mip_level: 1,
+            ..array.as_image_copy()
+        },
+        &layers.concat(),
+        TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(16),
+            rows_per_image: Some(4),
+        },
+        Extent3d {
+            width: 4,
+            height: 4,
+            depth_or_array_layers: 2,
+        },
+    );
+    [0, 1].map(|layer| {
+        array.create_view(&TextureViewDescriptor {
+            dimension: Some(TextureViewDimension::D2),
+            base_mip_level: 1,
+            base_array_layer: layer,
+            array_layer_count: Some(1),
+            ..Default::default()
+        })
+    })
+}
+
+#[test]
+fn registered_textures_and_layer_views_update_retained_shapes_and_effects() {
+    let Some(context) = create_headless_context() else {
+        return;
+    };
+    let mut producer = Scene::try_new(context.clone(), (8, 8), 1.0, 1).unwrap();
+    let mut scene = Scene::try_new(context.clone(), (24, 8), 1.0, 1).unwrap();
+    let manager = scene.texture_manager().clone();
+    let descriptor = TextureDescriptor {
+        label: None,
+        size: Extent3d {
+            width: 8,
+            height: 8,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format: TextureFormat::Rgba8UnormSrgb,
+        usage: TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    };
+    let texture = context.device().create_texture(&descriptor);
+    let output = texture.create_view(&TextureViewDescriptor::default());
+    let mut draw_source = |color| {
+        producer.clear();
+        producer
+            .add_shape(
+                Shape::rect([(0.0, 0.0), (8.0, 8.0)]),
+                None,
+                None,
+                ShapeDrawOptions::new().color(color),
+            )
+            .unwrap();
+        producer.render(&output).unwrap();
+    };
+    draw_source(Color::rgb(255, 0, 0));
+    manager.register_texture(1, &texture).unwrap();
+
+    let green = [0, 255, 0, 255];
+    let blue = [0, 0, 255, 255];
+    let views = mip_layer_views(&context, [green, blue]);
+    manager.register_texture_view(2, &views[0], (4, 4)).unwrap();
+    manager.register_texture_view(3, &views[1], (4, 4)).unwrap();
+    scene
+        .add_shape(
+            Shape::rect([(0.0, 0.0), (8.0, 8.0)]),
+            None,
+            None,
+            ShapeDrawOptions::new()
+                .clips_children(false)
+                .background_texture_id(1)
+                .foreground_texture(
+                    ShapeTextureOptions::new(2).fit_mode(ShapeTextureFitMode::OriginalSize),
+                ),
+        )
+        .unwrap();
+    scene
+        .load_effect(
+            1,
+            &[EffectPass {
+                source: PASSTHROUGH_WGSL,
+                inputs: &[EffectInput {
+                    name: "image",
+                    source: EffectInputSource::Texture(0),
+                }],
+            }],
+        )
+        .unwrap();
+    for (left, id) in [(8.0, 2), (16.0, 3)] {
+        let shape = scene
+            .add_shape(
+                Shape::rect([(left, 0.0), (left + 8.0, 8.0)]),
+                None,
+                None,
+                ShapeDrawOptions::new().color(Color::WHITE),
+            )
+            .unwrap();
+        scene
+            .set_subtree_effect(shape, 1, &[], &[id], ContentEffectConfig::new())
+            .unwrap();
+    }
+    let mut pixels = Vec::new();
+    let mut sample = || {
+        render_bgra(&mut scene, &mut pixels).unwrap();
+        [2, 6, 12, 20].map(|x| read_pixel_rgba(&pixels, 24, x, 2))
+    };
+    assert_eq!(sample(), [green, [255, 0, 0, 255], green, blue]);
+    draw_source(Color::WHITE);
+    manager.mark_texture_changed(1).unwrap();
+    assert_eq!(sample(), [green, [255; 4], green, blue]);
+    manager.register_texture_view(2, &views[1], (4, 4)).unwrap();
+    assert_eq!(sample(), [blue, [255; 4], blue, blue]);
+    context.clear_caches();
+    manager.remove_texture(3);
+    assert_eq!(sample(), [blue, [255; 4], blue, [0; 4]]);
 }
 
 #[test]

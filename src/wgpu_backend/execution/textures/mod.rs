@@ -10,7 +10,7 @@ use ahash::{HashMap, HashMapExt};
 pub(crate) use shape_mask_effects::{
     CachedShapeMask, ShapeMaskCache, ShapeMaskCacheKey, ShapeMaskEffectCacheKey,
 };
-use wgpu::{BindGroup, Texture};
+use wgpu::BindGroup;
 
 mod bindings;
 mod shape_mask_effects;
@@ -119,8 +119,8 @@ impl IntermediateTextureResources {
         }
     }
 
-    pub(crate) fn texture(&self, texture_id: IntermediateTextureId) -> &Texture {
-        let texture = match self.resolve_id(texture_id) {
+    pub(crate) fn texture(&self, texture_id: IntermediateTextureId) -> &PooledTexture {
+        match self.resolve_id(texture_id) {
             IntermediateTextureId::Registered(id) => {
                 &self.sampled_textures[&IntermediateTextureId::Registered(id)].texture
             }
@@ -128,11 +128,7 @@ impl IntermediateTextureResources {
                 PlannedTexture::Work(index) => &self.work_textures[index],
                 _ => unreachable!("texture must be produced before sampling"),
             },
-        };
-        texture
-            .resolve_texture
-            .as_ref()
-            .unwrap_or(&texture.color_texture)
+        }
     }
 
     pub(in crate::wgpu_backend::execution) fn insert_planned(

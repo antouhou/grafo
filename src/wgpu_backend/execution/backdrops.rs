@@ -261,7 +261,9 @@ impl ExecutionResources<'_> {
                     .expect("surface has a capture texture")
                     .clone(),
             },
-            CaptureSource::Layered { base, .. } => self.textures.texture(base).clone(),
+            CaptureSource::Layered { base, .. } => {
+                self.textures.texture(base).sampling_texture().clone()
+            }
         };
         let source = match capture.source {
             CaptureSource::Target => BackdropSource::Flattened {

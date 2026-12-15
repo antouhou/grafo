@@ -50,6 +50,16 @@ impl SceneContext<Arc<WgpuContext>> {
         Ok(Self::from_backend(backend, texture_updates))
     }
 
+    /// Returns the device shared by this context's scenes and textures.
+    pub fn device(&self) -> &Device {
+        &self.backend.device
+    }
+
+    /// Returns the queue used for rendering and texture uploads.
+    pub fn queue(&self) -> &Queue {
+        &self.backend.queue
+    }
+
     /// Returns a function that marks the context as lost and wakes pending texture uploads.
     pub fn device_loss_notifier(&self) -> impl Fn() + Send + Sync + 'static {
         self.backend.device_loss_notifier()

@@ -6,7 +6,6 @@ use crate::render_backend::texture_manager::{
 };
 use crate::render_backend::PixelBufferError;
 use futures_core::Stream;
-pub(crate) use inputs::SampledTexture;
 use operations::TextureUploadOperations;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,6 +37,14 @@ pub enum TextureManagerError {
         size: (u32, u32),
         max_dimension: u32,
     },
+    #[error("Texture {0} is external and cannot receive pixel uploads")]
+    ExternalTexture(u64),
+    #[error("Expected a single-sampled 2D texture input with TEXTURE_BINDING usage")]
+    InvalidTextureInput,
+    #[error("Unsupported input texture format: {0:?}")]
+    UnsupportedTextureFormat(TextureFormat),
+    #[error("View size {0:?} does not match any mip level of the texture")]
+    InvalidViewSize((u32, u32)),
     #[error("Texture {0} not found")]
     TextureNotFound(u64),
     #[error(transparent)]
@@ -50,26 +57,62 @@ pub enum TextureManagerError {
     },
 }
 
-struct ManagedTexture {
-    texture: Texture,
-    sampling_view: OnceLock<TextureView>,
-    storage_format: TextureStorageFormat,
-    // Physical replacements share this lock; removal ends the registration.
-    commit_lock: Arc<Mutex<()>>,
+enum TextureSource {
+    Internal {
+        texture: Texture,
+        storage_format: TextureStorageFormat,
+        sampling_view: OnceLock<TextureView>,
+    },
+    External {
+        view: TextureView,
+        size: (u32, u32),
+    },
 }
 
-impl ManagedTexture {
-    fn sampling_view(&self) -> &TextureView {
-        self.sampling_view
-            .get_or_init(|| self.texture.create_view(&TextureViewDescriptor::default()))
+impl TextureSource {
+    fn internal(texture: Texture, storage_format: TextureStorageFormat) -> Self {
+        Self::Internal {
+            texture,
+            storage_format,
+            sampling_view: OnceLock::new(),
+        }
     }
 
-    fn validate_update(
+    fn dimensions(&self) -> (u32, u32) {
+        match self {
+            Self::Internal { texture, .. } => (texture.width(), texture.height()),
+            Self::External { size, .. } => *size,
+        }
+    }
+
+    fn sampling_view(&self) -> &TextureView {
+        match self {
+            Self::Internal {
+                texture,
+                sampling_view,
+                ..
+            } => {
+                sampling_view.get_or_init(|| texture.create_view(&TextureViewDescriptor::default()))
+            }
+            Self::External { view, .. } => view,
+        }
+    }
+
+    fn upload_destination(
         &self,
+        texture_id: u64,
         origin: (u32, u32),
         size: (u32, u32),
-    ) -> Result<(), TextureManagerError> {
-        let texture_size = (self.texture.width(), self.texture.height());
+    ) -> Result<(&Texture, TextureStorageFormat), TextureManagerError> {
+        let Self::Internal {
+            texture,
+            storage_format,
+            ..
+        } = self
+        else {
+            return Err(TextureManagerError::ExternalTexture(texture_id));
+        };
+        let texture_size = self.dimensions();
         if u64::from(origin.0) + u64::from(size.0) > u64::from(texture_size.0)
             || u64::from(origin.1) + u64::from(size.1) > u64::from(texture_size.1)
         {
@@ -79,18 +122,24 @@ impl ManagedTexture {
                 texture_size,
             });
         }
-        Ok(())
+        Ok((texture, *storage_format))
     }
+}
+
+struct ManagedTexture {
+    source: TextureSource,
+    // Physical replacements share this lock; removal ends the registration.
+    commit_lock: Arc<Mutex<()>>,
 }
 
 struct TextureResources {
     samplers: TextureSamplers,
-    transparent_texture: OnceLock<(SampledTexture, Sampler)>,
+    transparent_texture: OnceLock<(TextureView, Sampler)>,
     rgba8_srgb_mipmap_pipeline: OnceLock<RenderPipeline>,
     rgba16_float_mipmap_pipeline: OnceLock<RenderPipeline>,
 }
 
-/// Allocates and updates GPU textures.
+/// Allocates, registers and updates GPU textures.
 ///
 /// Cloned managers share textures. All dimensions are `(width, height)` in pixels.
 /// Native managers can be shared between threads. Browser managers must stay on their creating thread.
@@ -193,7 +242,9 @@ impl WgpuTextureManager {
         bind_group_cache.clear();
         bind_group_cache.shrink_to_fit();
         for texture in texture_storage.values_mut() {
-            texture.sampling_view.take();
+            if let TextureSource::Internal { sampling_view, .. } = &mut texture.source {
+                sampling_view.take();
+            }
         }
         texture_storage.shrink_to_fit();
         self.updates.clear_caches();
@@ -292,7 +343,7 @@ impl WgpuTextureManager {
             operation.check()?;
             self.submit_mipmaps(&texture);
         }
-        operation.commit_allocation(self, texture, storage_format)
+        operation.commit_registration(self, TextureSource::internal(texture, storage_format))
     }
 
     /// Returns a cached bind group for the texture, creating it with the shape layout if needed.
@@ -318,7 +369,7 @@ impl WgpuTextureManager {
         let entry = storage
             .get(&texture_id)
             .ok_or(TextureManagerError::TextureNotFound(texture_id))?;
-        let view = entry.sampling_view();
+        let view = entry.source.sampling_view();
         let bind_group = Arc::new(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             layout,
             entries: &[
@@ -344,12 +395,12 @@ impl WgpuTextureManager {
         Ok(bind_group)
     }
 
-    pub(crate) fn texture(&self, texture_id: u64) -> Option<Texture> {
+    pub(crate) fn texture_view(&self, texture_id: u64) -> Option<TextureView> {
         self.texture_storage
             .read()
             .expect("texture storage lock poisoned")
             .get(&texture_id)
-            .map(|entry| entry.texture.clone())
+            .map(|entry| entry.source.sampling_view().clone())
     }
 
     fn texture_commit_lock(&self, texture_id: u64) -> Arc<Mutex<()>> {
@@ -366,7 +417,7 @@ impl WgpuTextureManager {
             .read()
             .unwrap()
             .get(&texture_id)
-            .map(|entry| (entry.texture.width(), entry.texture.height()))
+            .map(|entry| entry.source.dimensions())
     }
 }
 
@@ -449,7 +500,7 @@ impl TextureManager for WgpuTextureManager {
         operation.check()?;
         self.submit_mipmaps(&texture);
         operation
-            .commit_allocation(self, texture, storage_format)
+            .commit_registration(self, TextureSource::internal(texture, storage_format))
             .map_err(TextureStreamError::Backend)
     }
 
