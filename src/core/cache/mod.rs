@@ -23,14 +23,14 @@ pub struct Tessellation {
 
 /// Tessellations of a shape's fill or stroke at different levels of detail.
 #[derive(Debug)]
-pub struct CachedTessellation {
+pub struct CachedTessellationData {
     /// Original shape shared by its fill and stroke tessellations.
     pub(crate) source: Arc<Shape>,
     pub(crate) base_lod_tessellation: Arc<Tessellation>,
     higher_lod_tessellations: Mutex<Vec<Option<Arc<Tessellation>>>>,
 }
 
-impl CachedTessellation {
+impl CachedTessellationData {
     pub(crate) fn new(source: Arc<Shape>, base_lod_tessellation: Arc<Tessellation>) -> Arc<Self> {
         Arc::new(Self {
             source,

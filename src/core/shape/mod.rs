@@ -2,7 +2,7 @@
 //!
 //! See [`Shape::rect`], [`Shape::rounded_rect`], [`Shape::path`], and [`ShapeBuilder`].
 
-use crate::core::cache::{CachedTessellation, Tessellation};
+use crate::core::cache::{CachedTessellationData, Tessellation};
 use crate::core::gradient::types::Fill;
 use crate::core::shape::boundary::RoundedRectBoundary;
 use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
@@ -47,9 +47,9 @@ pub enum DrawMode {
 #[derive(Debug, Clone)]
 pub struct CachedShapeHandle {
     /// Fill geometry.
-    pub fill_tessellation: Arc<CachedTessellation>,
+    pub fill_tessellation: Arc<CachedTessellationData>,
     /// Geometry for a nonzero stroke. A coarse level can have no triangles.
-    pub stroke_tessellation: Option<Arc<CachedTessellation>>,
+    pub stroke_tessellation: Option<Arc<CachedTessellationData>>,
     /// Content key for the fill and stroke geometry.
     pub geometry_id: Option<u64>,
 }
@@ -73,8 +73,8 @@ impl CachedShapeHandle {
             shape.tessellate_stroke(FillOptions::DEFAULT_TOLERANCE, shape_resources)?;
         let source = Arc::new(shape.clone());
         let cached_shape = Self {
-            fill_tessellation: CachedTessellation::new(Arc::clone(&source), base_fill),
-            stroke_tessellation: base_stroke.map(|stroke| CachedTessellation::new(source, stroke)),
+            fill_tessellation: CachedTessellationData::new(Arc::clone(&source), base_fill),
+            stroke_tessellation: base_stroke.map(|stroke| CachedTessellationData::new(source, stroke)),
             geometry_id,
         };
         shape_resources
@@ -115,7 +115,7 @@ impl CachedShapeHandle {
             shape_resources,
         )?;
         let cached_shape = Self {
-            fill_tessellation: CachedTessellation::new(
+            fill_tessellation: CachedTessellationData::new(
                 Arc::new(Shape::path(path.build())),
                 base_fill,
             ),
@@ -128,7 +128,7 @@ impl CachedShapeHandle {
         Ok(cached_shape)
     }
 
-    fn tessellations(&self, draw_mode: DrawMode) -> Option<&CachedTessellation> {
+    fn tessellations(&self, draw_mode: DrawMode) -> Option<&CachedTessellationData> {
         match draw_mode {
             DrawMode::Fill => Some(&self.fill_tessellation),
             DrawMode::Stroke => self.stroke_tessellation.as_deref(),

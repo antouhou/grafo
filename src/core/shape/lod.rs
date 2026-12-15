@@ -1,5 +1,5 @@
 use super::{DrawMode, Shape, ShapeDrawOptions, ShapeGeometry};
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::CachedTessellationData;
 use crate::core::{geometry, MathRect};
 use lyon::algorithms::aabb;
 
@@ -34,7 +34,7 @@ impl Shape {
     }
 }
 
-impl CachedTessellation {
+impl CachedTessellationData {
     pub(super) fn lod_for_draw(&self, options: &ShapeDrawOptions, scale_factor: f64) -> usize {
         if self.base_lod_tessellation.is_rect {
             return 0;

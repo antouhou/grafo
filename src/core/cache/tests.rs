@@ -1,4 +1,4 @@
-use super::{Cache, CachedTessellation, FrameCache, Tessellation};
+use super::{Cache, CachedTessellationData, FrameCache, Tessellation};
 use crate::core::shape::{CachedShapeHandle, Shape};
 use lyon::tessellation::VertexBuffers;
 use std::sync::{Arc, Mutex};
@@ -22,7 +22,7 @@ impl Drop for DropCounter {
 
 fn cached_shape() -> CachedShapeHandle {
     CachedShapeHandle {
-        fill_tessellation: CachedTessellation::new(
+        fill_tessellation: CachedTessellationData::new(
             Arc::new(Shape::rect([(0.0, 0.0), (1.0, 1.0)])),
             Arc::new(Tessellation {
                 is_rect: false,

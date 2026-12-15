@@ -1,7 +1,7 @@
 //! CPU geometry, colors, fills, effects, and transforms.
 
 pub use blend::BlendMode;
-pub use cache::{CachedTessellation, Tessellation};
+pub use cache::{CachedTessellationData, Tessellation};
 pub use color::Color;
 pub use effect::{
     BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectInput, EffectInputSource,
