@@ -55,11 +55,12 @@ fn cached_fill_and_stroke_draws_share_meshes_and_keep_effects_independent() {
     ));
     assert!(Arc::ptr_eq(
         stroke_instance.tessellation().unwrap(),
-        fill_instance
+        &fill_instance
             .cached_shape
             .stroke_tessellation
             .as_ref()
-            .unwrap(),
+            .unwrap()
+            .base_lod_tessellation,
     ));
     scene
         .set_shape_mask_effect(

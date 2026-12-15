@@ -1,5 +1,5 @@
 use super::{coverage_at, triangle_pixel_area, CoverageTestMesh};
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::Tessellation;
 use crate::core::{geometry, MathRect, Shape, TransformInstance, Viewport};
 use crate::scene_state::{SceneState, SceneStateContext};
 use crate::wgpu_backend::execution::shapes::coverage::geometry::{CoverageBuilder, SOLID_COVERAGE};
@@ -96,9 +96,13 @@ fn rectangle_tiles_match_pixel_overlap_and_general_coverage() {
         );
         let scale = [0.5, 1.0, 1.25, 2.0][index % 4];
         let cached = scene.tessellate(&Shape::rect(bounds), None).unwrap();
-        let generic = CachedTessellation {
+        let generic = Tessellation {
             is_rect: false,
-            boundary_edges: cached.fill_tessellation.boundary_edges.clone(),
+            boundary_edges: cached
+                .fill_tessellation
+                .base_lod_tessellation
+                .boundary_edges
+                .clone(),
             rounded_rect_boundary: None,
             vertex_buffers: Arc::clone(cached.fill_vertex_buffers()),
             local_bounds: bounds,
@@ -109,7 +113,7 @@ fn rectangle_tiles_match_pixel_overlap_and_general_coverage() {
             geometry.clear();
         }
         let draw = builder.build(
-            &cached.fill_tessellation,
+            &cached.fill_tessellation.base_lod_tessellation,
             Some(transform),
             scale,
             size,
@@ -178,7 +182,12 @@ fn transformed_rectangles_match_independently_clipped_triangles() {
         for scale in [1.0, 1.5, 2.0] {
             let projection =
                 Projection::new(Some(transform), scale, cached.fill_local_bounds()).unwrap();
-            mesh.build(&cached.fill_tessellation, Some(transform), scale, size);
+            mesh.build(
+                &cached.fill_tessellation.base_lod_tessellation,
+                Some(transform),
+                scale,
+                size,
+            );
             for y in 0..size.1 {
                 for x in 0..size.0 {
                     let expected: f32 = cached
@@ -224,7 +233,12 @@ fn rectangle_interior_and_repeated_edge_samples_stay_compact() {
                     None,
                 )
                 .unwrap();
-            mesh.build(&cached.fill_tessellation, None, 1.0, (4096, 4096));
+            mesh.build(
+                &cached.fill_tessellation.base_lod_tessellation,
+                None,
+                1.0,
+                (4096, 4096),
+            );
             assert_eq!(mesh.range.solid_tile_count, 1);
             if phase == 0.0 {
                 assert_eq!(mesh.tiles.len(), 1);
@@ -279,7 +293,7 @@ fn rectangle_placement_preserves_coverage_after_large_translations() {
             let placement = CoveragePlacement::new(Some(transform), bounds, viewport);
             geometry.clear();
             let draw = builder.build(
-                &cached.fill_tessellation,
+                &cached.fill_tessellation.base_lod_tessellation,
                 placement.transform,
                 scale_factor,
                 viewport.physical_size,
@@ -295,7 +309,7 @@ fn rectangle_placement_preserves_coverage_after_large_translations() {
             );
             let placed = rasterize(&geometry, &draw, viewport.physical_size);
             original.build(
-                &cached.fill_tessellation,
+                &cached.fill_tessellation.base_lod_tessellation,
                 Some(transform),
                 scale_factor,
                 viewport.physical_size,

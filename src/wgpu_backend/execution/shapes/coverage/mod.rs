@@ -1,5 +1,5 @@
 use super::buffers::upsert_gpu_buffer;
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::Tessellation;
 use crate::core::vertex::InstanceTransform;
 use crate::core::{geometry as core_geometry, MathRect};
 use crate::wgpu_backend::execution::render_pass::RenderPass;
@@ -318,7 +318,7 @@ pub(in crate::wgpu_backend) struct PathCoverage {
     pub allocation: Arc<CoverageAllocation>,
     pub translation: [f32; 2],
     key: CoverageKey,
-    pub tessellation: Arc<CachedTessellation>,
+    pub tessellation: Arc<Tessellation>,
     pub transform: Option<InstanceTransform>,
     clipping: OnceLock<CachedClipCoverage>,
 }

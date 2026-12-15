@@ -2,8 +2,8 @@ use super::cache::CoverageKey;
 use super::geometry::{CoverageBuilder, SOLID_COVERAGE};
 use super::placement::CoveragePlacement;
 use super::tiles::{CoverageDrawRange, CoverageGeometry, TILE_SIZE};
-use crate::core::cache::CachedTessellation;
 use crate::core::cache::FrameCache;
+use crate::core::cache::Tessellation;
 use crate::core::vertex::InstanceTransform;
 use crate::core::{BorderRadii, FillRule, Shape, TransformInstance, Viewport};
 use crate::scene_state::{SceneState, SceneStateContext};
@@ -32,7 +32,7 @@ impl Deref for CoverageTestMesh {
 impl CoverageTestMesh {
     fn build(
         &mut self,
-        tessellation: &CachedTessellation,
+        tessellation: &Tessellation,
         transform: Option<InstanceTransform>,
         scale: f64,
         size: (u32, u32),
@@ -149,7 +149,12 @@ fn path_tiles_match_independently_clipped_triangles() {
     for shape in shapes {
         let cached = scene.tessellate(&shape, None).unwrap();
         let geometry = cached.fill_vertex_buffers();
-        mesh.build(&cached.fill_tessellation, None, 1.0, (64, 64));
+        mesh.build(
+            &cached.fill_tessellation.base_lod_tessellation,
+            None,
+            1.0,
+            (64, 64),
+        );
         for y in 0..64 {
             for x in 0..64 {
                 let expected: f32 = geometry
@@ -196,14 +201,14 @@ fn transformed_tiles_preserve_thin_features_and_rebuild_for_viewport_changes() {
         .unwrap();
     let mut mesh = CoverageTestMesh::default();
     mesh.build(
-        &cached.fill_tessellation,
+        &cached.fill_tessellation.base_lod_tessellation,
         Some(TransformInstance::translation(8.375, 4.0)),
         1.0,
         (32, 32),
     );
     assert!((coverage_at(&mesh, 8, 16) - 0.25).abs() < 1e-6);
     mesh.build(
-        &cached.fill_tessellation,
+        &cached.fill_tessellation.base_lod_tessellation,
         Some(TransformInstance::translation(8.375, 4.0)),
         2.0,
         (64, 64),
@@ -211,7 +216,7 @@ fn transformed_tiles_preserve_thin_features_and_rebuild_for_viewport_changes() {
     assert!((coverage_at(&mesh, 16, 32) - 0.25).abs() < 1e-6);
     assert!((coverage_at(&mesh, 17, 32) - 0.25).abs() < 1e-6);
     mesh.build(
-        &cached.fill_tessellation,
+        &cached.fill_tessellation.base_lod_tessellation,
         Some(TransformInstance::translation(-100.0, 4.0)),
         1.0,
         (32, 32),
@@ -255,7 +260,12 @@ fn projected_path_tiles_match_the_projected_triangle_areas() {
     ];
     let mut mesh = CoverageTestMesh::default();
     for transform in transforms {
-        mesh.build(&cached.fill_tessellation, Some(transform), 1.5, (64, 64));
+        mesh.build(
+            &cached.fill_tessellation.base_lod_tessellation,
+            Some(transform),
+            1.5,
+            (64, 64),
+        );
         let project = |position: [f32; 2]| {
             let [x, y] = position;
             let inverse_w = 1.5
@@ -307,9 +317,12 @@ fn coverage_reuse_distinguishes_placement_and_replaced_geometry() {
             None,
         )
         .unwrap();
-    let shared = Arc::clone(&first.fill_tessellation);
+    let shared = Arc::clone(&first.fill_tessellation.base_lod_tessellation);
     let mut cache = FrameCache::new();
-    cache.insert(CoverageKey::new(&first.fill_tessellation, None), "prepared");
+    cache.insert(
+        CoverageKey::new(&first.fill_tessellation.base_lod_tessellation, None),
+        "prepared",
+    );
     drop(cache.end_frame());
     assert_eq!(
         cache.get(&CoverageKey::new(
@@ -325,7 +338,10 @@ fn coverage_reuse_distinguishes_placement_and_replaced_geometry() {
         ))
         .is_none());
     assert!(cache
-        .get(&CoverageKey::new(&replacement.fill_tessellation, None))
+        .get(&CoverageKey::new(
+            &replacement.fill_tessellation.base_lod_tessellation,
+            None
+        ))
         .is_none());
     cache.clear();
     assert!(cache.get(&CoverageKey::new(&shared, None)).is_none());
@@ -356,7 +372,12 @@ fn sparse_spans_preserve_holes_partial_rows_and_separate_draw_ranges() {
     let cached = scene.tessellate(&shape, None).unwrap();
     let geometry = cached.fill_vertex_buffers();
     let mut mesh = CoverageTestMesh::default();
-    mesh.build(&cached.fill_tessellation, None, 1.0, (128, 64));
+    mesh.build(
+        &cached.fill_tessellation.base_lod_tessellation,
+        None,
+        1.0,
+        (128, 64),
+    );
     for y in 0..64 {
         for x in 0..128 {
             let expected: f32 = geometry
@@ -417,13 +438,13 @@ fn translated_coverage_preserves_pixel_phase_and_viewport_clipping() {
             let placement =
                 CoveragePlacement::new(Some(transform), cached.fill_local_bounds(), viewport);
             original.build(
-                &cached.fill_tessellation,
+                &cached.fill_tessellation.base_lod_tessellation,
                 Some(transform),
                 scale_factor,
                 viewport.physical_size,
             );
             translated.build(
-                &cached.fill_tessellation,
+                &cached.fill_tessellation.base_lod_tessellation,
                 placement.transform,
                 scale_factor,
                 viewport.physical_size,
@@ -455,8 +476,14 @@ fn translated_coverage_preserves_pixel_phase_and_viewport_clipping() {
         viewport,
     );
     assert_eq!(
-        CoverageKey::new(&cached.fill_tessellation, first.transform),
-        CoverageKey::new(&cached.fill_tessellation, second.transform)
+        CoverageKey::new(
+            &cached.fill_tessellation.base_lod_tessellation,
+            first.transform
+        ),
+        CoverageKey::new(
+            &cached.fill_tessellation.base_lod_tessellation,
+            second.transform
+        )
     );
 }
 
@@ -482,7 +509,7 @@ fn non_finite_projected_triangles_do_not_produce_coverage() {
         .unwrap();
     let mut mesh = CoverageTestMesh::default();
     mesh.build(
-        &cached.fill_tessellation,
+        &cached.fill_tessellation.base_lod_tessellation,
         Some(TransformInstance::affine_2d(3e38, 0.0, 0.0, 1.0, 8.0, 8.0)),
         1.0,
         (64, 64),

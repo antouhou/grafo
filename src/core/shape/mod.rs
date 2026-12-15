@@ -2,24 +2,25 @@
 //!
 //! See [`Shape::rect`], [`Shape::rounded_rect`], [`Shape::path`], and [`ShapeBuilder`].
 
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::{CachedTessellationData, Tessellation};
 use crate::core::gradient::types::Fill;
 use crate::core::shape::boundary::RoundedRectBoundary;
 use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
-use crate::core::{BlendMode, Color, TextureSampling, TextureSamplingError};
+use crate::core::{BlendMode, Color, MathRect, TextureSampling, TextureSamplingError};
 use lyon::geom::euclid::default::Transform3D;
 use lyon::path::{Builder, Path, PathEvent, Winding};
 pub use lyon::path::{FillRule, LineCap};
 use lyon::tessellation::{
-    BuffersBuilder, FillOptions, FillVertex, FillVertexConstructor, TessellationError,
-    VertexBuffers,
+    BuffersBuilder, FillOptions, FillVertex, FillVertexConstructor, GeometryBuilderError,
+    TessellationError, VertexBuffers,
 };
 pub(crate) use resources::ShapeResources;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 pub use stroke::{LineJoin, StrokeGeometryError};
 use thiserror::Error;
 
 pub(crate) mod boundary;
+mod lod;
 mod resources;
 mod stroke;
 
@@ -46,9 +47,9 @@ pub enum DrawMode {
 #[derive(Debug, Clone)]
 pub struct CachedShapeHandle {
     /// Fill geometry.
-    pub fill_tessellation: Arc<CachedTessellation>,
-    /// Geometry for a nonempty stroke.
-    pub stroke_tessellation: Option<Arc<CachedTessellation>>,
+    pub fill_tessellation: Arc<CachedTessellationData>,
+    /// Geometry for a nonzero stroke. A coarse level can have no triangles.
+    pub stroke_tessellation: Option<Arc<CachedTessellationData>>,
     /// Content key for the fill and stroke geometry.
     pub geometry_id: Option<u64>,
 }
@@ -67,9 +68,14 @@ impl CachedShapeHandle {
             return Ok(cached_shape);
         }
 
+        let base_fill = shape.tessellate_fill(FillOptions::DEFAULT_TOLERANCE, shape_resources)?;
+        let base_stroke =
+            shape.tessellate_stroke(FillOptions::DEFAULT_TOLERANCE, shape_resources)?;
+        let source = Arc::new(shape.clone());
         let cached_shape = Self {
-            fill_tessellation: shape.tessellate_fill(shape_resources)?,
-            stroke_tessellation: shape.tessellate_stroke(shape_resources)?,
+            fill_tessellation: CachedTessellationData::new(Arc::clone(&source), base_fill),
+            stroke_tessellation: base_stroke
+                .map(|stroke| CachedTessellationData::new(source, stroke)),
             geometry_id,
         };
         shape_resources
@@ -79,7 +85,7 @@ impl CachedShapeHandle {
     }
 
     pub(crate) fn from_fill_events(
-        events: impl IntoIterator<Item = PathEvent>,
+        events: &[PathEvent],
         shape_resources: &mut ShapeResources,
         geometry_id: u64,
     ) -> Result<Self, TessellationError> {
@@ -87,13 +93,33 @@ impl CachedShapeHandle {
             return Ok(cached_shape);
         }
 
+        let mut path = Path::builder();
+        for &event in events {
+            // Lyon's path builder asserts that all input points are finite.
+            let has_finite_coordinates = match event {
+                PathEvent::Quadratic { ctrl, to, .. } => ctrl.is_finite() && to.is_finite(),
+                PathEvent::Cubic {
+                    ctrl1, ctrl2, to, ..
+                } => ctrl1.is_finite() && ctrl2.is_finite() && to.is_finite(),
+                _ => event.to().is_finite(),
+            };
+            if !has_finite_coordinates {
+                return Err(GeometryBuilderError::InvalidVertex.into());
+            }
+            path.path_event(event);
+        }
+        let base_fill = PathShape::tessellate_fill_events(
+            events.iter().copied(),
+            FillRule::NonZero,
+            false,
+            FillOptions::DEFAULT_TOLERANCE,
+            shape_resources,
+        )?;
         let cached_shape = Self {
-            fill_tessellation: PathShape::tessellate_fill_events(
-                events,
-                FillRule::NonZero,
-                false,
-                shape_resources,
-            )?,
+            fill_tessellation: CachedTessellationData::new(
+                Arc::new(Shape::path(path.build())),
+                base_fill,
+            ),
             stroke_tessellation: None,
             geometry_id: Some(geometry_id),
         };
@@ -103,28 +129,56 @@ impl CachedShapeHandle {
         Ok(cached_shape)
     }
 
+    fn tessellations(&self, draw_mode: DrawMode) -> Option<&CachedTessellationData> {
+        match draw_mode {
+            DrawMode::Fill => Some(&self.fill_tessellation),
+            DrawMode::Stroke => self.stroke_tessellation.as_deref(),
+        }
+    }
+
+    pub(crate) fn clear_higher_lods(&self) {
+        self.fill_tessellation.clear_higher_lods();
+        if let Some(stroke) = &self.stroke_tessellation {
+            stroke.clear_higher_lods();
+        }
+    }
+
+    // A small contour can flatten to zero triangles in the base mesh.
+    pub(crate) fn has_outline(&self) -> bool {
+        match &self.fill_tessellation.source.geometry {
+            ShapeGeometry::Rect(_) => true,
+            ShapeGeometry::Path(path) => !path.path.as_slice().is_empty(),
+        }
+    }
+
+    /// Returns the base fill mesh. Use [`ShapeInstance::vertex_buffers`] for a queued draw.
     #[inline]
     pub fn fill_vertex_buffers(&self) -> &Arc<VertexBuffers<CustomVertex, u32>> {
-        &self.fill_tessellation.vertex_buffers
+        &self.fill_tessellation.base_lod_tessellation.vertex_buffers
     }
 
+    /// Returns the local bounds of the base fill mesh.
     #[inline]
     pub fn fill_local_bounds(&self) -> [(f32, f32); 2] {
-        self.fill_tessellation.local_bounds
+        self.fill_tessellation.base_lod_tessellation.local_bounds
     }
 
+    /// Returns the texture mapping size of the base fill mesh.
     #[inline]
     pub fn fill_texture_mapping_size(&self) -> [f32; 2] {
-        self.fill_tessellation.texture_mapping_size
+        self.fill_tessellation
+            .base_lod_tessellation
+            .texture_mapping_size
     }
 }
 
 #[derive(Debug)]
 pub struct ShapeInstance {
-    pub cached_shape: CachedShapeHandle,
-    pub draw_mode: DrawMode,
+    pub(crate) cached_shape: CachedShapeHandle,
+    tessellation: Option<Arc<Tessellation>>,
+    pub(crate) draw_mode: DrawMode,
     /// Optional per-shape transform applied in pixel space before clip-space normalization.
-    pub transform: Option<InstanceTransform>,
+    pub(crate) transform: Option<InstanceTransform>,
     /// Texture sources associated with this cached shape.
     pub textures: [ShapeTextureOptions; 2],
     /// Resolved solid or gradient fill. `None` leaves the shape transparent.
@@ -134,22 +188,48 @@ pub struct ShapeInstance {
 }
 
 impl ShapeInstance {
-    pub fn new(cached_shape: CachedShapeHandle, options: ShapeDrawOptions) -> Self {
-        Self {
+    pub(crate) fn new(
+        cached_shape: CachedShapeHandle,
+        options: ShapeDrawOptions,
+        scale_factor: f64,
+        shape_resources: &mut ShapeResources,
+    ) -> Result<Self, ShapeTessellationError> {
+        let tessellation = match cached_shape.tessellations(options.draw_mode) {
+            Some(tessellations) => {
+                let lod = tessellations.lod_for_draw(&options, scale_factor);
+                Some(tessellations.get_or_create(lod, options.draw_mode, shape_resources)?)
+            }
+            None => None,
+        };
+        let tessellation = tessellation.filter(|tessellation| {
+            options.draw_mode == DrawMode::Fill || !tessellation.vertex_buffers.indices.is_empty()
+        });
+        Ok(Self {
             cached_shape,
+            tessellation,
             draw_mode: options.draw_mode,
             transform: options.transform,
             textures: [options.background_texture, options.foreground_texture],
             fill: options.fill,
             paint_transform: Transform3D::identity(),
-        }
+        })
     }
 
-    pub fn tessellation(&self) -> Option<&Arc<CachedTessellation>> {
-        match self.draw_mode {
-            DrawMode::Fill => Some(&self.cached_shape.fill_tessellation),
-            DrawMode::Stroke => self.cached_shape.stroke_tessellation.as_ref(),
-        }
+    pub fn cached_shape(&self) -> &CachedShapeHandle {
+        &self.cached_shape
+    }
+
+    pub fn draw_mode(&self) -> DrawMode {
+        self.draw_mode
+    }
+
+    pub fn transform(&self) -> Option<InstanceTransform> {
+        self.transform
+    }
+
+    /// Geometry selected for this draw.
+    pub fn tessellation(&self) -> Option<&Arc<Tessellation>> {
+        self.tessellation.as_ref()
     }
 
     /// Returns the vertices and triangle indices for the selected draw mode.
@@ -213,7 +293,7 @@ fn finalize_path_tessellation(
     mut buffers: VertexBuffers<CustomVertex, u32>,
     is_rounded_rect: bool,
     shape_resources: &mut ShapeResources,
-) -> Arc<CachedTessellation> {
+) -> Arc<Tessellation> {
     let local_bounds = compute_vertex_bounds(&buffers.vertices);
     let texture_mapping_size = rect_size(local_bounds);
     for vertex in &mut buffers.vertices {
@@ -230,7 +310,7 @@ fn finalize_path_tessellation(
     let rounded_rect_boundary = is_rounded_rect
         .then(|| RoundedRectBoundary::new(&mut boundary_edges))
         .flatten();
-    Arc::new(CachedTessellation {
+    Arc::new(Tessellation {
         is_rect: false,
         boundary_edges,
         rounded_rect_boundary,
@@ -319,15 +399,17 @@ impl Shape {
         path_shape.into()
     }
 
-    fn tessellate_fill(
+    pub(super) fn tessellate_fill(
         &self,
+        tolerance: f32,
         shape_resources: &mut ShapeResources,
-    ) -> Result<Arc<CachedTessellation>, TessellationError> {
+    ) -> Result<Arc<Tessellation>, TessellationError> {
         match &self.geometry {
             ShapeGeometry::Path(path_shape) => PathShape::tessellate_fill_events(
                 path_shape.path.iter(),
                 path_shape.fill_rule,
                 path_shape.is_rounded_rect,
+                tolerance,
                 shape_resources,
             ),
             ShapeGeometry::Rect(rect_shape) => {
@@ -376,7 +458,7 @@ impl Shape {
                     )
                     .collect();
 
-                Ok(Arc::new(CachedTessellation {
+                Ok(Arc::new(Tessellation {
                     is_rect: true,
                     boundary_edges,
                     rounded_rect_boundary: None,
@@ -435,6 +517,7 @@ impl RectShape {
 #[derive(Clone, Debug)]
 pub struct PathShape {
     pub(crate) path: Path,
+    control_point_bounds: OnceLock<MathRect>,
     fill_rule: FillRule,
     is_rounded_rect: bool,
 }
@@ -455,6 +538,7 @@ impl PathShape {
     pub fn new(path: Path) -> Self {
         Self {
             path,
+            control_point_bounds: OnceLock::new(),
             fill_rule: FillRule::NonZero,
             is_rounded_rect: false,
         }
@@ -471,10 +555,13 @@ impl PathShape {
         events: impl IntoIterator<Item = PathEvent>,
         fill_rule: FillRule,
         is_rounded_rect: bool,
+        tolerance: f32,
         shape_resources: &mut ShapeResources,
-    ) -> Result<Arc<CachedTessellation>, TessellationError> {
+    ) -> Result<Arc<Tessellation>, TessellationError> {
         let mut buffers = VertexBuffers::new();
-        let options = FillOptions::default().with_fill_rule(fill_rule);
+        let options = FillOptions::default()
+            .with_fill_rule(fill_rule)
+            .with_tolerance(tolerance);
         shape_resources.fill_tessellator.tessellate(
             events,
             &options,

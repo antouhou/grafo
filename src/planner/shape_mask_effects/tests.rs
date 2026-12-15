@@ -96,7 +96,7 @@ fn scene_with_effects(
                 textures: texture_ids_storage.store(&[]),
                 config,
                 bounds: ShapeMaskEffectBounds::new(
-                    handle.fill_tessellation.local_bounds,
+                    handle.fill_local_bounds(),
                     config,
                     Some(transform),
                     scale,
@@ -224,13 +224,8 @@ fn empty_or_oversized_masks_never_produce_texture_references() {
         CachedShapeHandle::new(&Shape::builder().build(), &mut ShapeResources::new(), None)
             .unwrap();
     let config = ShapeMaskEffectConfig::default();
-    let bounds = ShapeMaskEffectBounds::new(
-        empty_shape.fill_tessellation.local_bounds,
-        config,
-        None,
-        1.0,
-    )
-    .unwrap();
+    let bounds =
+        ShapeMaskEffectBounds::new(empty_shape.fill_local_bounds(), config, None, 1.0).unwrap();
     let empty = tree.add_node(DrawTreeNode::CachedShape(CachedShapeDrawData::new(
         empty_shape,
         ShapeDrawOptions::new(),

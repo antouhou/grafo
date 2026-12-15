@@ -81,7 +81,7 @@ impl SceneState {
             .write()
             .expect("shared glyph usage lock poisoned");
         if let Ok(shape) = self.loaded_shape(geometry_id) {
-            if shape.fill_vertex_buffers().vertices.is_empty() {
+            if !shape.has_outline() {
                 return Ok(None);
             }
             glyph_usage.insert(geometry_id);
@@ -91,12 +91,9 @@ impl SceneState {
         let Some(GlyphContent::Outline(events)) = source.glyph_content(key) else {
             return Ok(None);
         };
-        let shape = CachedShapeHandle::from_fill_events(
-            events.iter().copied(),
-            &mut self.shape_resources,
-            geometry_id,
-        )?;
-        let has_geometry = !shape.fill_vertex_buffers().vertices.is_empty();
+        let shape =
+            CachedShapeHandle::from_fill_events(events, &mut self.shape_resources, geometry_id)?;
+        let has_outline = shape.has_outline();
         let mut glyph_usage = self
             .context
             .glyph_usage
@@ -108,13 +105,13 @@ impl SceneState {
             .expect("shared shape cache lock poisoned")
             .entry(geometry_id)
             .or_insert(shape);
-        if has_geometry {
+        if has_outline {
             glyph_usage.insert(geometry_id);
         } else {
             glyph_usage.counts.entry(geometry_id).or_default();
             glyph_usage.glyphs_to_remove.insert(geometry_id);
         }
-        Ok(has_geometry.then_some(geometry_id))
+        Ok(has_outline.then_some(geometry_id))
     }
 
     pub(crate) fn release_glyph(&mut self, glyph_key: u64) {

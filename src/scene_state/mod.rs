@@ -1,6 +1,8 @@
 //! CPU scene descriptions, tessellation caches and effect attachments.
 use crate::core::effect::ShapeMaskEffectBounds;
-use crate::core::shape::{CachedShapeHandle, Shape, ShapeInstance, ShapeResources};
+use crate::core::shape::{
+    CachedShapeHandle, Shape, ShapeDrawOptions, ShapeInstance, ShapeResources,
+};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{geometry, UnsignedPhysicalRect, Viewport};
 use crate::render_backend::texture_manager::{TextureUpdatePublisher, TextureUpdateSubscription};
@@ -19,13 +21,15 @@ use std::sync::{Arc, RwLock};
 use text::GlyphUsage;
 use texture_index::TextureIndex;
 pub(crate) use texture_index::TextureUpdateTarget;
-use types::{ClipRectDrawData, DrawTreeNode};
+use types::{CachedShapeDrawData, ClipRectDrawData, DrawTreeNode};
 
 pub(crate) mod content_groups;
 mod effect_damage;
 pub(crate) mod effects;
 mod errors;
 pub(crate) mod paint;
+#[cfg(test)]
+mod tests;
 pub(crate) mod text;
 mod texture_index;
 pub(crate) mod types;
@@ -57,6 +61,9 @@ impl SceneStateContext {
             .write()
             .expect("shared shape cache lock poisoned");
         glyph_usage.clear_caches(&mut loaded_shapes);
+        for shape in loaded_shapes.values() {
+            shape.clear_higher_lods();
+        }
         loaded_shapes.shrink_to_fit();
         drop(loaded_shapes);
         drop(glyph_usage);
@@ -118,6 +125,14 @@ impl SceneState {
         self.viewport
     }
 
+    fn clear_tessellation_lods(&self) {
+        for (_, node) in self.draw_tree.iter() {
+            if let DrawTreeNode::CachedShape(shape) = node {
+                shape.instance.cached_shape.clear_higher_lods();
+            }
+        }
+    }
+
     pub(crate) fn clear_caches(&mut self) {
         self.effect_parameters_storage.request_compaction();
         self.effect_texture_ids_storage.request_compaction();
@@ -125,6 +140,7 @@ impl SceneState {
         self.effect_parameters_storage.clear_caches();
         self.effect_texture_ids_storage.clear_caches();
         self.shape_resources.clear_caches();
+        self.clear_tessellation_lods();
         self.texture_index.clear_caches();
         self.texture_updates.clear_caches();
         self.updated_texture_ids.clear();
@@ -218,6 +234,19 @@ impl SceneState {
             &mut self.shape_resources,
             geometry_id,
         )?)
+    }
+
+    pub(crate) fn prepare_shape_draw(
+        &mut self,
+        shape: CachedShapeHandle,
+        options: ShapeDrawOptions,
+    ) -> Result<DrawTreeNode, SceneError> {
+        Ok(DrawTreeNode::CachedShape(CachedShapeDrawData::prepare(
+            shape,
+            options,
+            self.viewport.scale_factor,
+            &mut self.shape_resources,
+        )?))
     }
 
     pub(crate) fn loaded_shape(&self, cache_key: u64) -> Result<CachedShapeHandle, SceneError> {

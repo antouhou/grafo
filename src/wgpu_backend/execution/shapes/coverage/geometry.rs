@@ -6,7 +6,7 @@ use super::scanline::Scanline;
 use super::tiles::{
     CoverageDrawMetadata, CoverageDrawRange, CoverageGeometry, CoverageTile, TILE_SIZE,
 };
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::Tessellation;
 use crate::core::shape::boundary::{PathBoundaryBuilder, PathBoundaryEdge};
 use crate::core::vertex::InstanceTransform;
 use crate::core::UnsignedPhysicalRect;
@@ -42,7 +42,7 @@ impl CoverageBuilder {
         self.path_sweep.trim_row_buckets(height);
     }
 
-    fn collect_boundary(&mut self, tessellation: &CachedTessellation, projection: &Projection) {
+    fn collect_boundary(&mut self, tessellation: &Tessellation, projection: &Projection) {
         self.boundary_edges.clear();
         if let Some(orientation) = projection.boundary_orientation {
             self.boundary_edges
@@ -254,7 +254,7 @@ impl CoverageBuilder {
 
     pub(crate) fn build(
         &mut self,
-        tessellation: &CachedTessellation,
+        tessellation: &Tessellation,
         transform: Option<InstanceTransform>,
         scale: f64,
         size: (u32, u32),

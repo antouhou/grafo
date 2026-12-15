@@ -1,5 +1,5 @@
-use super::{Cache, CachedTessellation, FrameCache};
-use crate::core::shape::CachedShapeHandle;
+use super::{Cache, CachedTessellationData, FrameCache, Tessellation};
+use crate::core::shape::{CachedShapeHandle, Shape};
 use lyon::tessellation::VertexBuffers;
 use std::sync::{Arc, Mutex};
 
@@ -22,14 +22,17 @@ impl Drop for DropCounter {
 
 fn cached_shape() -> CachedShapeHandle {
     CachedShapeHandle {
-        fill_tessellation: Arc::new(CachedTessellation {
-            is_rect: false,
-            boundary_edges: Vec::new(),
-            rounded_rect_boundary: None,
-            vertex_buffers: Arc::new(VertexBuffers::new()),
-            local_bounds: [(0.0, 0.0), (1.0, 1.0)],
-            texture_mapping_size: [1.0, 1.0],
-        }),
+        fill_tessellation: CachedTessellationData::new(
+            Arc::new(Shape::rect([(0.0, 0.0), (1.0, 1.0)])),
+            Arc::new(Tessellation {
+                is_rect: false,
+                boundary_edges: Vec::new(),
+                rounded_rect_boundary: None,
+                vertex_buffers: Arc::new(VertexBuffers::new()),
+                local_bounds: [(0.0, 0.0), (1.0, 1.0)],
+                texture_mapping_size: [1.0, 1.0],
+            }),
+        ),
         stroke_tessellation: None,
         geometry_id: Some(7),
     }

@@ -1,4 +1,4 @@
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::Tessellation;
 use crate::core::vertex::CustomVertex;
 use crate::core::MathRect;
 use ahash::HashMap;
@@ -138,7 +138,7 @@ impl RoundedRectBoundary {
 }
 
 /// Conservatively checks whether the rectangle fits entirely inside a filled path.
-pub(crate) fn path_fully_fits_rect(path: &CachedTessellation, bounds: MathRect) -> bool {
+pub(crate) fn path_fully_fits_rect(path: &Tessellation, bounds: MathRect) -> bool {
     if !MathRect::new(path.local_bounds[0].into(), path.local_bounds[1].into())
         .contains_box(&bounds)
     {

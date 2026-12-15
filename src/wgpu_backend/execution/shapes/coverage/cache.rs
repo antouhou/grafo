@@ -1,7 +1,7 @@
 use super::placement::CoveragePlacement;
 use super::uploads::CoverageUploads;
 use super::{CoverageAllocation, CoverageBuffers, CoverageBuilder, PathCoverage};
-use crate::core::cache::{CachedTessellation, FrameCache};
+use crate::core::cache::{FrameCache, Tessellation};
 use crate::core::vertex::InstanceTransform;
 use crate::core::Viewport;
 use crate::wgpu_backend::resources::ShapePipelines;
@@ -12,13 +12,13 @@ use wgpu::{Device, Queue};
 
 #[derive(Clone, Debug)]
 pub(super) struct CoverageKey {
-    tessellation: Arc<CachedTessellation>,
+    tessellation: Arc<Tessellation>,
     transform: [u32; 16],
 }
 
 impl CoverageKey {
     pub(super) fn new(
-        tessellation: &Arc<CachedTessellation>,
+        tessellation: &Arc<Tessellation>,
         transform: Option<InstanceTransform>,
     ) -> Self {
         let transform = transform.unwrap_or_else(InstanceTransform::identity);
@@ -82,7 +82,7 @@ impl CoverageCache {
 
     pub(in crate::wgpu_backend) fn prepare(
         &mut self,
-        tessellation: &Arc<CachedTessellation>,
+        tessellation: &Arc<Tessellation>,
         transform: Option<InstanceTransform>,
         viewport: Viewport,
     ) -> PathCoverage {

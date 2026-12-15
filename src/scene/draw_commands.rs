@@ -7,7 +7,7 @@ use crate::core::shape::{Shape, ShapeDrawOptions};
 use crate::core::vertex::InstanceTransform;
 use crate::render_backend::RenderBackend;
 use crate::scene_state::effects::{EffectAttachments, EffectConfig};
-use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
+use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::{SceneError, SceneState};
 
 #[derive(Debug)]
@@ -38,24 +38,22 @@ impl<B: RenderBackend> Scene<B> {
         &mut self,
         command: DrawCommand<'_>,
     ) -> Result<DrawTreeNode, SceneError> {
-        Ok(match command {
+        let (shape, options) = match command {
             DrawCommand::Shape {
                 shape,
                 geometry_id,
                 options,
-            } => DrawTreeNode::CachedShape(CachedShapeDrawData::new(
-                self.state.tessellate(shape, geometry_id)?,
-                options,
-            )),
-            DrawCommand::CachedShape { cache_key, options } => DrawTreeNode::CachedShape(
-                CachedShapeDrawData::new(self.state.loaded_shape(cache_key)?, options),
-            ),
+            } => (self.state.tessellate(shape, geometry_id)?, options),
+            DrawCommand::CachedShape { cache_key, options } => {
+                (self.state.loaded_shape(cache_key)?, options)
+            }
             DrawCommand::ClippingRect {
                 rect_bounds,
                 transform,
                 clips_children,
-            } => SceneState::prepare_clipping_rect(rect_bounds, transform, clips_children)?,
-        })
+            } => return SceneState::prepare_clipping_rect(rect_bounds, transform, clips_children),
+        };
+        self.state.prepare_shape_draw(shape, options)
     }
 
     fn prepare_replacement_effects(

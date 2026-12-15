@@ -1,12 +1,12 @@
 use super::{glyph_ids, options, scene, surface, Glyphs};
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::CachedTessellationData;
 use crate::core::Shape;
 use crate::scene::tests::TestBackend;
 use crate::scene::Scene;
 use crate::scene_state::SceneStateContext;
 use std::sync::{Arc, Weak};
 
-fn geometry(scene: &Scene<TestBackend>, text: usize) -> Vec<(u64, Weak<CachedTessellation>)> {
+fn geometry(scene: &Scene<TestBackend>, text: usize) -> Vec<(u64, Weak<CachedTessellationData>)> {
     glyph_ids(scene, text)
         .into_iter()
         .map(|id| {

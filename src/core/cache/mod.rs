@@ -1,21 +1,83 @@
 use crate::core::shape::boundary::{PathBoundaryEdge, RoundedRectBoundary};
-use crate::core::shape::CachedShapeHandle;
+use crate::core::shape::{
+    CachedShapeHandle, DrawMode, Shape, ShapeResources, ShapeTessellationError, StrokeGeometryError,
+};
 use crate::core::vertex::CustomVertex;
 use ahash::{HashMap, HashMapExt};
-use lyon::tessellation::VertexBuffers;
+use lyon::tessellation::{FillOptions, VertexBuffers};
 use std::collections::hash_map::Entry;
 use std::hash::Hash;
 use std::mem;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+/// Geometry for one level of detail of a fill or stroke.
 #[derive(Debug)]
-pub struct CachedTessellation {
+pub struct Tessellation {
     pub(crate) is_rect: bool,
     pub(crate) boundary_edges: Vec<PathBoundaryEdge>,
     pub(crate) rounded_rect_boundary: Option<RoundedRectBoundary>,
     pub(crate) vertex_buffers: Arc<VertexBuffers<CustomVertex, u32>>,
     pub(crate) local_bounds: [(f32, f32); 2],
     pub(crate) texture_mapping_size: [f32; 2],
+}
+
+/// Tessellations of a shape's fill or stroke at different levels of detail.
+#[derive(Debug)]
+pub struct CachedTessellationData {
+    /// Original shape shared by its fill and stroke tessellations.
+    pub(crate) source: Arc<Shape>,
+    pub(crate) base_lod_tessellation: Arc<Tessellation>,
+    higher_lod_tessellations: Mutex<Vec<Option<Arc<Tessellation>>>>,
+}
+
+impl CachedTessellationData {
+    pub(crate) fn new(source: Arc<Shape>, base_lod_tessellation: Arc<Tessellation>) -> Arc<Self> {
+        Arc::new(Self {
+            source,
+            base_lod_tessellation,
+            higher_lod_tessellations: Mutex::default(),
+        })
+    }
+
+    pub(super) fn get_or_create(
+        &self,
+        lod: usize,
+        draw_mode: DrawMode,
+        shape_resources: &mut ShapeResources,
+    ) -> Result<Arc<Tessellation>, ShapeTessellationError> {
+        if lod == 0 {
+            return Ok(Arc::clone(&self.base_lod_tessellation));
+        }
+        let mut tessellations = self
+            .higher_lod_tessellations
+            .lock()
+            .expect("tessellation cache lock poisoned");
+        if tessellations.len() < lod {
+            tessellations.resize(lod, None);
+        }
+        let slot = &mut tessellations[lod - 1];
+        if let Some(tessellation) = slot {
+            return Ok(Arc::clone(tessellation));
+        }
+
+        let tolerance = FillOptions::DEFAULT_TOLERANCE / (1 << lod) as f32;
+        let tessellation = match draw_mode {
+            DrawMode::Fill => self.source.tessellate_fill(tolerance, shape_resources)?,
+            DrawMode::Stroke => self
+                .source
+                .tessellate_stroke(tolerance, shape_resources)?
+                .ok_or(StrokeGeometryError::UnrepresentableMesh)?,
+        };
+        *slot = Some(Arc::clone(&tessellation));
+        Ok(tessellation)
+    }
+
+    pub(super) fn clear_higher_lods(&self) {
+        *self
+            .higher_lod_tessellations
+            .lock()
+            .expect("tessellation cache lock poisoned") = Vec::new();
+    }
 }
 
 pub(crate) struct FrameCache<K, V> {

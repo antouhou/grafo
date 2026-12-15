@@ -1,12 +1,12 @@
 use super::preparation;
 use super::{ShapeBufferLocation, ShapeDrawResources, ShapeExecutionResources};
 use crate::commands::ShapeDrawId;
+use crate::core::shape::{CachedShapeHandle, ShapeResources};
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
 use crate::core::{
     BorderRadii, Color, DrawMode, Fill, Gradient, GradientStop, LinearGradientDesc,
-    LinearGradientLine, Shape, ShapeDrawOptions, ShapeInstance, StrokeGeometryOptions, Viewport,
+    LinearGradientLine, Shape, ShapeDrawOptions, ShapeInstance, StrokeGeometryOptions,
 };
-use crate::scene_state::{SceneState, SceneStateContext};
 
 #[test]
 fn hdr_solid_uploads_match_single_stop_gradient_premultiplication() {
@@ -43,6 +43,15 @@ fn transparent_hdr_solids_prepare_finite_black_for_upload() {
         preparation::prepare_solid_fill_color(Some(&Fill::Solid(color))),
         color.to_linear_premultiplied_rgba()
     );
+}
+
+fn fill_instance(
+    shape: Shape,
+    geometry_id: Option<u64>,
+    shape_resources: &mut ShapeResources,
+) -> ShapeInstance {
+    let cached_shape = CachedShapeHandle::new(&shape, shape_resources, geometry_id).unwrap();
+    ShapeInstance::new(cached_shape, ShapeDrawOptions::new(), 1.0, shape_resources).unwrap()
 }
 
 fn insert_draw(resources: &mut ShapeExecutionResources, id: usize, shape: &ShapeInstance) {
@@ -122,21 +131,27 @@ fn assert_draw_data(resources: &ShapeExecutionResources, id: usize, shape: &Shap
 
 #[test]
 fn fill_and_stroke_ranges_remain_distinct_through_reuse_and_compaction() {
-    let mut scene = SceneState::new(
-        SceneStateContext::default(),
-        Viewport {
-            physical_size: (32, 32),
-            scale_factor: 1.0,
-        },
-    );
-    let cached = scene
-        .tessellate(
-            &Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0)),
-            Some(1),
-        )
-        .unwrap();
-    let fill = ShapeInstance::new(cached.clone(), ShapeDrawOptions::new());
-    let stroke = ShapeInstance::new(cached, ShapeDrawOptions::new().draw_mode(DrawMode::Stroke));
+    let mut shape_resources = ShapeResources::new();
+    let cached_shape = CachedShapeHandle::new(
+        &Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0)),
+        &mut shape_resources,
+        Some(1),
+    )
+    .unwrap();
+    let fill = ShapeInstance::new(
+        cached_shape.clone(),
+        ShapeDrawOptions::new(),
+        1.0,
+        &mut shape_resources,
+    )
+    .unwrap();
+    let stroke = ShapeInstance::new(
+        cached_shape,
+        ShapeDrawOptions::new().draw_mode(DrawMode::Stroke),
+        1.0,
+        &mut shape_resources,
+    )
+    .unwrap();
     let mut resources = ShapeExecutionResources::new();
     for (id, shape) in [(1, &fill), (2, &stroke), (3, &stroke)] {
         insert_draw(&mut resources, id, shape);
@@ -168,20 +183,16 @@ fn tessellation_preserves_large_path_indices_in_boundaries_and_draw_buffers() {
             .line_to((0.0, top + 1.0))
             .close();
     }
-    let mut scene = SceneState::new(
-        SceneStateContext::default(),
-        Viewport {
-            physical_size: (32, 32),
-            scale_factor: 1.0,
-        },
-    );
-    let shape = ShapeInstance::new(
-        scene.tessellate(&path.build(), None).unwrap(),
-        ShapeDrawOptions::new(),
-    );
+    let mut shape_resources = ShapeResources::new();
+    let shape = fill_instance(path.build(), None, &mut shape_resources);
     let vertex_count = triangle_count * 3;
     assert_eq!(
-        shape.cached_shape.fill_tessellation.boundary_edges.len(),
+        shape
+            .cached_shape
+            .fill_tessellation
+            .base_lod_tessellation
+            .boundary_edges
+            .len(),
         vertex_count
     );
 
@@ -198,30 +209,21 @@ fn tessellation_preserves_large_path_indices_in_boundaries_and_draw_buffers() {
 
 #[test]
 fn removal_compacts_buffers_and_keeps_shared_geometry_until_its_last_draw() {
-    let mut scene = SceneState::new(
-        SceneStateContext::default(),
-        Viewport {
-            physical_size: (32, 32),
-            scale_factor: 1.0,
-        },
+    let mut shape_resources = ShapeResources::new();
+    let shared = fill_instance(
+        Shape::rect([(1.0, 2.0), (10.0, 12.0)]),
+        Some(1),
+        &mut shape_resources,
     );
-    let shared = ShapeInstance::new(
-        scene
-            .tessellate(&Shape::rect([(1.0, 2.0), (10.0, 12.0)]), Some(1))
-            .unwrap(),
-        ShapeDrawOptions::new(),
+    let unique = fill_instance(
+        Shape::rect([(20.0, 3.0), (27.0, 9.0)]),
+        Some(2),
+        &mut shape_resources,
     );
-    let unique = ShapeInstance::new(
-        scene
-            .tessellate(&Shape::rect([(20.0, 3.0), (27.0, 9.0)]), Some(2))
-            .unwrap(),
-        ShapeDrawOptions::new(),
-    );
-    let uncached = ShapeInstance::new(
-        scene
-            .tessellate(&Shape::rect([(3.0, 5.0), (18.0, 21.0)]), None)
-            .unwrap(),
-        ShapeDrawOptions::new(),
+    let uncached = fill_instance(
+        Shape::rect([(3.0, 5.0), (18.0, 21.0)]),
+        None,
+        &mut shape_resources,
     );
     let mut resources = ShapeExecutionResources::new();
     insert_draw(&mut resources, 1, &shared);
@@ -273,38 +275,23 @@ fn removal_compacts_buffers_and_keeps_shared_geometry_until_its_last_draw() {
 
 #[test]
 fn batch_removal_keeps_surviving_geometry_and_instances() {
-    let mut scene = SceneState::new(
-        SceneStateContext::default(),
-        Viewport {
-            physical_size: (32, 32),
-            scale_factor: 1.0,
-        },
+    let mut shape_resources = ShapeResources::new();
+    let shared = fill_instance(
+        Shape::rect([(1.0, 2.0), (10.0, 12.0)]),
+        Some(1),
+        &mut shape_resources,
     );
-    let shared = ShapeInstance::new(
-        scene
-            .tessellate(&Shape::rect([(1.0, 2.0), (10.0, 12.0)]), Some(1))
-            .unwrap(),
-        ShapeDrawOptions::new(),
+    let removed_shape = fill_instance(
+        Shape::rect([(20.0, 3.0), (27.0, 9.0)]),
+        Some(2),
+        &mut shape_resources,
     );
-    let removed_shape = ShapeInstance::new(
-        scene
-            .tessellate(&Shape::rect([(20.0, 3.0), (27.0, 9.0)]), Some(2))
-            .unwrap(),
-        ShapeDrawOptions::new(),
+    let uncached = fill_instance(
+        Shape::rounded_rect([(3.0, 5.0), (18.0, 21.0)], BorderRadii::new(3.0)),
+        None,
+        &mut shape_resources,
     );
-    let uncached = ShapeInstance::new(
-        scene
-            .tessellate(
-                &Shape::rounded_rect([(3.0, 5.0), (18.0, 21.0)], BorderRadii::new(3.0)),
-                None,
-            )
-            .unwrap(),
-        ShapeDrawOptions::new(),
-    );
-    let empty = ShapeInstance::new(
-        scene.tessellate(&Shape::builder().build(), None).unwrap(),
-        ShapeDrawOptions::new(),
-    );
+    let empty = fill_instance(Shape::builder().build(), None, &mut shape_resources);
     let mut resources = ShapeExecutionResources::new();
     for (id, shape) in [
         (10, &removed_shape),
@@ -390,38 +377,23 @@ fn batch_removal_keeps_surviving_geometry_and_instances() {
 
 #[test]
 fn batch_replacement_compacts_overwritten_instances_and_preserves_shared_geometry() {
-    let mut scene = SceneState::new(
-        SceneStateContext::default(),
-        Viewport {
-            physical_size: (32, 32),
-            scale_factor: 1.0,
-        },
+    let mut shape_resources = ShapeResources::new();
+    let shared = fill_instance(
+        Shape::rect([(1.0, 2.0), (10.0, 12.0)]),
+        Some(1),
+        &mut shape_resources,
     );
-    let shared = ShapeInstance::new(
-        scene
-            .tessellate(&Shape::rect([(1.0, 2.0), (10.0, 12.0)]), Some(1))
-            .unwrap(),
-        ShapeDrawOptions::new(),
+    let replacement = fill_instance(
+        Shape::rounded_rect([(20.0, 20.0), (40.0, 40.0)], BorderRadii::new(3.0)),
+        Some(2),
+        &mut shape_resources,
     );
-    let replacement = ShapeInstance::new(
-        scene
-            .tessellate(
-                &Shape::rounded_rect([(20.0, 20.0), (40.0, 40.0)], BorderRadii::new(3.0)),
-                Some(2),
-            )
-            .unwrap(),
-        ShapeDrawOptions::new(),
+    let uncached = fill_instance(
+        Shape::rect([(3.0, 5.0), (18.0, 21.0)]),
+        None,
+        &mut shape_resources,
     );
-    let uncached = ShapeInstance::new(
-        scene
-            .tessellate(&Shape::rect([(3.0, 5.0), (18.0, 21.0)]), None)
-            .unwrap(),
-        ShapeDrawOptions::new(),
-    );
-    let empty = ShapeInstance::new(
-        scene.tessellate(&Shape::builder().build(), None).unwrap(),
-        ShapeDrawOptions::new(),
-    );
+    let empty = fill_instance(Shape::builder().build(), None, &mut shape_resources);
     let mut resources = ShapeExecutionResources::new();
     insert_draw(&mut resources, 1, &shared);
     insert_draw(&mut resources, 2, &shared);

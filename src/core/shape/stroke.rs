@@ -2,7 +2,7 @@ use super::{
     finalize_path_tessellation, Shape, ShapeGeometry, ShapeResources, ShapeTessellationError,
     StrokeGeometryOptions,
 };
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::Tessellation;
 use crate::core::vertex::CustomVertex;
 use lyon::math::{point, Box2D, Point};
 use lyon::path::{LineCap, LineJoin as LyonLineJoin, PathEvent, Polygon};
@@ -126,8 +126,8 @@ fn stroke_options_for_path(
 
     let mut tolerance = options.tolerance.min(shortest_edge_squared.sqrt() * 0.5);
     if (has_round_cap || options.line_join == LyonLineJoin::Round) && radius - tolerance == radius {
-        // Keep enough precision for round arcs when an edge requires a smaller tolerance.
-        tolerance = options.tolerance;
+        // Round arcs require a representable difference between radius and radius - tolerance.
+        tolerance = (radius - radius.next_down()).min(StrokeOptions::DEFAULT_TOLERANCE);
         if radius - tolerance == radius {
             return Err(StrokeGeometryError::UnrepresentableMesh);
         }
@@ -147,10 +147,11 @@ impl StrokeVertexConstructor<CustomVertex> for StrokeVertexConverter {
 }
 
 impl Shape {
-    pub(super) fn tessellate_stroke(
+    pub(in crate::core) fn tessellate_stroke(
         &self,
+        tolerance: f32,
         shape_resources: &mut ShapeResources,
-    ) -> Result<Option<Arc<CachedTessellation>>, ShapeTessellationError> {
+    ) -> Result<Option<Arc<Tessellation>>, ShapeTessellationError> {
         let Some(stroke) = self.stroke() else {
             return Ok(None);
         };
@@ -158,6 +159,7 @@ impl Shape {
             return Ok(None);
         };
 
+        let options = options.with_tolerance(tolerance);
         let mut buffers = VertexBuffers::new();
         let mut builder = BuffersBuilder::new(&mut buffers, StrokeVertexConverter);
         let tessellator = &mut shape_resources.stroke_tessellator;
@@ -182,9 +184,6 @@ impl Shape {
             }
         }
 
-        if buffers.indices.is_empty() {
-            return Ok(None);
-        }
         if buffers
             .vertices
             .iter()

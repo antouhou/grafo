@@ -1,7 +1,7 @@
 use super::geometry::SOLID_COVERAGE;
 use super::tiles::{CoverageDrawRange, CoverageGeometry};
 use super::{CoverageBuffers, CoverageBuilder};
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::Tessellation;
 use crate::core::vertex::InstanceTransform;
 use crate::core::{UnsignedPhysicalRect, Viewport};
 use crate::wgpu_backend::execution::render_pass::RenderPass;
@@ -107,7 +107,7 @@ impl CoverageUploads {
     pub(super) fn prepare(
         &mut self,
         builder: &mut CoverageBuilder,
-        tessellation: &CachedTessellation,
+        tessellation: &Tessellation,
         transform: Option<InstanceTransform>,
         viewport: Viewport,
     ) -> Arc<CoverageAllocation> {
