@@ -1,5 +1,5 @@
 use super::super::effects::PooledTexture;
-use crate::core::cache::{CachedTessellation, FrameCache};
+use crate::core::cache::{FrameCache, Tessellation};
 use crate::render_backend::MaskEffectOutputCacheKey;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use wgpu::TextureFormat;
 /// effects and parameter changes.
 #[derive(Clone)]
 pub(crate) struct ShapeMaskCacheKey {
-    pub tessellation: Arc<CachedTessellation>,
+    pub tessellation: Arc<Tessellation>,
     /// Shape-local raster origin in physical pixels.
     /// Node transforms do not invalidate this entry.
     pub local_raster_origin: [i32; 2],

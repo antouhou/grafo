@@ -28,6 +28,7 @@ mod content_effects;
 mod content_group_lifecycle;
 mod damage;
 mod groups;
+mod lod;
 mod removal;
 mod replacement;
 mod strokes;

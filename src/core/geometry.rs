@@ -89,6 +89,59 @@ pub(crate) fn project_transform(transform: InstanceTransform) -> Transform3D<f64
     Transform3D::from_arrays(columns)
 }
 
+// Largest singular value of the two columns of a 2D linear transform.
+fn maximum_stretch(a: f64, b: f64, c: f64, d: f64) -> f64 {
+    ((a + d).hypot(b - c) + (a - d).hypot(b + c)) * 0.5
+}
+
+/// Affine magnification is independent of the shape's bounds.
+pub(super) fn affine_scale(projection: &Transform3D<f64>) -> Option<f64> {
+    let [[a, b, _, wx], [c, d, _, wy], _, _] = projection.to_arrays();
+    if wx != 0.0 || wy != 0.0 {
+        return None;
+    }
+    Some(maximum_stretch(a, b, c, d) / projection.m44)
+}
+
+/// Bounds the magnification across the projected shape.
+pub(super) fn perspective_scale(projection: &Transform3D<f64>, bounds: MathRect) -> f64 {
+    let [[a, b, _, wx], [c, d, _, wy], _, _] = projection.to_arrays();
+    let bounds = bounds.to_f64();
+    let corners = [
+        bounds.min,
+        Point::new(bounds.max.x, bounds.min.y),
+        bounds.max,
+        Point::new(bounds.min.x, bounds.max.y),
+    ]
+    .map(|point| projection.transform_point2d_homogeneous(point));
+    let min_w = corners.iter().map(|p| p.w).fold(f64::INFINITY, f64::min);
+    let max_w = corners
+        .iter()
+        .map(|p| p.w)
+        .fold(f64::NEG_INFINITY, f64::max);
+    if min_w >= -HOMOGENEOUS_W_CLAMP && max_w <= HOMOGENEOUS_W_CLAMP {
+        return maximum_stretch(a, b, c, d) / HOMOGENEOUS_W_CLAMP;
+    }
+    if min_w < HOMOGENEOUS_W_CLAMP && max_w > -HOMOGENEOUS_W_CLAMP {
+        // Use the finest supported level across a projection clamp transition.
+        return f64::INFINITY;
+    }
+    // Bound the perspective derivative over the projected quadrilateral, using
+    // the greatest numerator stretch and the smallest divisor independently.
+    let mut stretch = 0.0_f64;
+    for point in corners {
+        let x = point.x / point.w;
+        let y = point.y / point.w;
+        stretch = stretch.max(maximum_stretch(
+            a - x * wx,
+            b - y * wx,
+            c - x * wy,
+            d - y * wy,
+        ));
+    }
+    stretch / min_w.abs().min(max_w.abs())
+}
+
 pub(crate) fn inverse_projected_transform(
     transform: InstanceTransform,
 ) -> Option<Transform3D<f64>> {

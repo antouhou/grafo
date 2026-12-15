@@ -42,7 +42,7 @@ fn discarded_draws_release_only_unreferenced_pending_uploads() {
     let mut cache = CoverageCache::new();
     let prepare = |cache: &mut CoverageCache, x| {
         cache.prepare(
-            &shape.fill_tessellation,
+            &shape.fill_tessellation.base_lod_tessellation,
             Some(TransformInstance::translation(x, 0.0)),
             viewport,
         )
@@ -84,12 +84,27 @@ fn retained_small_path_does_not_keep_oversized_upload_alive() {
     let mut builder = CoverageBuilder::default();
     for transform in [None, Some(TransformInstance::translation(4096.0, 0.0))] {
         let mut uploads = CoverageUploads::default();
-        let retained = uploads.prepare(&mut builder, &small.fill_tessellation, transform, viewport);
-        let temporary = uploads.prepare(&mut builder, &large.fill_tessellation, None, viewport);
+        let retained = uploads.prepare(
+            &mut builder,
+            &small.fill_tessellation.base_lod_tessellation,
+            transform,
+            viewport,
+        );
+        let temporary = uploads.prepare(
+            &mut builder,
+            &large.fill_tessellation.base_lod_tessellation,
+            None,
+            viewport,
+        );
         assert!(!Arc::ptr_eq(&retained.storage, &temporary.storage));
         assert!(uploads.pending[0].geometry.byte_len() < SHARED_BUFFER_BYTES);
         assert!(uploads.pending[1].geometry.byte_len() > 4 * 1024 * 1024);
-        let following = uploads.prepare(&mut builder, &small.fill_tessellation, None, viewport);
+        let following = uploads.prepare(
+            &mut builder,
+            &small.fill_tessellation.base_lod_tessellation,
+            None,
+            viewport,
+        );
         assert!(!Arc::ptr_eq(&following.storage, &temporary.storage));
         let temporary_storage = Arc::downgrade(&temporary.storage);
         uploads.clear();
@@ -118,7 +133,7 @@ fn incoming_path_size_limits_groups_and_preserves_coverage_offsets() {
     let mut builder = CoverageBuilder::default();
     let mut expected = CoverageGeometry::default();
     let medium_coverage_draw = builder.build(
-        &medium.fill_tessellation,
+        &medium.fill_tessellation.base_lod_tessellation,
         None,
         1.0,
         viewport.physical_size,
@@ -128,10 +143,30 @@ fn incoming_path_size_limits_groups_and_preserves_coverage_offsets() {
     assert!(expected.byte_len() * 2 > SHARED_BUFFER_BYTES);
     assert!(medium_coverage_draw.range.solid_tile_count > 0);
     let mut uploads = CoverageUploads::default();
-    let first_small = uploads.prepare(&mut builder, &small.fill_tessellation, None, viewport);
-    let first_medium = uploads.prepare(&mut builder, &medium.fill_tessellation, None, viewport);
-    let second_medium = uploads.prepare(&mut builder, &medium.fill_tessellation, None, viewport);
-    let second_small = uploads.prepare(&mut builder, &small.fill_tessellation, None, viewport);
+    let first_small = uploads.prepare(
+        &mut builder,
+        &small.fill_tessellation.base_lod_tessellation,
+        None,
+        viewport,
+    );
+    let first_medium = uploads.prepare(
+        &mut builder,
+        &medium.fill_tessellation.base_lod_tessellation,
+        None,
+        viewport,
+    );
+    let second_medium = uploads.prepare(
+        &mut builder,
+        &medium.fill_tessellation.base_lod_tessellation,
+        None,
+        viewport,
+    );
+    let second_small = uploads.prepare(
+        &mut builder,
+        &small.fill_tessellation.base_lod_tessellation,
+        None,
+        viewport,
+    );
     assert!(Arc::ptr_eq(&first_small.storage, &first_medium.storage));
     assert!(!Arc::ptr_eq(&first_medium.storage, &second_medium.storage));
     assert!(Arc::ptr_eq(&second_medium.storage, &second_small.storage));

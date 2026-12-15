@@ -1,5 +1,5 @@
 use super::{coverage_at, CoverageTestMesh};
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::Tessellation;
 use crate::core::{BorderRadii, Shape, TransformInstance, Viewport};
 use crate::scene_state::{SceneState, SceneStateContext};
 use std::{fmt, sync::Arc};
@@ -78,13 +78,12 @@ fn rounded_rect_sweep_matches_general_coverage() {
             let cached = scene
                 .tessellate(&Shape::rounded_rect(bounds, radii), None)
                 .unwrap();
-            let tessellation = &cached.fill_tessellation;
+            let tessellation = &cached.fill_tessellation.base_lod_tessellation;
             assert!(
                 tessellation.rounded_rect_boundary.is_some(),
                 "{bounds:?}, {radii:?}"
             );
-            let generic = CachedTessellation {
-                source: Arc::clone(&tessellation.source),
+            let generic = Tessellation {
                 is_rect: false,
                 boundary_edges: tessellation.boundary_edges.clone(),
                 rounded_rect_boundary: None,

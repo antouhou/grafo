@@ -21,7 +21,7 @@ fn path_coverage(shape: &Shape) -> Arc<ClipCoverage> {
     let handle = CachedShapeHandle::new(shape, &mut ShapeResources::new(), None).unwrap();
     let mut geometry = CoverageGeometry::default();
     CoverageBuilder::default().build(
-        &handle.fill_tessellation,
+        &handle.fill_tessellation.base_lod_tessellation,
         None,
         1.0,
         (32, 32),
@@ -88,8 +88,16 @@ fn clips_read_only_their_shape_from_shared_uploads() {
         scale_factor: 1.0,
     };
     let mut paths = CoverageCache::new();
-    let first = paths.prepare(&first.fill_tessellation, None, viewport);
-    let second = paths.prepare(&second.fill_tessellation, None, viewport);
+    let first = paths.prepare(
+        &first.fill_tessellation.base_lod_tessellation,
+        None,
+        viewport,
+    );
+    let second = paths.prepare(
+        &second.fill_tessellation.base_lod_tessellation,
+        None,
+        viewport,
+    );
     assert!(Arc::ptr_eq(
         &first.allocation.storage,
         &second.allocation.storage
@@ -140,7 +148,11 @@ fn live_paths_keep_coverage_and_expired_masks_reuse_their_storage() {
         scale_factor: 1.0,
     };
     let mut paths = CoverageCache::new();
-    let mut path = paths.prepare(&shape.fill_tessellation, None, viewport);
+    let mut path = paths.prepare(
+        &shape.fill_tessellation.base_lod_tessellation,
+        None,
+        viewport,
+    );
     paths.seal_pending();
     let mut cache = ClipCoverageCache::new();
     let original = cache.shape(&path, viewport);

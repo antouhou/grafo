@@ -1,6 +1,8 @@
 use super::{
-    CachedShapeHandle, LineCap, Shape, ShapeGeometry, ShapeResources, StrokeGeometryOptions,
+    CachedShapeHandle, LineCap, Shape, ShapeDrawOptions, ShapeGeometry, ShapeInstance,
+    ShapeResources, StrokeGeometryOptions,
 };
+use crate::core::TransformInstance;
 use lyon::math::point;
 use lyon::path::{Path, PathEvent};
 use std::sync::Arc;
@@ -91,6 +93,39 @@ fn cached_glyph_retains_the_original_curve() {
 }
 
 #[test]
+fn only_perspective_draws_need_path_control_point_bounds() {
+    let curve = Shape::builder()
+        .begin((0.0, 0.0))
+        .quadratic_bezier_to((1.0, 2.0), (2.0, 0.0))
+        .close()
+        .build();
+    let mut resources = ShapeResources::new();
+    let cached_shape = CachedShapeHandle::new(&curve, &mut resources, None).unwrap();
+    let ShapeGeometry::Path(path) = &cached_shape.fill_tessellation.source.geometry else {
+        panic!("expected a cached path");
+    };
+    let mut transform = TransformInstance::scale(8.0, 8.0);
+    ShapeInstance::new(
+        cached_shape.clone(),
+        ShapeDrawOptions::new().transform(transform),
+        1.0,
+        &mut resources,
+    )
+    .unwrap();
+    assert!(path.control_point_bounds.get().is_none());
+
+    transform.col0[3] = -0.25;
+    ShapeInstance::new(
+        cached_shape.clone(),
+        ShapeDrawOptions::new().transform(transform),
+        1.0,
+        &mut resources,
+    )
+    .unwrap();
+    assert!(path.control_point_bounds.get().is_some());
+}
+
+#[test]
 fn stroke_tessellation_preserves_bounds_for_wide_strokes() {
     let mut resources = ShapeResources::new();
     let rectangle =
@@ -108,7 +143,7 @@ fn stroke_tessellation_preserves_bounds_for_wide_strokes() {
     ] {
         let cached = CachedShapeHandle::new(&shape, &mut resources, None).unwrap();
         let stroke = cached.stroke_tessellation.unwrap();
-        assert_eq!(stroke.local_bounds, expected_bounds);
+        assert_eq!(stroke.base_lod_tessellation.local_bounds, expected_bounds);
     }
 }
 
@@ -123,7 +158,10 @@ fn thin_round_caps_extend_stroke_bounds() {
     let cached_shape = CachedShapeHandle::new(&shape, &mut ShapeResources::new(), None).unwrap();
     let stroke = cached_shape.stroke_tessellation.unwrap();
 
-    assert_eq!(stroke.local_bounds, [(-0.05, -0.05), (10.05, 0.05)]);
+    assert_eq!(
+        stroke.base_lod_tessellation.local_bounds,
+        [(-0.05, -0.05), (10.05, 0.05)]
+    );
 }
 
 #[test]
@@ -137,5 +175,8 @@ fn short_segments_preserve_end_cap_extent() {
     let cached_shape = CachedShapeHandle::new(&shape, &mut ShapeResources::new(), None).unwrap();
     let stroke = cached_shape.stroke_tessellation.unwrap();
 
-    assert_eq!(stroke.local_bounds, [(0.0, -0.5), (0.54, 0.5)]);
+    assert_eq!(
+        stroke.base_lod_tessellation.local_bounds,
+        [(0.0, -0.5), (0.54, 0.5)]
+    );
 }

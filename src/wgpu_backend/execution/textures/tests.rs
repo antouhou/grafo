@@ -3,17 +3,15 @@ use super::{
     ShapeMaskEffectCacheKey,
 };
 use crate::commands::IntermediateTextureId;
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::Tessellation;
 use crate::core::vertex::CustomVertex;
-use crate::core::Shape;
 use crate::render_backend::MaskEffectOutputCacheKey;
 use lyon::tessellation::VertexBuffers;
 use std::sync::Arc;
 use wgpu::{Device, DeviceDescriptor, TextureFormat};
 
-fn tessellation() -> Arc<CachedTessellation> {
-    Arc::new(CachedTessellation {
-        source: Arc::new(Shape::rect([(0.0, 0.0), (10.0, 10.0)])),
+fn tessellation() -> Arc<Tessellation> {
+    Arc::new(Tessellation {
         is_rect: false,
         boundary_edges: Vec::new(),
         rounded_rect_boundary: None,
@@ -23,10 +21,7 @@ fn tessellation() -> Arc<CachedTessellation> {
     })
 }
 
-fn cache_key(
-    tessellation: Arc<CachedTessellation>,
-    parameters_hash: u64,
-) -> ShapeMaskEffectCacheKey {
+fn cache_key(tessellation: Arc<Tessellation>, parameters_hash: u64) -> ShapeMaskEffectCacheKey {
     ShapeMaskEffectCacheKey {
         mask_key: ShapeMaskCacheKey {
             tessellation,

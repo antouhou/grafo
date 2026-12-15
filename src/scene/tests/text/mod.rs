@@ -223,6 +223,28 @@ fn text_replacement_preserves_inherited_and_explicit_effects() {
 }
 
 #[test]
+fn zoom_reveals_glyph_curves_flattened_away_at_base_tolerance() {
+    let mut scene = scene();
+    let mut path = Path::builder();
+    path.begin((0.0, 0.0).into());
+    path.cubic_bezier_to((0.02, 0.04).into(), (0.04, 0.04).into(), (0.0, 0.0).into());
+    path.close();
+    let mut glyphs = Glyphs::new(&[10]);
+    glyphs.events = path.build().iter().collect();
+    let text = scene
+        .add_text(
+            &mut glyphs,
+            None,
+            options().transform(TransformInstance::scale(256.0, 256.0)),
+        )
+        .unwrap();
+    let ids = glyph_ids(&scene, text);
+    assert_eq!(ids.len(), 1);
+    let glyph = scene.state.shape(ids[0]).unwrap();
+    assert!(!glyph.vertex_buffers().unwrap().indices.is_empty());
+}
+
+#[test]
 fn glyph_geometry_is_reused_across_positions_replacements_clears_and_scenes() {
     let context = SceneStateContext::default();
     let mut scene = Scene::from_parts(TestBackend::default(), context.clone());

@@ -1,6 +1,6 @@
 use super::composites::CompositeExecutionResources;
 use crate::commands::{ShapeDraw, ShapeDrawId};
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::Tessellation;
 use crate::core::gradient::types::{Fill, Gradient};
 use crate::core::shape::DrawMode;
 use crate::core::vertex::{CustomVertex, InstanceTransform};
@@ -43,7 +43,7 @@ enum DrawGradient {
 pub(in crate::wgpu_backend) struct ShapeDrawResources {
     pub(in crate::wgpu_backend) path_coverage: Option<PathCoverage>,
     /// Retained only for draws with a shape mask effect, to identify cached coverage masks.
-    pub(crate) mask_tessellation: Option<Arc<CachedTessellation>>,
+    pub(crate) mask_tessellation: Option<Arc<Tessellation>>,
     pub(crate) geometry_buffer_location: Option<ShapeBufferLocation>,
     gradient: Option<DrawGradient>,
     texture_material_bind_group: Option<BindGroup>,

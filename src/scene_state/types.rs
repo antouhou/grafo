@@ -1,6 +1,9 @@
 use super::effects::{EffectAttachmentKind, EffectAttachments};
 use super::paint::GroupFill;
-use crate::core::shape::{CachedShapeHandle, DrawMode, ShapeDrawOptions, ShapeInstance};
+use super::SceneError;
+use crate::core::shape::{
+    CachedShapeHandle, DrawMode, ShapeDrawOptions, ShapeInstance, ShapeResources,
+};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{geometry, BlendMode, Color, Fill, MathRect};
 
@@ -39,24 +42,29 @@ pub(crate) struct CachedShapeDrawData {
 }
 
 impl CachedShapeDrawData {
-    pub(crate) fn new(cached_shape: CachedShapeHandle, options: ShapeDrawOptions) -> Self {
+    pub(crate) fn prepare(
+        cached_shape: CachedShapeHandle,
+        options: ShapeDrawOptions,
+        scale_factor: f64,
+        shape_resources: &mut ShapeResources,
+    ) -> Result<Self, SceneError> {
         let blend_mode = options.blend_mode;
         let clips_children = options.clips_children;
         let inherits_fill = options.fill.is_none();
-        let instance = ShapeInstance::new(cached_shape, options);
+        let instance = ShapeInstance::new(cached_shape, options, scale_factor, shape_resources)?;
         let bounds = instance.local_bounds();
         let logical_screen_bounds = geometry::transformed_bounds_to_logical_screen_rect(
             MathRect::new(bounds[0].into(), bounds[1].into()),
             instance.transform,
         );
-        Self {
+        Ok(Self {
             instance,
             blend_mode,
             clips_children,
             logical_screen_bounds,
             inherited_effect_sources: GroupEffectSources::default(),
             inherits_fill,
-        }
+        })
     }
 
     pub(crate) fn has_geometry(&self) -> bool {

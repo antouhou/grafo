@@ -9613,6 +9613,45 @@ fn texture_effect_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
+fn tile_120_zoomed_curve(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let (x, y) = tile_origin(120);
+    add_tile_caption(scene, "ZOOM 128X", (x + 40.0, y + 4.0));
+    let curve = Shape::builder()
+        .begin((0.0, 0.0))
+        .quadratic_bezier_to((0.25, -0.75), (0.5, 0.0))
+        .end()
+        .build()
+        .with_stroke(StrokeGeometryOptions::new(4.0 / 128.0));
+    scene.load_shape(curve, 120_000, None).unwrap();
+    let transform = TransformInstance::scale(128.0, 128.0)
+        .then(&TransformInstance::translation(x + 8.0, y + 68.0));
+    for (mode, color) in [
+        (DrawMode::Fill, Color::rgb(240, 105, 120)),
+        (DrawMode::Stroke, Color::rgb(40, 50, 65)),
+    ] {
+        scene
+            .add_cached_shape(
+                120_000,
+                None,
+                ShapeDrawOptions::new()
+                    .draw_mode(mode)
+                    .color(color)
+                    .transform(transform),
+            )
+            .unwrap();
+    }
+    [
+        (24, 31, (40, 50, 65), "t120_curved_stroke"),
+        (24, 36, (240, 105, 120), "t120_curved_fill"),
+        (24, 26, (255, 255, 255), "t120_outside_curve"),
+    ]
+    .into_iter()
+    .map(|(dx, dy, (r, g, b), label)| {
+        PixelExpectation::opaque(x as u32 + dx, y as u32 + dy, r, g, b, label)
+    })
+    .collect()
+}
+
 /// Queues the tile grid and returns its expected pixel colors.
 /// The headless regression test and visual_test_grid example share this scene.
 pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
@@ -9758,6 +9797,7 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(tile_119_clipped_sampling(scene));
     expectations.extend(tile_100_hdr_sampling(scene));
     expectations.extend(texture_effect_tiles(scene));
+    expectations.extend(tile_120_zoomed_curve(scene));
 
     expectations
 }

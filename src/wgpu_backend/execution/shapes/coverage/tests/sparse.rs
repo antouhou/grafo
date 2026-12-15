@@ -35,7 +35,12 @@ fn finished_coverage_combines_many_edges_inside_a_single_pixel() {
                 .close();
         }
         let cached = scene.tessellate(&builder.build(), None).unwrap();
-        mesh.build(&cached.fill_tessellation, None, 1.0, (40, 40));
+        mesh.build(
+            &cached.fill_tessellation.base_lod_tessellation,
+            None,
+            1.0,
+            (40, 40),
+        );
         for y in 0..40 {
             for x in 0..40 {
                 let (across, along) = if is_horizontal { (y, x) } else { (x, y) };
@@ -76,7 +81,12 @@ fn sparse_sweeps_preserve_empty_regions_and_reused_storage() {
         ] {
             let cached = scene.tessellate(&shape, None).unwrap();
             let geometry = cached.fill_vertex_buffers();
-            mesh.build(&cached.fill_tessellation, None, 1.0, size);
+            mesh.build(
+                &cached.fill_tessellation.base_lod_tessellation,
+                None,
+                1.0,
+                size,
+            );
             for y in 0..size.1 {
                 for x in 0..size.0 {
                     let expected: f32 = geometry
@@ -138,7 +148,12 @@ fn repeated_vertical_rows_share_samples_across_bands() {
     let cached = scene.tessellate(&shape, None).unwrap();
     let mut mesh = CoverageTestMesh::default();
     for height in [160, 31, 160] {
-        mesh.build(&cached.fill_tessellation, None, 1.0, (size.0, height));
+        mesh.build(
+            &cached.fill_tessellation.base_lod_tessellation,
+            None,
+            1.0,
+            (size.0, height),
+        );
         for y in 0..height {
             let first = match y {
                 0..=70 => 0.25,
@@ -205,7 +220,7 @@ fn shallow_contours_preserve_coverage_at_clipped_range_ends() {
     let mut mesh = CoverageTestMesh::default();
     for width in [192, 64, 0, 192] {
         mesh.build(
-            &cached.fill_tessellation,
+            &cached.fill_tessellation.base_lod_tessellation,
             Some(TransformInstance::scale(1.0, 1.0 / 1024.0)),
             1.0,
             (width, size.1),

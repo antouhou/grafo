@@ -1,7 +1,7 @@
 use super::projection::Projection;
 use super::scanline::{ClippedScanEdge, ScanEdge, Scanline};
 use super::tiles::tile_aligned_columns;
-use crate::core::cache::CachedTessellation;
+use crate::core::cache::Tessellation;
 use crate::core::shape::boundary::PathBoundaryEdge;
 use std::ops::Range;
 
@@ -76,7 +76,7 @@ pub(super) struct RoundedRectSweep {
 impl RoundedRectSweep {
     pub(super) fn prepare(
         &mut self,
-        tessellation: &CachedTessellation,
+        tessellation: &Tessellation,
         projection: &Projection,
         size: (u32, u32),
     ) -> Option<[u32; 4]> {
