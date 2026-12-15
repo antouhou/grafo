@@ -88,8 +88,14 @@ impl SceneState {
             return Ok(Some(geometry_id));
         }
         drop(glyph_usage);
-        let Some(GlyphContent::Outline(events)) = source.glyph_content(key) else {
-            return Ok(None);
+        let events = match source.glyph_content(key) {
+            Some(GlyphContent::Outline(events)) => events,
+            Some(GlyphContent::ColorVector(_)) => {
+                // TODO: Extract the color glyph's paths and paint commands.
+                return Ok(None);
+            }
+            Some(GlyphContent::Bitmap(_)) => return Ok(None),
+            None => return Ok(None),
         };
         let shape =
             CachedShapeHandle::from_fill_events(events, &mut self.shape_resources, geometry_id)?;
