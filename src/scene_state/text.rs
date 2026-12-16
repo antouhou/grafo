@@ -1,7 +1,7 @@
 use super::types::DrawTreeNode;
 use super::{SceneError, SceneState};
 use crate::core::{CachedShapeHandle, GlyphContent, TextSource};
-use crate::{ColorGlyph, GlyphPaintCommand};
+use crate::ColorGlyph;
 use ahash::{HashMap, HashSet};
 use lyon::path::PathEvent;
 use std::any;

@@ -1,9 +1,12 @@
+use super::draw_commands::NodeTarget;
 use super::{DrawCommandError, EffectError, Scene};
+use crate::commands::ShapeDrawId;
 use crate::core::effect::ShapeMaskEffectBounds;
 use crate::render_backend::RenderBackend;
 use crate::scene_state::effects::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig,
 };
+use crate::scene_state::paint::GroupFill;
 use crate::scene_state::SceneError;
 use std::mem;
 
@@ -28,6 +31,75 @@ impl GroupEffectScratch {
 }
 
 impl<B: RenderBackend> Scene<B> {
+    fn remove_collected_group_children(&mut self) {
+        if self.group_children_to_remove.is_empty() {
+            return;
+        }
+        let mut children = mem::take(&mut self.group_children_to_remove);
+        self.remove_subtrees(children.iter().copied(), |_| {});
+        children.clear();
+        self.group_children_to_remove = children;
+    }
+
+    pub(super) fn remove_generated_children(&mut self, group_id: usize) {
+        self.group_children_to_remove.extend(
+            self.state
+                .draw_tree
+                .children(group_id)
+                .iter()
+                .copied()
+                .filter(|&id| self.state.is_generated_child(id)),
+        );
+        self.remove_collected_group_children();
+    }
+
+    /// The caller validates the target before preparing its assets. While the group
+    /// is staged, add_children may only append new subtrees under the group.
+    pub(super) fn queue_validated_group(
+        &mut self,
+        target: NodeTarget,
+        fill: Option<GroupFill>,
+        add_children: impl FnOnce(&mut Self, usize) -> Result<(), DrawCommandError<B::Error>>,
+    ) -> Result<usize, DrawCommandError<B::Error>> {
+        let previous_dirty = self.dirty_bounds;
+        let (group_id, previous) = match target {
+            NodeTarget::Insert { parent } => (self.insert_validated_group(parent, fill), None),
+            NodeTarget::Replace { node_id } => {
+                let previous = self.state.stage_group_replacement(node_id, fill);
+                (node_id, Some(previous))
+            }
+        };
+        let previous_child_count = self.state.draw_tree.children(group_id).len();
+        let result = add_children(self, group_id);
+        if let Some(previous) = previous {
+            let staged = self.state.restore_group_target(group_id, previous);
+            let (old_children, new_children) = self
+                .state
+                .draw_tree
+                .children(group_id)
+                .split_at(previous_child_count);
+            let discarded_children = if result.is_ok() {
+                old_children
+            } else {
+                new_children
+            };
+            self.group_children_to_remove
+                .extend_from_slice(discarded_children);
+            self.remove_collected_group_children();
+            if result.is_ok() {
+                self.backend.unregister_shapes(&[ShapeDrawId(group_id)]);
+                self.replace_node(group_id, staged, None);
+            }
+        } else if result.is_err() {
+            self.remove_subtrees([group_id], |_| {});
+        }
+        if let Err(error) = result {
+            self.dirty_bounds = previous_dirty;
+            return Err(error);
+        }
+        Ok(group_id)
+    }
+
     fn collect_member_effect_attachments(
         &self,
         node_id: usize,
@@ -44,14 +116,9 @@ impl<B: RenderBackend> Scene<B> {
                 )
                 .map_err(DrawCommandError::Backend)?;
             let kind = attachment.config.kind();
-            self.state.collect_group_members(node_id, kind, members);
+            self.state
+                .collect_surviving_group_members(node_id, kind, members);
             for &member_id in members.iter() {
-                // Replacement removes the node's own text glyphs before restoring effects.
-                let should_remove_glyph = self.state.is_text_glyph(member_id)
-                    && self.state.draw_tree.parent_index_unchecked(member_id) == Some(node_id);
-                if should_remove_glyph {
-                    continue;
-                }
                 if self
                     .state
                     .node_effects(member_id)

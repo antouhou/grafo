@@ -6,7 +6,8 @@ use crate::core::effect::{
 use crate::core::shape::{Shape, ShapeDrawOptions};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    EffectPass, GroupDrawCommandOptions, TextSource, TextureSamplingError, UnsignedPhysicalRect,
+    Bundle, BundleDrawOptions, EffectPass, GroupDrawCommandOptions, TextSource,
+    TextureSamplingError, UnsignedPhysicalRect,
 };
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
@@ -18,6 +19,7 @@ use crate::scene_state::paint::GroupFill;
 use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
 use crate::scene_state::{SceneError, SceneState, SceneStateContext, TextureUpdateTarget};
 use ahash::HashSet;
+use bundles::BundleScratch;
 use damage::{mark_dirty, mark_physical_dirty, mark_shape_mask_effect_dirty, PendingDamage};
 use draw_commands::{DrawCommand, NodeTarget};
 use groups::GroupEffectScratch;
@@ -26,9 +28,9 @@ use metrics::RenderLoopMetricsTracker;
 use std::mem;
 #[cfg(feature = "render_metrics")]
 use std::time::Instant;
-use text::TextScratch;
 use thiserror::Error;
 
+mod bundles;
 mod damage;
 mod draw_commands;
 mod groups;
@@ -82,7 +84,8 @@ pub struct Scene<B: RenderBackend> {
     planner: Planner,
     backend: B,
     removed_shape_ids: Vec<ShapeDrawId>,
-    text_scratch: TextScratch,
+    bundle_scratch: BundleScratch,
+    group_children_to_remove: Vec<usize>,
     group_effect_scratch: GroupEffectScratch,
     dirty_bounds: Option<UnsignedPhysicalRect>,
     pending_damage: PendingDamage,
@@ -94,14 +97,15 @@ pub struct Scene<B: RenderBackend> {
 
 impl<B: RenderBackend> Scene<B> {
     /// Creates an empty scene using the supplied backend.
-    /// Loaded shapes are shared through `context`.
+    /// Loaded shapes and bundles are shared through `context`.
     pub(crate) fn from_parts(backend: B, context: SceneStateContext) -> Self {
         let viewport = backend.viewport();
         Self {
             state: SceneState::new(context, viewport),
             planner: Planner::default(),
             removed_shape_ids: Vec::new(),
-            text_scratch: TextScratch::default(),
+            bundle_scratch: BundleScratch::default(),
+            group_children_to_remove: Vec::new(),
             group_effect_scratch: GroupEffectScratch::default(),
             pending_damage: PendingDamage::default(),
             updated_texture_targets: HashSet::default(),
@@ -177,38 +181,75 @@ impl<B: RenderBackend> Scene<B> {
         self.state.remove_shape(cache_key);
     }
 
-    /// Note: This is for convenience helper for internal purposes only for now - used to group text
-    /// glyphs. Since the scene is a tree already, you don't need to do anything to group members or
-    /// attach effects to the subtree - adding children to a node already creates a subtree.
-    ///
-    /// Going to keep it private until I come up with a better API.
-    ///
-    /// Adds a structural group. Doesn't draw or clip anything by itself, but will propagate effects
-    /// set to it to all its descendants. Individual group members can override effects. If you are
-    /// looking for an effect over the composited result of a subtree, set it on the root of the
-    /// subtree, not on the group itself. Groups are purely structural for convenience.
-    /// Individual member overrides survive changes to or removal of the group's effect.
-    /// The group fill is inherited by descendants without an explicit fill. Its paint transform
-    /// applies only to that inherited fill. Invalid local-gradient paint transforms are rejected.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Kept as reference and for tests")
-    )]
+    /// Loads a snapshot into the shared context. Shapes and bundles have separate key spaces.
+    /// Embedded shapes share prepared geometry across bundle loads and clones without
+    /// registering shape keys. Keys referenced by [`Bundle::add_cached_shape`] or
+    /// [`Bundle::add_cached_bundle`] must already be loaded. Replacing or removing keys
+    /// later leaves this snapshot intact. Errors preserve the previous bundle.
+    pub fn load_bundle(
+        &mut self,
+        bundle: impl AsRef<Bundle>,
+        cache_key: u64,
+    ) -> Result<(), SceneError> {
+        self.state.load_bundle(bundle.as_ref(), cache_key)
+    }
+
+    /// Removes a shared bundle key. Existing placements and loaded bundles keep their contents.
+    pub fn remove_bundle(&mut self, cache_key: u64) {
+        self.state.remove_bundle(cache_key);
+    }
+
+    /// Places a loaded bundle and returns the ID of its structural group.
+    /// With `parent: None`, the first placement in an empty scene becomes the root.
+    /// Later placements with `None` become children of that root.
+    /// Each placement has its own transform and default fill. Group effects propagate
+    /// to members individually. A failed placement leaves the scene unchanged.
+    pub fn add_cached_bundle(
+        &mut self,
+        cache_key: u64,
+        parent: Option<usize>,
+        options: BundleDrawOptions,
+    ) -> Result<usize, DrawCommandError<B::Error>> {
+        self.queue_bundle(NodeTarget::Insert { parent }, cache_key, options)
+    }
+
+    /// Replaces a node and its descendants with a loaded bundle, retaining the root
+    /// ID, parent and effects. Errors preserve the original subtree.
+    pub fn replace_with_cached_bundle(
+        &mut self,
+        node_id: usize,
+        cache_key: u64,
+        options: BundleDrawOptions,
+    ) -> Result<usize, DrawCommandError<B::Error>> {
+        self.queue_bundle(NodeTarget::Replace { node_id }, cache_key, options)
+    }
+
+    /// Adds an empty structural group. It draws and clips nothing on its own.
+    /// Members inherit effects individually and keep their own overrides when the
+    /// group's effects change. The paint transform applies only to inherited fills.
     pub(crate) fn add_group(
         &mut self,
         parent_node_id: Option<usize>,
         options: GroupDrawCommandOptions,
     ) -> Result<usize, SceneError> {
         self.state.validate_parent(parent_node_id)?;
+        Ok(self.insert_validated_group(parent_node_id, GroupFill::new(options)?))
+    }
+
+    fn insert_validated_group(
+        &mut self,
+        parent_node_id: Option<usize>,
+        fill: Option<GroupFill>,
+    ) -> usize {
         let group = GroupDrawData {
-            fill: GroupFill::new(options)?,
+            fill,
             ..Default::default()
         };
-        Ok(self.state.insert_node(
+        self.state.insert_node(
             DrawTreeNode::Group(group),
             parent_node_id,
             self.backend.maximum_texture_dimension(),
-        ))
+        )
     }
 
     /// Queues a shape without retaining it in the loaded-shape cache.
@@ -273,11 +314,12 @@ impl<B: RenderBackend> Scene<B> {
     ) -> Result<usize, DrawCommandError<B::Error>> {
         options.background_texture.validate()?;
         options.foreground_texture.validate()?;
-        self.queue_draw_command(
+        self.queue_cached_shape(
             NodeTarget::Insert {
                 parent: parent_shape_id,
             },
-            DrawCommand::CachedShape { cache_key, options },
+            cache_key,
+            options,
         )
     }
 
@@ -303,7 +345,8 @@ impl<B: RenderBackend> Scene<B> {
 
     /// Replaces one command with a shape and returns its unchanged ID.
     /// Equal geometry IDs must identify identical fill and stroke geometry.
-    /// Parent, children and attached effects are preserved.
+    /// Preserves the parent, attached effects and children added separately by the caller.
+    /// Replacing a bundle or text removes its generated members.
     /// Children can't be added to a node that has draw mode set to [`DrawMode::Stroke`](crate::DrawMode::Stroke).
     /// Replacing a group moves its effects onto the shape. Descendants keep their own
     /// effects and those supplied by nested groups.
@@ -344,7 +387,8 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Replaces one command with a loaded shape and returns its unchanged ID.
-    /// Children and attached effects are retained.
+    /// Preserves the parent, attached effects and children added separately by the caller.
+    /// Replacing a bundle or text removes its generated members.
     /// Children can't be added to a node that has draw mode set to [`DrawMode::Stroke`](crate::DrawMode::Stroke).
     /// Group effects follow the same rules as [`Scene::replace_with_shape`].
     pub fn replace_with_cached_shape(
@@ -355,14 +399,12 @@ impl<B: RenderBackend> Scene<B> {
     ) -> Result<usize, DrawCommandError<B::Error>> {
         options.background_texture.validate()?;
         options.foreground_texture.validate()?;
-        self.queue_draw_command(
-            NodeTarget::Replace { node_id },
-            DrawCommand::CachedShape { cache_key, options },
-        )
+        self.queue_cached_shape(NodeTarget::Replace { node_id }, cache_key, options)
     }
 
     /// Replaces one command with a clip rectangle and returns its unchanged ID.
-    /// Children are retained.
+    /// Preserves children added separately by the caller. Replacing a bundle or text
+    /// removes its generated members.
     /// Effects attached to this node are removed. Children without their own effect
     /// of the same kind inherit effects from parent groups after replacement.
     pub fn replace_with_clipping_rect(
@@ -386,7 +428,7 @@ impl<B: RenderBackend> Scene<B> {
     ///
     /// Calls `removed` once per removed ID.
     /// Remaining nodes keep their IDs and effects. New nodes may reuse removed IDs.
-    /// Loaded shapes and textures remain available.
+    /// Loaded shapes, bundles and textures remain available.
     pub fn remove_subtrees(
         &mut self,
         node_ids: impl IntoIterator<Item = usize>,
@@ -427,13 +469,13 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Removes all groups, shapes, clipping rectangles, and attached effects from the scene.
-    /// Loaded shapes, textures, and effect definitions remain available.
+    /// Loaded shapes, bundles, textures and effect definitions remain available.
     pub fn clear(&mut self) {
         self.remove_subtrees([0], |_| {});
     }
 
     /// Releases disposable caches and spare capacity without changing scene contents or IDs.
-    /// Loaded shapes, textures, and effect definitions remain available. The next render
+    /// Loaded shapes, bundles, textures and effect definitions remain available. The next render
     /// rebuilds discarded resources and redraws the scene. Call after a workload shrinks or
     /// when the application receives a memory-pressure notification.
     ///
@@ -443,7 +485,8 @@ impl<B: RenderBackend> Scene<B> {
         self.state.clear_caches();
         self.planner.clear_caches();
         self.removed_shape_ids.shrink_to_fit();
-        self.text_scratch.clear_caches();
+        self.bundle_scratch = BundleScratch::default();
+        self.group_children_to_remove.shrink_to_fit();
         self.group_effect_scratch.clear_caches();
         self.pending_damage.clear_caches();
         self.updated_texture_targets.clear();

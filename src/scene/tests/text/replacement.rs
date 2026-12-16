@@ -18,6 +18,33 @@ enum ReplacedNodeKind {
 }
 
 #[test]
+fn stroke_replacement_discards_glyphs_but_cannot_keep_caller_children() {
+    let mut scene = scene();
+    let root = scene
+        .add_text(Glyphs::new(&[10, 11]), None, options())
+        .unwrap();
+    let shape =
+        Shape::rect([(2.0, 2.0), (20.0, 20.0)]).with_stroke(StrokeGeometryOptions::new(2.0));
+    let child = scene
+        .add_shape(&shape, Some(root), None, options())
+        .unwrap();
+    let stroke = options().draw_mode(DrawMode::Stroke);
+    assert!(matches!(
+        scene.replace_with_shape(root, &shape, None, stroke.clone()),
+        Err(DrawCommandError::Scene(SceneError::StrokeDrawMustBeLeaf(id))) if id == root
+    ));
+    assert_eq!(glyph_ids(&scene, root).len(), 2);
+
+    scene.remove_subtrees([child], |_| {});
+    scene
+        .replace_with_shape(root, &shape, None, stroke)
+        .unwrap();
+    assert!(scene.state.draw_tree.children(root).is_empty());
+    assert!(!scene.state.has_text_glyphs());
+    assert_eq!(scene.backend.registered_shapes, [root]);
+}
+
+#[test]
 fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
     for should_fail in [false, true] {
         let mut scene = scene();

@@ -15,11 +15,11 @@ use grafo::core::color;
 use grafo::lyon::math::Box2D;
 use grafo::lyon::path::{Path, PathEvent, Winding};
 use grafo::{
-    AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
-    ColorInterpolation, ConicGradientDesc, ContentEffectConfig, DrawMode, EffectInput,
-    EffectInputSource, EffectPass, Fill, GlyphContent, Gradient, GradientCommonDesc, GradientStop,
-    GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod, LineCap,
-    LinearGradientDesc, LinearGradientLine, PositionedGlyph, RadialGradientDesc,
+    AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Bundle,
+    BundleDrawOptions, Color, ColorInterpolation, ConicGradientDesc, ContentEffectConfig, DrawMode,
+    EffectInput, EffectInputSource, EffectPass, Fill, GlyphContent, Gradient, GradientCommonDesc,
+    GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod,
+    LineCap, LinearGradientDesc, LinearGradientLine, PositionedGlyph, RadialGradientDesc,
     RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
     ShapeTextureFitMode, ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource,
     TextureManager, TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
@@ -9652,6 +9652,96 @@ fn tile_120_zoomed_curve(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
+fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
+    // Tile 33 uses the lower-right corner to test both canvas edges.
+    let (x, y) = tile_origin(130);
+    add_tile_caption(scene, "BUNDLES", (x + 40.0, y + 4.0));
+    let mut lines = Bundle::new();
+    let clip = lines
+        .add_clipping_rect([(0.0, 0.0), (17.0, 8.0)], None, None, true)
+        .unwrap();
+    for (width, top) in [(22.0, 0.0), (11.0, 6.0)] {
+        lines
+            .add_shape(
+                Shape::rect([(0.0, top), (width, top + 2.0)]),
+                Some(clip),
+                None,
+                ShapeDrawOptions::new().color(Color::WHITE),
+            )
+            .unwrap();
+    }
+    let mut card = Bundle::new();
+    card.add_shape(
+        Shape::rounded_rect([(0.0, 0.0), (28.0, 16.0)], BorderRadii::new(3.0)),
+        None,
+        Some(130_003),
+        ShapeDrawOptions::new(),
+    )
+    .unwrap();
+    card.add_bundle(
+        lines,
+        None,
+        BundleDrawOptions::new().transform(TransformInstance::translation(5.0, 4.0)),
+    )
+    .unwrap();
+    scene.load_bundle(card, 130_000).unwrap();
+    for (left, color) in [
+        (8.0, Color::rgb(24, 141, 120)),
+        (44.0, Color::rgb(190, 60, 75)),
+    ] {
+        scene
+            .add_cached_bundle(
+                130_000,
+                None,
+                BundleDrawOptions::new()
+                    .color(color)
+                    .transform(TransformInstance::translation(x + left, y + 17.0)),
+            )
+            .unwrap();
+    }
+    let gradient = Gradient::linear(LinearGradientDesc {
+        common: two_stop_common((40, 85, 195), (145, 60, 165), SpreadMode::Pad),
+        line: LinearGradientLine {
+            start: [6.0, 0.0],
+            end: [22.0, 0.0],
+        },
+    })
+    .unwrap();
+    let enlarged = scene
+        .add_cached_bundle(
+            130_000,
+            None,
+            BundleDrawOptions::new().fill(gradient.into()).transform(
+                TransformInstance::scale(1.25, 1.5)
+                    .then(&TransformInstance::translation(x + 4.0, y + 44.0)),
+            ),
+        )
+        .unwrap();
+    scene
+        .set_subtree_effect(
+            enlarged,
+            PASSTHROUGH_EFFECT_ID,
+            &[],
+            &[],
+            ContentEffectConfig::default(),
+        )
+        .unwrap();
+    [
+        (11, 25, (24, 141, 120), "t130_first_fill"),
+        (47, 25, (190, 60, 75), "t130_second_fill"),
+        (56, 22, (255, 255, 255), "t130_nested_white"),
+        (8, 56, (40, 85, 195), "t130_gradient_start"),
+        (34, 51, (145, 60, 165), "t130_clipped_line"),
+        (28, 51, (255, 255, 255), "t130_scaled_line"),
+        (34, 56, (145, 60, 165), "t130_gradient_end"),
+    ]
+    .into_iter()
+    .map(|(dx, dy, (r, g, b), label)| {
+        PixelExpectation::opaque(x as u32 + dx, y as u32 + dy, r, g, b, label)
+    })
+    .collect()
+}
+
 /// Queues the tile grid and returns its expected pixel colors.
 /// The headless regression test and visual_test_grid example share this scene.
 pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
@@ -9798,6 +9888,7 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(tile_100_hdr_sampling(scene));
     expectations.extend(texture_effect_tiles(scene));
     expectations.extend(tile_120_zoomed_curve(scene));
+    expectations.extend(tile_130_bundles(scene));
 
     expectations
 }

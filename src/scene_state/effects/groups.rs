@@ -184,6 +184,27 @@ impl SceneState {
     ) {
         members.clear();
         members.extend_from_slice(self.draw_tree.children(node_id));
+        self.collect_member_shapes(kind, members);
+    }
+
+    pub(crate) fn collect_surviving_group_members(
+        &self,
+        node_id: usize,
+        kind: EffectAttachmentKind,
+        members: &mut Vec<usize>,
+    ) {
+        members.clear();
+        members.extend(
+            self.draw_tree
+                .children(node_id)
+                .iter()
+                .copied()
+                .filter(|&id| !self.is_generated_child(id)),
+        );
+        self.collect_member_shapes(kind, members);
+    }
+
+    fn collect_member_shapes(&self, kind: EffectAttachmentKind, members: &mut Vec<usize>) {
         let mut index = 0;
         while let Some(&member_id) = members.get(index) {
             let should_visit_children = match self.draw_tree.get_unchecked(member_id) {

@@ -1,6 +1,7 @@
 //! CPU geometry, colors, fills, effects, and transforms.
 
 pub use blend::BlendMode;
+pub use bundle::{Bundle, BundleDrawOptions, BundleError, BundleNodeId};
 pub use cache::{CachedTessellationData, Tessellation};
 pub use color::Color;
 pub use effect::{
@@ -26,6 +27,7 @@ pub use vertex::InstanceTransform as TransformInstance;
 pub use vertex::{CustomVertex, TextureUvTransform};
 
 mod blend;
+pub(crate) mod bundle;
 pub(crate) mod cache;
 pub mod color;
 pub(crate) mod effect;
