@@ -31,6 +31,21 @@ impl GroupEffectScratch {
 }
 
 impl<B: RenderBackend> Scene<B> {
+    pub(super) fn remove_generated_children(&mut self, root: usize) {
+        let mut removed = mem::take(&mut self.group_child_ids_to_remove);
+        removed.extend(
+            self.state
+                .draw_tree
+                .children(root)
+                .iter()
+                .copied()
+                .filter(|&id| self.state.is_generated_child(id)),
+        );
+        self.remove_subtrees(removed.iter().copied(), |_| {});
+        removed.clear();
+        self.group_child_ids_to_remove = removed;
+    }
+
     /// The target must be validated. Population may only append new children.
     pub(super) fn queue_generated_group(
         &mut self,

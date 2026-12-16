@@ -325,6 +325,10 @@ impl SceneState {
         node_id
     }
 
+    pub(crate) fn is_generated_child(&self, node_id: usize) -> bool {
+        self.is_text_glyph(node_id) || self.is_bundle_member(node_id)
+    }
+
     /// Temporarily install the new group so incoming members inherit the right
     /// effects, even when the old node is a stroke. Keep its resources until commit.
     pub(crate) fn stage_generated_group(

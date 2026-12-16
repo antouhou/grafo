@@ -28,7 +28,6 @@ use metrics::RenderLoopMetricsTracker;
 use std::mem;
 #[cfg(feature = "render_metrics")]
 use std::time::Instant;
-use text::TextScratch;
 use thiserror::Error;
 
 mod bundles;
@@ -87,7 +86,6 @@ pub struct Scene<B: RenderBackend> {
     removed_shape_ids: Vec<ShapeDrawId>,
     group_child_ids_to_remove: Vec<usize>,
     bundle_scratch: BundleScratch,
-    text_scratch: TextScratch,
     group_effect_scratch: GroupEffectScratch,
     dirty_bounds: Option<UnsignedPhysicalRect>,
     pending_damage: PendingDamage,
@@ -108,7 +106,6 @@ impl<B: RenderBackend> Scene<B> {
             removed_shape_ids: Vec::new(),
             group_child_ids_to_remove: Vec::new(),
             bundle_scratch: BundleScratch::default(),
-            text_scratch: TextScratch::default(),
             group_effect_scratch: GroupEffectScratch::default(),
             pending_damage: PendingDamage::default(),
             updated_texture_targets: HashSet::default(),
@@ -500,7 +497,6 @@ impl<B: RenderBackend> Scene<B> {
         self.removed_shape_ids.shrink_to_fit();
         self.group_child_ids_to_remove.shrink_to_fit();
         self.bundle_scratch = BundleScratch::default();
-        self.text_scratch.clear_caches();
         self.group_effect_scratch.clear_caches();
         self.pending_damage.clear_caches();
         self.updated_texture_targets.clear();

@@ -35,25 +35,9 @@ struct BundleBranch {
 #[derive(Default)]
 pub(super) struct BundleScratch {
     branches: Vec<BundleBranch>,
-    children_to_remove: Vec<usize>,
 }
 
 impl<B: RenderBackend> Scene<B> {
-    pub(super) fn remove_bundle_members(&mut self, root: usize) {
-        let mut children = mem::take(&mut self.bundle_scratch.children_to_remove);
-        children.extend(
-            self.state
-                .draw_tree
-                .children(root)
-                .iter()
-                .copied()
-                .filter(|&id| self.state.is_bundle_member(id)),
-        );
-        self.remove_subtrees(children.iter().copied(), |_| {});
-        children.clear();
-        self.bundle_scratch.children_to_remove = children;
-    }
-
     fn queue_bundle_branch(
         &mut self,
         branch: BundleBranch,

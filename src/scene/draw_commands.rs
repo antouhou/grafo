@@ -228,7 +228,7 @@ impl<B: RenderBackend> Scene<B> {
                 .draw_tree
                 .children(node_id)
                 .iter()
-                .any(|&id| !self.state.is_bundle_member(id))
+                .any(|&id| !self.state.is_generated_child(id))
         {
             return Err(SceneError::StrokeDrawMustBeLeaf(node_id).into());
         }
@@ -269,13 +269,7 @@ impl<B: RenderBackend> Scene<B> {
                 }
             }
             NodeTarget::Replace { node_id } => {
-                if matches!(
-                    self.state.draw_tree.get(node_id),
-                    Some(DrawTreeNode::Group(_))
-                ) {
-                    self.remove_bundle_members(node_id);
-                }
-                self.remove_text_glyphs(node_id);
+                self.remove_generated_children(node_id);
                 if matches!(
                     (self.state.draw_tree.get_unchecked(node_id), &node),
                     (DrawTreeNode::Group(_), DrawTreeNode::ClipRect(_))

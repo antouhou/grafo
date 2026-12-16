@@ -7,35 +7,8 @@ use crate::core::{
 use crate::render_backend::RenderBackend;
 use crate::scene_state::paint::GroupFill;
 use crate::scene_state::types::GroupDrawData;
-use std::mem;
-
-#[derive(Default)]
-pub(super) struct TextScratch {
-    child_ids_to_remove: Vec<usize>,
-}
-
-impl TextScratch {
-    pub(super) fn clear_caches(&mut self) {
-        *self = Self::default();
-    }
-}
 
 impl<B: RenderBackend> Scene<B> {
-    pub(super) fn remove_text_glyphs(&mut self, node_id: usize) {
-        let mut glyph_ids = mem::take(&mut self.text_scratch.child_ids_to_remove);
-        glyph_ids.extend(
-            self.state
-                .draw_tree
-                .children(node_id)
-                .iter()
-                .copied()
-                .filter(|&id| self.state.is_text_glyph(id)),
-        );
-        self.remove_subtrees(glyph_ids.iter().copied(), |_| {});
-        glyph_ids.clear();
-        self.text_scratch.child_ids_to_remove = glyph_ids;
-    }
-
     fn text_visible_bounds(
         &self,
         target: &NodeTarget,
