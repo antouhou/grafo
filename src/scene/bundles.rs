@@ -1,6 +1,5 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
-use crate::commands::ShapeDrawId;
 use crate::core::{BundleDrawOptions, GroupDrawCommandOptions, TransformInstance};
 use crate::render_backend::RenderBackend;
 use crate::scene_state::bundles::{CachedBundleHandle, CachedBundleNode};
@@ -141,50 +140,18 @@ impl<B: RenderBackend> Scene<B> {
         self.validate_draw_target(&target)?;
         let bundle = self.state.loaded_bundle(cache_key)?;
         let transform = options.transform;
-        let previous_dirty = self.dirty_bounds;
-        let (root, previous) = match target {
-            NodeTarget::Insert { parent } => (
-                self.insert_validated_group(parent, group_options(options))?,
-                None,
-            ),
-            NodeTarget::Replace { node_id } => {
-                let group = GroupDrawData {
-                    fill: GroupFill::new(group_options(options))?,
-                    ..Default::default()
-                };
-                (node_id, Some(self.state.stage_bundle_group(node_id, group)))
-            }
+        let group = GroupDrawData {
+            fill: GroupFill::new(group_options(options))?,
+            ..Default::default()
         };
-        let previous_count = self.state.draw_tree.children(root).len();
-        let result = self.expand_bundle(BundleBranch {
-            bundle,
-            bundle_parent: 0,
-            scene_parent: root,
-            transform,
-        });
-        if let Some(previous) = previous {
-            let staged = self
-                .state
-                .draw_tree
-                .replace(root, previous)
-                .expect("the root is still present");
-            let (old, new) = self.state.draw_tree.children(root).split_at(previous_count);
-            let mut removed = mem::take(&mut self.bundle_scratch.children_to_remove);
-            removed.extend_from_slice(if result.is_ok() { old } else { new });
-            self.remove_subtrees(removed.iter().copied(), |_| {});
-            removed.clear();
-            self.bundle_scratch.children_to_remove = removed;
-            if result.is_ok() {
-                self.backend.unregister_shapes(&[ShapeDrawId(root)]);
-                self.replace_node(root, staged, None);
-            }
-        } else if result.is_err() {
-            self.remove_subtrees([root], |_| {});
-        }
-        if let Err(error) = result {
-            self.dirty_bounds = previous_dirty;
-            return Err(error);
-        }
+        let root = self.queue_generated_group(target, group, |scene, root| {
+            scene.expand_bundle(BundleBranch {
+                bundle,
+                bundle_parent: 0,
+                scene_parent: root,
+                transform,
+            })
+        })?;
         self.state.register_bundle_members(root);
         Ok(root)
     }

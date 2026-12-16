@@ -1,4 +1,3 @@
-use super::types::{DrawTreeNode, GroupDrawData};
 use super::{SceneError, SceneState, SceneStateContext};
 use crate::core::bundle::{self, BundleNode, ShapeSource};
 use crate::core::cache::Cache;
@@ -159,23 +158,6 @@ impl SceneState {
     /// may subsequently attach other children to the same scene node.
     pub(crate) fn register_bundle_members(&mut self, root: usize) {
         self.bundle_members.extend(self.draw_tree.children(root));
-    }
-
-    /// Temporarily install the new group so incoming members inherit the right
-    /// effects, even when the old node is a stroke. Keep its resources until commit.
-    pub(crate) fn stage_bundle_group(
-        &mut self,
-        node_id: usize,
-        mut group: GroupDrawData,
-    ) -> DrawTreeNode {
-        group.effects = self.node_effects(node_id);
-        group.effects.remove_inherited();
-        let previous = self
-            .draw_tree
-            .replace(node_id, DrawTreeNode::Group(group))
-            .expect("validated replacement target");
-        self.refresh_node_group_effect_sources(node_id);
-        previous
     }
 
     pub(crate) fn loaded_bundle(&self, cache_key: u64) -> Result<CachedBundleHandle, SceneError> {

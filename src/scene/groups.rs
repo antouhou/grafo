@@ -1,9 +1,12 @@
+use super::draw_commands::NodeTarget;
 use super::{DrawCommandError, EffectError, Scene};
+use crate::commands::ShapeDrawId;
 use crate::core::effect::ShapeMaskEffectBounds;
 use crate::render_backend::RenderBackend;
 use crate::scene_state::effects::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig,
 };
+use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
 use crate::scene_state::SceneError;
 use std::mem;
 
@@ -28,6 +31,60 @@ impl GroupEffectScratch {
 }
 
 impl<B: RenderBackend> Scene<B> {
+    /// The target must be validated. Population may only append new children.
+    pub(super) fn queue_generated_group(
+        &mut self,
+        target: NodeTarget,
+        group: GroupDrawData,
+        populate: impl FnOnce(&mut Self, usize) -> Result<(), DrawCommandError<B::Error>>,
+    ) -> Result<usize, DrawCommandError<B::Error>> {
+        let previous_dirty = self.dirty_bounds;
+        let (root, previous) = match target {
+            NodeTarget::Insert { parent } => (
+                self.state.insert_node(
+                    DrawTreeNode::Group(group),
+                    parent,
+                    self.backend.maximum_texture_dimension(),
+                ),
+                None,
+            ),
+            NodeTarget::Replace { node_id } => (
+                node_id,
+                Some(self.state.stage_generated_group(node_id, group)),
+            ),
+        };
+        let previous_child_count = self.state.draw_tree.children(root).len();
+        let result = populate(self, root);
+        if let Some(previous) = previous {
+            let staged = self
+                .state
+                .draw_tree
+                .replace(root, previous)
+                .expect("the generated group is still present");
+            let (old, new) = self
+                .state
+                .draw_tree
+                .children(root)
+                .split_at(previous_child_count);
+            let mut removed = mem::take(&mut self.group_child_ids_to_remove);
+            removed.extend_from_slice(if result.is_ok() { old } else { new });
+            self.remove_subtrees(removed.iter().copied(), |_| {});
+            removed.clear();
+            self.group_child_ids_to_remove = removed;
+            if result.is_ok() {
+                self.backend.unregister_shapes(&[ShapeDrawId(root)]);
+                self.replace_node(root, staged, None);
+            }
+        } else if result.is_err() {
+            self.remove_subtrees([root], |_| {});
+        }
+        if let Err(error) = result {
+            self.dirty_bounds = previous_dirty;
+            return Err(error);
+        }
+        Ok(root)
+    }
+
     fn collect_member_effect_attachments(
         &self,
         node_id: usize,

@@ -85,6 +85,7 @@ pub struct Scene<B: RenderBackend> {
     planner: Planner,
     backend: B,
     removed_shape_ids: Vec<ShapeDrawId>,
+    group_child_ids_to_remove: Vec<usize>,
     bundle_scratch: BundleScratch,
     text_scratch: TextScratch,
     group_effect_scratch: GroupEffectScratch,
@@ -105,6 +106,7 @@ impl<B: RenderBackend> Scene<B> {
             state: SceneState::new(context, viewport),
             planner: Planner::default(),
             removed_shape_ids: Vec::new(),
+            group_child_ids_to_remove: Vec::new(),
             bundle_scratch: BundleScratch::default(),
             text_scratch: TextScratch::default(),
             group_effect_scratch: GroupEffectScratch::default(),
@@ -496,6 +498,7 @@ impl<B: RenderBackend> Scene<B> {
         self.state.clear_caches();
         self.planner.clear_caches();
         self.removed_shape_ids.shrink_to_fit();
+        self.group_child_ids_to_remove.shrink_to_fit();
         self.bundle_scratch = BundleScratch::default();
         self.text_scratch.clear_caches();
         self.group_effect_scratch.clear_caches();

@@ -22,7 +22,7 @@ use std::sync::{Arc, RwLock};
 use text::GlyphUsage;
 use texture_index::TextureIndex;
 pub(crate) use texture_index::TextureUpdateTarget;
-use types::{CachedShapeDrawData, ClipRectDrawData, DrawTreeNode};
+use types::{CachedShapeDrawData, ClipRectDrawData, DrawTreeNode, GroupDrawData};
 
 pub(crate) mod bundles;
 pub(crate) mod content_groups;
@@ -323,6 +323,23 @@ impl SceneState {
         self.refresh_node_group_effect_sources(node_id);
         self.refresh_content_group_bounds(node_id, maximum_texture_dimension);
         node_id
+    }
+
+    /// Temporarily install the new group so incoming members inherit the right
+    /// effects, even when the old node is a stroke. Keep its resources until commit.
+    pub(crate) fn stage_generated_group(
+        &mut self,
+        node_id: usize,
+        mut group: GroupDrawData,
+    ) -> DrawTreeNode {
+        group.effects = self.node_effects(node_id);
+        group.effects.remove_inherited();
+        let previous = self
+            .draw_tree
+            .replace(node_id, DrawTreeNode::Group(group))
+            .expect("validated replacement target");
+        self.refresh_node_group_effect_sources(node_id);
+        previous
     }
 
     pub(crate) fn replace_node(
