@@ -28,6 +28,7 @@ use metrics::RenderLoopMetricsTracker;
 use std::mem;
 #[cfg(feature = "render_metrics")]
 use std::time::Instant;
+use text::TextScratch;
 use thiserror::Error;
 
 mod bundles;
@@ -85,7 +86,7 @@ pub struct Scene<B: RenderBackend> {
     backend: B,
     removed_shape_ids: Vec<ShapeDrawId>,
     bundle_scratch: BundleScratch,
-    group_children_to_remove: Vec<usize>,
+    text_scratch: TextScratch,
     group_effect_scratch: GroupEffectScratch,
     dirty_bounds: Option<UnsignedPhysicalRect>,
     pending_damage: PendingDamage,
@@ -105,7 +106,7 @@ impl<B: RenderBackend> Scene<B> {
             planner: Planner::default(),
             removed_shape_ids: Vec::new(),
             bundle_scratch: BundleScratch::default(),
-            group_children_to_remove: Vec::new(),
+            text_scratch: TextScratch::default(),
             group_effect_scratch: GroupEffectScratch::default(),
             pending_damage: PendingDamage::default(),
             updated_texture_targets: HashSet::default(),
@@ -224,32 +225,42 @@ impl<B: RenderBackend> Scene<B> {
         self.queue_bundle(NodeTarget::Replace { node_id }, cache_key, options)
     }
 
-    /// Adds an empty structural group. It draws and clips nothing on its own.
-    /// Members inherit effects individually and keep their own overrides when the
-    /// group's effects change. The paint transform applies only to inherited fills.
+    /// Note: This is a convenience helper for internal purposes only for now - used to group text
+    /// glyphs. Since the scene is a tree already, you don't need to do anything to group members or
+    /// attach effects to the subtree - adding children to a node already creates a subtree.
+    ///
+    /// Going to keep it private until I come up with a better API.
+    ///
+    /// Adds a structural group. Doesn't draw or clip anything by itself, but will propagate effects
+    /// set to it to all its descendants. Individual group members can override effects. If you are
+    /// looking for an effect over the composited result of a subtree, set it on the root of the
+    /// subtree, not on the group itself. Groups are purely structural for convenience.
+    /// Individual member overrides survive changes to or removal of the group's effect.
+    /// The group fill is inherited by descendants without an explicit fill. Its paint transform
+    /// applies only to that inherited fill. Invalid local-gradient paint transforms are rejected.
     pub(crate) fn add_group(
         &mut self,
         parent_node_id: Option<usize>,
         options: GroupDrawCommandOptions,
     ) -> Result<usize, SceneError> {
         self.state.validate_parent(parent_node_id)?;
-        Ok(self.insert_validated_group(parent_node_id, GroupFill::new(options)?))
+        self.insert_validated_group(parent_node_id, options)
     }
 
     fn insert_validated_group(
         &mut self,
         parent_node_id: Option<usize>,
-        fill: Option<GroupFill>,
-    ) -> usize {
+        options: GroupDrawCommandOptions,
+    ) -> Result<usize, SceneError> {
         let group = GroupDrawData {
-            fill,
+            fill: GroupFill::new(options)?,
             ..Default::default()
         };
-        self.state.insert_node(
+        Ok(self.state.insert_node(
             DrawTreeNode::Group(group),
             parent_node_id,
             self.backend.maximum_texture_dimension(),
-        )
+        ))
     }
 
     /// Queues a shape without retaining it in the loaded-shape cache.
@@ -486,7 +497,7 @@ impl<B: RenderBackend> Scene<B> {
         self.planner.clear_caches();
         self.removed_shape_ids.shrink_to_fit();
         self.bundle_scratch = BundleScratch::default();
-        self.group_children_to_remove.shrink_to_fit();
+        self.text_scratch.clear_caches();
         self.group_effect_scratch.clear_caches();
         self.pending_damage.clear_caches();
         self.updated_texture_targets.clear();

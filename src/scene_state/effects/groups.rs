@@ -199,7 +199,7 @@ impl SceneState {
                 .children(node_id)
                 .iter()
                 .copied()
-                .filter(|&id| !self.is_generated_child(id)),
+                .filter(|&id| !self.is_text_glyph(id) && !self.is_bundle_member(id)),
         );
         self.collect_member_shapes(kind, members);
     }

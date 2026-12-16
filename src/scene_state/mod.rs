@@ -29,7 +29,6 @@ pub(crate) mod content_groups;
 mod effect_damage;
 pub(crate) mod effects;
 mod errors;
-mod groups;
 pub(crate) mod paint;
 #[cfg(test)]
 mod tests;
