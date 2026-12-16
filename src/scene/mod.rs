@@ -181,11 +181,10 @@ impl<B: RenderBackend> Scene<B> {
         self.state.remove_shape(cache_key);
     }
 
-    /// Loads a snapshot into the shared context. Shapes and bundles have separate key spaces.
-    /// Embedded shapes share prepared geometry across bundle loads and clones without
-    /// registering shape keys. Keys referenced by [`Bundle::add_cached_shape`] or
-    /// [`Bundle::add_cached_bundle`] must already be loaded. Replacing or removing keys
-    /// later leaves this snapshot intact. Errors preserve the previous bundle.
+    /// Loads a reusable copy of a bundle under `cache_key` in the shared [`SceneContext`].
+    /// Shapes and bundles added by cache key must be loaded first. Reloading or removing
+    /// them later does not affect this copy. Shape and bundle keys are independent.
+    /// Errors leave the previous bundle unchanged.
     pub fn load_bundle(
         &mut self,
         bundle: impl AsRef<Bundle>,
@@ -194,16 +193,14 @@ impl<B: RenderBackend> Scene<B> {
         self.state.load_bundle(bundle.as_ref(), cache_key)
     }
 
-    /// Removes a shared bundle key. Existing placements and loaded bundles keep their contents.
+    /// Unloads a bundle without changing scene contents or other loaded bundles.
     pub fn remove_bundle(&mut self, cache_key: u64) {
         self.state.remove_bundle(cache_key);
     }
 
-    /// Places a loaded bundle and returns the ID of its structural group.
-    /// With `parent: None`, the first placement in an empty scene becomes the root.
-    /// Later placements with `None` become children of that root.
-    /// Each placement has its own transform and default fill. Group effects propagate
-    /// to members individually. A failed placement leaves the scene unchanged.
+    /// Adds a loaded bundle and returns the new node's ID.
+    /// With `parent: None`, the bundle becomes the scene root or a child of the existing root.
+    /// Effects apply to individual shapes. Errors leave the scene unchanged.
     pub fn add_cached_bundle(
         &mut self,
         cache_key: u64,
@@ -213,8 +210,8 @@ impl<B: RenderBackend> Scene<B> {
         self.queue_bundle(NodeTarget::Insert { parent }, cache_key, options)
     }
 
-    /// Replaces a node and its descendants with a loaded bundle, retaining the root
-    /// ID, parent and effects. Errors preserve the original subtree.
+    /// Replaces a node and its descendants with a loaded bundle.
+    /// Keeps the node's ID, parent, and effects. Errors leave the subtree unchanged.
     pub fn replace_with_cached_bundle(
         &mut self,
         node_id: usize,
