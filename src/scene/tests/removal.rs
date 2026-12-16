@@ -1,7 +1,7 @@
 use super::{queue_shape, scene, surface, TestBackend};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropEffectConfig, Color, ContentEffectConfig, Shape, ShapeDrawOptions,
+    BackdropEffectConfig, BundleDrawOptions, Color, ContentEffectConfig, Shape, ShapeDrawOptions,
     ShapeMaskEffectConfig,
 };
 use crate::scene::{DrawCommandError, Scene};
@@ -210,6 +210,7 @@ fn removed_parents_are_rejected_before_resource_and_clip_preparation() {
             ShapeDrawOptions::new(),
         ),
         scene.add_cached_shape(999, Some(removed), ShapeDrawOptions::new()),
+        scene.add_cached_bundle(999, Some(removed), BundleDrawOptions::new()),
         scene.add_clipping_rect(bounds, Some(removed), Some(transform), true),
     ] {
         assert!(matches!(
@@ -230,6 +231,14 @@ fn removed_parents_are_rejected_before_resource_and_clip_preparation() {
     assert!(matches!(
         scene.add_cached_shape(999, Some(root), ShapeDrawOptions::new()),
         Err(DrawCommandError::Scene(SceneError::ShapeNotLoaded(999)))
+    ));
+    assert!(matches!(
+        scene.add_cached_bundle(999, Some(root), BundleDrawOptions::new()),
+        Err(DrawCommandError::Scene(SceneError::BundleNotLoaded(999)))
+    ));
+    assert!(matches!(
+        scene.replace_with_cached_bundle(removed, 999, BundleDrawOptions::new()),
+        Err(DrawCommandError::Scene(SceneError::NodeNotFound(id))) if id == removed
     ));
     assert!(matches!(
         scene.add_clipping_rect(bounds, Some(root), Some(transform), true),

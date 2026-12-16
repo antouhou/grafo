@@ -8,6 +8,7 @@ use crate::core::{geometry, UnsignedPhysicalRect, Viewport};
 use crate::render_backend::texture_manager::{TextureUpdatePublisher, TextureUpdateSubscription};
 use crate::render_backend::MaskEffectOutputCacheKey;
 use ahash::{HashMap, HashMapExt, HashSet, RandomState};
+use bundles::CachedBundleHandle;
 use content_groups::ContentGroup;
 use easy_tree::Tree;
 use effect_damage::{EffectDamage, EffectDamageKind};
@@ -21,8 +22,9 @@ use std::sync::{Arc, RwLock};
 use text::GlyphUsage;
 use texture_index::TextureIndex;
 pub(crate) use texture_index::TextureUpdateTarget;
-use types::{CachedShapeDrawData, ClipRectDrawData, DrawTreeNode};
+use types::{CachedShapeDrawData, ClipRectDrawData, DrawTreeNode, GroupDrawData};
 
+pub(crate) mod bundles;
 pub(crate) mod content_groups;
 mod effect_damage;
 pub(crate) mod effects;
@@ -38,6 +40,7 @@ pub(crate) mod types;
 #[derive(Clone, Default)]
 pub(crate) struct SceneStateContext {
     loaded_shapes: Arc<RwLock<HashMap<u64, CachedShapeHandle>>>,
+    loaded_bundles: Arc<RwLock<HashMap<u64, CachedBundleHandle>>>,
     glyph_usage: Arc<RwLock<GlyphUsage>>,
     glyph_hasher: RandomState,
     texture_updates: TextureUpdatePublisher,
@@ -67,6 +70,7 @@ impl SceneStateContext {
         loaded_shapes.shrink_to_fit();
         drop(loaded_shapes);
         drop(glyph_usage);
+        self.clear_bundle_caches();
         self.texture_updates.clear_caches();
     }
 }
@@ -88,6 +92,7 @@ pub(crate) struct SceneState {
     pub(crate) shape_mask_effects: HashMap<usize, ShapeMaskEffectInstance>,
     detached_mask_effect_keys: HashSet<MaskEffectOutputCacheKey>,
     text_glyphs: HashSet<usize>,
+    bundle_members: HashSet<usize>,
     group_effect_source_scratch: Vec<usize>,
     group_effect_index: GroupEffectIndex,
     has_pending_fill_changes: bool,
@@ -113,6 +118,7 @@ impl SceneState {
             shape_mask_effects: HashMap::new(),
             detached_mask_effect_keys: HashSet::default(),
             text_glyphs: HashSet::default(),
+            bundle_members: HashSet::default(),
             group_effect_source_scratch: Vec::new(),
             group_effect_index: GroupEffectIndex::default(),
             has_pending_fill_changes: false,
@@ -152,6 +158,7 @@ impl SceneState {
         self.detached_mask_effect_keys.clear();
         self.detached_mask_effect_keys.shrink_to_fit();
         self.text_glyphs.shrink_to_fit();
+        self.bundle_members.shrink_to_fit();
         self.group_effect_source_scratch.clear();
         self.group_effect_source_scratch.shrink_to_fit();
         self.group_effect_index.clear_caches();
@@ -318,6 +325,27 @@ impl SceneState {
         node_id
     }
 
+    pub(crate) fn is_generated_child(&self, node_id: usize) -> bool {
+        self.is_text_glyph(node_id) || self.is_bundle_member(node_id)
+    }
+
+    /// Temporarily install the new group so incoming members inherit the right
+    /// effects, even when the old node is a stroke. Keep its resources until commit.
+    pub(crate) fn stage_generated_group(
+        &mut self,
+        node_id: usize,
+        mut group: GroupDrawData,
+    ) -> DrawTreeNode {
+        group.effects = self.node_effects(node_id);
+        group.effects.remove_inherited();
+        let previous = self
+            .draw_tree
+            .replace(node_id, DrawTreeNode::Group(group))
+            .expect("validated replacement target");
+        self.refresh_node_group_effect_sources(node_id);
+        previous
+    }
+
     pub(crate) fn replace_node(
         &mut self,
         node_id: usize,
@@ -425,6 +453,7 @@ impl SceneState {
     ) {
         let mut effect_removals = self.effect_damage.removal_batch();
         self.draw_tree.remove_subtrees_with(node_ids, |id, node| {
+            self.bundle_members.remove(&id);
             self.group_effect_index
                 .replace(id, node.group_effects(), EffectAttachments::default());
             if let DrawTreeNode::Group(group) = &node {

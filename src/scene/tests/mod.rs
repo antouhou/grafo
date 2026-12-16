@@ -24,6 +24,7 @@ use std::pin::pin;
 use std::sync::{Arc, Mutex};
 use thiserror::Error;
 
+mod bundles;
 mod content_effects;
 mod content_group_lifecycle;
 mod damage;

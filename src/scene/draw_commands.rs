@@ -3,7 +3,7 @@ use super::groups::PendingMemberEffectAttachment;
 use super::{DrawCommandError, Scene};
 use crate::commands::ShapeDrawId;
 use crate::core::effect::ShapeMaskEffectBounds;
-use crate::core::shape::{Shape, ShapeDrawOptions};
+use crate::core::shape::{CachedShapeHandle, Shape, ShapeDrawOptions};
 use crate::core::vertex::InstanceTransform;
 use crate::render_backend::RenderBackend;
 use crate::scene_state::effects::{EffectAttachments, EffectConfig};
@@ -18,7 +18,7 @@ pub(super) enum DrawCommand<'shape> {
         options: ShapeDrawOptions,
     },
     CachedShape {
-        cache_key: u64,
+        shape: CachedShapeHandle,
         options: ShapeDrawOptions,
     },
     ClippingRect {
@@ -44,9 +44,7 @@ impl<B: RenderBackend> Scene<B> {
                 geometry_id,
                 options,
             } => (self.state.tessellate(shape, geometry_id)?, options),
-            DrawCommand::CachedShape { cache_key, options } => {
-                (self.state.loaded_shape(cache_key)?, options)
-            }
+            DrawCommand::CachedShape { shape, options } => (shape, options),
             DrawCommand::ClippingRect {
                 rect_bounds,
                 transform,
@@ -175,29 +173,62 @@ impl<B: RenderBackend> Scene<B> {
         self.mark_content_capture_transition(node_id, had_capture);
     }
 
-    pub(super) fn queue_draw_command(
-        &mut self,
-        target: NodeTarget,
-        command: DrawCommand<'_>,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
-        let node_id = match target {
+    pub(super) fn validate_draw_target(&self, target: &NodeTarget) -> Result<usize, SceneError> {
+        match *target {
             NodeTarget::Insert { parent } => {
                 self.state.validate_parent(parent)?;
-                self.state.next_node_id()
+                Ok(self.state.next_node_id())
             }
             NodeTarget::Replace { node_id } => {
                 self.state
                     .draw_tree
                     .get(node_id)
                     .ok_or(SceneError::NodeNotFound(node_id))?;
-                node_id
+                Ok(node_id)
             }
-        };
+        }
+    }
+
+    pub(super) fn queue_cached_shape(
+        &mut self,
+        target: NodeTarget,
+        cache_key: u64,
+        options: ShapeDrawOptions,
+    ) -> Result<usize, DrawCommandError<B::Error>> {
+        let node_id = self.validate_draw_target(&target)?;
+        let shape = self.state.loaded_shape(cache_key)?;
+        self.queue_validated_draw_command(
+            target,
+            node_id,
+            DrawCommand::CachedShape { shape, options },
+        )
+    }
+
+    pub(super) fn queue_draw_command(
+        &mut self,
+        target: NodeTarget,
+        command: DrawCommand<'_>,
+    ) -> Result<usize, DrawCommandError<B::Error>> {
+        let node_id = self.validate_draw_target(&target)?;
+        self.queue_validated_draw_command(target, node_id, command)
+    }
+
+    fn queue_validated_draw_command(
+        &mut self,
+        target: NodeTarget,
+        node_id: usize,
+        command: DrawCommand<'_>,
+    ) -> Result<usize, DrawCommandError<B::Error>> {
         let previous_dirty = self.dirty_bounds;
         let node = self.prepare_draw_command(command)?;
         if matches!(target, NodeTarget::Replace { .. })
             && node.is_stroke_draw()
-            && !self.state.draw_tree.children(node_id).is_empty()
+            && self
+                .state
+                .draw_tree
+                .children(node_id)
+                .iter()
+                .any(|&id| !self.state.is_generated_child(id))
         {
             return Err(SceneError::StrokeDrawMustBeLeaf(node_id).into());
         }
@@ -238,7 +269,7 @@ impl<B: RenderBackend> Scene<B> {
                 }
             }
             NodeTarget::Replace { node_id } => {
-                self.remove_text_glyphs(node_id);
+                self.remove_generated_children(node_id);
                 if matches!(
                     (self.state.draw_tree.get_unchecked(node_id), &node),
                     (DrawTreeNode::Group(_), DrawTreeNode::ClipRect(_))

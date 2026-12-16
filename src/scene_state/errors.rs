@@ -17,6 +17,8 @@ pub enum SceneError {
     StrokeDrawMustBeLeaf(usize),
     #[error("Shape {0} is not loaded")]
     ShapeNotLoaded(u64),
+    #[error("Bundle {0} is not loaded")]
+    BundleNotLoaded(u64),
     #[error("Clip rect node only supports axis-aligned transforms")]
     UnsupportedClipRectTransform,
     #[error("Group gradient paint transform must have a finite, invertible projection")]

@@ -320,6 +320,8 @@ fn glyph_geometry_is_reused_across_positions_replacements_clears_and_scenes() {
 #[test]
 fn ordinary_replacement_removes_only_text_owned_glyphs() {
     let shape = Shape::rect([(0.0, 0.0), (24.0, 24.0)]);
+    let mut scene = scene();
+    scene.load_shape(&shape, 1, None).unwrap();
     for command in [
         DrawCommand::Shape {
             shape: &shape,
@@ -327,7 +329,7 @@ fn ordinary_replacement_removes_only_text_owned_glyphs() {
             options: options().clips_children(false),
         },
         DrawCommand::CachedShape {
-            cache_key: 1,
+            shape: scene.state.loaded_shape(1).unwrap(),
             options: options().clips_children(false),
         },
         DrawCommand::ClippingRect {
@@ -336,8 +338,7 @@ fn ordinary_replacement_removes_only_text_owned_glyphs() {
             clips_children: false,
         },
     ] {
-        let mut scene = scene();
-        scene.load_shape(&shape, 1, None).unwrap();
+        scene.clear();
         let root = scene.add_group(None, Default::default()).unwrap();
         let text = scene
             .add_text(Glyphs::new(&[10, 11]), Some(root), options())

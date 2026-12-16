@@ -175,8 +175,9 @@ let stroke = scene.add_cached_shape(
 ```
 
 `DrawMode::Fill` is the default. Stroke mode draws nothing if the shape has no stroke
-mesh. Stroke draws must be leaf nodes. Inserting descendants beneath one or replacing
-a non-leaf node with a stroke draw returns `SceneError::StrokeDrawMustBeLeaf`.
+mesh. Stroke draws must be leaf nodes. Inserting descendants beneath one returns
+`SceneError::StrokeDrawMustBeLeaf`. Replacing text or a bundle with a stroke removes
+its generated members. Replacement returns the same error if any children would remain.
 
 ### Shape hierarchy and overflow
 

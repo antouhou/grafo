@@ -1,4 +1,4 @@
-use super::{glyph_ids, options, scene, surface, Glyphs};
+use super::{glyph_ids, options, scene, surface, Glyphs, Scene, TestBackend};
 use crate::commands::RenderOperation;
 use crate::core::{
     BackdropEffectConfig, Color, ContentEffectConfig, DrawMode, Shape, ShapeDrawOptions,
@@ -95,6 +95,91 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
                 .iter()
                 .any(|effect| effect.instance.effect_id == 8));
         }
+    }
+}
+
+#[test]
+fn text_to_stroke_replacement_discards_only_generated_children_after_registration() {
+    for is_cached in [false, true] {
+        let mut scene = scene();
+        let mut target = surface();
+        let shape =
+            Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0));
+        scene.load_shape(&shape, 1, None).unwrap();
+        let text = scene
+            .add_text(Glyphs::new(&[10, 11]), None, ShapeDrawOptions::new())
+            .unwrap();
+        scene
+            .set_subtree_effect(text, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
+            .unwrap();
+        let glyphs = scene.state.draw_tree.children(text).to_vec();
+        assert_eq!(glyphs.len(), 2);
+        let glyph_keys: Vec<_> = glyphs
+            .iter()
+            .map(|&id| {
+                scene
+                    .state
+                    .shape(id)
+                    .unwrap()
+                    .cached_shape
+                    .geometry_id
+                    .unwrap()
+            })
+            .collect();
+        let caller_child = scene.add_group(Some(text), Default::default()).unwrap();
+        let previous_children = scene.state.draw_tree.children(text).to_vec();
+        scene.render(&mut target).unwrap();
+        let replace = |scene: &mut Scene<TestBackend>| {
+            if is_cached {
+                scene.replace_with_cached_shape(text, 1, options().draw_mode(DrawMode::Stroke))
+            } else {
+                scene.replace_with_shape(text, &shape, None, options().draw_mode(DrawMode::Stroke))
+            }
+        };
+
+        assert!(matches!(
+            replace(&mut scene),
+            Err(DrawCommandError::Scene(SceneError::StrokeDrawMustBeLeaf(id))) if id == text
+        ));
+        assert_eq!(scene.state.draw_tree.children(text), previous_children);
+        assert_eq!(scene.backend.registered_shapes, glyphs);
+        assert!(scene.dirty_bounds.is_none());
+
+        scene.remove_subtrees([caller_child], |_| {});
+        scene.render(&mut target).unwrap();
+        scene.backend.registration_failure = Some(text);
+        let result = replace(&mut scene);
+        assert!(
+            matches!(result, Err(DrawCommandError::Backend(_))),
+            "{result:?}"
+        );
+        assert_eq!(scene.state.draw_tree.children(text), glyphs);
+        assert_eq!(scene.backend.registered_shapes, glyphs);
+        assert!(glyphs.iter().all(|&id| scene.state.is_text_glyph(id)));
+        assert!(scene.dirty_bounds.is_none());
+        assert_eq!(
+            scene
+                .state
+                .node_effects(text)
+                .content
+                .unwrap()
+                .instance
+                .effect_id,
+            8
+        );
+
+        scene.backend.registration_failure = None;
+        assert_eq!(replace(&mut scene).unwrap(), text);
+        assert_eq!(scene.state.shape(text).unwrap().draw_mode, DrawMode::Stroke);
+        assert!(scene.state.draw_tree.children(text).is_empty());
+        assert!(glyphs.iter().all(|&id| !scene.state.is_text_glyph(id)));
+        assert_eq!(scene.backend.registered_shapes, [text]);
+        scene.render(&mut target).unwrap();
+        assert_eq!(target.resource().draws, [text]);
+        assert_eq!(target.resource().effects, [8]);
+        assert!(glyph_keys
+            .iter()
+            .all(|&key| scene.state.loaded_shape(key).is_err()));
     }
 }
 

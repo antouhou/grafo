@@ -196,11 +196,17 @@ impl Cache {
         }
     }
 
-    pub(crate) fn refresh_shape(&mut self, shape: &CachedShapeHandle) {
-        if let Some(geometry_id) = shape.geometry_id {
-            self.entries
-                .get_or_insert_with(geometry_id, || shape.clone());
-        }
+    /// Returns the geometry already in use for this ID, or the supplied shape.
+    pub(crate) fn refresh_shape<'a>(
+        &'a mut self,
+        shape_handle: &'a CachedShapeHandle,
+    ) -> &'a CachedShapeHandle {
+        let Some(geometry_id) = shape_handle.geometry_id else {
+            return shape_handle;
+        };
+        self.entries
+            .get_or_insert_with(geometry_id, || shape_handle.clone())
+            .0
     }
 
     pub(crate) fn end_frame(&mut self) {

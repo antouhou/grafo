@@ -74,6 +74,14 @@ impl CachedShapeDrawData {
     }
 }
 
+/// A structural group. If you are looking for an effect over the composited result of a subtree,
+/// set it on the root of the subtree, not on the group itself. Groups are purely structural for
+/// convenience. It doesn't draw or clip anything by itself, but will propagate effects set to it to
+/// all its descendants. Individual group members can override effects. Individual member overrides
+/// survive changes to or removal of the group's effect.
+///
+/// The group fill is inherited by descendants without an explicit fill. Its paint transform
+/// applies only to that inherited fill. Invalid local-gradient paint transforms are rejected.
 #[derive(Debug, Default)]
 pub(crate) struct GroupDrawData {
     pub(crate) fill: Option<GroupFill>,
