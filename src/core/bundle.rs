@@ -1,16 +1,20 @@
-use super::{CachedShapeHandle, Color, DrawMode, Fill, Shape, ShapeDrawOptions, TransformInstance};
+use super::{
+    BlendMode, CachedShapeHandle, Color, CompositingOptions, DrawMode, Fill, PaintOptions, Shape,
+    ShapeDrawOptions, TransformInstance,
+};
 use easy_tree::Tree;
 use std::sync::{Arc, Mutex};
 use thiserror::Error;
 
-/// Placement and default paint for one bundle instance.
+/// Compositing, placement and default paint for one bundle instance.
 #[derive(Clone, Debug, Default)]
 pub struct BundleDrawOptions {
-    /// Maps bundle coordinates to the enclosing bundle or scene.
-    pub transform: Option<TransformInstance>,
+    /// Blending and clipping apply to the root. The transform moves every member
+    /// from bundle coordinates to the enclosing bundle or scene.
+    pub compositing: CompositingOptions,
     /// Shapes without an explicit fill inherit the nearest enclosing fill.
     /// A local gradient uses this bundle's coordinates across all inheriting shapes.
-    pub fill: Option<Fill>,
+    pub default_fill: Option<Fill>,
 }
 
 impl BundleDrawOptions {
@@ -18,18 +22,33 @@ impl BundleDrawOptions {
         Self::default()
     }
 
+    pub fn compositing(mut self, compositing: CompositingOptions) -> Self {
+        self.compositing = compositing;
+        self
+    }
+
     pub fn transform(mut self, transform: TransformInstance) -> Self {
-        self.transform = Some(transform);
+        self.compositing = self.compositing.transform(transform);
         self
     }
 
-    pub fn fill(mut self, fill: Fill) -> Self {
-        self.fill = Some(fill);
+    pub fn blend_mode(mut self, blend_mode: BlendMode) -> Self {
+        self.compositing = self.compositing.blend_mode(blend_mode);
         self
     }
 
-    pub fn color(self, color: impl Into<Color>) -> Self {
-        self.fill(Fill::Solid(color.into()))
+    pub fn clips_children(mut self, clips_children: bool) -> Self {
+        self.compositing = self.compositing.clips_children(clips_children);
+        self
+    }
+
+    pub fn default_fill(mut self, fill: Fill) -> Self {
+        self.default_fill = Some(fill);
+        self
+    }
+
+    pub fn default_color(self, color: impl Into<Color>) -> Self {
+        self.default_fill(Fill::Solid(color.into()))
     }
 }
 
@@ -49,25 +68,15 @@ pub enum BundleError {
     CannotRemoveRoot,
 }
 
-/// The shape or clipping rectangle at the root of a bundle.
+/// The shape geometry at the root of a bundle. Paint is supplied to [`Bundle::new`].
 pub enum BundleRoot {
     /// Embeds geometry with the same sharing rules as [`Bundle::add_shape`].
     Shape {
         shape: Shape,
         geometry_id: Option<u64>,
-        options: ShapeDrawOptions,
     },
     /// The shape must already be loaded when the bundle is loaded.
-    CachedShape {
-        cache_key: u64,
-        options: ShapeDrawOptions,
-    },
-    /// The rectangle must be axis-aligned locally and when placed in a scene.
-    ClippingRect {
-        bounds: [(f32, f32); 2],
-        transform: Option<TransformInstance>,
-        clips_children: bool,
-    },
+    CachedShape { cache_key: u64 },
 }
 
 impl From<Shape> for BundleRoot {
@@ -75,17 +84,6 @@ impl From<Shape> for BundleRoot {
         Self::Shape {
             shape,
             geometry_id: None,
-            options: ShapeDrawOptions::default(),
-        }
-    }
-}
-
-impl From<[(f32, f32); 2]> for BundleRoot {
-    fn from(bounds: [(f32, f32); 2]) -> Self {
-        Self::ClippingRect {
-            bounds,
-            transform: None,
-            clips_children: true,
         }
     }
 }
@@ -119,6 +117,8 @@ pub(crate) enum BundleNode {
 ///
 /// The constructor supplies its single root. Use [`Bundle::root`] to add children
 /// beneath it. Siblings draw in insertion order. The root cannot be removed.
+/// Root paint belongs to the bundle definition. Each placement supplies the root's
+/// compositing options through [`BundleDrawOptions`].
 /// Shape and clip transforms use bundle coordinates. A nested bundle establishes
 /// its own coordinates for its contents.
 ///
@@ -126,10 +126,13 @@ pub(crate) enum BundleNode {
 /// and resolves all cache keys in the scene's shared context.
 ///
 /// ```
-/// use grafo::{Bundle, Shape, ShapeDrawOptions};
+/// use grafo::{Bundle, BundleError, Color, PaintOptions, Shape, ShapeDrawOptions};
 ///
-/// # fn main() -> Result<(), grafo::BundleError> {
-/// let mut bundle = Bundle::new(Shape::rect([(0.0, 0.0), (20.0, 20.0)]));
+/// # fn main() -> Result<(), BundleError> {
+/// let mut bundle = Bundle::new(
+///     Shape::rect([(0.0, 0.0), (20.0, 20.0)]),
+///     PaintOptions::new().color(Color::WHITE),
+/// );
 /// bundle.add_shape(
 ///     Shape::rect([(2.0, 2.0), (8.0, 8.0)]),
 ///     bundle.root(),
@@ -178,16 +181,13 @@ impl Drop for Bundle {
 
 impl Bundle {
     /// Creates a bundle containing its root. Use [`Self::root`] to attach children.
-    /// Shapes use default draw options and no geometry ID. Rectangle bounds
-    /// create an untransformed clipping rectangle with clipping enabled.
-    /// Pass [`BundleRoot`] to configure these options or reference a cached shape.
-    pub fn new(root: impl Into<BundleRoot>) -> Self {
+    /// Pass a shape directly to use no geometry ID, or [`BundleRoot`] to supply
+    /// a geometry ID or reference a cached shape. Compositing is supplied when
+    /// placing the bundle, independently of its root paint.
+    pub fn new(root: impl Into<BundleRoot>, paint: PaintOptions) -> Self {
+        let options = ShapeDrawOptions::new().paint(paint);
         let node = match root.into() {
-            BundleRoot::Shape {
-                shape,
-                geometry_id,
-                options,
-            } => BundleNode::Shape {
+            BundleRoot::Shape { shape, geometry_id } => BundleNode::Shape {
                 source: Arc::new(ShapeSource {
                     shape,
                     geometry_id,
@@ -195,18 +195,7 @@ impl Bundle {
                 }),
                 options,
             },
-            BundleRoot::CachedShape { cache_key, options } => {
-                BundleNode::CachedShape { cache_key, options }
-            }
-            BundleRoot::ClippingRect {
-                bounds,
-                transform,
-                clips_children,
-            } => BundleNode::ClipRect {
-                bounds,
-                transform,
-                clips_children,
-            },
+            BundleRoot::CachedShape { cache_key } => BundleNode::CachedShape { cache_key, options },
         };
         let mut tree = Tree::new();
         tree.add_node(node);
@@ -312,7 +301,7 @@ impl Bundle {
                 options.paint.fill = fill
             }
             BundleNode::Bundle(_, options) | BundleNode::CachedBundle(_, options) => {
-                options.fill = fill
+                options.default_fill = fill
             }
             BundleNode::ClipRect { .. } => return Err(BundleError::UnsupportedFill(id)),
         }
@@ -341,7 +330,7 @@ impl Bundle {
                 options.compositing.transform = transform
             }
             BundleNode::Bundle(_, options) | BundleNode::CachedBundle(_, options) => {
-                options.transform = transform
+                options.compositing.transform = transform
             }
             BundleNode::ClipRect {
                 transform: current, ..

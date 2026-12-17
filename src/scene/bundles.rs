@@ -1,6 +1,8 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
-use crate::core::{BundleDrawOptions, GroupDrawCommandOptions, TransformInstance};
+use crate::core::{
+    BundleDrawOptions, CompositingOptions, GroupDrawCommandOptions, TransformInstance,
+};
 use crate::render_backend::RenderBackend;
 use crate::scene_state::bundles::{CachedBundleHandle, CachedBundleNode};
 use crate::scene_state::paint::GroupFill;
@@ -19,8 +21,8 @@ fn compose_transform(
 
 fn group_options(options: BundleDrawOptions) -> GroupDrawCommandOptions {
     GroupDrawCommandOptions {
-        fill: options.fill,
-        paint_to_scene_transform: options.transform,
+        fill: options.default_fill,
+        paint_to_scene_transform: options.compositing.transform,
         ..Default::default()
     }
 }
@@ -29,7 +31,7 @@ struct BundleBranch {
     bundle: CachedBundleHandle,
     bundle_parent: usize,
     scene_parent: usize,
-    transform: Option<TransformInstance>,
+    compositing: CompositingOptions,
 }
 
 #[derive(Default)]
@@ -47,13 +49,16 @@ impl<B: RenderBackend> Scene<B> {
         let parent = Some(branch.scene_parent);
         for &id in tree.children(branch.bundle_parent) {
             let node = tree.get_unchecked(id);
-            let mut transform = branch.transform;
+            let mut transform = branch.compositing.transform;
             let scene_id = match node {
                 CachedBundleNode::Root => unreachable!("a bundle root cannot be a child"),
                 CachedBundleNode::Shape(shape, options) => {
                     let mut options = options.clone();
-                    options.compositing.transform =
-                        compose_transform(options.compositing.transform, transform);
+                    let local_transform = options.compositing.transform;
+                    if branch.bundle_parent == 0 {
+                        options.compositing = branch.compositing.clone();
+                    }
+                    options.compositing.transform = compose_transform(local_transform, transform);
                     self.queue_draw_command(
                         NodeTarget::Insert { parent },
                         DrawCommand::CachedShape {
@@ -74,8 +79,8 @@ impl<B: RenderBackend> Scene<B> {
                 )?,
                 CachedBundleNode::Bundle(_, options) => {
                     let mut options = options.clone();
-                    transform = compose_transform(options.transform, transform);
-                    options.transform = transform;
+                    transform = compose_transform(options.compositing.transform, transform);
+                    options.compositing.transform = transform;
                     self.add_group(parent, group_options(options))?
                 }
             };
@@ -84,16 +89,22 @@ impl<B: RenderBackend> Scene<B> {
                     bundle: branch.bundle.clone(),
                     bundle_parent: id,
                     scene_parent: scene_id,
-                    transform,
+                    compositing: CompositingOptions {
+                        transform,
+                        ..branch.compositing.clone()
+                    },
                 });
             }
             // Draw the nested contents before any children attached to the nested root.
-            if let CachedBundleNode::Bundle(bundle, _) = node {
+            if let CachedBundleNode::Bundle(bundle, options) = node {
                 pending.push(BundleBranch {
                     bundle: bundle.clone(),
                     bundle_parent: 0,
                     scene_parent: scene_id,
-                    transform,
+                    compositing: CompositingOptions {
+                        transform,
+                        ..options.compositing.clone()
+                    },
                 });
             }
         }
@@ -124,7 +135,7 @@ impl<B: RenderBackend> Scene<B> {
     ) -> Result<usize, DrawCommandError<B::Error>> {
         self.validate_draw_target(&target)?;
         let bundle = self.state.loaded_bundle(cache_key)?;
-        let transform = options.transform;
+        let compositing = options.compositing.clone();
         let group = GroupDrawData {
             fill: GroupFill::new(group_options(options))?,
             ..Default::default()
@@ -134,7 +145,7 @@ impl<B: RenderBackend> Scene<B> {
                 bundle,
                 bundle_parent: 0,
                 scene_parent: root,
-                transform,
+                compositing,
             })
         })?;
         self.state.register_bundle_members(root);
