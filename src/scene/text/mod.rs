@@ -61,6 +61,7 @@ impl<B: RenderBackend> Scene<B> {
             };
             let offset = TransformInstance::translation(glyph.position.0, glyph.position.1);
             let transform = options
+                .compositing
                 .transform
                 .map_or(offset, |transform| offset.then(&transform));
             let glyph_id = match self.add_cached_shape(
@@ -88,13 +89,13 @@ impl<B: RenderBackend> Scene<B> {
         self.validate_draw_target(&target)?;
         let group = GroupDrawData {
             fill: GroupFill::new(GroupDrawCommandOptions {
-                fill: options.fill.take(),
-                paint_to_scene_transform: options.transform,
+                fill: options.paint.fill.take(),
+                paint_to_scene_transform: options.compositing.transform,
                 ..Default::default()
             })?,
             ..Default::default()
         };
-        source.set_visible_bounds(self.text_visible_bounds(&target, options.transform));
+        source.set_visible_bounds(self.text_visible_bounds(&target, options.compositing.transform));
         self.queue_generated_group(target, group, |scene, root| {
             scene.queue_glyphs(root, &mut source, options)
         })

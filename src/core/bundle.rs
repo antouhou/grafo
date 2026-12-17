@@ -226,7 +226,7 @@ impl Bundle {
         match self.tree.get(parent.0) {
             None => return Err(BundleError::NodeNotFound(parent)),
             Some(BundleNode::Shape { options, .. } | BundleNode::CachedShape { options, .. })
-                if options.draw_mode == DrawMode::Stroke =>
+                if options.paint.draw_mode == DrawMode::Stroke =>
             {
                 return Err(BundleError::StrokeDrawMustBeLeaf(parent));
             }
@@ -309,7 +309,7 @@ impl Bundle {
             .ok_or(BundleError::NodeNotFound(id))?
         {
             BundleNode::Shape { options, .. } | BundleNode::CachedShape { options, .. } => {
-                options.fill = fill
+                options.paint.fill = fill
             }
             BundleNode::Bundle(_, options) | BundleNode::CachedBundle(_, options) => {
                 options.fill = fill
@@ -338,7 +338,7 @@ impl Bundle {
             .ok_or(BundleError::NodeNotFound(id))?
         {
             BundleNode::Shape { options, .. } | BundleNode::CachedShape { options, .. } => {
-                options.transform = transform
+                options.compositing.transform = transform
             }
             BundleNode::Bundle(_, options) | BundleNode::CachedBundle(_, options) => {
                 options.transform = transform

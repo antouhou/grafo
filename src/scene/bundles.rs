@@ -52,7 +52,8 @@ impl<B: RenderBackend> Scene<B> {
                 CachedBundleNode::Root => unreachable!("a bundle root cannot be a child"),
                 CachedBundleNode::Shape(shape, options) => {
                     let mut options = options.clone();
-                    options.transform = compose_transform(options.transform, transform);
+                    options.compositing.transform =
+                        compose_transform(options.compositing.transform, transform);
                     self.queue_draw_command(
                         NodeTarget::Insert { parent },
                         DrawCommand::CachedShape {

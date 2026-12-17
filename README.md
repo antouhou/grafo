@@ -36,7 +36,7 @@ Create a shape, set its fill and transform, then render it. For a complete windo
 `cargo run --example basic`. The same example appears in the [crate documentation](https://docs.rs/grafo/).
 
 ```rust
-use grafo::{Color, Shape, ShapeDrawCommandOptions};
+use grafo::{Color, Shape, ShapeDrawOptions};
 
 // Set the fill when queueing the shape.
 let rect = Shape::rect([(0.0, 0.0), (200.0, 100.0)]);
@@ -45,7 +45,7 @@ scene
         rect,
         None,
         None,
-        ShapeDrawCommandOptions::new()
+        ShapeDrawOptions::new()
             .color(Color::rgb(0, 128, 255))
             .transform(grafo::TransformInstance::translation(100.0, 100.0)),
     )
@@ -186,14 +186,14 @@ The second argument to `add_shape` and `add_clipping_rect` is the optional
 By default, parents clip their children:
 
 ```rust
-use grafo::{Color, Shape, ShapeDrawCommandOptions};
+use grafo::{Color, Shape, ShapeDrawOptions};
 
 let clipping_parent_id = scene
     .add_shape(
         Shape::rect([(0.0, 0.0), (120.0, 80.0)]),
         None,
         None,
-        ShapeDrawCommandOptions::new().color(Color::rgb(220, 220, 220)),
+        ShapeDrawOptions::new().color(Color::rgb(220, 220, 220)),
     )
     .unwrap();
 
@@ -202,7 +202,7 @@ scene
         Shape::rect([(80.0, 20.0), (160.0, 60.0)]),
         Some(clipping_parent_id),
         None,
-        ShapeDrawCommandOptions::new().color(Color::rgb(220, 80, 80)),
+        ShapeDrawOptions::new().color(Color::rgb(220, 80, 80)),
     )
     .unwrap();
 
@@ -212,7 +212,7 @@ let overflow_parent_id = scene
         Shape::rect([(0.0, 0.0), (120.0, 80.0)]),
         None,
         None,
-        ShapeDrawCommandOptions::new()
+        ShapeDrawOptions::new()
             .color(Color::rgb(220, 220, 220))
             .clips_children(false),
     )
@@ -223,7 +223,7 @@ scene
         Shape::rect([(80.0, 20.0), (160.0, 60.0)]),
         Some(overflow_parent_id),
         None,
-        ShapeDrawCommandOptions::new().color(Color::rgb(220, 80, 80)),
+        ShapeDrawOptions::new().color(Color::rgb(220, 80, 80)),
     )
     .unwrap();
 
@@ -260,8 +260,8 @@ hierarchical clipping, texture layers, transforms, and shader effects.
 
 Shapes composite up to two texture layers over the instance color using premultiplied alpha.
 
-Set the layers with `ShapeDrawCommandOptions::background_texture` and
-`ShapeDrawCommandOptions::foreground_texture`. Each accepts `ShapeTextureOptions`
+Set the layers with `ShapeDrawOptions::background_texture` and
+`ShapeDrawOptions::foreground_texture`. Each accepts `ShapeTextureOptions`
 with a texture ID, fit mode, and sampling method. Use `background_texture_id` and
 `foreground_texture_id` to set just the IDs.
 
@@ -272,7 +272,7 @@ Composition from bottom to top:
 API:
 
 ```rust
-use grafo::{Color, Scene, Shape, ShapeDrawCommandOptions};
+use grafo::{Color, Scene, Shape, ShapeDrawOptions};
 
 // After allocating textures via scene.texture_manager()
 scene
@@ -280,7 +280,7 @@ scene
         Shape::rect([(0.0, 0.0), (300.0, 200.0)]),
         None,
         None,
-        ShapeDrawCommandOptions::new()
+        ShapeDrawOptions::new()
             .color(Color::rgb(40, 40, 40))
             .background_texture_id(bg_tex_id)
             .foreground_texture_id(fg_tex_id),
@@ -293,7 +293,7 @@ scene
         Shape::rect([(0.0, 0.0), (300.0, 200.0)]),
         None,
         None,
-        ShapeDrawCommandOptions::new()
+        ShapeDrawOptions::new()
             .color(Color::WHITE)
             .background_texture_id(bg_tex_id),
     )
@@ -314,7 +314,7 @@ Use per-shape transforms to position shapes. Common helpers:
 Example:
 
 ```rust
-use grafo::ShapeDrawCommandOptions;
+use grafo::ShapeDrawOptions;
 
 let r = grafo::TransformInstance::rotation_z_deg(15.0);
 let t = grafo::TransformInstance::translation(150.0, 80.0);
@@ -324,7 +324,7 @@ scene
         my_shape,
         None,
         None,
-        ShapeDrawCommandOptions::new().transform(r.then(&t)),
+        ShapeDrawOptions::new().transform(r.then(&t)),
     )
     .unwrap();
 ```

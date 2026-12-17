@@ -96,8 +96,8 @@ impl SceneStateContext {
             if let BundleNode::Shape { options, .. } | BundleNode::CachedShape { options, .. } =
                 node
             {
-                options.background_texture.validate()?;
-                options.foreground_texture.validate()?;
+                options.paint.background_texture.validate()?;
+                options.paint.foreground_texture.validate()?;
             }
             match node {
                 BundleNode::CachedShape { cache_key, .. } => {

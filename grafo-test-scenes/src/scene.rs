@@ -752,7 +752,12 @@ fn tile_84_mixed_command_replacement(scene: &mut Scene) -> Vec<PixelExpectation>
     })
     .unwrap();
     scene
-        .replace_with_clipping_rect(parent, [(10.0, 5.0), (50.0, 35.0)], options.transform, true)
+        .replace_with_clipping_rect(
+            parent,
+            [(10.0, 5.0), (50.0, 35.0)],
+            options.compositing.transform,
+            true,
+        )
         .unwrap();
     scene
         .replace_with_cached_shape(
