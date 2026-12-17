@@ -252,10 +252,10 @@ impl BundleDependencies {
         scene: &mut SceneState,
     ) -> Result<CachedBundleHandle, SceneError> {
         let mut tree = Tree::new();
-        let root = tree.add_node(CachedBundleNode::Root);
+        let structural_root = tree.add_node(CachedBundleNode::Root);
         let node = self.prepare_node(source.tree.get_unchecked(0), scene)?;
-        let member = tree.add_child(root, node);
-        let mut pending = vec![(0, member)];
+        let shape_root = tree.add_child(structural_root, node);
+        let mut pending = vec![(0, shape_root)];
         while let Some((id, parent)) = pending.pop() {
             // Edits can reuse node slots. Follow child lists to preserve paint order.
             for &child in source.tree.children(id) {

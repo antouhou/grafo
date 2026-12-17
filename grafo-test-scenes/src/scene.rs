@@ -9694,11 +9694,11 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     scene.load_bundle(&card, 130_000).unwrap();
-    let mut green_card = card.clone();
-    green_card
+    let mut card_with_green_lines = card.clone();
+    card_with_green_lines
         .set_color(lines_placement, Color::rgb(0, 255, 0))
         .unwrap();
-    scene.load_bundle(green_card, 130_001).unwrap();
+    scene.load_bundle(card_with_green_lines, 130_001).unwrap();
     scene
         .add_shape(
             Shape::rect([(x + 44.0, y + 17.0), (x + 72.0, y + 33.0)]),
