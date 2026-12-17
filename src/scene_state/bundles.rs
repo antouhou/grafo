@@ -96,8 +96,8 @@ impl SceneStateContext {
             if let BundleNode::Shape { options, .. } | BundleNode::CachedShape { options, .. } =
                 node
             {
-                options.background_texture.validate()?;
-                options.foreground_texture.validate()?;
+                options.paint.background_texture.validate()?;
+                options.paint.foreground_texture.validate()?;
             }
             match node {
                 BundleNode::CachedShape { cache_key, .. } => {
@@ -222,7 +222,6 @@ impl BundleDependencies {
         scene: &mut SceneState,
     ) -> Result<CachedBundleNode, SceneError> {
         Ok(match node {
-            BundleNode::Root => unreachable!("only bundle members are prepared"),
             BundleNode::Shape { source, options } => {
                 CachedBundleNode::Shape(scene.prepare_bundle_shape(source)?, options.clone())
             }
@@ -253,8 +252,10 @@ impl BundleDependencies {
         scene: &mut SceneState,
     ) -> Result<CachedBundleHandle, SceneError> {
         let mut tree = Tree::new();
-        let root = tree.add_node(CachedBundleNode::Root);
-        let mut pending = vec![(0, root)];
+        let structural_root = tree.add_node(CachedBundleNode::Root);
+        let node = self.prepare_node(source.tree.get_unchecked(0), scene)?;
+        let shape_root = tree.add_child(structural_root, node);
+        let mut pending = vec![(0, shape_root)];
         while let Some((id, parent)) = pending.pop() {
             // Edits can reuse node slots. Follow child lists to preserve paint order.
             for &child in source.tree.children(id) {

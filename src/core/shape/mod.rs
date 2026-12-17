@@ -194,23 +194,27 @@ impl ShapeInstance {
         scale_factor: f64,
         shape_resources: &mut ShapeResources,
     ) -> Result<Self, ShapeTessellationError> {
-        let tessellation = match cached_shape.tessellations(options.draw_mode) {
+        let tessellation = match cached_shape.tessellations(options.paint.draw_mode) {
             Some(tessellations) => {
                 let lod = tessellations.lod_for_draw(&options, scale_factor);
-                Some(tessellations.get_or_create(lod, options.draw_mode, shape_resources)?)
+                Some(tessellations.get_or_create(lod, options.paint.draw_mode, shape_resources)?)
             }
             None => None,
         };
         let tessellation = tessellation.filter(|tessellation| {
-            options.draw_mode == DrawMode::Fill || !tessellation.vertex_buffers.indices.is_empty()
+            options.paint.draw_mode == DrawMode::Fill
+                || !tessellation.vertex_buffers.indices.is_empty()
         });
         Ok(Self {
             cached_shape,
             tessellation,
-            draw_mode: options.draw_mode,
-            transform: options.transform,
-            textures: [options.background_texture, options.foreground_texture],
-            fill: options.fill,
+            draw_mode: options.paint.draw_mode,
+            transform: options.compositing.transform,
+            textures: [
+                options.paint.background_texture,
+                options.paint.foreground_texture,
+            ],
+            fill: options.paint.fill,
             paint_transform: Transform3D::identity(),
         })
     }
@@ -751,17 +755,12 @@ impl StrokeGeometryOptions {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct ShapeDrawOptions {
+/// Paint applied to the fill or stroke geometry of one shape draw.
+#[derive(Clone, Debug, Default)]
+pub struct PaintOptions {
     /// Selects fill or stroke geometry. Defaults to [`DrawMode::Fill`].
     /// Stroke mode draws nothing when the shape has no stroke geometry.
     pub draw_mode: DrawMode,
-    /// Blend mode, defaulting to [`BlendMode::SourceOver`]. The default is the same as the CSS'
-    /// normal mode. Setting it to something other than the default will make the element into a
-    /// separate internal rendering target, the same way as content effect does.
-    pub blend_mode: BlendMode,
-    pub transform: Option<InstanceTransform>,
-    pub clips_children: bool,
     pub background_texture: ShapeTextureOptions,
     pub foreground_texture: ShapeTextureOptions,
     /// `None` inherits the nearest group fill, or is transparent if no group supplies one.
@@ -769,42 +768,13 @@ pub struct ShapeDrawOptions {
     pub fill: Option<Fill>,
 }
 
-impl Default for ShapeDrawOptions {
-    fn default() -> Self {
-        Self {
-            draw_mode: DrawMode::default(),
-            blend_mode: BlendMode::default(),
-            transform: None,
-            clips_children: true,
-            background_texture: ShapeTextureOptions::default(),
-            foreground_texture: ShapeTextureOptions::default(),
-            fill: None,
-        }
-    }
-}
-
-impl ShapeDrawOptions {
+impl PaintOptions {
     pub fn new() -> Self {
         Self::default()
     }
 
     pub fn draw_mode(mut self, draw_mode: DrawMode) -> Self {
         self.draw_mode = draw_mode;
-        self
-    }
-
-    pub fn blend_mode(mut self, blend_mode: BlendMode) -> Self {
-        self.blend_mode = blend_mode;
-        self
-    }
-
-    pub fn transform(mut self, transform: InstanceTransform) -> Self {
-        self.transform = Some(transform);
-        self
-    }
-
-    pub fn clips_children(mut self, clips_children: bool) -> Self {
-        self.clips_children = clips_children;
         self
     }
 
@@ -880,6 +850,186 @@ impl ShapeDrawOptions {
 
     pub fn color(mut self, color: impl Into<Color>) -> Self {
         self.fill = Some(Fill::Solid(color.into()));
+        self
+    }
+}
+
+/// Placement, descendant clipping and blending for one shape draw.
+#[derive(Clone, Debug)]
+pub struct CompositingOptions {
+    /// Blends the shape and its descendants with the destination.
+    /// Defaults to [`BlendMode::SourceOver`].
+    pub blend_mode: BlendMode,
+    /// Places this shape and its clipping boundary without moving descendants.
+    pub transform: Option<InstanceTransform>,
+    /// Clips descendants to this shape's geometry. Defaults to `true`.
+    pub clips_children: bool,
+}
+
+impl Default for CompositingOptions {
+    fn default() -> Self {
+        Self {
+            blend_mode: BlendMode::default(),
+            transform: None,
+            clips_children: true,
+        }
+    }
+}
+
+impl CompositingOptions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn blend_mode(mut self, blend_mode: BlendMode) -> Self {
+        self.blend_mode = blend_mode;
+        self
+    }
+
+    pub fn transform(mut self, transform: InstanceTransform) -> Self {
+        self.transform = Some(transform);
+        self
+    }
+
+    pub fn clips_children(mut self, clips_children: bool) -> Self {
+        self.clips_children = clips_children;
+        self
+    }
+}
+
+/// Paint and compositing settings for one shape draw.
+/// Configure either group directly or use the fluent helpers on this type.
+///
+/// ```
+/// use grafo::{BlendMode, Color, CompositingOptions, PaintOptions, ShapeDrawOptions};
+///
+/// let options = ShapeDrawOptions::new()
+///     .paint(PaintOptions::new().color(Color::WHITE))
+///     .compositing(CompositingOptions::new().blend_mode(BlendMode::Multiply));
+///
+/// let options = ShapeDrawOptions::new()
+///     .color(Color::WHITE)
+///     .blend_mode(BlendMode::Multiply);
+/// ```
+#[derive(Clone, Debug, Default)]
+pub struct ShapeDrawOptions {
+    pub paint: PaintOptions,
+    pub compositing: CompositingOptions,
+}
+
+impl ShapeDrawOptions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn paint(mut self, paint: PaintOptions) -> Self {
+        self.paint = paint;
+        self
+    }
+
+    pub fn compositing(mut self, compositing: CompositingOptions) -> Self {
+        self.compositing = compositing;
+        self
+    }
+
+    pub fn draw_mode(mut self, draw_mode: DrawMode) -> Self {
+        self.paint = self.paint.draw_mode(draw_mode);
+        self
+    }
+
+    pub fn blend_mode(mut self, blend_mode: BlendMode) -> Self {
+        self.compositing = self.compositing.blend_mode(blend_mode);
+        self
+    }
+
+    pub fn transform(mut self, transform: InstanceTransform) -> Self {
+        self.compositing = self.compositing.transform(transform);
+        self
+    }
+
+    pub fn clips_children(mut self, clips_children: bool) -> Self {
+        self.compositing = self.compositing.clips_children(clips_children);
+        self
+    }
+
+    pub fn background_texture(mut self, background_texture: ShapeTextureOptions) -> Self {
+        self.paint = self.paint.background_texture(background_texture);
+        self
+    }
+
+    pub fn foreground_texture(mut self, foreground_texture: ShapeTextureOptions) -> Self {
+        self.paint = self.paint.foreground_texture(foreground_texture);
+        self
+    }
+
+    pub fn background_texture_id(mut self, background_texture_id: u64) -> Self {
+        self.paint = self.paint.background_texture_id(background_texture_id);
+        self
+    }
+
+    pub fn foreground_texture_id(mut self, foreground_texture_id: u64) -> Self {
+        self.paint = self.paint.foreground_texture_id(foreground_texture_id);
+        self
+    }
+
+    pub fn texture_fit_mode(mut self, texture_fit_mode: ShapeTextureFitMode) -> Self {
+        self.paint = self.paint.texture_fit_mode(texture_fit_mode);
+        self
+    }
+
+    pub fn background_texture_fit_mode(
+        mut self,
+        background_texture_fit_mode: ShapeTextureFitMode,
+    ) -> Self {
+        self.paint = self
+            .paint
+            .background_texture_fit_mode(background_texture_fit_mode);
+        self
+    }
+
+    pub fn foreground_texture_fit_mode(
+        mut self,
+        foreground_texture_fit_mode: ShapeTextureFitMode,
+    ) -> Self {
+        self.paint = self
+            .paint
+            .foreground_texture_fit_mode(foreground_texture_fit_mode);
+        self
+    }
+
+    /// Sets sampling for both texture layers.
+    pub fn texture_sampling(mut self, texture_sampling: TextureSampling) -> Self {
+        self.paint = self.paint.texture_sampling(texture_sampling);
+        self
+    }
+
+    pub fn background_texture_sampling(
+        mut self,
+        background_texture_sampling: TextureSampling,
+    ) -> Self {
+        self.paint = self
+            .paint
+            .background_texture_sampling(background_texture_sampling);
+        self
+    }
+
+    pub fn foreground_texture_sampling(
+        mut self,
+        foreground_texture_sampling: TextureSampling,
+    ) -> Self {
+        self.paint = self
+            .paint
+            .foreground_texture_sampling(foreground_texture_sampling);
+        self
+    }
+
+    pub fn fill(mut self, fill: Fill) -> Self {
+        self.paint = self.paint.fill(fill);
+        self
+    }
+
+    pub fn color(mut self, color: impl Into<Color>) -> Self {
+        self.paint = self.paint.color(color);
         self
     }
 }

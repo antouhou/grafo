@@ -35,6 +35,7 @@ fn gradient(start: Color, end: Color, size: [f32; 2]) -> Fill {
 
 fn translated_options(options: &ShapeDrawOptions, offset: &TransformInstance) -> ShapeDrawOptions {
     let base = options
+        .compositing
         .transform
         .unwrap_or_else(TransformInstance::identity);
     options.clone().transform(base.then(offset))

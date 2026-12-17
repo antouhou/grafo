@@ -23,14 +23,14 @@ impl Shape {
     }
 
     fn projected_scale(&self, options: &ShapeDrawOptions) -> f64 {
-        let Some(transform) = options.transform else {
+        let Some(transform) = options.compositing.transform else {
             return 1.0;
         };
         let projection = geometry::project_transform(transform);
         if let Some(scale) = geometry::affine_scale(&projection) {
             return scale;
         }
-        geometry::perspective_scale(&projection, self.projection_bounds(options.draw_mode))
+        geometry::perspective_scale(&projection, self.projection_bounds(options.paint.draw_mode))
     }
 }
 

@@ -48,9 +48,9 @@ impl CachedShapeDrawData {
         scale_factor: f64,
         shape_resources: &mut ShapeResources,
     ) -> Result<Self, SceneError> {
-        let blend_mode = options.blend_mode;
-        let clips_children = options.clips_children;
-        let inherits_fill = options.fill.is_none();
+        let blend_mode = options.compositing.blend_mode;
+        let clips_children = options.compositing.clips_children;
+        let inherits_fill = options.paint.fill.is_none();
         let instance = ShapeInstance::new(cached_shape, options, scale_factor, shape_resources)?;
         let bounds = instance.local_bounds();
         let logical_screen_bounds = geometry::transformed_bounds_to_logical_screen_rect(

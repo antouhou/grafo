@@ -222,7 +222,7 @@ fn srgb_to_hwb_interpolation(red: f64, green: f64, blue: f64) -> (Option<f64>, f
 ///
 /// assert_eq!(red.to_rgba8(), [255, 0, 0, 255]);
 /// assert_eq!(semi_blue.to_rgba8(), [0, 0, 255, 128]);
-/// assert!(matches!(draw_options.fill, Some(Fill::Solid(color)) if color == semi_blue));
+/// assert!(matches!(draw_options.paint.fill, Some(Fill::Solid(color)) if color == semi_blue));
 /// ```
 /// `Color` stores HDR values in extended sRGB. Implement [`From`] for your
 /// own type to supply its conversion to encoded extended sRGB with straight alpha.

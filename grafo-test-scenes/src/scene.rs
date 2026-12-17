@@ -16,14 +16,15 @@ use grafo::lyon::math::Box2D;
 use grafo::lyon::path::{Path, PathEvent, Winding};
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Bundle,
-    BundleDrawOptions, Color, ColorInterpolation, ConicGradientDesc, ContentEffectConfig, DrawMode,
-    EffectInput, EffectInputSource, EffectPass, Fill, GlyphContent, Gradient, GradientCommonDesc,
-    GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod,
-    LineCap, LinearGradientDesc, LinearGradientLine, PositionedGlyph, RadialGradientDesc,
-    RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
-    ShapeTextureFitMode, ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource,
-    TextureManager, TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
-    TexturePixels, TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
+    BundleDrawOptions, BundleRoot, Color, ColorInterpolation, ConicGradientDesc,
+    ContentEffectConfig, DrawMode, EffectInput, EffectInputSource, EffectPass, Fill, GlyphContent,
+    Gradient, GradientCommonDesc, GradientStop, GradientStopOffset, GradientStopPositions,
+    GradientUnits, HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine,
+    PaintOptions, PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene,
+    Shape, ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions,
+    SpreadMode, StrokeGeometryOptions, TextSource, TextureManager, TextureMipmapMode,
+    TextureMipmaps, TexturePixelFormat, TexturePixelLayout, TexturePixels, TextureSampling,
+    TextureStorageFormat, TextureStreamError, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -751,7 +752,12 @@ fn tile_84_mixed_command_replacement(scene: &mut Scene) -> Vec<PixelExpectation>
     })
     .unwrap();
     scene
-        .replace_with_clipping_rect(parent, [(10.0, 5.0), (50.0, 35.0)], options.transform, true)
+        .replace_with_clipping_rect(
+            parent,
+            [(10.0, 5.0), (50.0, 35.0)],
+            options.compositing.transform,
+            true,
+        )
         .unwrap();
     scene
         .replace_with_cached_shape(
@@ -9656,45 +9662,67 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Tile 33 uses the lower-right corner to test both canvas edges.
     let (x, y) = tile_origin(130);
     add_tile_caption(scene, "BUNDLES", (x + 40.0, y + 4.0));
-    let mut lines = Bundle::new();
-    let clip = lines
-        .add_clipping_rect([(0.0, 0.0), (17.0, 8.0)], None, None, true)
-        .unwrap();
+    let mut lines = Bundle::new(
+        Shape::rect([(0.0, 0.0), (17.0, 8.0)]),
+        PaintOptions::new().color(Color::TRANSPARENT),
+    );
+    let clip = lines.root();
     for (width, top) in [(22.0, 0.0), (11.0, 6.0)] {
         lines
             .add_shape(
                 Shape::rect([(0.0, top), (width, top + 2.0)]),
-                Some(clip),
+                clip,
                 None,
-                ShapeDrawOptions::new().color(Color::WHITE),
+                ShapeDrawOptions::new().blend_mode(BlendMode::Screen),
             )
             .unwrap();
     }
-    let mut card = Bundle::new();
-    card.add_shape(
-        Shape::rounded_rect([(0.0, 0.0), (28.0, 16.0)], BorderRadii::new(3.0)),
-        None,
-        Some(130_003),
-        ShapeDrawOptions::new(),
-    )
-    .unwrap();
-    card.add_bundle(
-        lines,
-        None,
-        BundleDrawOptions::new().transform(TransformInstance::translation(5.0, 4.0)),
-    )
-    .unwrap();
-    scene.load_bundle(card, 130_000).unwrap();
-    for (left, color) in [
-        (8.0, Color::rgb(24, 141, 120)),
-        (44.0, Color::rgb(190, 60, 75)),
+    let mut card = Bundle::new(
+        BundleRoot::Shape {
+            shape: Shape::rounded_rect([(0.0, 0.0), (28.0, 16.0)], BorderRadii::new(3.0)),
+            geometry_id: Some(130_003),
+        },
+        PaintOptions::new(),
+    );
+    let lines_placement = card
+        .add_bundle(
+            lines,
+            card.root(),
+            BundleDrawOptions::new()
+                .default_color(Color::WHITE)
+                .transform(TransformInstance::translation(5.0, 4.0)),
+        )
+        .unwrap();
+    scene.load_bundle(&card, 130_000).unwrap();
+    let mut card_with_green_lines = card.clone();
+    card_with_green_lines
+        .set_color(lines_placement, Color::rgb(0, 255, 0))
+        .unwrap();
+    scene.load_bundle(card_with_green_lines, 130_001).unwrap();
+    scene
+        .add_shape(
+            Shape::rect([(x + 44.0, y + 17.0), (x + 72.0, y + 33.0)]),
+            None,
+            None,
+            ShapeDrawOptions::new().color(Color::rgb(0, 255, 255)),
+        )
+        .unwrap();
+    for (key, left, color, blend_mode) in [
+        (
+            130_000,
+            8.0,
+            Color::rgb(24, 141, 120),
+            BlendMode::SourceOver,
+        ),
+        (130_001, 44.0, Color::rgb(255, 0, 255), BlendMode::Multiply),
     ] {
         scene
             .add_cached_bundle(
-                130_000,
+                key,
                 None,
                 BundleDrawOptions::new()
-                    .color(color)
+                    .default_color(color)
+                    .blend_mode(blend_mode)
                     .transform(TransformInstance::translation(x + left, y + 17.0)),
             )
             .unwrap();
@@ -9711,10 +9739,12 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
         .add_cached_bundle(
             130_000,
             None,
-            BundleDrawOptions::new().fill(gradient.into()).transform(
-                TransformInstance::scale(1.25, 1.5)
-                    .then(&TransformInstance::translation(x + 4.0, y + 44.0)),
-            ),
+            BundleDrawOptions::new()
+                .default_fill(gradient.into())
+                .transform(
+                    TransformInstance::scale(1.25, 1.5)
+                        .then(&TransformInstance::translation(x + 4.0, y + 44.0)),
+                ),
         )
         .unwrap();
     scene
@@ -9728,8 +9758,8 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
         .unwrap();
     [
         (11, 25, (24, 141, 120), "t130_first_fill"),
-        (47, 25, (190, 60, 75), "t130_second_fill"),
-        (56, 22, (255, 255, 255), "t130_nested_white"),
+        (47, 25, (0, 0, 255), "t130_instance_multiply"),
+        (56, 22, (0, 255, 255), "t130_nested_screen_then_multiply"),
         (8, 56, (40, 85, 195), "t130_gradient_start"),
         (34, 51, (145, 60, 165), "t130_clipped_line"),
         (28, 51, (255, 255, 255), "t130_scaled_line"),

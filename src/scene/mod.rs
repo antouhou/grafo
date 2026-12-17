@@ -271,8 +271,8 @@ impl<B: RenderBackend> Scene<B> {
         geometry_id: Option<u64>,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        options.background_texture.validate()?;
-        options.foreground_texture.validate()?;
+        options.paint.background_texture.validate()?;
+        options.paint.foreground_texture.validate()?;
         self.queue_draw_command(
             NodeTarget::Insert {
                 parent: parent_shape_id,
@@ -299,8 +299,8 @@ impl<B: RenderBackend> Scene<B> {
         parent_shape_id: Option<usize>,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        options.background_texture.validate()?;
-        options.foreground_texture.validate()?;
+        options.paint.background_texture.validate()?;
+        options.paint.foreground_texture.validate()?;
         self.queue_text(
             NodeTarget::Insert {
                 parent: parent_shape_id,
@@ -319,8 +319,8 @@ impl<B: RenderBackend> Scene<B> {
         parent_shape_id: Option<usize>,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        options.background_texture.validate()?;
-        options.foreground_texture.validate()?;
+        options.paint.background_texture.validate()?;
+        options.paint.foreground_texture.validate()?;
         self.queue_cached_shape(
             NodeTarget::Insert {
                 parent: parent_shape_id,
@@ -364,8 +364,8 @@ impl<B: RenderBackend> Scene<B> {
         geometry_id: Option<u64>,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        options.background_texture.validate()?;
-        options.foreground_texture.validate()?;
+        options.paint.background_texture.validate()?;
+        options.paint.foreground_texture.validate()?;
         self.queue_draw_command(
             NodeTarget::Replace { node_id },
             DrawCommand::Shape {
@@ -388,8 +388,8 @@ impl<B: RenderBackend> Scene<B> {
         source: impl TextSource,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        options.background_texture.validate()?;
-        options.foreground_texture.validate()?;
+        options.paint.background_texture.validate()?;
+        options.paint.foreground_texture.validate()?;
         self.queue_text(NodeTarget::Replace { node_id }, source, options)
     }
 
@@ -404,8 +404,8 @@ impl<B: RenderBackend> Scene<B> {
         cache_key: u64,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        options.background_texture.validate()?;
-        options.foreground_texture.validate()?;
+        options.paint.background_texture.validate()?;
+        options.paint.foreground_texture.validate()?;
         self.queue_cached_shape(NodeTarget::Replace { node_id }, cache_key, options)
     }
 
