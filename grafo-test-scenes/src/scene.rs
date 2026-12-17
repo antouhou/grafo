@@ -16,14 +16,15 @@ use grafo::lyon::math::Box2D;
 use grafo::lyon::path::{Path, PathEvent, Winding};
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Bundle,
-    BundleDrawOptions, Color, ColorInterpolation, ConicGradientDesc, ContentEffectConfig, DrawMode,
-    EffectInput, EffectInputSource, EffectPass, Fill, GlyphContent, Gradient, GradientCommonDesc,
-    GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod,
-    LineCap, LinearGradientDesc, LinearGradientLine, PositionedGlyph, RadialGradientDesc,
-    RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
-    ShapeTextureFitMode, ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource,
-    TextureManager, TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
-    TexturePixels, TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
+    BundleDrawOptions, BundleRoot, Color, ColorInterpolation, ConicGradientDesc,
+    ContentEffectConfig, DrawMode, EffectInput, EffectInputSource, EffectPass, Fill, GlyphContent,
+    Gradient, GradientCommonDesc, GradientStop, GradientStopOffset, GradientStopPositions,
+    GradientUnits, HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine,
+    PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene, Shape,
+    ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SpreadMode,
+    StrokeGeometryOptions, TextSource, TextureManager, TextureMipmapMode, TextureMipmaps,
+    TexturePixelFormat, TexturePixelLayout, TexturePixels, TextureSampling, TextureStorageFormat,
+    TextureStreamError, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -9656,31 +9657,30 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Tile 33 uses the lower-right corner to test both canvas edges.
     let (x, y) = tile_origin(130);
     add_tile_caption(scene, "BUNDLES", (x + 40.0, y + 4.0));
-    let mut lines = Bundle::new();
-    let clip = lines
-        .add_clipping_rect([(0.0, 0.0), (17.0, 8.0)], None, None, true)
-        .unwrap();
+    let mut lines = Bundle::new(BundleRoot::ClippingRect {
+        bounds: [(0.0, 0.0), (17.0, 8.0)],
+        transform: None,
+        clips_children: true,
+    });
+    let clip = lines.root();
     for (width, top) in [(22.0, 0.0), (11.0, 6.0)] {
         lines
             .add_shape(
                 Shape::rect([(0.0, top), (width, top + 2.0)]),
-                Some(clip),
+                clip,
                 None,
                 ShapeDrawOptions::new().color(Color::WHITE),
             )
             .unwrap();
     }
-    let mut card = Bundle::new();
-    card.add_shape(
-        Shape::rounded_rect([(0.0, 0.0), (28.0, 16.0)], BorderRadii::new(3.0)),
-        None,
-        Some(130_003),
-        ShapeDrawOptions::new(),
-    )
-    .unwrap();
+    let mut card = Bundle::new(BundleRoot::Shape {
+        shape: Shape::rounded_rect([(0.0, 0.0), (28.0, 16.0)], BorderRadii::new(3.0)),
+        geometry_id: Some(130_003),
+        options: ShapeDrawOptions::new(),
+    });
     card.add_bundle(
         lines,
-        None,
+        card.root(),
         BundleDrawOptions::new().transform(TransformInstance::translation(5.0, 4.0)),
     )
     .unwrap();

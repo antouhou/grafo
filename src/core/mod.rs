@@ -1,7 +1,7 @@
 //! CPU geometry, colors, fills, effects, and transforms.
 
 pub use blend::BlendMode;
-pub use bundle::{Bundle, BundleDrawOptions, BundleError, BundleNodeId};
+pub use bundle::{Bundle, BundleDrawOptions, BundleError, BundleNodeId, BundleRoot};
 pub use cache::{CachedTessellationData, Tessellation};
 pub use color::Color;
 pub use effect::{

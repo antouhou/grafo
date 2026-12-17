@@ -222,7 +222,6 @@ impl BundleDependencies {
         scene: &mut SceneState,
     ) -> Result<CachedBundleNode, SceneError> {
         Ok(match node {
-            BundleNode::Root => unreachable!("only bundle members are prepared"),
             BundleNode::Shape { source, options } => {
                 CachedBundleNode::Shape(scene.prepare_bundle_shape(source)?, options.clone())
             }
@@ -254,7 +253,9 @@ impl BundleDependencies {
     ) -> Result<CachedBundleHandle, SceneError> {
         let mut tree = Tree::new();
         let root = tree.add_node(CachedBundleNode::Root);
-        let mut pending = vec![(0, root)];
+        let node = self.prepare_node(source.tree.get_unchecked(0), scene)?;
+        let member = tree.add_child(root, node);
+        let mut pending = vec![(0, member)];
         while let Some((id, parent)) = pending.pop() {
             // Edits can reuse node slots. Follow child lists to preserve paint order.
             for &child in source.tree.children(id) {
