@@ -1,7 +1,6 @@
-use super::camera::Camera;
 use super::ExampleError;
 use grafo::{
-    Color, DrawMode, FillRule, LineCap, LineJoin, Scene, Shape, ShapeDrawOptions,
+    Bundle, Color, DrawMode, FillRule, LineCap, LineJoin, PaintOptions, Shape, ShapeDrawOptions,
     StrokeGeometryOptions, TransformInstance,
 };
 use usvg::tiny_skia_path::PathSegment;
@@ -86,33 +85,17 @@ fn import_shape(path: &Path) -> Result<Shape, ExampleError> {
     Ok(shape)
 }
 
-struct TigerDraw {
-    cache_key: u64,
-    mode: DrawMode,
-    color: Color,
-    document_transform: TransformInstance,
-}
-
-impl TigerDraw {
-    fn options(&self, camera: &Camera) -> ShapeDrawOptions {
-        ShapeDrawOptions::new()
-            .draw_mode(self.mode)
-            .color(self.color)
-            .transform(self.document_transform.then(&camera.transform()))
-    }
-}
-
 fn load_path(
     path: &Path,
-    scene: &mut Scene,
-    draws: &mut Vec<TigerDraw>,
+    bundle: &mut Bundle,
+    next_geometry_id: &mut u64,
 ) -> Result<(), ExampleError> {
     if !path.is_visible() {
         return Ok(());
     }
     let shape = import_shape(path)?;
-    let cache_key = draws.len() as u64;
-    scene.load_shape(shape, cache_key, None)?;
+    let geometry_id = *next_geometry_id;
+    *next_geometry_id += 1;
     let transform = path.abs_transform();
     let document_transform = TransformInstance::affine_2d(
         transform.sx,
@@ -136,12 +119,15 @@ fn load_path(
     }
     for (mode, color) in paints {
         if let Some(color) = color {
-            draws.push(TigerDraw {
-                cache_key,
-                mode,
-                color,
-                document_transform,
-            });
+            bundle.add_shape(
+                shape.clone(),
+                bundle.root(),
+                Some(geometry_id),
+                ShapeDrawOptions::new()
+                    .draw_mode(mode)
+                    .color(color)
+                    .transform(document_transform),
+            )?;
         }
     }
     Ok(())
@@ -149,8 +135,8 @@ fn load_path(
 
 fn load_group(
     group: &Group,
-    scene: &mut Scene,
-    draws: &mut Vec<TigerDraw>,
+    bundle: &mut Bundle,
+    next_geometry_id: &mut u64,
 ) -> Result<(), ExampleError> {
     if group.opacity().get() != 1.0
         || group.clip_path().is_some()
@@ -161,28 +147,32 @@ fn load_group(
     }
     for node in group.children() {
         match node {
-            Node::Group(group) => load_group(group, scene, draws)?,
-            Node::Path(path) => load_path(path, scene, draws)?,
+            Node::Group(group) => load_group(group, bundle, next_geometry_id)?,
+            Node::Path(path) => load_path(path, bundle, next_geometry_id)?,
             _ => return Err(ExampleError::UnsupportedSvg),
         }
     }
     Ok(())
 }
 
-/// Imports the bundled tiger's paths and keeps their fill and stroke draws in paint order.
+/// The imported tiger bundle in SVG paint order and its artwork bounds.
 pub struct TigerArtwork {
-    draws: Vec<TigerDraw>,
+    pub bundle: Bundle,
     pub bounds: (f64, f64, f64, f64),
 }
 
 impl TigerArtwork {
-    pub fn load(scene: &mut Scene) -> Result<Self, ExampleError> {
+    pub fn load() -> Result<Self, ExampleError> {
         let tree = Tree::from_str(include_str!("../assets/tiger.svg"), &Default::default())?;
         let bounds = tree.root().abs_stroke_bounding_box();
-        let mut draws = Vec::new();
-        load_group(tree.root(), scene, &mut draws)?;
+        let mut bundle = Bundle::new(
+            Shape::rect([(bounds.x(), bounds.y()), (bounds.right(), bounds.bottom())]),
+            PaintOptions::new().color(Color::TRANSPARENT),
+        );
+        let mut next_geometry_id = 0;
+        load_group(tree.root(), &mut bundle, &mut next_geometry_id)?;
         Ok(Self {
-            draws,
+            bundle,
             bounds: (
                 bounds.x() as f64,
                 bounds.y() as f64,
@@ -190,30 +180,5 @@ impl TigerArtwork {
                 bounds.height() as f64,
             ),
         })
-    }
-
-    pub fn queue(
-        &self,
-        scene: &mut Scene,
-        camera: &Camera,
-        draw_ids: &mut Vec<usize>,
-    ) -> Result<(), ExampleError> {
-        draw_ids.clear();
-        for draw in &self.draws {
-            draw_ids.push(scene.add_cached_shape(draw.cache_key, None, draw.options(camera))?);
-        }
-        Ok(())
-    }
-
-    pub fn update_camera(
-        &self,
-        scene: &mut Scene,
-        camera: &Camera,
-        draw_ids: &[usize],
-    ) -> Result<(), ExampleError> {
-        for (draw, &node_id) in self.draws.iter().zip(draw_ids) {
-            scene.replace_with_cached_shape(node_id, draw.cache_key, draw.options(camera))?;
-        }
-        Ok(())
     }
 }

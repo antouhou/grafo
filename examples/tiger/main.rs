@@ -5,8 +5,9 @@ use artwork::TigerArtwork;
 use camera::Camera;
 use futures::executor::block_on;
 use grafo::{
-    Color, DrawCommandError, Scene, SceneContext, SceneCreationError, SceneError, Shape,
-    ShapeDrawOptions, Surface, SurfaceError, SurfaceOptions, TransformInstance, WgpuBackendError,
+    BundleDrawOptions, BundleError, Color, DrawCommandError, Scene, SceneContext,
+    SceneCreationError, SceneError, Shape, ShapeDrawOptions, Surface, SurfaceError, SurfaceOptions,
+    TransformInstance, WgpuBackendError,
 };
 use stats::{FrameStatistics, StatsOverlay};
 use std::sync::Arc;
@@ -27,6 +28,7 @@ mod camera;
 mod stats;
 
 const BACKGROUND_CACHE_KEY: u64 = u64::MAX;
+const TIGER_CACHE_KEY: u64 = 0;
 
 #[derive(Debug, Error)]
 enum ExampleError {
@@ -38,6 +40,8 @@ enum ExampleError {
     Context(#[from] SceneCreationError),
     #[error(transparent)]
     Scene(#[from] SceneError),
+    #[error(transparent)]
+    Bundle(#[from] BundleError),
     #[error(transparent)]
     Draw(#[from] DrawCommandError<WgpuBackendError>),
     #[error(transparent)]
@@ -66,9 +70,8 @@ struct TigerWindow {
     window: Arc<Window>,
     scene: Scene,
     surface: Surface,
-    artwork: TigerArtwork,
     camera: Camera,
-    draw_ids: Vec<usize>,
+    tiger_id: usize,
     background_id: usize,
     stats: FrameStatistics,
     overlay: StatsOverlay,
@@ -94,8 +97,14 @@ impl TigerWindow {
     }
 
     fn update_camera(&mut self) -> Result<(), ExampleError> {
-        self.artwork
-            .update_camera(&mut self.scene, &self.camera, &self.draw_ids)
+        self.scene.replace_with_cached_bundle(
+            self.tiger_id,
+            TIGER_CACHE_KEY,
+            BundleDrawOptions::new()
+                .transform(self.camera.transform())
+                .clips_children(false),
+        )?;
+        Ok(())
     }
 
     fn resize(&mut self, size: PhysicalSize<u32>) -> Result<(), ExampleError> {
@@ -130,8 +139,13 @@ impl TigerWindow {
                 None,
                 background_options(viewport),
             )?;
-            self.artwork
-                .queue(&mut self.scene, &self.camera, &mut self.draw_ids)?;
+            self.tiger_id = self.scene.add_cached_bundle(
+                TIGER_CACHE_KEY,
+                None,
+                BundleDrawOptions::new()
+                    .transform(self.camera.transform())
+                    .clips_children(false),
+            )?;
             self.overlay.queue(&mut self.scene, viewport)?;
             started.elapsed()
         } else {
@@ -189,24 +203,29 @@ impl TigerWindow {
             BACKGROUND_CACHE_KEY,
             None,
         )?;
-        let artwork = TigerArtwork::load(&mut scene)?;
+        let artwork = TigerArtwork::load()?;
+        scene.load_bundle(artwork.bundle, TIGER_CACHE_KEY)?;
         let camera = Camera::new(artwork.bounds, viewport);
         let stats = FrameStatistics::default();
         let mut overlay = StatsOverlay::new(&mut scene)?;
         overlay.update_text(&stats, false, camera.scale());
-        let mut draw_ids = Vec::new();
         let background_id =
             scene.add_cached_shape(BACKGROUND_CACHE_KEY, None, background_options(viewport))?;
-        artwork.queue(&mut scene, &camera, &mut draw_ids)?;
+        let tiger_id = scene.add_cached_bundle(
+            TIGER_CACHE_KEY,
+            None,
+            BundleDrawOptions::new()
+                .transform(camera.transform())
+                .clips_children(false),
+        )?;
         overlay.queue(&mut scene, viewport)?;
         window.request_redraw();
         Ok(Self {
             window,
             scene,
             surface,
-            artwork,
             camera,
-            draw_ids,
+            tiger_id,
             background_id,
             stats,
             overlay,
