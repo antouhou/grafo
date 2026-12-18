@@ -1,47 +1,12 @@
-use super::{BlendMode, Fill, MathRect, TransformInstance};
-use lyon::path::{FillRule, PathEvent};
-use std::{hash::Hash, ops::Range};
+use super::{colr, MathRect};
+use lyon::path::PathEvent;
+use std::hash::Hash;
 
 /// A glyph placed in logical, y-down text coordinates, including shaping offsets
 #[derive(Debug, Clone, Copy)]
 pub struct PositionedGlyph<Key> {
     pub key: Key,
     pub position: (f32, f32),
-}
-
-// Keep paints inline to avoid a heap allocation per drawing operation.
-#[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone)]
-pub enum GlyphPaint {
-    TextFill { opacity: f32 },
-    Intrinsic(Fill),
-}
-
-// Keep paints inline to avoid a heap allocation per drawing operation.
-#[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone)]
-pub enum GlyphPaintCommand {
-    PushTransform(TransformInstance),
-    PopTransform,
-    PushClip {
-        /// A range in `ColorGlyph::path_events`, containing complete Begin/End contours.
-        /// Several commands can reference the same range.
-        path_events: Range<usize>,
-        fill_rule: FillRule,
-    },
-    PopClip,
-    /// Paints the current clip using the current transform.
-    Fill(GlyphPaint),
-    /// Starts a transparent layer, composited onto its parent on `PopLayer`.
-    PushLayer(BlendMode),
-    PopLayer,
-}
-
-pub struct ColorGlyph<'a> {
-    /// Contiguous paths referenced by ranges in `commands`.
-    pub path_events: &'a [PathEvent],
-    /// Ordered drawing operations. Transform, clip, and layer pushes must be balanced
-    pub commands: &'a [GlyphPaintCommand],
 }
 
 pub struct GlyphBitmap<'a> {
@@ -58,7 +23,9 @@ pub struct GlyphBitmap<'a> {
 pub enum GlyphContent<'a> {
     /// Complete contours
     Outline(&'a [PathEvent]),
-    ColorVector(ColorGlyph<'a>),
+    /// A color glyph described by COLR paint commands.
+    Colr(colr::Glyph<'a>),
+    /// A raster glyph.
     Bitmap(GlyphBitmap<'a>),
 }
 

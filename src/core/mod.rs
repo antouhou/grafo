@@ -30,6 +30,7 @@ mod blend;
 pub(crate) mod bundle;
 pub(crate) mod cache;
 pub mod color;
+pub mod colr;
 pub(crate) mod effect;
 pub(crate) mod geometry;
 pub mod gradient;
