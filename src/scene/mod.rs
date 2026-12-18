@@ -624,10 +624,10 @@ impl<B: RenderBackend> Scene<B> {
         }
     }
 
-    /// An optimization for backdrop filters: Filters previously rendered scene pixels behind the
+    /// A backdrop filter: Filters previously rendered scene pixels behind the
     /// node. Perfect fit for frosted glass background and similar effects. The same effect can be
-    /// achieved by using a subtree effect, but this makes effect that need only backdrop slightly
-    /// more convenient.
+    /// achieved with a subtree effect with a backdrop source pass, but this method is simpler when
+    /// you only need to filter the backdrop.
     ///
     /// Effect config can be used to control capture area and padding around the input, independently
     /// of the node's own config
