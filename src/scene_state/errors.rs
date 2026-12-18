@@ -19,6 +19,12 @@ pub enum SceneError {
     ShapeNotLoaded(u64),
     #[error("Bundle {0} is not loaded")]
     BundleNotLoaded(u64),
+    #[error("Effect {0} is not loaded")]
+    EffectNotLoaded(u64),
+    #[error("Effect {0} has incompatible input sources")]
+    IncompatibleEffectInputs(u64),
+    #[error("Effect {0} is not allowed for this attachment")]
+    EffectNotAllowed(u64),
     #[error("Clip rect node only supports axis-aligned transforms")]
     UnsupportedClipRectTransform,
     #[error("Group gradient paint transform must have a finite, invertible projection")]

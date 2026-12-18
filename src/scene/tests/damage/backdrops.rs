@@ -1,4 +1,4 @@
-use super::super::{Scene, TestBackend, TestSurface};
+use super::super::{load_fixture_effects, Scene, TestBackend, TestSurface};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
     BackdropCaptureArea, BackdropEffectConfig, EffectInput, EffectInputSource, EffectPass, Shape,
@@ -16,6 +16,7 @@ fn scene() -> (Scene<TestBackend>, Surface<TestSurface>) {
         },
         SceneStateContext::default(),
     );
+    load_fixture_effects(&mut scene);
     scene
         .add_clipping_rect(
             [(0.0, 0.0), (1024.0, 512.0)],
@@ -182,6 +183,15 @@ fn removed_backdrops_do_not_leave_dependencies_when_node_ids_are_reused() {
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((512, 8), (536, 32)));
 
+    scene
+        .load_effect(
+            7,
+            &[EffectPass {
+                source: "restored shader",
+                inputs: &[],
+            }],
+        )
+        .unwrap();
     scene
         .set_backdrop_effect(node, 7, &[1, 2, 3, 4], &[], oversized)
         .unwrap();

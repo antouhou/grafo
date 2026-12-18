@@ -1,4 +1,4 @@
-use super::super::{Scene, TestBackend, TestSurface, TestTextureManager};
+use super::super::{load_fixture_effects, Scene, TestBackend, TestSurface, TestTextureManager};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
     BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, Shape, ShapeDrawOptions,
@@ -27,6 +27,7 @@ fn scene(texture_manager: TestTextureManager) -> (Scene<TestBackend>, Surface<Te
         },
         context,
     );
+    load_fixture_effects(&mut scene);
     scene
         .add_clipping_rect(
             [(0.0, 0.0), (128.0, 96.0)],

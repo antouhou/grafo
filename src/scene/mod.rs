@@ -18,10 +18,11 @@ use crate::scene_state::effects::{
 use crate::scene_state::paint::GroupFill;
 use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
 use crate::scene_state::{SceneError, SceneState, SceneStateContext, TextureUpdateTarget};
-use ahash::HashSet;
+use ahash::{HashMap, HashSet};
 use bundles::BundleScratch;
 use damage::{mark_dirty, mark_physical_dirty, mark_shape_mask_effect_dirty, PendingDamage};
 use draw_commands::{DrawCommand, NodeTarget};
+use effects::{allowed_effect_kinds, LoadedEffect};
 use groups::GroupEffectScratch;
 #[cfg(feature = "render_metrics")]
 use metrics::RenderLoopMetricsTracker;
@@ -33,6 +34,7 @@ use thiserror::Error;
 mod bundles;
 mod damage;
 mod draw_commands;
+mod effects;
 mod groups;
 #[cfg(feature = "render_metrics")]
 mod metrics;
@@ -83,6 +85,7 @@ pub struct Scene<B: RenderBackend> {
     state: SceneState,
     planner: Planner,
     backend: B,
+    loaded_effects: HashMap<u64, LoadedEffect>,
     removed_shape_ids: Vec<ShapeDrawId>,
     group_child_ids_to_remove: Vec<usize>,
     bundle_scratch: BundleScratch,
@@ -103,6 +106,7 @@ impl<B: RenderBackend> Scene<B> {
         Self {
             state: SceneState::new(context, viewport),
             planner: Planner::default(),
+            loaded_effects: HashMap::default(),
             removed_shape_ids: Vec::new(),
             group_child_ids_to_remove: Vec::new(),
             bundle_scratch: BundleScratch::default(),
@@ -489,6 +493,7 @@ impl<B: RenderBackend> Scene<B> {
     /// Physical memory reclamation may wait for submitted GPU work or the allocator.
     /// Shared context caches can be cleared separately with [`SceneContext::clear_caches`].
     pub fn clear_caches(&mut self) {
+        self.loaded_effects.shrink_to_fit();
         self.state.clear_caches();
         self.planner.clear_caches();
         self.removed_shape_ids.shrink_to_fit();
@@ -517,11 +522,21 @@ impl<B: RenderBackend> Scene<B> {
         effect_id: u64,
         passes: &[EffectPass<'_>],
     ) -> Result<(), EffectError<B::Error>> {
-        if self
+        let allowed_effect_kinds = allowed_effect_kinds(passes);
+        if !allowed_effect_kinds.is_valid() {
+            return Err(SceneError::IncompatibleEffectInputs(effect_id).into());
+        }
+        let replaced = self
             .backend
             .load_effect(effect_id, passes)
-            .map_err(EffectError::Backend)?
-        {
+            .map_err(EffectError::Backend)?;
+        self.loaded_effects.insert(
+            effect_id,
+            LoadedEffect {
+                allowed_effect_kinds,
+            },
+        );
+        if replaced {
             self.remove_effect_attachments(effect_id);
         }
         Ok(())
@@ -529,6 +544,7 @@ impl<B: RenderBackend> Scene<B> {
 
     pub fn unload_effect(&mut self, effect_id: u64) {
         self.remove_effect_attachments(effect_id);
+        self.loaded_effects.remove(&effect_id);
         self.backend.unload_effect(effect_id);
     }
 
@@ -546,6 +562,7 @@ impl<B: RenderBackend> Scene<B> {
         texture_ids: &[u64],
         config: ContentEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
+        self.is_effect_allowed(effect_id, EffectAttachmentKind::Content)?;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -620,6 +637,7 @@ impl<B: RenderBackend> Scene<B> {
         texture_ids: &[u64],
         config: BackdropEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
+        self.is_effect_allowed(effect_id, EffectAttachmentKind::Backdrop)?;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -677,6 +695,7 @@ impl<B: RenderBackend> Scene<B> {
         texture_ids: &[u64],
         config: ShapeMaskEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
+        self.is_effect_allowed(effect_id, EffectAttachmentKind::ShapeMask)?;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -865,6 +884,21 @@ impl<B: RenderBackend> Scene<B> {
 }
 
 impl<B: RenderBackend> Scene<B> {
+    fn is_effect_allowed(
+        &self,
+        effect_id: u64,
+        attachment: EffectAttachmentKind,
+    ) -> Result<(), SceneError> {
+        let effect = self
+            .loaded_effects
+            .get(&effect_id)
+            .ok_or(SceneError::EffectNotLoaded(effect_id))?;
+        if !effect.is_allowed(attachment) {
+            return Err(SceneError::EffectNotAllowed(effect_id));
+        }
+        Ok(())
+    }
+
     fn has_content_capture(&self, node_id: usize) -> bool {
         self.state
             .content_groups

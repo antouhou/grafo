@@ -1,6 +1,6 @@
 use super::{scene, surface, Scene, TestBackend};
 use crate::core::{
-    BlendMode, Color, ContentEffectConfig, PhysicalRect, Shape, ShapeDrawOptions,
+    BlendMode, Color, ContentEffectConfig, EffectPass, PhysicalRect, Shape, ShapeDrawOptions,
     ShapeMaskEffectConfig, TransformInstance, UnsignedPhysicalRect,
 };
 use crate::scene_state::types::DrawTreeNode;
@@ -203,6 +203,15 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
     );
     scene.render(&mut surface).unwrap();
     let before = scene.state.content_groups[&node];
+    scene
+        .load_effect(
+            7,
+            &[EffectPass {
+                source: "restored shader",
+                inputs: &[],
+            }],
+        )
+        .unwrap();
     assert!(scene
         .set_shape_mask_effect(
             node,
