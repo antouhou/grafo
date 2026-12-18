@@ -302,8 +302,8 @@ impl DrawPlanner {
                 let composite = capture.prepare_composite(
                     input_texture,
                     blend_mode,
-                    input.parameters_storage,
-                    input.texture_ids_storage,
+                    self.current.backdrop_source,
+                    input,
                     output,
                     texture_ids,
                 );

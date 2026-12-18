@@ -22,7 +22,7 @@ use ahash::{HashMap, HashSet};
 use bundles::BundleScratch;
 use damage::{mark_dirty, mark_physical_dirty, mark_shape_mask_effect_dirty, PendingDamage};
 use draw_commands::{DrawCommand, NodeTarget};
-use effects::{allowed_effect_kinds, LoadedEffect};
+use effects::{analyze_effect_passes, LoadedEffect};
 use groups::GroupEffectScratch;
 #[cfg(feature = "render_metrics")]
 use metrics::RenderLoopMetricsTracker;
@@ -522,20 +522,15 @@ impl<B: RenderBackend> Scene<B> {
         effect_id: u64,
         passes: &[EffectPass<'_>],
     ) -> Result<(), EffectError<B::Error>> {
-        let allowed_effect_kinds = allowed_effect_kinds(passes);
-        if !allowed_effect_kinds.is_valid() {
+        let effect = analyze_effect_passes(passes);
+        if !effect.allowed_effect_kinds.is_valid() {
             return Err(SceneError::IncompatibleEffectInputs(effect_id).into());
         }
         let replaced = self
             .backend
             .load_effect(effect_id, passes)
             .map_err(EffectError::Backend)?;
-        self.loaded_effects.insert(
-            effect_id,
-            LoadedEffect {
-                allowed_effect_kinds,
-            },
-        );
+        self.loaded_effects.insert(effect_id, effect);
         if replaced {
             self.remove_effect_attachments(effect_id);
         }
@@ -554,6 +549,10 @@ impl<B: RenderBackend> Scene<B> {
     /// the effect. Overflowing children are not included into the capture. The output is drawn in
     /// a place of the shape. You can reserve additional space around the shape for the output via
     /// the effect config, if the output needs to expand original shape.
+    ///
+    /// If the effect uses `EffectInputSource::Backdrop`, the scene behind the subtree is captured
+    /// at the same coordinates and resolution as the content. Any additional space around the
+    /// shape includes the surrounding scene in the backdrop and is transparent in the content.
     pub fn set_subtree_effect(
         &mut self,
         node_id: usize,
@@ -587,6 +586,7 @@ impl<B: RenderBackend> Scene<B> {
             params,
             texture_ids,
             config,
+            self.loaded_effects[&effect_id].needs_backdrop,
             self.backend.maximum_texture_dimension(),
         )?;
         mark_physical_dirty(&mut self.dirty_bounds, previous_output);
@@ -624,8 +624,10 @@ impl<B: RenderBackend> Scene<B> {
         }
     }
 
-    /// A backdrop filter: Filters previously rendered scene pixels behind the node. Perfect fit
-    /// for frosted glass background and similar effects.
+    /// An optimization for backdrop filters: Filters previously rendered scene pixels behind the
+    /// node. Perfect fit for frosted glass background and similar effects. The same effect can be
+    /// achieved by using a subtree effect, but this makes effect that need only backdrop slightly
+    /// more convenient.
     ///
     /// Effect config can be used to control capture area and padding around the input, independently
     /// of the node's own config

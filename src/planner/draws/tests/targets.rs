@@ -20,6 +20,7 @@ fn nested_targets_reset_clips_and_restore_each_parent_before_compositing() {
                 node,
                 ContentGroup::new(
                     has_effect.then_some(ContentEffectInstance {
+                        needs_backdrop: false,
                         effect_id: 1,
                         parameters: scene.parameters_storage.store(&[]),
                         textures: scene.texture_ids_storage.store(&[]),

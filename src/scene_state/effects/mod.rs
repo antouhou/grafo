@@ -96,6 +96,7 @@ pub(crate) struct ContentEffectInstance {
     pub parameters: EffectArgumentHandle<u8>,
     pub textures: EffectArgumentHandle<u64>,
     pub config: ContentEffectConfig,
+    pub needs_backdrop: bool,
 }
 
 pub(super) fn resolve_backdrop_effect(
@@ -148,6 +149,7 @@ impl SceneState {
             .ok_or(SceneError::NodeNotFound(node_id))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn set_subtree_effect(
         &mut self,
         node_id: usize,
@@ -155,6 +157,7 @@ impl SceneState {
         parameters: &[u8],
         texture_ids: &[u64],
         config: ContentEffectConfig,
+        needs_backdrop: bool,
         maximum_texture_dimension: u32,
     ) -> Result<(), SceneError> {
         self.shape(node_id)?;
@@ -181,6 +184,7 @@ impl SceneState {
             parameters,
             textures,
             config,
+            needs_backdrop,
         };
         let (group, entry) = resolve_content_group(
             node_id,

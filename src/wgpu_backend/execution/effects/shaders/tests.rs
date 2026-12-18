@@ -143,10 +143,6 @@ fn connections_release_outputs_after_their_last_consumer_and_allow_repeated_sour
                     source: EffectInputSource::Content,
                 },
                 EffectInput {
-                    name: "mask",
-                    source: EffectInputSource::Mask,
-                },
-                EffectInput {
                     name: "backdrop",
                     source: EffectInputSource::Backdrop,
                 },
@@ -220,7 +216,7 @@ fn generated_bindings_validate_for_different_input_counts_with_and_without_param
             .iter()
             .zip([
                 EffectInputSource::Content,
-                EffectInputSource::Mask,
+                EffectInputSource::Texture(0),
                 EffectInputSource::Backdrop,
             ])
             .map(|(name, source)| EffectInput { name, source })

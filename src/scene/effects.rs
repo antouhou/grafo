@@ -21,12 +21,13 @@ impl AllowedEffectKinds {
     }
 }
 
-pub(super) fn allowed_effect_kinds(passes: &[EffectPass<'_>]) -> AllowedEffectKinds {
+pub(super) fn analyze_effect_passes(passes: &[EffectPass<'_>]) -> LoadedEffect {
     let mut allowed = AllowedEffectKinds {
         mask: true,
         backdrop: true,
         content: true,
     };
+    let mut needs_backdrop = false;
     for pass in passes {
         for input in pass.inputs {
             match input.source {
@@ -34,7 +35,10 @@ pub(super) fn allowed_effect_kinds(passes: &[EffectPass<'_>]) -> AllowedEffectKi
                     allowed.backdrop = false;
                     allowed.content = false;
                 }
-                EffectInputSource::Backdrop => allowed.mask = false,
+                EffectInputSource::Backdrop => {
+                    allowed.mask = false;
+                    needs_backdrop = true;
+                }
                 EffectInputSource::Content => {
                     allowed.mask = false;
                     allowed.backdrop = false;
@@ -43,11 +47,15 @@ pub(super) fn allowed_effect_kinds(passes: &[EffectPass<'_>]) -> AllowedEffectKi
             }
         }
     }
-    allowed
+    LoadedEffect {
+        allowed_effect_kinds: allowed,
+        needs_backdrop,
+    }
 }
 
 pub(super) struct LoadedEffect {
     pub(super) allowed_effect_kinds: AllowedEffectKinds,
+    pub(super) needs_backdrop: bool,
 }
 
 impl LoadedEffect {

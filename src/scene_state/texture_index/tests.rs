@@ -1,8 +1,5 @@
 use super::{TextureIndex, TextureUpdateTarget};
-use crate::core::{
-    BackdropEffectConfig, ContentEffectConfig, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
-    Viewport,
-};
+use crate::core::{BackdropEffectConfig, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, Viewport};
 use crate::scene_state::effects::EffectAttachmentKind;
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
 use crate::scene_state::{SceneState, SceneStateContext};
@@ -82,7 +79,7 @@ fn paint_and_each_effect_track_shared_inputs_independently() {
     let node_id = scene.insert_node(node, None, 4096);
     let inputs = &[11, 12, 11];
     scene
-        .set_subtree_effect(node_id, 7, &[], inputs, ContentEffectConfig::new(), 4096)
+        .set_subtree_effect(node_id, 7, &[], inputs, Default::default(), false, 4096)
         .unwrap();
     scene
         .set_backdrop_effect(node_id, 7, &[], inputs, BackdropEffectConfig::new(), 4096)
@@ -107,7 +104,7 @@ fn paint_and_each_effect_track_shared_inputs_independently() {
     assert_texture_uses(&scene, 12, &[content, backdrop, mask]);
 
     scene
-        .set_subtree_effect(node_id, 8, &[], &[13], ContentEffectConfig::new(), 4096)
+        .set_subtree_effect(node_id, 8, &[], &[13], Default::default(), false, 4096)
         .unwrap();
     scene.remove_backdrop_effect(node_id);
     scene.compact_effect_storage();
@@ -233,7 +230,7 @@ fn subtree_removal_clears_descendants_and_keeps_reused_ids_free_of_old_textures(
     );
     let child = scene.insert_node(node, Some(branch), 4096);
     scene
-        .set_subtree_effect(child, 8, &[], &[1, 4], ContentEffectConfig::default(), 4096)
+        .set_subtree_effect(child, 8, &[], &[1, 4], Default::default(), false, 4096)
         .unwrap();
     scene
         .set_backdrop_effect(

@@ -1,4 +1,9 @@
-use crate::commands::{DrawClip, RenderCommand, RenderOperation, TextureComposite};
+use super::TextureIdAllocator;
+use crate::commands::{
+    CaptureConfig, CaptureSource, DrawClip, IntermediateTextureId, RenderCommand, RenderOperation,
+    TextureComposite,
+};
+use crate::core::{geometry, PhysicalRect, Size};
 use smallvec::{IntoIter, SmallVec};
 
 // Entering a node can copy its backdrop, begin a target, composite its mask,
@@ -15,6 +20,25 @@ pub(crate) struct TraversalCommands<'scene> {
 }
 
 impl<'scene> TraversalCommands<'scene> {
+    pub(super) fn capture_backdrop(
+        &mut self,
+        source: CaptureSource,
+        bounds: PhysicalRect,
+        sampling_size: Size,
+        physical_size: Size,
+        texture_ids: &mut TextureIdAllocator,
+    ) -> IntermediateTextureId {
+        let output = texture_ids.allocate();
+        self.push(RenderOperation::Capture(CaptureConfig {
+            source,
+            source_rect: geometry::clip_physical_rect_to_viewport(bounds, physical_size),
+            destination_bounds: bounds,
+            output,
+            sampling_size,
+        }));
+        output
+    }
+
     pub(super) fn push(&mut self, operation: RenderOperation<'scene>) {
         self.push_command(RenderCommand {
             operation,

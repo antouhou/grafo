@@ -29,10 +29,6 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
     let mut registry = EffectRegistry::new(&device);
     let fragment =
         "@fragment fn effect_main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }";
-    let first_inputs = [EffectInput {
-        name: "image",
-        source: EffectInputSource::Content,
-    }];
     let mut inputs = [
         EffectInput {
             name: "original",
@@ -51,7 +47,7 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
             &[
                 EffectPass {
                     source: fragment,
-                    inputs: &first_inputs,
+                    inputs: &[],
                 },
                 EffectPass {
                     source: fragment,

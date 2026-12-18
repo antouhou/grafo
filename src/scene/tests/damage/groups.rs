@@ -266,14 +266,29 @@ fn group_shader_removal_damages_the_previous_output() {
 }
 
 #[test]
-fn damage_in_group_padding_does_not_damage_the_whole_group() {
+fn redrawing_subtree_padding_restores_a_nested_backdrop_source() {
     let (mut scene, mut surface) = scene();
     let node = shape(&mut scene, 0, [(20.0, 20.0), (40.0, 40.0)]);
     group(&mut scene, node, 10.0);
+    let child = shape(&mut scene, node, [(26.0, 26.0), (28.0, 28.0)]);
+    scene
+        .set_backdrop_effect(
+            child,
+            7,
+            &[1, 2, 3, 4],
+            &[],
+            BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect([
+                (70.0, 70.0),
+                (80.0, 80.0),
+            ])),
+        )
+        .unwrap();
+    let overlay = shape(&mut scene, 0, [(12.0, 25.0), (13.0, 26.0)]);
     scene.render(&mut surface).unwrap();
-    shape(&mut scene, 0, [(12.0, 25.0), (13.0, 26.0)]);
+    scene.remove_subtrees([overlay], |_| {});
     scene.render(&mut surface).unwrap();
-    assert_eq!(scene.backend.root_scissor, rect((12, 25), (13, 26)));
+    let damage = scene.backend.root_scissor.unwrap();
+    assert!(damage.contains_box(&rect((70, 70), (80, 80)).unwrap()));
 }
 
 #[test]
@@ -363,21 +378,20 @@ fn cached_content_inputs_follow_masks_replacements_and_viewport_clipping() {
 }
 
 #[test]
-fn offscreen_input_keeps_visible_group_output_without_a_damage_dependency() {
+fn offscreen_subtree_redraws_and_clears_its_visible_padding() {
     let (mut scene, mut surface) = scene();
     let node = shape(&mut scene, 0, [(-8.0, 20.0), (-2.0, 30.0)]);
     scene.render(&mut surface).unwrap();
     group(&mut scene, node, 6.0);
-    assert!(scene.state.content_groups[&node].input_bounds.is_none());
-    assert!(scene.state.content_groups[&node].output_bounds.is_some());
+    let visible_output = rect((0, 14), (4, 36));
     scene.render(&mut surface).unwrap();
-    assert_eq!(scene.backend.root_scissor, rect((0, 14), (4, 36)));
+    assert_eq!(scene.backend.root_scissor, visible_output);
     shape(&mut scene, 0, [(1.0, 24.0), (2.0, 25.0)]);
     scene.render(&mut surface).unwrap();
-    assert_eq!(scene.backend.root_scissor, rect((1, 24), (2, 25)));
+    assert_eq!(scene.backend.root_scissor, visible_output);
     scene.remove_subtrees([node], |_| {});
     scene.render(&mut surface).unwrap();
-    assert_eq!(scene.backend.root_scissor, rect((0, 14), (4, 36)));
+    assert_eq!(scene.backend.root_scissor, visible_output);
 }
 
 #[test]

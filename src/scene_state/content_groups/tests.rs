@@ -56,6 +56,7 @@ fn effect_padding_can_exceed_output_limits_without_losing_the_input() {
     };
     let node = shape_node([(20.0, 20.0), (40.0, 40.0)]);
     let effect = ContentEffectInstance {
+        needs_backdrop: false,
         effect_id: 8,
         parameters: EffectParameterStorage::default().store(&[]),
         textures: EffectTextureIdsStorage::default().store(&[]),

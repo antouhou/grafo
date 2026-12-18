@@ -74,6 +74,7 @@ fn skip_visible_draw_rejects_content_effect_nodes() {
         node_id,
         ContentGroup::new(
             Some(ContentEffectInstance {
+                needs_backdrop: false,
                 effect_id: 1,
                 parameters: EffectParameterStorage::default().store(&[]),
                 textures: EffectTextureIdsStorage::default().store(&[]),

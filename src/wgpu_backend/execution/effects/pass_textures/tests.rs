@@ -40,10 +40,9 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
     let managed_view = manager.texture_view(42).unwrap();
     let mut pool = OffscreenTexturePool::new();
     let content = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 4);
-    let mask = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
     let backdrop = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
     let captures = EffectCaptureTextures {
-        mask: Some(&mask),
+        mask: None,
         backdrop: Some(&backdrop),
         content: Some(&content),
     };
@@ -77,10 +76,6 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
         content.resolve_view.as_ref().unwrap()
     );
     assert_eq!(
-        textures.input(EffectInputSource::Mask, captures),
-        &mask.color_view
-    );
-    assert_eq!(
         textures.input(EffectInputSource::Backdrop, captures),
         &backdrop.color_view
     );
@@ -110,7 +105,17 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
         .iter()
         .all(|texture| texture.texture_id != result.texture_id));
 
+    let mask = pool.acquire_color_only(&device, 8, 8, TextureFormat::Rgba8Unorm, 1);
+    let captures = EffectCaptureTextures {
+        mask: Some(&mask),
+        backdrop: None,
+        content: None,
+    };
     textures.begin(1, &manager, &[42]);
+    assert_eq!(
+        textures.input(EffectInputSource::Mask, captures),
+        &mask.color_view
+    );
     let view = textures.input(EffectInputSource::Texture(0), captures);
     assert_eq!(view, &manager.texture_view(42).unwrap());
     assert_ne!(view, &managed_view);

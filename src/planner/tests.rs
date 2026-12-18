@@ -154,6 +154,7 @@ fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
             parameters,
             &[18, node as u64, 18],
             ContentEffectConfig::default(),
+            false,
             4096,
         )
         .unwrap();
@@ -222,6 +223,7 @@ fn parameter_compaction_preserves_replanned_effects() {
             &[2; 4],
             &[22, 21, 22],
             ContentEffectConfig::default(),
+            false,
             4096,
         )
         .unwrap();
@@ -436,6 +438,7 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
                     &[],
                     &[],
                     ContentEffectConfig::new().outset(4.0),
+                    false,
                     4096,
                 )
                 .unwrap();

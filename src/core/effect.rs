@@ -4,9 +4,10 @@
 //!
 //! - Shape mask effects process one shape's padded white geometric coverage mask,
 //!   without its fill, textures, or children. The result is drawn behind the shape.
-//! - Content effects process the node and its descendants. Input includes shape's own bound,
-//!   mask effect if any, and all content within the shape's bounds. Output outsets reserve
-//!   transparent space around the input. The result replaces the captured content.
+//! - Subtree effects can process both the rendered content and the scene behind it. Content
+//!   includes the shape, its mask effect and descendants within the capture bounds. Outsets
+//!   extend both inputs with transparent content and the surrounding backdrop pixels.
+//!   The result replaces the captured content.
 //! - Backdrop effects process previously rendered scene pixels behind the node.
 //!   The result is drawn through the shape beneath its fill.
 //!

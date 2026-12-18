@@ -22,8 +22,7 @@ fn captures_without_effects_composite_full_resolution_content_after_any_crop() {
     );
     let expanded_region = UnsignedPhysicalRect::new((20, 10).into(), (120, 100).into());
     let input_region = UnsignedPhysicalRect::new((60, 40).into(), (100, 80).into());
-    let parameters_storage = EffectParameterStorage::default();
-    let texture_ids_storage = EffectTextureIdsStorage::default();
+    let scene = Scene::new();
     for backdrop_region in [None, Some(expanded_region)] {
         let mut texture_ids = TextureIdAllocator::default();
         let capture = ContentCapture::new(group, 2.0, backdrop_region, &mut texture_ids)
@@ -35,8 +34,8 @@ fn captures_without_effects_composite_full_resolution_content_after_any_crop() {
         let composite = capture.prepare_composite(
             texture,
             BlendMode::SourceOver,
-            &parameters_storage,
-            &texture_ids_storage,
+            CaptureSource::Target,
+            &scene.input(),
             &mut commands,
             &mut texture_ids,
         );

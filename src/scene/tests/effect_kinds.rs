@@ -1,7 +1,9 @@
 use super::{scene, TestBackend, TestBackendError};
+use crate::commands::CaptureSource;
+use crate::commands::RenderOperation::{ApplyEffect, Capture, EndTarget};
 use crate::core::{
-    BackdropEffectConfig, ContentEffectConfig, EffectInput, EffectInputSource, EffectPass, Shape,
-    ShapeDrawOptions, ShapeMaskEffectConfig,
+    BackdropEffectConfig, BlendMode, ContentEffectConfig, EffectInput, EffectInputSource,
+    EffectPass, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, Size, UnsignedPhysicalRect,
 };
 use crate::scene::{EffectError, Scene};
 use crate::scene_state::effects::{EffectAttachmentKind, EffectConfig};
@@ -110,6 +112,67 @@ fn pass_inputs_determine_allowed_shape_and_group_attachments() {
             .set_effect(node, EFFECT_ID, &[1; 4], &[], config)
             .unwrap();
     }
+}
+
+#[test]
+fn nested_subtree_reads_the_parent_backdrop_after_its_content_target_closes() {
+    let mut scene = scene();
+    let parent = scene
+        .add_shape(
+            Shape::rect([(0.0, 0.0), (32.0, 32.0)]),
+            None,
+            None,
+            ShapeDrawOptions::new().blend_mode(BlendMode::Multiply),
+        )
+        .unwrap();
+    let child = add_shape(&mut scene, Some(parent));
+    load_sources(
+        &mut scene,
+        &[EffectInputSource::Content, EffectInputSource::Backdrop],
+    )
+    .unwrap();
+    scene
+        .set_subtree_effect(
+            child,
+            EFFECT_ID,
+            &[1, 2, 3, 4],
+            &[DETAIL_TEXTURE_ID],
+            ContentEffectConfig::new().outset(4.0).downsample(0.5),
+        )
+        .unwrap();
+
+    let commands: Vec<_> = scene
+        .planner
+        .plan(&scene.state, 4096, scene.dirty_bounds)
+        .map(|command| command.operation)
+        .filter(|operation| matches!(operation, Capture(_) | EndTarget | ApplyEffect(_)))
+        .collect();
+    let [Capture(base), Capture(content), EndTarget, Capture(backdrop), ApplyEffect(effect), EndTarget, EndTarget] =
+        commands[..]
+    else {
+        panic!("expected one backdrop capture between closing the child and applying its effect");
+    };
+    assert_eq!(effect.inputs.content, Some(content.output));
+    assert_eq!(effect.inputs.backdrop, Some(backdrop.output));
+    assert_eq!(base.source_rect, backdrop.source_rect);
+    assert_eq!(
+        backdrop.source,
+        CaptureSource::Layered {
+            base: base.output,
+            origin: [0, 0]
+        }
+    );
+    assert_eq!(backdrop.destination_bounds, content.destination_bounds);
+    assert_eq!(backdrop.sampling_size, content.sampling_size);
+    assert_eq!(backdrop.sampling_size, Size::new(7, 7));
+    assert_eq!(
+        backdrop.source_rect,
+        Some(UnsignedPhysicalRect::new((0, 0).into(), (12, 12).into()))
+    );
+    assert_eq!(
+        content.source_rect,
+        Some(UnsignedPhysicalRect::new((2, 2).into(), (8, 8).into()))
+    );
 }
 
 #[test]
