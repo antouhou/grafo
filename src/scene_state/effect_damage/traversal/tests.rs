@@ -70,11 +70,8 @@ fn expand(
             trigger.callbacks.set(trigger.callbacks.get() + 1);
             let entry = trigger.trigger.entry;
             if processed_effects.insert((entry.kind, entry.node_id)) {
-                let capture = (entry.kind == EffectDamageKind::Backdrop)
-                    .then_some(entry.capture_region)
-                    .flatten();
-                for region in [capture, entry.target_region].into_iter().flatten() {
-                    *bounds = bounds.union(&region);
+                for trigger in entry.triggers() {
+                    *bounds = bounds.union(&trigger.region);
                 }
             }
         },
@@ -132,27 +129,14 @@ fn long_chains_do_not_revisit_unrelated_triggers_and_reuse_traversal_storage() {
 fn a_branch_waits_on_another_edge_after_its_first_edge_is_reached() {
     let tree = tree(
         [
-            entry(0, rect((150, 200), (160, 210)), rect((0, 0), (300, 300))),
-            entry(
-                1,
-                rect((200, 100), (210, 110)),
-                rect((100, 100), (210, 205)),
-            ),
-            entry(
-                2,
-                rect((150, 100), (160, 110)),
-                rect((100, 100), (205, 110)),
-            ),
-            entry(
-                3,
-                rect((100, 100), (110, 110)),
-                rect((100, 100), (160, 110)),
-            ),
+            rect((150, 200), (300, 300)),
+            rect((200, 100), (210, 205)),
+            rect((150, 100), (205, 110)),
+            rect((100, 100), (160, 110)),
         ]
-        .map(|mut entry| {
-            entry.kind = EffectDamageKind::Content;
-            entry
-        }),
+        .into_iter()
+        .enumerate()
+        .map(|(id, bounds)| entry(id, bounds, bounds)),
     );
     let mut traversal = DamageTraversal::default();
     assert_eq!(
@@ -162,13 +146,8 @@ fn a_branch_waits_on_another_edge_after_its_first_edge_is_reached() {
             Size::new(512, 512),
             rect((100, 100), (101, 101)),
         ),
-        (rect((0, 0), (300, 300)), 4)
+        (rect((100, 100), (300, 300)), 4)
     );
-    let corner = tree
-        .iter()
-        .find(|trigger| trigger.trigger.entry.node_id == 0)
-        .unwrap();
-    assert_eq!(corner.envelope_queries.get(), 3);
 }
 
 #[test]

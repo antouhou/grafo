@@ -39,11 +39,10 @@ struct EffectDamageTrigger {
 
 impl EffectDamageEntry {
     fn triggers(self) -> impl Iterator<Item = EffectDamageTrigger> {
-        let target = (self.kind == EffectDamageKind::Backdrop
-            && self.target_region != self.capture_region)
-            .then_some(self.target_region)
-            .flatten();
-        [self.capture_region, target]
+        let capture = self
+            .capture_region
+            .filter(|region| Some(*region) != self.target_region);
+        [capture, self.target_region]
             .into_iter()
             .flatten()
             .filter(|region| !region.is_empty())
@@ -59,10 +58,10 @@ impl EffectDamageEntry {
         capture_bounds: Option<PhysicalRect>,
         viewport: Viewport,
     ) -> Option<Self> {
-        let capture_region = capture_bounds?
-            .to_i64()
-            .intersection(&UnsignedPhysicalRect::from_size(viewport.physical_size.into()).to_i64())
-            .map(|bounds| bounds.to_u32());
+        let capture_region = geometry::clip_physical_rect_to_viewport(
+            capture_bounds?,
+            viewport.physical_size.into(),
+        );
         let DrawTreeNode::CachedShape(shape) = node else {
             return None;
         };
@@ -84,24 +83,16 @@ impl EffectDamageEntry {
 
     pub(super) fn content(
         node_id: usize,
-        input_bounds: Option<UnsignedPhysicalRect>,
         output_bounds: Option<PhysicalRect>,
         physical_size: Size,
     ) -> Option<Self> {
-        let viewport = UnsignedPhysicalRect::from_size(physical_size).to_i64();
-        let capture_region = input_bounds;
-        let target_region = output_bounds?
-            .to_i64()
-            .intersection(&viewport)
-            .map(|bounds| bounds.to_u32());
-        if capture_region.is_none() && target_region.is_none() {
-            return None;
-        }
+        // Subtree outsets are nonnegative, so the output covers the entire input.
+        let output = geometry::clip_physical_rect_to_viewport(output_bounds?, physical_size)?;
         Some(Self {
             node_id,
             kind: EffectDamageKind::Content,
-            capture_region,
-            target_region,
+            capture_region: None,
+            target_region: Some(output),
         })
     }
 }
@@ -114,7 +105,7 @@ impl RTreeObject for EffectDamageTrigger {
     }
 }
 
-/// Includes effect output when damage overlaps its input, and backdrop capture when needed.
+/// Tracks subtree outputs and the capture and target regions of backdrop effects.
 #[derive(Default)]
 pub(super) struct EffectDamage {
     entries: HashMap<(EffectDamageKind, usize), EffectDamageEntry>,
@@ -201,7 +192,7 @@ impl EffectDamage {
         self.entries.is_empty()
     }
 
-    /// Unions affected group outputs and backdrop capture/target rectangles with damage.
+    /// Includes every region needed to redraw each affected effect.
     pub(super) fn expand(
         &mut self,
         physical_size: Size,
@@ -233,11 +224,8 @@ impl EffectDamage {
                     if !self.processed_effects.insert((entry.kind, entry.node_id)) {
                         return;
                     }
-                    let capture = (entry.kind == EffectDamageKind::Backdrop)
-                        .then_some(entry.capture_region)
-                        .flatten();
-                    for region in [capture, entry.target_region].into_iter().flatten() {
-                        *bounds = bounds.union(&region);
+                    for trigger in entry.triggers() {
+                        *bounds = bounds.union(&trigger.region);
                     }
                 }),
         )

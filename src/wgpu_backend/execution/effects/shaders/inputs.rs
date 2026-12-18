@@ -58,7 +58,9 @@ pub(super) fn validate_and_plan(
                 });
             }
             match input.source {
-                EffectInputSource::Source => {}
+                EffectInputSource::Mask
+                | EffectInputSource::Backdrop
+                | EffectInputSource::Content => {}
                 EffectInputSource::Texture(index) => {
                     texture_indices.insert(index);
                 }

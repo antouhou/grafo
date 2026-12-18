@@ -323,6 +323,16 @@ pub(crate) fn logical_rect_to_physical_rect(
     Some(physical_rect)
 }
 
+pub(crate) fn clip_physical_rect_to_viewport(
+    bounds: PhysicalRect,
+    physical_size: Size,
+) -> Option<UnsignedPhysicalRect> {
+    bounds
+        .to_i64()
+        .intersection(&UnsignedPhysicalRect::from_size(physical_size).to_i64())
+        .map(|bounds| bounds.to_u32())
+}
+
 /// Rounds downsampled texture dimensions up and keeps at least one texel per axis.
 pub(crate) fn compute_downsampled_dimensions(full_resolution_size: Size, downsample: f32) -> Size {
     let texture_size = (full_resolution_size.to_f32() * downsample)

@@ -18,10 +18,11 @@ use crate::scene_state::effects::{
 use crate::scene_state::paint::GroupFill;
 use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
 use crate::scene_state::{SceneError, SceneState, SceneStateContext, TextureUpdateTarget};
-use ahash::HashSet;
+use ahash::{HashMap, HashSet};
 use bundles::BundleScratch;
 use damage::{mark_dirty, mark_physical_dirty, mark_shape_mask_effect_dirty, PendingDamage};
 use draw_commands::{DrawCommand, NodeTarget};
+use effects::{analyze_effect_passes, LoadedEffect};
 use groups::GroupEffectScratch;
 #[cfg(feature = "render_metrics")]
 use metrics::RenderLoopMetricsTracker;
@@ -33,6 +34,7 @@ use thiserror::Error;
 mod bundles;
 mod damage;
 mod draw_commands;
+mod effects;
 mod groups;
 #[cfg(feature = "render_metrics")]
 mod metrics;
@@ -83,6 +85,7 @@ pub struct Scene<B: RenderBackend> {
     state: SceneState,
     planner: Planner,
     backend: B,
+    loaded_effects: HashMap<u64, LoadedEffect>,
     removed_shape_ids: Vec<ShapeDrawId>,
     group_child_ids_to_remove: Vec<usize>,
     bundle_scratch: BundleScratch,
@@ -103,6 +106,7 @@ impl<B: RenderBackend> Scene<B> {
         Self {
             state: SceneState::new(context, viewport),
             planner: Planner::default(),
+            loaded_effects: HashMap::default(),
             removed_shape_ids: Vec::new(),
             group_child_ids_to_remove: Vec::new(),
             bundle_scratch: BundleScratch::default(),
@@ -489,6 +493,7 @@ impl<B: RenderBackend> Scene<B> {
     /// Physical memory reclamation may wait for submitted GPU work or the allocator.
     /// Shared context caches can be cleared separately with [`SceneContext::clear_caches`].
     pub fn clear_caches(&mut self) {
+        self.loaded_effects.shrink_to_fit();
         self.state.clear_caches();
         self.planner.clear_caches();
         self.removed_shape_ids.shrink_to_fit();
@@ -517,11 +522,16 @@ impl<B: RenderBackend> Scene<B> {
         effect_id: u64,
         passes: &[EffectPass<'_>],
     ) -> Result<(), EffectError<B::Error>> {
-        if self
+        let effect = analyze_effect_passes(passes);
+        if !effect.allowed_effect_kinds.is_valid() {
+            return Err(SceneError::IncompatibleEffectInputs(effect_id).into());
+        }
+        let replaced = self
             .backend
             .load_effect(effect_id, passes)
-            .map_err(EffectError::Backend)?
-        {
+            .map_err(EffectError::Backend)?;
+        self.loaded_effects.insert(effect_id, effect);
+        if replaced {
             self.remove_effect_attachments(effect_id);
         }
         Ok(())
@@ -529,6 +539,7 @@ impl<B: RenderBackend> Scene<B> {
 
     pub fn unload_effect(&mut self, effect_id: u64) {
         self.remove_effect_attachments(effect_id);
+        self.loaded_effects.remove(&effect_id);
         self.backend.unload_effect(effect_id);
     }
 
@@ -538,6 +549,10 @@ impl<B: RenderBackend> Scene<B> {
     /// the effect. Overflowing children are not included into the capture. The output is drawn in
     /// a place of the shape. You can reserve additional space around the shape for the output via
     /// the effect config, if the output needs to expand original shape.
+    ///
+    /// If the effect uses `EffectInputSource::Backdrop`, the scene behind the subtree is captured
+    /// at the same coordinates and resolution as the content. Any additional space around the
+    /// shape includes the surrounding scene in the backdrop and is transparent in the content.
     pub fn set_subtree_effect(
         &mut self,
         node_id: usize,
@@ -546,6 +561,7 @@ impl<B: RenderBackend> Scene<B> {
         texture_ids: &[u64],
         config: ContentEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
+        self.is_effect_allowed(effect_id, EffectAttachmentKind::Content)?;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -570,6 +586,7 @@ impl<B: RenderBackend> Scene<B> {
             params,
             texture_ids,
             config,
+            self.loaded_effects[&effect_id].needs_backdrop,
             self.backend.maximum_texture_dimension(),
         )?;
         mark_physical_dirty(&mut self.dirty_bounds, previous_output);
@@ -607,8 +624,10 @@ impl<B: RenderBackend> Scene<B> {
         }
     }
 
-    /// A backdrop filter: Filters previously rendered scene pixels behind the node. Perfect fit
-    /// for frosted glass background and similar effects.
+    /// A backdrop filter: Filters previously rendered scene pixels behind the
+    /// node. Perfect fit for frosted glass background and similar effects. The same effect can be
+    /// achieved with a subtree effect with a backdrop source pass, but this method is simpler when
+    /// you only need to filter the backdrop.
     ///
     /// Effect config can be used to control capture area and padding around the input, independently
     /// of the node's own config
@@ -620,6 +639,7 @@ impl<B: RenderBackend> Scene<B> {
         texture_ids: &[u64],
         config: BackdropEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
+        self.is_effect_allowed(effect_id, EffectAttachmentKind::Backdrop)?;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -677,6 +697,7 @@ impl<B: RenderBackend> Scene<B> {
         texture_ids: &[u64],
         config: ShapeMaskEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
+        self.is_effect_allowed(effect_id, EffectAttachmentKind::ShapeMask)?;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -865,6 +886,21 @@ impl<B: RenderBackend> Scene<B> {
 }
 
 impl<B: RenderBackend> Scene<B> {
+    fn is_effect_allowed(
+        &self,
+        effect_id: u64,
+        attachment: EffectAttachmentKind,
+    ) -> Result<(), SceneError> {
+        let effect = self
+            .loaded_effects
+            .get(&effect_id)
+            .ok_or(SceneError::EffectNotLoaded(effect_id))?;
+        if !effect.is_allowed(attachment) {
+            return Err(SceneError::EffectNotAllowed(effect_id));
+        }
+        Ok(())
+    }
+
     fn has_content_capture(&self, node_id: usize) -> bool {
         self.state
             .content_groups

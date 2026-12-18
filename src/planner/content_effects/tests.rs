@@ -68,7 +68,16 @@ fn validate_dependencies(plan: &RecordedCommands) {
                 }
             }
             RenderOperation::ApplyEffect(effect) => {
-                assert!(produced[planned_index(effect.input)]);
+                for texture in [
+                    effect.inputs.mask,
+                    effect.inputs.backdrop,
+                    effect.inputs.content,
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    assert!(produced[planned_index(texture)]);
+                }
                 assert_eq!(planned_index(effect.output), produced.len());
                 produced.push(true);
             }
@@ -120,7 +129,7 @@ fn snapshot(plan: &RecordedCommands) -> Vec<Command> {
             RenderOperation::Capture(capture) => Command::Capture(planned_index(capture.output)),
             RenderOperation::ApplyEffect(effect) => Command::Effect(
                 effect.effect_id,
-                planned_index(effect.input),
+                planned_index(effect.inputs.content.or(effect.inputs.backdrop).unwrap()),
                 planned_index(effect.output),
             ),
             RenderOperation::CompositeTexture(composite) => {
@@ -178,6 +187,7 @@ impl Scene {
             node,
             ContentGroup::new(
                 Some(ContentEffectInstance {
+                    needs_backdrop: false,
                     effect_id,
                     parameters: self.parameters_storage.store(&effect_id.to_le_bytes()),
                     textures: self.texture_ids_storage.store(&[]),
@@ -225,14 +235,8 @@ impl Scene {
         node
     }
 
-    fn plan<'scene>(
-        &'scene self,
-        planner: &mut DrawPlanner,
-        output: &mut RecordedCommands<'scene>,
-    ) {
-        output.clear_commands();
-        output.push(RenderOperation::BeginTarget(Target::Surface));
-        let input = DrawPlanningInput {
+    fn input(&self) -> DrawPlanningInput<'_, '_> {
+        DrawPlanningInput {
             tree: &self.tree,
             parameters_storage: &self.parameters_storage,
             texture_ids_storage: &self.texture_ids_storage,
@@ -245,7 +249,17 @@ impl Scene {
                 UnsignedPhysicalRect::from_size(Size::new(100, 100)).to_f32()
                     / self.scale_factor as f32,
             ),
-        };
+        }
+    }
+
+    fn plan<'scene>(
+        &'scene self,
+        planner: &mut DrawPlanner,
+        output: &mut RecordedCommands<'scene>,
+    ) {
+        output.clear_commands();
+        output.push(RenderOperation::BeginTarget(Target::Surface));
+        let input = self.input();
         planner.start(&input);
         let mut commands = TraversalCommands::default();
         let mut texture_ids = TextureIdAllocator::default();

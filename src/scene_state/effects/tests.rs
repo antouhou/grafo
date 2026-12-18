@@ -54,6 +54,7 @@ fn attach_textured_effects(
                         &[1, 2, 3, 4],
                         texture_ids,
                         config,
+                        false,
                         4096,
                     )
                     .unwrap(),
@@ -174,7 +175,7 @@ fn changing_parameter_length_only_compacts_abandoned_bytes() {
         (1, &[], true),
     ] {
         scene
-            .set_subtree_effect(shape, effect_id, parameters, &[11, 12], config, 4096)
+            .set_subtree_effect(shape, effect_id, parameters, &[11, 12], config, false, 4096)
             .unwrap();
         assert_eq!(
             scene.effect_parameters_storage.needs_compaction(),
@@ -204,7 +205,7 @@ fn removing_effects_only_compacts_discarded_arguments() {
     let group = add_node(&mut scene, Some(root), true);
     let config = ContentEffectConfig::default();
     scene
-        .set_subtree_effect(shape, 2, &[1; 4], &[], config, 4096)
+        .set_subtree_effect(shape, 2, &[1; 4], &[], config, false, 4096)
         .unwrap();
     scene.set_group_effect(group, 3, &[], &[13], EffectConfig::Content(config));
 

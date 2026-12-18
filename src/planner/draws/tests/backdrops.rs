@@ -116,7 +116,7 @@ fn capture_and_effect_precede_backdrop_draws_and_restore_clips() {
         };
         assert_eq!(capture.source, CaptureSource::Target);
         assert_eq!(capture.output, IntermediateTextureId::Planned(0));
-        assert_eq!(effect.input, capture.output);
+        assert_eq!(effect.inputs.backdrop.unwrap(), capture.output);
         assert_eq!(effect.output, IntermediateTextureId::Planned(1));
         assert_eq!(effect.effect_id, 42);
         assert_eq!(effect.parameters.bytes, &[1, 2, 3, 4]);
@@ -189,8 +189,11 @@ fn consecutive_captures_follow_preceding_draws_and_keep_separate_outputs() {
         first_capture.destination_bounds.size().to_u32(),
         Size::new(88, 88)
     );
-    assert_eq!(first_effect.input, first_capture.output);
-    assert_eq!(second_effect.input, second_capture.output);
+    assert_eq!(first_effect.inputs.backdrop.unwrap(), first_capture.output);
+    assert_eq!(
+        second_effect.inputs.backdrop.unwrap(),
+        second_capture.output
+    );
     assert_eq!(first_effect.output, IntermediateTextureId::Planned(1));
     assert_eq!(second_effect.output, IntermediateTextureId::Planned(3));
     assert_ne!(first_effect.output, second_effect.output);

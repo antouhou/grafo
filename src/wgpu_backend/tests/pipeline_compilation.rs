@@ -325,7 +325,7 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
                     source: PASSTHROUGH_FRAGMENT,
                     inputs: &[EffectInput {
                         name: "image",
-                        source: EffectInputSource::Source,
+                        source: EffectInputSource::Content,
                     }],
                 }],
             )
@@ -345,7 +345,7 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
                         inputs: &[
                             EffectInput {
                                 name: "image",
-                                source: EffectInputSource::Source,
+                                source: EffectInputSource::Content,
                             },
                             EffectInput {
                                 name: "tint",
@@ -374,7 +374,7 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
                 .iter()
                 .map(|name| EffectInput {
                     name,
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Content,
                 })
                 .collect();
             registry

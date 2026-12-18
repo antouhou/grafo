@@ -1,7 +1,7 @@
 use super::Planner;
 use crate::commands::{
-    ClipDraw, ClipGeometry, DrawClip, EffectCommandConfig, IntermediateTextureId, RenderCommand,
-    RenderOperation, ShapeDrawId,
+    ClipDraw, ClipGeometry, DrawClip, EffectCommandConfig, EffectInputTextures,
+    IntermediateTextureId, RenderCommand, RenderOperation, ShapeDrawId,
 };
 use crate::core::{
     BackdropEffectConfig, Color, ContentEffectConfig, Shape, ShapeDrawOptions,
@@ -9,6 +9,10 @@ use crate::core::{
 };
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
 use crate::scene_state::{SceneState, SceneStateContext};
+
+const SHAPE_MASK_EFFECT_ID: u64 = 17;
+const CONTENT_EFFECT_ID: u64 = 18;
+const BACKDROP_EFFECT_ID: u64 = 19;
 
 #[derive(Default)]
 pub(super) struct RecordedCommands<'scene> {
@@ -30,7 +34,7 @@ impl<'scene> RecordedCommands<'scene> {
 #[derive(Debug, PartialEq, Eq)]
 struct EffectSnapshot {
     effect_id: u64,
-    input: IntermediateTextureId,
+    inputs: EffectInputTextures,
     output: IntermediateTextureId,
     parameters: Vec<u8>,
     parameter_hash: u64,
@@ -48,7 +52,7 @@ fn effect_snapshots(commands: &[RenderCommand<'_>]) -> Vec<EffectSnapshot> {
             };
             Some(EffectSnapshot {
                 effect_id: effect.effect_id,
-                input: effect.input,
+                inputs: effect.inputs,
                 output: effect.output,
                 parameters: effect.parameters.bytes.to_vec(),
                 parameter_hash: effect.parameters.hash,
@@ -136,7 +140,7 @@ fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
     scene
         .set_shape_mask_effect(
             node,
-            17,
+            SHAPE_MASK_EFFECT_ID,
             parameters,
             &[node as u64, 17, 17],
             ShapeMaskEffectConfig::default(),
@@ -146,17 +150,18 @@ fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
     scene
         .set_subtree_effect(
             node,
-            18,
+            CONTENT_EFFECT_ID,
             parameters,
             &[18, node as u64, 18],
             ContentEffectConfig::default(),
+            false,
             4096,
         )
         .unwrap();
     scene
         .set_backdrop_effect(
             node,
-            19,
+            BACKDROP_EFFECT_ID,
             parameters,
             &[u64::MAX, node as u64, 19],
             BackdropEffectConfig::default(),
@@ -174,7 +179,7 @@ fn mask_texture_hash_tracks_ordered_ids_across_replacements() {
         scene
             .set_shape_mask_effect(
                 node,
-                17,
+                SHAPE_MASK_EFFECT_ID,
                 &[],
                 texture_ids,
                 ShapeMaskEffectConfig::default(),
@@ -214,17 +219,18 @@ fn parameter_compaction_preserves_replanned_effects() {
     scene
         .set_subtree_effect(
             root,
-            18,
+            CONTENT_EFFECT_ID,
             &[2; 4],
             &[22, 21, 22],
             ContentEffectConfig::default(),
+            false,
             4096,
         )
         .unwrap();
     scene
         .set_backdrop_effect(
             root,
-            19,
+            BACKDROP_EFFECT_ID,
             &[3; 4],
             &[u64::MAX],
             BackdropEffectConfig::default(),
@@ -334,6 +340,20 @@ fn yielded_effect_arguments_borrow_the_scene_independently_of_planner_scratch() 
     for effect in effects {
         assert_effect_arguments_borrow_scene(&scene, root, effect);
         assert_eq!(effect.parameters.bytes, &[1, 2, 3, 4]);
+        let expected_sources = match effect.effect_id {
+            SHAPE_MASK_EFFECT_ID => [true, false, false],
+            CONTENT_EFFECT_ID => [false, false, true],
+            BACKDROP_EFFECT_ID => [false, true, false],
+            _ => panic!("unexpected effect"),
+        };
+        assert_eq!(
+            [
+                effect.inputs.mask.is_some(),
+                effect.inputs.backdrop.is_some(),
+                effect.inputs.content.is_some(),
+            ],
+            expected_sources,
+        );
     }
 }
 
@@ -414,10 +434,11 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
             scene
                 .set_subtree_effect(
                     node,
-                    17,
+                    CONTENT_EFFECT_ID,
                     &[],
                     &[],
                     ContentEffectConfig::new().outset(4.0),
+                    false,
                     4096,
                 )
                 .unwrap();
@@ -437,7 +458,7 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
             scene
                 .set_shape_mask_effect(
                     node,
-                    17,
+                    SHAPE_MASK_EFFECT_ID,
                     &[],
                     &[],
                     ShapeMaskEffectConfig::new().outset(4.0),
@@ -464,9 +485,9 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
             .map(|effect| effect.effect_id)
             .collect();
         let expected_effect_ids: &[u64] = if is_content_effect {
-            &[22, 23, 17]
+            &[22, 23, CONTENT_EFFECT_ID]
         } else {
-            &[17]
+            &[SHAPE_MASK_EFFECT_ID]
         };
         assert_eq!(effect_ids, expected_effect_ids);
         if let Some(child) = child {
@@ -537,7 +558,14 @@ fn visible_masks_are_prepared_before_main_draws() {
             true,
         );
         scene
-            .set_shape_mask_effect(node, 17, &[], &[], ShapeMaskEffectConfig::default(), 4096)
+            .set_shape_mask_effect(
+                node,
+                SHAPE_MASK_EFFECT_ID,
+                &[],
+                &[],
+                ShapeMaskEffectConfig::default(),
+                4096,
+            )
             .unwrap();
     }
     let mut planner = Planner::default();

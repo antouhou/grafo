@@ -1,7 +1,6 @@
 use super::{envelope, EffectDamage, EffectDamageEntry, EffectDamageKind};
 use crate::core::effect::backdrops;
 use crate::core::effect::content_effect_output_bounds;
-use crate::core::geometry;
 use crate::core::{
     BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, MathRect, PhysicalRect, Shape,
     ShapeDrawOptions, Size, UnsignedPhysicalRect, Viewport,
@@ -181,20 +180,6 @@ fn damage_in_the_gap_between_capture_and_target_does_not_expand() {
 }
 
 #[test]
-fn spatial_queries_skip_capture_target_gaps_and_content_outputs() {
-    let mut content = entry(2, rect((0, 0), (16, 16)), rect((128, 0), (144, 16)));
-    content.kind = EffectDamageKind::Content;
-    let mut damage = EffectDamage::default();
-    damage.rebuild([
-        entry(1, rect((0, 32), (16, 48)), rect((128, 32), (144, 48))),
-        content,
-    ]);
-    assert_matching_nodes(&damage, rect((64, 0), (65, 48)), &[]);
-    assert_matching_nodes(&damage, content.target_region.unwrap(), &[]);
-    assert_matching_nodes(&damage, content.capture_region.unwrap(), &[2]);
-}
-
-#[test]
 fn unrelated_damage_in_the_same_cell_does_not_expand() {
     let mut damage = EffectDamage::default();
     damage.replace(
@@ -340,88 +325,64 @@ fn dependency_changes_update_expansion_and_preserve_reusable_storage() {
 
 #[test]
 fn group_and_backdrop_entries_on_the_same_node_expand_in_both_insertion_orders() {
-    let mut first = entry(1, rect((20, 20), (40, 40)), rect((10, 10), (50, 50)));
-    first.kind = EffectDamageKind::Content;
+    let size = Size::new(128, 128);
+    let first =
+        EffectDamageEntry::content(1, Some(rect((10, 10), (50, 50)).to_i32()), size).unwrap();
     let backdrop = entry(2, rect((45, 20), (50, 30)), rect((89, 19), (101, 31)));
-    let mut second = entry(2, rect((90, 20), (100, 30)), rect((85, 15), (105, 35)));
-    second.kind = EffectDamageKind::Content;
+    let second =
+        EffectDamageEntry::content(2, Some(rect((85, 15), (105, 35)).to_i32()), size).unwrap();
     for entries in [[first, backdrop, second], [second, backdrop, first]] {
         let mut damage = EffectDamage::default();
         damage.rebuild(entries);
         assert_eq!(
-            damage.expand(Size::new(128, 128), Some(rect((26, 26), (28, 28)))),
+            damage.expand(size, Some(rect((26, 26), (28, 28)))),
             Some(rect((10, 10), (105, 50)))
         );
         assert_eq!(damage.processed_effects.len(), 3);
         let capacities = storage_capacities(&damage);
-        damage.expand(Size::new(128, 128), Some(rect((26, 26), (28, 28))));
+        damage.expand(size, Some(rect((26, 26), (28, 28))));
         assert_eq!(storage_capacities(&damage), capacities);
         damage.remove(EffectDamageKind::Content, 2);
         assert_eq!(
-            damage.expand(Size::new(128, 128), Some(rect((26, 26), (28, 28)))),
+            damage.expand(size, Some(rect((26, 26), (28, 28)))),
             Some(rect((10, 10), (101, 50)))
         );
     }
 }
 
 #[test]
-fn group_rectangles_clip_full_resolution_input_and_output_independently() {
+fn damage_in_visible_padding_reaches_the_full_resolution_subtree_output() {
     let viewport = Viewport {
         physical_size: (64, 32),
         scale_factor: 2.0,
     };
+    let size = viewport.physical_size.into();
     let mut damage = EffectDamage::default();
-    for downsample in [1.0, 0.25] {
-        let logical_input_bounds = MathRect::new((-2.0, 4.0).into(), (10.0, 14.0).into());
-        let input_bounds =
-            geometry::logical_bounds_to_viewport_rect(logical_input_bounds, viewport);
-        let output_bounds = content_effect_output_bounds(
-            logical_input_bounds,
-            ContentEffectConfig::new()
-                .outset(3.0)
-                .downsample(downsample),
-            viewport,
-            4096,
-        );
-        let group = EffectDamageEntry::content(
-            1,
-            input_bounds,
-            output_bounds,
-            viewport.physical_size.into(),
-        )
-        .unwrap();
-        assert_eq!(group.capture_region, Some(rect((0, 8), (20, 28))));
-        assert_eq!(group.target_region, Some(rect((0, 2), (26, 32))));
-        damage.replace(EffectDamageKind::Content, 1, Some(group));
-        assert_eq!(
-            damage.expand(viewport.physical_size.into(), Some(rect((1, 10), (2, 11)))),
-            group.target_region
-        );
+    for (input, outset, expected) in [
+        (
+            MathRect::new((-2.0, 4.0).into(), (10.0, 14.0).into()),
+            3.0,
+            rect((0, 2), (26, 32)),
+        ),
+        (
+            MathRect::new((-12.0, 4.0).into(), (-8.0, 14.0).into()),
+            10.0,
+            rect((0, 0), (4, 32)),
+        ),
+    ] {
+        for downsample in [1.0, 0.25] {
+            let output = content_effect_output_bounds(
+                input,
+                ContentEffectConfig::new()
+                    .outset(outset)
+                    .downsample(downsample),
+                viewport,
+                4096,
+            );
+            let group = EffectDamageEntry::content(1, output, size);
+            damage.replace(EffectDamageKind::Content, 1, group);
+            let padding = rect((1, 3), (2, 4));
+            assert_eq!(damage.expand(size, Some(padding)), Some(expected));
+        }
     }
-    let logical_input_bounds = MathRect::new((-12.0, 4.0).into(), (-8.0, 14.0).into());
-    let input_bounds = geometry::logical_bounds_to_viewport_rect(logical_input_bounds, viewport);
-    let output_bounds = content_effect_output_bounds(
-        logical_input_bounds,
-        ContentEffectConfig::new().outset(10.0),
-        viewport,
-        4096,
-    );
-    let group = EffectDamageEntry::content(
-        1,
-        input_bounds,
-        output_bounds,
-        viewport.physical_size.into(),
-    )
-    .unwrap();
-    assert_eq!(group.capture_region, None);
-    assert_eq!(group.target_region, Some(rect((0, 0), (4, 32))));
-    damage.replace(EffectDamageKind::Content, 1, Some(group));
-    let initial = Some(rect((1, 10), (2, 11)));
-    assert_eq!(
-        damage.expand(viewport.physical_size.into(), initial),
-        initial
-    );
-    assert!(
-        EffectDamageEntry::content(1, input_bounds, None, viewport.physical_size.into()).is_none()
-    );
 }

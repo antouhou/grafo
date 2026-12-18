@@ -71,6 +71,7 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
                         &[],
                         &[],
                         ContentEffectConfig::default(),
+                        false,
                         4096,
                     )
                     .unwrap();
@@ -115,7 +116,7 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
                 let effect = effects.iter().find(|effect| effect.effect_id == effect_id);
                 assert_eq!(effect.is_some(), has_effect);
                 effect.map_or(capture_texture, |effect| {
-                    assert_eq!(effect.input, capture_texture);
+                    assert_eq!(effect.inputs.content.unwrap(), capture_texture);
                     effect.output
                 })
             })
@@ -199,7 +200,7 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
             BlendMode::SourceOver,
         );
         scene
-            .set_subtree_effect(outer, 31, &[], &[], ContentEffectConfig::default(), 4096)
+            .set_subtree_effect(outer, 31, &[], &[], Default::default(), false, 4096)
             .unwrap();
         let inner = add_shape(
             &mut scene,
@@ -209,7 +210,7 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
         );
         if inner_has_effect {
             scene
-                .set_subtree_effect(inner, 37, &[], &[], ContentEffectConfig::default(), 4096)
+                .set_subtree_effect(inner, 37, &[], &[], Default::default(), true, 4096)
                 .unwrap();
         }
         scene
@@ -238,19 +239,25 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
             unreachable!();
         };
         assert!(composite.requires_destination_texture(false));
-        if inner_has_effect {
+        let end_target = if inner_has_effect {
             let RenderOperation::ApplyEffect(effect) = commands[composite_index - 1].operation
             else {
                 panic!("the inner content effect finishes before blending");
             };
+            let RenderOperation::Capture(backdrop) = commands[composite_index - 2].operation else {
+                panic!("the subtree reads its backdrop before the effect runs");
+            };
             assert_eq!(effect.effect_id, 37);
-            assert_eq!(effect.input, capture_targets[1]);
+            assert_eq!(effect.inputs.content, Some(capture_targets[1]));
+            assert_eq!(effect.inputs.backdrop, Some(backdrop.output));
             assert_eq!(composite.source, effect.output);
+            composite_index - 3
         } else {
             assert_eq!(composite.source, capture_targets[1]);
-        }
+            composite_index - 1
+        };
         assert!(matches!(
-            commands[composite_index - 1 - usize::from(inner_has_effect)].operation,
+            commands[end_target].operation,
             RenderOperation::EndTarget
         ));
         let mut active_targets = Vec::new();

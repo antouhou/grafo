@@ -1,6 +1,7 @@
 use super::draws;
 use super::effects::{
-    apply_effect_passes, EffectExecutionResources, EffectPassRunConfig, EffectRegistry,
+    apply_effect_passes, EffectCaptureTextures, EffectExecutionResources, EffectPassRunConfig,
+    EffectRegistry,
 };
 use super::render_pass::RenderPass;
 use super::shapes::coverage::{CoverageBuffers, CoverageUpload};
@@ -226,7 +227,7 @@ impl ShapeMaskEffectExecutionResources<'_> {
         command: &EffectCommandConfig,
         mask: CompletedMask,
     ) {
-        assert_eq!(mask.texture, command.input);
+        assert_eq!(Some(mask.texture), command.inputs.mask);
         let key = ShapeMaskEffectCacheKey {
             mask_key: mask.key,
             effect_key: MaskEffectOutputCacheKey {
@@ -270,7 +271,10 @@ impl ShapeMaskEffectExecutionResources<'_> {
                     params: command.parameters.bytes,
                     texture_ids: command.texture_ids,
                     texture_manager: &self.shape_pipelines.texture_manager,
-                    source_texture: mask_texture,
+                    captures: EffectCaptureTextures {
+                        mask: Some(mask_texture),
+                        ..Default::default()
+                    },
                     effect_sampler: self.sampler,
                     composite_bind_group_layout: self.composite_layout,
                     create_composite_bind_group: true,

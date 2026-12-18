@@ -24,7 +24,7 @@ pub fn attach(scene: &mut Scene, node: usize, width: f32) -> Result<(), Benchmar
             source: SHADER,
             inputs: &[EffectInput {
                 name: "mask",
-                source: EffectInputSource::Source,
+                source: EffectInputSource::Mask,
             }],
         }],
     )?;

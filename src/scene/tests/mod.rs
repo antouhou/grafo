@@ -28,6 +28,7 @@ mod bundles;
 mod content_effects;
 mod content_group_lifecycle;
 mod damage;
+mod effect_kinds;
 mod groups;
 mod lod;
 mod removal;
@@ -35,6 +36,8 @@ mod replacement;
 mod strokes;
 mod text;
 mod texture_streams;
+
+const FIXTURE_EFFECT_IDS: [u64; 7] = [1, 7, 8, 9, 10, 11, 12];
 
 #[derive(Default)]
 struct TestSurface {
@@ -443,7 +446,7 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
                     source: "shape mask effect",
                     inputs: &[EffectInput {
                         name: "image",
-                        source: EffectInputSource::Source,
+                        source: EffectInputSource::Mask,
                     }],
                 }],
             )
@@ -455,7 +458,7 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
                     source: "content effect",
                     inputs: &[EffectInput {
                         name: "image",
-                        source: EffectInputSource::Source,
+                        source: EffectInputSource::Content,
                     }],
                 }],
             )
@@ -470,10 +473,22 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
     id
 }
 
+fn load_fixture_effects(scene: &mut Scene<TestBackend>) {
+    let passes = [EffectPass {
+        source: "@fragment fn effect_main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }",
+        inputs: &[],
+    }];
+    for effect_id in FIXTURE_EFFECT_IDS {
+        scene.load_effect(effect_id, &passes).unwrap();
+    }
+}
+
 fn scene() -> Scene<TestBackend> {
     let backend = TestBackend::default();
     let context = SceneStateContext::new(backend.texture_manager.updates.clone());
-    Scene::from_parts(backend, context)
+    let mut scene = Scene::from_parts(backend, context);
+    load_fixture_effects(&mut scene);
+    scene
 }
 
 fn surface() -> Surface<TestSurface> {

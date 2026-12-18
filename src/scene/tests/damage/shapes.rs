@@ -133,7 +133,7 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
                 source: "shape mask effect",
                 inputs: &[EffectInput {
                     name: "image",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Mask,
                 }],
             }],
         )
@@ -249,7 +249,7 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
                         source: "replacement shader",
                         inputs: &[EffectInput {
                             name: "image",
-                            source: EffectInputSource::Source,
+                            source: EffectInputSource::Mask,
                         }],
                     }],
                 )
@@ -418,7 +418,7 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
                     source: "replacement shader",
                     inputs: &[EffectInput {
                         name: "image",
-                        source: EffectInputSource::Source,
+                        source: EffectInputSource::Mask,
                     }],
                 }],
             )

@@ -55,12 +55,13 @@ fn clearing_after_map_removals_also_clears_spatial_triggers() {
 fn shared_trigger_batches_preserve_survivors_outputs_and_id_reuse() {
     for count in [64, 1000] {
         let mut damage = EffectDamage::default();
-        let content = EffectDamageEntry {
-            node_id: 1,
-            kind: EffectDamageKind::Content,
-            capture_region: Some(rect((160, 0), (176, 16))),
-            target_region: Some(rect((160, 0), (192, 32))),
-        };
+        let content_damage = Some(rect((160, 0), (176, 16)));
+        let content = EffectDamageEntry::content(
+            1,
+            Some(rect((160, 0), (192, 32)).to_i32()),
+            Size::new(256, 128),
+        )
+        .unwrap();
         damage.rebuild((0..count).map(backdrop).chain([content]));
         let trigger_count = damage.tree.size();
         {
@@ -88,8 +89,8 @@ fn shared_trigger_batches_preserve_survivors_outputs_and_id_reuse() {
             trigger.entry.kind == EffectDamageKind::Backdrop && trigger.entry.node_id % 2 == 1
         }));
         assert_eq!(
-            damage.expand(Size::new(256, 128), content.capture_region),
-            content.capture_region
+            damage.expand(Size::new(256, 128), content_damage),
+            content_damage
         );
         assert_eq!(
             damage.expand(Size::new(256, 128), Some(rect((1, 1), (2, 2)))),
@@ -107,7 +108,7 @@ fn shared_trigger_batches_preserve_survivors_outputs_and_id_reuse() {
         assert_eq!(damage.expand(Size::new(256, 128), initial), initial);
         damage.replace(EffectDamageKind::Content, 1, Some(content));
         assert_eq!(
-            damage.expand(Size::new(256, 128), content.capture_region),
+            damage.expand(Size::new(256, 128), content_damage),
             content.target_region
         );
         assert_eq!(damage.expand(Size::new(256, 128), initial), initial);
@@ -115,7 +116,7 @@ fn shared_trigger_batches_preserve_survivors_outputs_and_id_reuse() {
 }
 
 #[test]
-fn batches_without_triggers_preserve_unrelated_effects() {
+fn removing_content_preserves_the_backdrop_on_the_same_node() {
     let mut damage = EffectDamage::default();
     let content = EffectDamageEntry {
         node_id: 1,

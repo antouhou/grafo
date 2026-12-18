@@ -1,21 +1,19 @@
 use crate::commands::{
-    CaptureConfig, CaptureSource, EffectCommandConfig, IntermediateTextureId, RenderOperation,
-    Target, TextureComposite, TexturePlacement,
+    CaptureConfig, CaptureSource, EffectCommandConfig, EffectInputTextures, IntermediateTextureId,
+    RenderOperation, Target, TextureComposite, TexturePlacement,
 };
 use crate::core::geometry;
 use crate::core::vertex::TextureUvTransform;
 use crate::core::{BlendMode, PhysicalRect, Size, UnsignedPhysicalRect};
 use crate::planner::commands::TraversalCommands;
+use crate::planner::draws::DrawPlanningInput;
 use crate::planner::TextureIdAllocator;
 use crate::scene_state::content_groups::ContentGroup;
-use crate::scene_state::effects::argument_storage::{
-    EffectParameterStorage, EffectTextureIdsStorage,
-};
-use crate::scene_state::effects::EffectInstance;
+use crate::scene_state::effects::ContentEffectInstance;
 
 #[derive(Clone, Copy)]
 pub(crate) struct ContentCapture {
-    effect: Option<EffectInstance>,
+    effect: Option<ContentEffectInstance>,
     texture: IntermediateTextureId,
     render_bounds: PhysicalRect,
     draw_scissor: UnsignedPhysicalRect,
@@ -51,11 +49,7 @@ impl ContentCapture {
         }
         let logical_output_bounds = output_bounds.to_f32() / scale_factor as f32;
         Some(Self {
-            effect: group.effect.map(|effect| EffectInstance {
-                effect_id: effect.effect_id,
-                parameters: effect.parameters,
-                textures: effect.textures,
-            }),
+            effect: group.effect,
             texture: texture_ids.allocate(),
             render_bounds,
             draw_scissor,
@@ -106,19 +100,32 @@ impl ContentCapture {
         self,
         input_texture: IntermediateTextureId,
         blend_mode: BlendMode,
-        parameters_storage: &'scene EffectParameterStorage,
-        texture_ids_storage: &'scene EffectTextureIdsStorage,
+        backdrop_source: CaptureSource,
+        input: &DrawPlanningInput<'scene, '_>,
         output: &mut TraversalCommands<'scene>,
         texture_ids: &mut TextureIdAllocator,
     ) -> TextureComposite {
         let texture = if let Some(effect) = self.effect {
+            let backdrop = effect.needs_backdrop.then(|| {
+                output.capture_backdrop(
+                    backdrop_source,
+                    self.output_bounds,
+                    self.sampling_size,
+                    input.physical_size,
+                    texture_ids,
+                )
+            });
             let output_texture = texture_ids.allocate();
             output.push(RenderOperation::ApplyEffect(EffectCommandConfig {
                 effect_id: effect.effect_id,
-                parameters: parameters_storage.get(effect.parameters),
-                texture_ids: texture_ids_storage.get(effect.textures),
+                parameters: input.parameters_storage.get(effect.parameters),
+                texture_ids: input.texture_ids_storage.get(effect.textures),
                 texture_ids_hash: effect.textures.hash,
-                input: input_texture,
+                inputs: EffectInputTextures {
+                    mask: None,
+                    backdrop,
+                    content: Some(input_texture),
+                },
                 output: output_texture,
             }));
             output_texture

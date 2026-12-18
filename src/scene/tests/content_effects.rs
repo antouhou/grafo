@@ -25,7 +25,7 @@ fn remove_effect(scene: &mut Scene<TestBackend>, node_id: usize, removal: Effect
                     source: "replacement",
                     inputs: &[EffectInput {
                         name: "image",
-                        source: EffectInputSource::Source,
+                        source: EffectInputSource::Content,
                     }],
                 }],
             )
@@ -377,6 +377,17 @@ fn removing_effects_restores_mask_and_overflow_damage() {
                 )
                 .unwrap();
             scene.render(&mut surface).unwrap();
+            if matches!(removal, EffectRemoval::Unload) {
+                scene
+                    .load_effect(
+                        8,
+                        &[EffectPass {
+                            source: "restored shader",
+                            inputs: &[],
+                        }],
+                    )
+                    .unwrap();
+            }
             scene
                 .set_subtree_effect(node, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
                 .unwrap();

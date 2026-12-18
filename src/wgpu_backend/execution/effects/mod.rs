@@ -34,12 +34,19 @@ impl AppliedEffectOutput {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct EffectCaptureTextures<'a> {
+    pub(crate) mask: Option<&'a PooledTexture>,
+    pub(crate) backdrop: Option<&'a PooledTexture>,
+    pub(crate) content: Option<&'a PooledTexture>,
+}
+
 pub(crate) struct EffectPassRunConfig<'a> {
     pub(crate) effect_id: u64,
     pub(crate) params: &'a [u8],
     pub(crate) texture_ids: &'a [u64],
     pub(crate) texture_manager: &'a WgpuTextureManager,
-    pub(crate) source_texture: &'a PooledTexture,
+    pub(crate) captures: EffectCaptureTextures<'a>,
     pub(crate) effect_sampler: &'a Sampler,
     pub(crate) composite_bind_group_layout: &'a BindGroupLayout,
     pub(crate) create_composite_bind_group: bool,
@@ -90,7 +97,7 @@ pub(crate) fn apply_effect_passes(
         let inputs = effect_pass
             .inputs
             .iter()
-            .map(|input| pass_textures.input(input.source, config.source_texture));
+            .map(|input| pass_textures.input(input.source, config.captures));
         let input_bind_group = resources.input_bindings.prepare(
             device,
             &effect_pass.input_bind_group_layout,

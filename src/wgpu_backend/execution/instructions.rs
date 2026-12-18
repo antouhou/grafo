@@ -516,7 +516,7 @@ pub(in crate::wgpu_backend) fn execute_commands<'scene>(
                 resources.textures.insert_mask(mask);
             }
             RenderOperation::ApplyEffect(effect) => {
-                let mask = if let IntermediateTextureId::Planned(index) = effect.input {
+                let mask = if let Some(IntermediateTextureId::Planned(index)) = effect.inputs.mask {
                     match resources.textures.planned[index] {
                         PlannedTexture::Mask(index) => {
                             Some(resources.textures.masks[index].clone())

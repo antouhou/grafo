@@ -1,4 +1,4 @@
-use super::PooledTexture;
+use super::{EffectCaptureTextures, PooledTexture};
 use crate::core::EffectInputSource;
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 use wgpu::TextureView;
@@ -33,10 +33,16 @@ impl EffectPassTextures {
     pub(super) fn input<'a>(
         &'a self,
         source: EffectInputSource,
-        original: &'a PooledTexture,
+        captures: EffectCaptureTextures<'a>,
     ) -> &'a TextureView {
         let texture = match source {
-            EffectInputSource::Source => original,
+            EffectInputSource::Mask => captures.mask.expect("effect mask input was captured"),
+            EffectInputSource::Backdrop => captures
+                .backdrop
+                .expect("effect backdrop input was captured"),
+            EffectInputSource::Content => {
+                captures.content.expect("effect content input was captured")
+            }
             EffectInputSource::PassOutput(index) => self.outputs[index]
                 .as_ref()
                 .expect("validated pass inputs remain live until their last consumer"),

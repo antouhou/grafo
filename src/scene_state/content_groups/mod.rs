@@ -38,6 +38,10 @@ pub(crate) struct ContentGroup {
 }
 
 impl ContentGroup {
+    pub(crate) fn needs_backdrop(&self) -> bool {
+        self.effect.is_some_and(|effect| effect.needs_backdrop)
+    }
+
     pub(crate) fn new(
         effect: Option<ContentEffectInstance>,
         node: &DrawTreeNode,
@@ -55,13 +59,7 @@ impl ContentGroup {
         let input_bounds =
             geometry::logical_rect_to_physical_rect(logical_input_bounds, viewport.scale_factor)
                 .and_then(|bounds| {
-                    bounds
-                        .to_i64()
-                        .intersection(
-                            &UnsignedPhysicalRect::from_size(viewport.physical_size.into())
-                                .to_i64(),
-                        )
-                        .map(|bounds| bounds.to_u32())
+                    geometry::clip_physical_rect_to_viewport(bounds, viewport.physical_size.into())
                 });
         Self {
             effect,
@@ -91,12 +89,8 @@ pub(super) fn resolve_content_group(
         viewport,
         maximum_texture_dimension,
     );
-    let entry = EffectDamageEntry::content(
-        node_id,
-        group.input_bounds,
-        group.output_bounds,
-        viewport.physical_size.into(),
-    );
+    let entry =
+        EffectDamageEntry::content(node_id, group.output_bounds, viewport.physical_size.into());
     (group, entry)
 }
 

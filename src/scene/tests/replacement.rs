@@ -14,6 +14,8 @@ use crate::scene_state::SceneError;
 use lyon::tessellation::{TessellationError, UnsupportedParamater};
 use std::sync::Arc;
 
+const BACKDROP_EFFECT_ID: u64 = 9;
+
 fn shape(scene: &mut Scene<TestBackend>, bounds: [(f32, f32); 2], parent: usize) -> usize {
     scene
         .add_shape(
@@ -511,9 +513,21 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
         .set_subtree_effect(first, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
         .unwrap();
     scene
+        .load_effect(
+            BACKDROP_EFFECT_ID,
+            &[EffectPass {
+                source: "backdrop",
+                inputs: &[EffectInput {
+                    name: "image",
+                    source: EffectInputSource::Backdrop,
+                }],
+            }],
+        )
+        .unwrap();
+    scene
         .set_backdrop_effect(
             parent,
-            7,
+            BACKDROP_EFFECT_ID,
             &[1, 2, 3, 4],
             &[],
             BackdropEffectConfig::default(),
@@ -648,7 +662,7 @@ fn clip_damage_is_bounded_and_deferred_before_backdrop_expansion_and_planning() 
                 source: "backdrop",
                 inputs: &[EffectInput {
                     name: "image",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Backdrop,
                 }],
             }],
         )
