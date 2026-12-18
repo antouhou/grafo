@@ -1,7 +1,7 @@
 use super::{DrawPlanner, DrawPlanningInput};
 use crate::commands::{
-    CaptureConfig, EffectCommandConfig, RenderOperation, ShapeTextureLayer, ShapeTextureSource,
-    TextureSamplingCoordinates,
+    CaptureConfig, EffectCommandConfig, EffectInputTextures, RenderOperation, ShapeTextureLayer,
+    ShapeTextureSource, TextureSamplingCoordinates,
 };
 use crate::core::{geometry, TextureSampling, UnsignedPhysicalRect};
 use crate::planner::commands::TraversalCommands;
@@ -41,7 +41,11 @@ impl DrawPlanner {
             parameters,
             texture_ids: input.texture_ids_storage.get(effect.effect.textures),
             texture_ids_hash: effect.effect.textures.hash,
-            input: capture,
+            inputs: EffectInputTextures {
+                mask: None,
+                backdrop: Some(capture),
+                content: None,
+            },
             output: filtered,
         }));
         Some(ShapeTextureLayer {

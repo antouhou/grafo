@@ -65,7 +65,7 @@ impl ApplicationHandler for App {
                     source: opacity_wgsl,
                     inputs: &[EffectInput {
                         name: "image",
-                        source: EffectInputSource::Source,
+                        source: EffectInputSource::Content,
                     }],
                 }],
             )

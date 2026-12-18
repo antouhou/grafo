@@ -28,8 +28,12 @@ mod content;
 /// Pixels supplied to a named shader input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EffectInputSource {
-    /// The attachment's original content, backdrop, or shape-mask capture.
-    Source,
+    /// The shape's original white geometric coverage mask. Can be used only in mask effects.
+    Mask,
+    /// Previously rendered scene pixels behind the node. Can be used in backdrop and subtree effects.
+    Backdrop,
+    /// The node and its descendants rendered into the original content capture. Can be used only in subtree effects.
+    Content,
     /// The output of an earlier pass, indexed from zero.
     PassOutput(usize),
     /// A managed texture, indexed from zero in the attachment's `texture_ids` slice.
@@ -52,7 +56,7 @@ pub struct EffectInput<'a> {
 /// Each input is available in WGSL as a `texture_2d<f32>` under its declared name.
 /// Use the shared `s_input` sampler to sample inputs.
 /// Empty input lists are allowed. `PassOutput` may reference only earlier passes.
-/// `Source` always reads the original capture, including in later passes.
+/// `Mask`, `Backdrop`, and `Content` always read their original captures, including in later passes.
 /// Across all passes, `Texture` indices must start at zero and leave no gaps.
 /// An attachment is rejected unless it supplies exactly one ID per distinct index.
 /// Repeating a source under distinct names is allowed.
@@ -83,7 +87,7 @@ pub struct EffectInput<'a> {
 ///                 return vec4<f32>(vec3<f32>(gray), color.a);
 ///             }
 ///         "#,
-///         inputs: &[EffectInput { name: "image", source: EffectInputSource::Source }],
+///         inputs: &[EffectInput { name: "image", source: EffectInputSource::Content }],
 ///     },
 ///     EffectPass {
 ///         source: r#"
@@ -96,7 +100,7 @@ pub struct EffectInput<'a> {
 ///             }
 ///         "#,
 ///         inputs: &[
-///             EffectInput { name: "original", source: EffectInputSource::Source },
+///             EffectInput { name: "original", source: EffectInputSource::Content },
 ///             EffectInput { name: "grayscale", source: EffectInputSource::PassOutput(0) },
 ///             EffectInput { name: "mask", source: EffectInputSource::Texture(0) },
 ///         ],

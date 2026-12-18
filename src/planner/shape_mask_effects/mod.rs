@@ -1,6 +1,6 @@
 use crate::commands::{
-    DrawClip, EffectCommandConfig, MaskTarget, RenderOperation, ShapeDrawId, ShapeMaskDraw, Target,
-    TextureComposite, TexturePlacement,
+    DrawClip, EffectCommandConfig, EffectInputTextures, MaskTarget, RenderOperation, ShapeDrawId,
+    ShapeMaskDraw, Target, TextureComposite, TexturePlacement,
 };
 use crate::core::vertex::TextureUvTransform;
 use crate::core::{geometry, BlendMode, MathRect, UnsignedPhysicalRect, Viewport};
@@ -80,7 +80,11 @@ pub(super) fn append_shape_mask_effect<'scene>(
         parameters,
         texture_ids: texture_ids_storage.get(effect.textures),
         texture_ids_hash: effect.textures.hash,
-        input: mask,
+        inputs: EffectInputTextures {
+            mask: Some(mask),
+            backdrop: None,
+            content: None,
+        },
         output,
     }));
     composites.insert(

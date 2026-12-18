@@ -144,7 +144,7 @@ fn mask_scopes_resolve_geometry_and_borrow_the_parameter_storage() {
         assert_eq!(target.size, [27, 17]);
         assert_eq!(mask.local_physical_origin, [-7, -7]);
         assert_eq!(mask.local_bounds, [(-3.5, -3.5), (23.5, 13.5)]);
-        assert_eq!(effect.input, target.texture);
+        assert_eq!(effect.inputs.mask.unwrap(), target.texture);
         assert_eq!(effect.output, IntermediateTextureId::Planned(index * 2 + 1));
         assert_eq!(effect.effect_id, 9);
         let ShapeDrawId(node) = mask.shape;

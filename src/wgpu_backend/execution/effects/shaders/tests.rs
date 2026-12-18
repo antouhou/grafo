@@ -14,7 +14,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 
 const INPUTS: &[EffectInput<'_>] = &[EffectInput {
     name: "image",
-    source: EffectInputSource::Source,
+    source: EffectInputSource::Content,
 }];
 
 #[test]
@@ -30,7 +30,7 @@ fn input_names_reject_invalid_identifiers_injection_duplicates_and_engine_collis
     ] {
         let inputs = [EffectInput {
             name,
-            source: EffectInputSource::Source,
+            source: EffectInputSource::Content,
         }];
         let error = inputs::validate_and_plan(&[EffectPass {
             source: "",
@@ -52,7 +52,7 @@ fn input_names_reject_invalid_identifiers_injection_duplicates_and_engine_collis
     for name in ["s_input", "vs_triangle", "TriangleOutput", "effect_main"] {
         let inputs = [EffectInput {
             name,
-            source: EffectInputSource::Source,
+            source: EffectInputSource::Content,
         }];
         assert!(matches!(
             inputs::validate_and_plan(&[EffectPass {
@@ -68,7 +68,7 @@ fn input_names_reject_invalid_identifiers_injection_duplicates_and_engine_collis
     }
     let inputs = [EffectInput {
         name: "image",
-        source: EffectInputSource::Source,
+        source: EffectInputSource::Content,
     }; 2];
     assert!(matches!(
         inputs::validate_and_plan(&[EffectPass {
@@ -91,7 +91,7 @@ fn connections_release_outputs_after_their_last_consumer_and_allow_repeated_sour
             inputs: &[
                 EffectInput {
                     name: "image",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Content,
                 },
                 EffectInput {
                     name: "detail",
@@ -140,11 +140,19 @@ fn connections_release_outputs_after_their_last_consumer_and_allow_repeated_sour
                 },
                 EffectInput {
                     name: "original",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Content,
+                },
+                EffectInput {
+                    name: "mask",
+                    source: EffectInputSource::Mask,
+                },
+                EffectInput {
+                    name: "backdrop",
+                    source: EffectInputSource::Backdrop,
                 },
                 EffectInput {
                     name: "duplicate_image",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Content,
                 },
                 EffectInput {
                     name: "coverage",
@@ -210,10 +218,12 @@ fn generated_bindings_validate_for_different_input_counts_with_and_without_param
         let names = ["image", "coverage", "detail"];
         let inputs: Vec<_> = names[..input_count]
             .iter()
-            .map(|name| EffectInput {
-                name,
-                source: EffectInputSource::Source,
-            })
+            .zip([
+                EffectInputSource::Content,
+                EffectInputSource::Mask,
+                EffectInputSource::Backdrop,
+            ])
+            .map(|(name, source)| EffectInput { name, source })
             .collect();
         for has_params in [false, true] {
             let mut source = String::new();

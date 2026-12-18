@@ -25,7 +25,7 @@ fn remove_effect(scene: &mut Scene<TestBackend>, node_id: usize, removal: Effect
                     source: "replacement",
                     inputs: &[EffectInput {
                         name: "image",
-                        source: EffectInputSource::Source,
+                        source: EffectInputSource::Content,
                     }],
                 }],
             )

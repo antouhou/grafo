@@ -1,4 +1,7 @@
-use super::{apply_effect_passes, EffectExecutionResources, EffectPassRunConfig, EffectRegistry};
+use super::{
+    apply_effect_passes, EffectCaptureTextures, EffectExecutionResources, EffectPassRunConfig,
+    EffectRegistry,
+};
 use crate::commands::{EffectCommandConfig, IntermediateTextureId};
 use crate::wgpu_backend::execution::textures::{IntermediateTextureResources, PlannedTexture};
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
@@ -23,13 +26,25 @@ pub(in crate::wgpu_backend::execution) fn execute_effect(
     resources: &mut EffectExecutionResources,
     textures: &mut IntermediateTextureResources,
 ) {
-    let IntermediateTextureId::Planned(index) = command.input else {
-        unreachable!("effect commands consume planned texture outputs");
+    let resolve_capture = |texture| {
+        let IntermediateTextureId::Planned(index) = texture else {
+            unreachable!("effect commands consume planned texture outputs");
+        };
+        let PlannedTexture::Work(index) = textures.planned[index] else {
+            unreachable!("effect input must be a completed texture");
+        };
+        &textures.work_textures[index]
     };
-    let PlannedTexture::Work(index) = textures.planned[index] else {
-        unreachable!("effect input must be a completed texture")
+    let captures = EffectCaptureTextures {
+        mask: command.inputs.mask.map(resolve_capture),
+        backdrop: command.inputs.backdrop.map(resolve_capture),
+        content: command.inputs.content.map(resolve_capture),
     };
-    let source = &textures.work_textures[index];
+    let source = captures
+        .content
+        .or(captures.backdrop)
+        .or(captures.mask)
+        .expect("effect attachments supply a capture texture");
     let width = source.color_texture.width();
     let height = source.color_texture.height();
     let output = apply_effect_passes(
@@ -44,7 +59,7 @@ pub(in crate::wgpu_backend::execution) fn execute_effect(
             params: command.parameters.bytes,
             texture_ids: command.texture_ids,
             texture_manager: context.texture_manager,
-            source_texture: source,
+            captures,
             effect_sampler: context.sampler,
             composite_bind_group_layout: context.composite_layout,
             create_composite_bind_group,

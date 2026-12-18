@@ -115,7 +115,7 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
                 let effect = effects.iter().find(|effect| effect.effect_id == effect_id);
                 assert_eq!(effect.is_some(), has_effect);
                 effect.map_or(capture_texture, |effect| {
-                    assert_eq!(effect.input, capture_texture);
+                    assert_eq!(effect.inputs.content.unwrap(), capture_texture);
                     effect.output
                 })
             })
@@ -244,7 +244,7 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
                 panic!("the inner content effect finishes before blending");
             };
             assert_eq!(effect.effect_id, 37);
-            assert_eq!(effect.input, capture_targets[1]);
+            assert_eq!(effect.inputs.content.unwrap(), capture_targets[1]);
             assert_eq!(composite.source, effect.output);
         } else {
             assert_eq!(composite.source, capture_targets[1]);

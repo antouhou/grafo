@@ -1,6 +1,6 @@
 use crate::commands::{
-    CaptureConfig, CaptureSource, EffectCommandConfig, IntermediateTextureId, RenderOperation,
-    Target, TextureComposite, TexturePlacement,
+    CaptureConfig, CaptureSource, EffectCommandConfig, EffectInputTextures, IntermediateTextureId,
+    RenderOperation, Target, TextureComposite, TexturePlacement,
 };
 use crate::core::geometry;
 use crate::core::vertex::TextureUvTransform;
@@ -118,7 +118,11 @@ impl ContentCapture {
                 parameters: parameters_storage.get(effect.parameters),
                 texture_ids: texture_ids_storage.get(effect.textures),
                 texture_ids_hash: effect.textures.hash,
-                input: input_texture,
+                inputs: EffectInputTextures {
+                    mask: None,
+                    backdrop: None,
+                    content: Some(input_texture),
+                },
                 output: output_texture,
             }));
             output_texture

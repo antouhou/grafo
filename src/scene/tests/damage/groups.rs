@@ -253,7 +253,7 @@ fn group_shader_removal_damages_the_previous_output() {
                         source: "changed group shader",
                         inputs: &[EffectInput {
                             name: "image",
-                            source: EffectInputSource::Source,
+                            source: EffectInputSource::Content,
                         }],
                     }],
                 )

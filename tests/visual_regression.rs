@@ -311,7 +311,7 @@ fn projected_rect_addition_and_removal_update_retained_pixels() {
                 source: CACHED_SHAPE_MASK_EFFECT_RED_MASK,
                 inputs: &[EffectInput {
                     name: "mask",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Mask,
                 }],
             }],
         )
@@ -415,7 +415,7 @@ fn rejected_rasterization_changes_preserve_shape_mask_effect_pixels() {
                 source: CONSTANT_BLUE_SHAPE_MASK_EFFECT,
                 inputs: &[EffectInput {
                     name: "mask",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Mask,
                 }],
             }],
         )
@@ -478,7 +478,7 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
                 source: SHAPE_DROP_WGSL,
                 inputs: &[EffectInput {
                     name: "mask",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Mask,
                 }],
             }],
         )
@@ -490,7 +490,7 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
                     name: "image",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Backdrop,
                 }],
             }],
         )
@@ -571,7 +571,7 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
                     source,
                     inputs: &[EffectInput {
                         name: "image",
-                        source: EffectInputSource::Source
+                        source: EffectInputSource::Content
                     }],
                 }]
             ),
@@ -587,7 +587,7 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
                     name: "image",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Content,
                 }],
             }],
         )
@@ -617,7 +617,7 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
                         source: PASSTHROUGH_WGSL,
                         inputs: &[EffectInput {
                             name: "image",
-                            source: EffectInputSource::Source
+                            source: EffectInputSource::Content
                         }],
                     },
                     EffectPass {
@@ -652,7 +652,7 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
                 source: CACHED_SHAPE_MASK_EFFECT_RED_MASK,
                 inputs: &[EffectInput {
                     name: "mask",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Mask,
                 }],
             }],
         )
@@ -735,7 +735,7 @@ fn cached_shape_mask_effects_composite_with_solid_shapes() {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
                     name: "image",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Mask,
                 }],
             }],
         )
@@ -812,7 +812,7 @@ fn cached_shape_mask_effect_is_invalidated_by_normal_pipeline_recreation() {
                 source: SHAPE_DROP_WGSL,
                 inputs: &[EffectInput {
                     name: "mask",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Mask,
                 }],
             }],
         )
@@ -1084,7 +1084,7 @@ fn texture_materials_follow_scene_changes_across_queue_rebuilds() {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
                     name: "image",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Backdrop,
                 }],
             }],
         )
@@ -1437,7 +1437,7 @@ fn retained_texture_fits_follow_allocation_dimensions() {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
                     name: "image",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Mask,
                 }],
             }],
         )
@@ -1537,7 +1537,7 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
                     name: "image",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Backdrop,
                 }],
             }],
         )
@@ -1658,7 +1658,7 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
                 source: SHAPE_DROP_WGSL,
                 inputs: &[EffectInput {
                     name: "mask",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Mask,
                 }],
             }],
         )
@@ -2070,7 +2070,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
                 source: AVERAGE_WITH_RIGHT_NEIGHBOR_WGSL,
                 inputs: &[EffectInput {
                     name: "backdrop",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Backdrop,
                 }],
             }],
         )
@@ -2503,35 +2503,41 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
     let Some(mut scene) = create_headless_scene_with_size_and_scale((64, 64), 1.0) else {
         return;
     };
-    let effect_id = 9_301;
-    scene
-        .load_effect(
-            effect_id,
-            &[
-                EffectPass {
-                    source: PASSTHROUGH_WGSL,
-                    inputs: &[EffectInput {
-                        name: "image",
-                        source: EffectInputSource::Source,
-                    }],
-                },
-                EffectPass {
-                    source: PASSTHROUGH_WGSL,
-                    inputs: &[EffectInput {
-                        name: "image",
-                        source: EffectInputSource::PassOutput(0),
-                    }],
-                },
-                EffectPass {
-                    source: PASSTHROUGH_WGSL,
-                    inputs: &[EffectInput {
-                        name: "image",
-                        source: EffectInputSource::PassOutput(1),
-                    }],
-                },
-            ],
-        )
-        .unwrap();
+    let content_effect_id = 9_301;
+    let backdrop_effect_id = 9_302;
+    for (effect_id, input_source) in [
+        (content_effect_id, EffectInputSource::Content),
+        (backdrop_effect_id, EffectInputSource::Backdrop),
+    ] {
+        scene
+            .load_effect(
+                effect_id,
+                &[
+                    EffectPass {
+                        source: PASSTHROUGH_WGSL,
+                        inputs: &[EffectInput {
+                            name: "image",
+                            source: input_source,
+                        }],
+                    },
+                    EffectPass {
+                        source: PASSTHROUGH_WGSL,
+                        inputs: &[EffectInput {
+                            name: "image",
+                            source: EffectInputSource::PassOutput(0),
+                        }],
+                    },
+                    EffectPass {
+                        source: PASSTHROUGH_WGSL,
+                        inputs: &[EffectInput {
+                            name: "image",
+                            source: EffectInputSource::PassOutput(1),
+                        }],
+                    },
+                ],
+            )
+            .unwrap();
+    }
     scene
         .add_shape(
             Shape::rect([(0.0, 0.0), (64.0, 64.0)]),
@@ -2549,7 +2555,13 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
         )
         .unwrap();
     scene
-        .set_subtree_effect(group, effect_id, &[], &[], ContentEffectConfig::default())
+        .set_subtree_effect(
+            group,
+            content_effect_id,
+            &[],
+            &[],
+            ContentEffectConfig::default(),
+        )
         .unwrap();
     scene
         .add_shape(
@@ -2570,7 +2582,7 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
     scene
         .set_backdrop_effect(
             panel,
-            effect_id,
+            backdrop_effect_id,
             &[],
             &[],
             BackdropEffectConfig::new().padding(4.0).downsample(0.5),
@@ -2590,7 +2602,7 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
         .padding(4.0)
         .downsample(0.5);
     scene
-        .set_backdrop_effect(panel, effect_id, &[], &[], moved_capture)
+        .set_backdrop_effect(panel, backdrop_effect_id, &[], &[], moved_capture)
         .unwrap();
     assert_layered_backdrop_pixels(&mut scene, &mut pixels);
 
@@ -2607,13 +2619,19 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
     }
 
     scene
-        .set_backdrop_effect(panel, effect_id, &[], &[], moved_capture.downsample(1.0))
+        .set_backdrop_effect(
+            panel,
+            backdrop_effect_id,
+            &[],
+            &[],
+            moved_capture.downsample(1.0),
+        )
         .unwrap();
     assert_layered_backdrop_pixels(&mut scene, &mut pixels);
 
     scene.remove_backdrop_effect(panel);
     scene
-        .set_backdrop_effect(panel, effect_id, &[], &[], moved_capture)
+        .set_backdrop_effect(panel, backdrop_effect_id, &[], &[], moved_capture)
         .unwrap();
     assert_layered_backdrop_pixels(&mut scene, &mut pixels);
 }

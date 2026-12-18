@@ -68,7 +68,16 @@ fn validate_dependencies(plan: &RecordedCommands) {
                 }
             }
             RenderOperation::ApplyEffect(effect) => {
-                assert!(produced[planned_index(effect.input)]);
+                for texture in [
+                    effect.inputs.mask,
+                    effect.inputs.backdrop,
+                    effect.inputs.content,
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    assert!(produced[planned_index(texture)]);
+                }
                 assert_eq!(planned_index(effect.output), produced.len());
                 produced.push(true);
             }
@@ -120,7 +129,7 @@ fn snapshot(plan: &RecordedCommands) -> Vec<Command> {
             RenderOperation::Capture(capture) => Command::Capture(planned_index(capture.output)),
             RenderOperation::ApplyEffect(effect) => Command::Effect(
                 effect.effect_id,
-                planned_index(effect.input),
+                planned_index(effect.inputs.content.or(effect.inputs.backdrop).unwrap()),
                 planned_index(effect.output),
             ),
             RenderOperation::CompositeTexture(composite) => {

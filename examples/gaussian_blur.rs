@@ -54,7 +54,7 @@ impl ApplicationHandler for App {
                         source: HORIZONTAL_BLUR_WGSL,
                         inputs: &[EffectInput {
                             name: "image",
-                            source: EffectInputSource::Source,
+                            source: EffectInputSource::Content,
                         }],
                     },
                     EffectPass {

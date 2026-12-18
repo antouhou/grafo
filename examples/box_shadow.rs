@@ -192,7 +192,7 @@ impl ApplicationHandler for App {
                         source: BOX_SHADOW_HORIZONTAL_WGSL,
                         inputs: &[EffectInput {
                             name: "mask",
-                            source: EffectInputSource::Source,
+                            source: EffectInputSource::Mask,
                         }],
                     },
                     EffectPass {

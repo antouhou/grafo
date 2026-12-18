@@ -418,7 +418,7 @@ fn nested_backdrop_captures_expand_parent_rendering_before_crop() {
                     _ => None,
                 })
                 .expect("parent content effect consumes its cropped content");
-            assert_eq!(effect.input, parent_crop.output);
+            assert_eq!(effect.inputs.content.unwrap(), parent_crop.output);
             effect.output
         } else {
             assert!(!output.instructions.iter().any(|command| matches!(

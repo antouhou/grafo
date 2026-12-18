@@ -31,12 +31,12 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
         "@fragment fn effect_main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }";
     let first_inputs = [EffectInput {
         name: "image",
-        source: EffectInputSource::Source,
+        source: EffectInputSource::Content,
     }];
     let mut inputs = [
         EffectInput {
             name: "original",
-            source: EffectInputSource::Source,
+            source: EffectInputSource::Content,
         },
         EffectInput {
             name: "processed",
@@ -72,11 +72,20 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
         })
     ));
     assert!(!load(&mut registry, &inputs).unwrap());
+    for source in [
+        EffectInputSource::Mask,
+        EffectInputSource::Backdrop,
+        EffectInputSource::Content,
+    ] {
+        inputs[0].source = source;
+        assert!(load(&mut registry, &inputs).unwrap());
+        assert!(!load(&mut registry, &inputs).unwrap());
+    }
     inputs[0].name = "source";
     assert!(load(&mut registry, &inputs).unwrap());
     assert!(!load(&mut registry, &inputs).unwrap());
     inputs[0].source = EffectInputSource::PassOutput(0);
-    inputs[1].source = EffectInputSource::Source;
+    inputs[1].source = EffectInputSource::Content;
     assert!(load(&mut registry, &inputs).unwrap());
     inputs.reverse();
     assert!(load(&mut registry, &inputs).unwrap());

@@ -91,6 +91,14 @@ pub struct EffectParameters<'scene> {
     pub hash: u64,
 }
 
+/// Captured textures supplied to the effect's scene inputs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EffectInputTextures {
+    pub mask: Option<IntermediateTextureId>,
+    pub backdrop: Option<IntermediateTextureId>,
+    pub content: Option<IntermediateTextureId>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct EffectCommandConfig<'scene> {
     pub effect_id: u64,
@@ -98,7 +106,7 @@ pub struct EffectCommandConfig<'scene> {
     pub texture_ids: &'scene [u64],
     /// Hash of the ordered texture IDs computed at attachment time.
     pub texture_ids_hash: u64,
-    pub input: IntermediateTextureId,
+    pub inputs: EffectInputTextures,
     pub output: IntermediateTextureId,
 }
 

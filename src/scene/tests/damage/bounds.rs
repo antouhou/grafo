@@ -238,7 +238,7 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
                 source: "backdrop effect",
                 inputs: &[EffectInput {
                     name: "image",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Backdrop,
                 }],
             }],
         )

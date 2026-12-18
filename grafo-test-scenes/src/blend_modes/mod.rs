@@ -13,8 +13,9 @@ mod reference;
 pub const BLEND_CANVAS_WIDTH: u32 = 728;
 pub const BLEND_CANVAS_HEIGHT: u32 = 600;
 
-const PASSTHROUGH_EFFECT: u64 = 98_001;
+const CONTENT_PASSTHROUGH_EFFECT: u64 = 98_001;
 const MASK_EFFECT: u64 = 98_002;
+const BACKDROP_PASSTHROUGH_EFFECT: u64 = 98_004;
 const FOREGROUND_TEXTURE: u64 = 98_003;
 const RETAINED_SOURCE_BOUNDS: [(f32, f32); 2] = [(616.0, 428.0), (664.0, 468.0)];
 const RETAINED_DESTINATION_BOUNDS: [(f32, f32); 2] = [(612.0, 408.0), (724.0, 492.0)];
@@ -105,7 +106,7 @@ fn add_blend_mode_grid(scene: &mut Scene, expectations: &mut Vec<PixelExpectatio
                 scene
                     .set_subtree_effect(
                         source,
-                        PASSTHROUGH_EFFECT,
+                        CONTENT_PASSTHROUGH_EFFECT,
                         &[],
                         &[],
                         ContentEffectConfig::new().downsample(0.5),
@@ -184,7 +185,7 @@ fn add_padded_source_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_subtree_effect(
             source,
-            PASSTHROUGH_EFFECT,
+            CONTENT_PASSTHROUGH_EFFECT,
             &[],
             &[],
             ContentEffectConfig::new().outset(8.0).downsample(0.5),
@@ -240,7 +241,7 @@ fn add_nested_targets_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
         ),
     ] {
         scene
-            .set_subtree_effect(node, PASSTHROUGH_EFFECT, &[], &[], config)
+            .set_subtree_effect(node, CONTENT_PASSTHROUGH_EFFECT, &[], &[], config)
             .unwrap();
     }
     vec![
@@ -281,7 +282,7 @@ fn add_masked_backdrop_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_backdrop_effect(
             source,
-            PASSTHROUGH_EFFECT,
+            BACKDROP_PASSTHROUGH_EFFECT,
             &[],
             &[],
             BackdropEffectConfig::default(),
@@ -396,18 +397,23 @@ fn add_sampled_destination_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
 }
 
 pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
-    scene
-        .load_effect(
-            PASSTHROUGH_EFFECT,
-            &[EffectPass {
-                source: PASSTHROUGH_WGSL,
-                inputs: &[EffectInput {
-                    name: "image",
-                    source: EffectInputSource::Source,
+    for (effect_id, input_source) in [
+        (CONTENT_PASSTHROUGH_EFFECT, EffectInputSource::Content),
+        (BACKDROP_PASSTHROUGH_EFFECT, EffectInputSource::Backdrop),
+    ] {
+        scene
+            .load_effect(
+                effect_id,
+                &[EffectPass {
+                    source: PASSTHROUGH_WGSL,
+                    inputs: &[EffectInput {
+                        name: "image",
+                        source: input_source,
+                    }],
                 }],
-            }],
-        )
-        .unwrap();
+            )
+            .unwrap();
+    }
     scene
         .load_effect(
             MASK_EFFECT,
@@ -415,7 +421,7 @@ pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
                 source: SHAPE_DROP_WGSL,
                 inputs: &[EffectInput {
                     name: "mask",
-                    source: EffectInputSource::Source,
+                    source: EffectInputSource::Mask,
                 }],
             }],
         )
