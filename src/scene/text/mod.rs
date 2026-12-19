@@ -79,7 +79,7 @@ impl<B: RenderBackend> Scene<B> {
                     },
                 ),
                 GlyphHandle::Colr(bundle_handle) => {
-                    // Internal glyph clips must survive caller child-clipping options.
+                    // Internal glyph clips must survive caller child-clipping options
                     self.queue_prepared_bundle(
                         target,
                         bundle_handle,
