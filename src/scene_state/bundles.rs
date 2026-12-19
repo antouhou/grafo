@@ -185,11 +185,10 @@ impl SceneState {
         Ok(shape)
     }
 
-    pub(crate) fn load_bundle(
+    pub(crate) fn prepare_bundle(
         &mut self,
         bundle: &Bundle,
-        cache_key: u64,
-    ) -> Result<(), SceneError> {
+    ) -> Result<CachedBundleHandle, SceneError> {
         let order = collect_bundle_sources(bundle, &mut self.shape_resources.tessellation_cache);
         let mut dependencies = self.context.bundle_dependencies(&order)?;
         let (root, children) = order.split_last().expect("load order includes the root");
@@ -197,7 +196,15 @@ impl SceneState {
             let loaded = dependencies.prepare_tree(child, self)?;
             dependencies.nested.insert(ptr::from_ref(child), loaded);
         }
-        let loaded = dependencies.prepare_tree(root, self)?;
+        dependencies.prepare_tree(root, self)
+    }
+
+    pub(crate) fn load_bundle(
+        &mut self,
+        bundle: &Bundle,
+        cache_key: u64,
+    ) -> Result<(), SceneError> {
+        let loaded = self.prepare_bundle(bundle)?;
         self.context
             .loaded_bundles
             .write()
