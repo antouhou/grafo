@@ -1,0 +1,491 @@
+use super::{BundleConversionError, Glyph, Paint, PaintCommand};
+use crate::core::bundle::{BundleNode, ShapeSource};
+use crate::core::shape::ShapeResources;
+use crate::core::{
+    BlendMode, Bundle, Color, Fill, Gradient, GradientStop, LinearGradientDesc, LinearGradientLine,
+    TransformInstance,
+};
+use lyon::path::{FillRule, Path, PathEvent};
+use std::sync::Arc;
+
+fn rectangle() -> Vec<PathEvent> {
+    let mut path = Path::builder();
+    path.begin((1.0, 2.0).into());
+    path.line_to((5.0, 2.0).into());
+    path.line_to((5.0, 8.0).into());
+    path.line_to((1.0, 8.0).into());
+    path.close();
+    path.build().iter().collect()
+}
+
+fn shapes(bundle: &Bundle) -> Vec<(&Arc<ShapeSource>, Option<&Fill>)> {
+    let mut shapes = Vec::new();
+    let mut pending = vec![bundle];
+    while let Some(bundle) = pending.pop() {
+        for (_, node) in bundle.tree.iter() {
+            match node {
+                BundleNode::Shape { source, options } => {
+                    shapes.push((source, options.paint.fill.as_ref()));
+                }
+                BundleNode::Bundle(child, _) => pending.push(child),
+                _ => panic!("unexpected generated member"),
+            }
+        }
+    }
+    shapes
+}
+
+#[test]
+fn repeated_paints_and_clips_share_unprepared_geometry() {
+    let events = rectangle();
+    let commands = [
+        PaintCommand::PushLayer(BlendMode::Multiply),
+        PaintCommand::PushClip {
+            path_events: 0..events.len(),
+            fill_rule: FillRule::NonZero,
+        },
+        PaintCommand::Fill(Paint::Intrinsic(Color::BLACK.into())),
+        PaintCommand::PushClip {
+            path_events: 0..events.len(),
+            fill_rule: FillRule::NonZero,
+        },
+        PaintCommand::Fill(Paint::Intrinsic(Color::WHITE.into())),
+        PaintCommand::PopClip,
+        PaintCommand::Fill(Paint::TextFill { opacity: 1.0 }),
+        PaintCommand::PopClip,
+        PaintCommand::PopLayer,
+    ];
+    let bundle = Glyph {
+        path_events: &events,
+        commands: &commands,
+    }
+    .to_bundle()
+    .unwrap();
+    let shapes = shapes(&bundle);
+    assert!(shapes
+        .iter()
+        .all(|(source, _)| source.prepared.lock().unwrap().is_none()));
+    let paints: Vec<_> = shapes
+        .iter()
+        .filter(|(_, fill)| match fill {
+            Some(Fill::Solid(color)) => *color != Color::TRANSPARENT,
+            None => true,
+            _ => false,
+        })
+        .collect();
+    assert_eq!(paints.len(), 3);
+    assert!(paints
+        .iter()
+        .all(|(source, _)| Arc::ptr_eq(source, paints[0].0)));
+}
+
+#[test]
+fn invalid_paths_and_scope_sequences_return_errors() {
+    let events = rectangle();
+    let clip = PaintCommand::PushClip {
+        path_events: 0..events.len(),
+        fill_rule: FillRule::NonZero,
+    };
+    for commands in [
+        vec![PaintCommand::PopLayer],
+        vec![PaintCommand::PopTransform],
+        vec![clip.clone()],
+        vec![clip.clone(), PaintCommand::PopLayer],
+        vec![
+            PaintCommand::PushLayer(BlendMode::SourceOver),
+            clip,
+            PaintCommand::PopLayer,
+            PaintCommand::PopClip,
+        ],
+    ] {
+        assert!(matches!(
+            Glyph {
+                path_events: &events,
+                commands: &commands
+            }
+            .to_bundle(),
+            Err(BundleConversionError::UnbalancedCommands)
+        ));
+    }
+    for range in [1..events.len(), 0..events.len() - 1, 0..events.len() + 1] {
+        let commands = [
+            PaintCommand::PushClip {
+                path_events: range,
+                fill_rule: FillRule::NonZero,
+            },
+            PaintCommand::PopClip,
+        ];
+        assert!(Glyph {
+            path_events: &events,
+            commands: &commands
+        }
+        .to_bundle()
+        .is_err());
+    }
+    let fill = PaintCommand::Fill(Paint::Intrinsic(Color::BLACK.into()));
+    for commands in [
+        vec![fill.clone()],
+        vec![
+            fill.clone(),
+            PaintCommand::PushLayer(BlendMode::DestinationIn),
+            PaintCommand::PopLayer,
+            fill,
+        ],
+    ] {
+        assert!(matches!(
+            Glyph {
+                path_events: &events,
+                commands: &commands
+            }
+            .to_bundle(),
+            Err(BundleConversionError::UnboundedFill)
+        ));
+    }
+    let commands = [
+        PaintCommand::PushTransform(TransformInstance::scale(f32::INFINITY, 1.0)),
+        PaintCommand::PopTransform,
+    ];
+    assert!(matches!(
+        Glyph {
+            path_events: &events,
+            commands: &commands
+        }
+        .to_bundle(),
+        Err(BundleConversionError::InvalidTransform)
+    ));
+}
+
+#[test]
+fn a_single_fill_uses_the_clip_as_the_bundle_root() {
+    let events = rectangle();
+    let commands = [
+        PaintCommand::PushClip {
+            path_events: 0..events.len(),
+            fill_rule: FillRule::NonZero,
+        },
+        PaintCommand::Fill(Paint::Intrinsic(Color::BLACK.into())),
+        PaintCommand::PopClip,
+    ];
+    let bundle = Glyph {
+        path_events: &events,
+        commands: &commands,
+    }
+    .to_bundle()
+    .unwrap();
+    let BundleNode::Shape { options, .. } = bundle.tree.get_unchecked(0) else {
+        panic!("expected a shape root");
+    };
+    assert!(matches!(
+        options.paint.fill,
+        Some(Fill::Solid(Color::BLACK))
+    ));
+    assert!(bundle.tree.children(0).is_empty());
+}
+
+#[test]
+fn empty_clip_discards_its_painted_descendants() {
+    for points in [
+        vec![],
+        vec![(0.0, 0.0), (8.0, 8.0)],
+        vec![(0.0, 0.0), (8.0, 8.0), (0.0, 0.0)],
+        vec![(0.0, 0.0), (4.0, 4.0), (8.0, 8.0)],
+    ] {
+        let mut events = rectangle();
+        let visible = 0..events.len();
+        let start = events.len();
+        if let Some(first) = points.first() {
+            let mut path = Path::builder();
+            path.begin((*first).into());
+            for point in &points[1..] {
+                path.line_to((*point).into());
+            }
+            path.close();
+            events.extend(path.build().iter());
+        }
+        let clip = PaintCommand::PushClip {
+            path_events: visible,
+            fill_rule: FillRule::NonZero,
+        };
+        let commands = [
+            clip.clone(),
+            PaintCommand::Fill(Paint::Intrinsic(Color::BLACK.into())),
+            PaintCommand::PushClip {
+                path_events: start..events.len(),
+                fill_rule: FillRule::NonZero,
+            },
+            clip,
+            PaintCommand::Fill(Paint::Intrinsic(Color::WHITE.into())),
+            PaintCommand::PopClip,
+            PaintCommand::PopClip,
+            PaintCommand::PopClip,
+        ];
+        let bundle = Glyph {
+            path_events: &events,
+            commands: &commands,
+        }
+        .to_bundle()
+        .unwrap();
+        assert!(!shapes(&bundle)
+            .iter()
+            .any(|(_, fill)| matches!(fill, Some(Fill::Solid(Color::WHITE)))));
+    }
+}
+
+#[test]
+fn a_blend_scope_reuses_its_enclosing_clip_shape() {
+    let events = rectangle();
+    let commands = [
+        PaintCommand::PushClip {
+            path_events: 0..events.len(),
+            fill_rule: FillRule::NonZero,
+        },
+        PaintCommand::Fill(Paint::Intrinsic(Color::BLACK.into())),
+        PaintCommand::PushLayer(BlendMode::DestinationIn),
+        PaintCommand::PushTransform(TransformInstance::scale(0.5, 0.5)),
+        PaintCommand::PushClip {
+            path_events: 0..events.len(),
+            fill_rule: FillRule::NonZero,
+        },
+        PaintCommand::Fill(Paint::Intrinsic(Color::WHITE.into())),
+        PaintCommand::PopClip,
+        PaintCommand::PopTransform,
+        PaintCommand::PopLayer,
+        PaintCommand::PopClip,
+    ];
+    let bundle = Glyph {
+        path_events: &events,
+        commands: &commands,
+    }
+    .to_bundle()
+    .unwrap();
+    let paints = shapes(&bundle);
+    let (outer, _) = paints
+        .iter()
+        .find(|(_, fill)| matches!(fill, Some(Fill::Solid(Color::BLACK))))
+        .unwrap();
+    let mut pending = vec![&bundle];
+    let mut matched = false;
+    while let Some(bundle) = pending.pop() {
+        for (_, node) in bundle.tree.iter() {
+            if let BundleNode::Bundle(child, options) = node {
+                if options.compositing.blend_mode == BlendMode::DestinationIn {
+                    let BundleNode::Shape { source, .. } = child.tree.get_unchecked(0) else {
+                        panic!("expected shape")
+                    };
+                    assert!(Arc::ptr_eq(source, outer));
+                    matched = true;
+                }
+                pending.push(child);
+            }
+        }
+    }
+    assert!(matched);
+}
+
+#[test]
+fn a_collapsed_clip_skips_gradient_painting() {
+    let events = rectangle();
+    let gradient = Gradient::linear(LinearGradientDesc::new(
+        LinearGradientLine {
+            start: [0.0, 0.0],
+            end: [10.0, 0.0],
+        },
+        [
+            GradientStop::auto(Color::BLACK),
+            GradientStop::auto(Color::WHITE),
+        ],
+    ))
+    .unwrap();
+    for translation in [0.0, 1.0] {
+        let commands = [
+            PaintCommand::PushTransform(TransformInstance::scale(0.0, 1.0)),
+            PaintCommand::PushClip {
+                path_events: 0..events.len(),
+                fill_rule: FillRule::NonZero,
+            },
+            PaintCommand::PushTransform(TransformInstance::translation(0.0, translation)),
+            PaintCommand::Fill(Paint::Intrinsic(gradient.clone().into())),
+            PaintCommand::PopTransform,
+            PaintCommand::PopClip,
+            PaintCommand::PopTransform,
+        ];
+        assert!(Glyph {
+            path_events: &events,
+            commands: &commands
+        }
+        .to_bundle()
+        .is_ok());
+    }
+}
+
+#[test]
+fn an_empty_operand_bounds_an_unclipped_paint() {
+    let clip = PaintCommand::PushClip {
+        path_events: 0..0,
+        fill_rule: FillRule::NonZero,
+    };
+    let fill = PaintCommand::Fill(Paint::Intrinsic(Color::WHITE.into()));
+    for commands in [
+        vec![
+            clip.clone(),
+            fill.clone(),
+            PaintCommand::PopClip,
+            PaintCommand::PushLayer(BlendMode::DestinationIn),
+            fill.clone(),
+            PaintCommand::PopLayer,
+        ],
+        vec![
+            fill.clone(),
+            PaintCommand::PushLayer(BlendMode::SourceIn),
+            clip,
+            fill.clone(),
+            PaintCommand::PopClip,
+            PaintCommand::PopLayer,
+        ],
+        vec![
+            fill.clone(),
+            PaintCommand::PushLayer(BlendMode::DestinationIn),
+            PaintCommand::PopLayer,
+        ],
+        vec![
+            PaintCommand::PushLayer(BlendMode::SourceIn),
+            fill,
+            PaintCommand::PopLayer,
+        ],
+    ] {
+        assert!(Glyph {
+            path_events: &[],
+            commands: &commands,
+        }
+        .to_bundle()
+        .is_ok());
+    }
+}
+
+#[test]
+fn an_ordinary_layer_keeps_its_own_bounds() {
+    let events = rectangle();
+    let clip = PaintCommand::PushClip {
+        path_events: 0..events.len(),
+        fill_rule: FillRule::NonZero,
+    };
+    let fill = PaintCommand::Fill(Paint::Intrinsic(Color::BLACK.into()));
+    let commands = [
+        PaintCommand::PushLayer(BlendMode::Multiply),
+        clip.clone(),
+        fill.clone(),
+        PaintCommand::PopClip,
+        PaintCommand::PushTransform(TransformInstance::translation(10.0, 0.0)),
+        clip.clone(),
+        fill.clone(),
+        PaintCommand::PopClip,
+        PaintCommand::PopTransform,
+        PaintCommand::PopLayer,
+        PaintCommand::PushTransform(TransformInstance::translation(100.0, 0.0)),
+        clip,
+        fill,
+        PaintCommand::PopClip,
+        PaintCommand::PopTransform,
+    ];
+    let bundle = Glyph {
+        path_events: &events,
+        commands: &commands,
+    }
+    .to_bundle()
+    .unwrap();
+    let mut pending = vec![&bundle];
+    let mut matched = false;
+    while let Some(bundle) = pending.pop() {
+        for (_, node) in bundle.tree.iter() {
+            if let BundleNode::Bundle(child, options) = node {
+                if options.compositing.blend_mode == BlendMode::Multiply {
+                    let BundleNode::Shape { source, .. } = child.tree.get_unchecked(0) else {
+                        panic!("expected a shape root");
+                    };
+                    let geometry = source
+                        .shape
+                        .tessellate_fill(0.1, &mut ShapeResources::new())
+                        .unwrap();
+                    assert_eq!(geometry.local_bounds, [(1.0, 2.0), (15.0, 8.0)]);
+                    matched = true;
+                }
+                pending.push(child);
+            }
+        }
+    }
+    assert!(matched);
+}
+
+#[test]
+fn reused_curved_clips_keep_tight_bounds_after_shear() {
+    let mut path = Path::builder();
+    path.begin((0.0, 0.0).into());
+    path.quadratic_bezier_to((5.0, 8.0).into(), (10.0, 0.0).into());
+    path.close();
+    let events: Vec<_> = path.build().iter().collect();
+    let mut commands = Vec::new();
+    for shear in [1.0, -1.0, 0.0] {
+        commands.extend([
+            PaintCommand::PushTransform(TransformInstance::affine_2d(
+                1.0, 0.0, shear, 1.0, 0.0, 0.0,
+            )),
+            PaintCommand::PushClip {
+                path_events: 0..events.len(),
+                fill_rule: FillRule::NonZero,
+            },
+            PaintCommand::Fill(Paint::Intrinsic(Color::BLACK.into())),
+            PaintCommand::PopClip,
+            PaintCommand::PopTransform,
+        ]);
+    }
+    let bundle = Glyph {
+        path_events: &events,
+        commands: &commands,
+    }
+    .to_bundle()
+    .unwrap();
+    let BundleNode::Shape { source, .. } = bundle.tree.get_unchecked(0) else {
+        panic!("expected a shape root");
+    };
+    let geometry = source
+        .shape
+        .tessellate_fill(0.1, &mut ShapeResources::new())
+        .unwrap();
+    assert_eq!(geometry.local_bounds, [(-0.5625, 0.0), (10.5625, 4.0)]);
+    let paints: Vec<_> = shapes(&bundle)
+        .into_iter()
+        .filter(|(_, fill)| matches!(fill, Some(Fill::Solid(Color::BLACK))))
+        .collect();
+    assert_eq!(paints.len(), 3);
+    assert!(paints
+        .iter()
+        .all(|(source, _)| Arc::ptr_eq(source, paints[0].0)));
+}
+
+#[test]
+fn nesting_limit_allows_reference_colr_depth() {
+    let events = rectangle();
+    for depth in [128, 129] {
+        let mut commands = vec![PaintCommand::PushClip {
+            path_events: 0..events.len(),
+            fill_rule: FillRule::NonZero,
+        }];
+        commands.extend((1..depth).map(|_| PaintCommand::PushLayer(BlendMode::SourceOver)));
+        commands.push(PaintCommand::Fill(Paint::Intrinsic(Color::BLACK.into())));
+        commands.extend((1..depth).map(|_| PaintCommand::PopLayer));
+        commands.push(PaintCommand::PopClip);
+        let result = Glyph {
+            path_events: &events,
+            commands: &commands,
+        }
+        .to_bundle();
+        if depth == 128 {
+            assert!(result.is_ok());
+        } else {
+            assert!(matches!(
+                result,
+                Err(BundleConversionError::ExcessiveNesting)
+            ));
+        }
+    }
+}

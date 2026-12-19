@@ -12,8 +12,9 @@ use futures::executor::block_on;
 use futures::stream;
 use futures::StreamExt;
 use grafo::core::color;
+use grafo::core::colr::{Glyph, Paint, PaintCommand};
 use grafo::lyon::math::Box2D;
-use grafo::lyon::path::{Path, PathEvent, Winding};
+use grafo::lyon::path::{FillRule, Path, PathEvent, Winding};
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Bundle,
     BundleDrawOptions, BundleRoot, Color, ColorInterpolation, ConicGradientDesc,
@@ -35,7 +36,7 @@ use std::slice;
 
 const TILE_SIZE: u32 = 80;
 const COLUMNS: u32 = 10;
-const ROWS: u32 = 13;
+const ROWS: u32 = 14;
 
 pub const CANVAS_WIDTH: u32 = TILE_SIZE * COLUMNS;
 pub const CANVAS_HEIGHT: u32 = TILE_SIZE * ROWS;
@@ -9812,6 +9813,479 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
+fn tile_131_colr_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let (x, y) = tile_origin(131);
+    add_tile_caption(scene, "COLR", (x + 40.0, y + 4.0));
+    let mut path = Path::builder();
+    path.add_rectangle(
+        &Box2D::new((0.0, 0.0).into(), (24.0, 20.0).into()),
+        Winding::Positive,
+    );
+    let mut events: Vec<_> = path.build().iter().collect();
+    let rectangle = 0..events.len();
+    let mut path = Path::builder();
+    path.begin((12.0, -4.0).into());
+    path.line_to((28.0, 8.0).into());
+    path.line_to((12.0, 24.0).into());
+    path.line_to((-4.0, 8.0).into());
+    path.close();
+    let start = events.len();
+    events.extend(path.build().iter());
+    let diamond = start..events.len();
+    let mut path = Path::builder();
+    for (minimum, maximum) in [(0.0, 20.0), (6.0, 14.0)] {
+        path.add_rectangle(
+            &Box2D::new((minimum, minimum).into(), (maximum, maximum).into()),
+            Winding::Positive,
+        );
+    }
+    let start = events.len();
+    events.extend(path.build().iter());
+    let ring = start..events.len();
+    let gradient = Gradient::linear(LinearGradientDesc {
+        common: two_stop_common((0, 255, 0), (0, 0, 255), SpreadMode::Pad),
+        line: LinearGradientLine {
+            start: [0.0, 0.0],
+            end: [12.0, 0.0],
+        },
+    })
+    .unwrap();
+    let commands = [
+        PaintCommand::PushLayer(BlendMode::Multiply),
+        PaintCommand::PushClip {
+            path_events: rectangle,
+            fill_rule: FillRule::NonZero,
+        },
+        PaintCommand::Fill(Paint::Intrinsic(Color::rgb(255, 0, 0).into())),
+        PaintCommand::PushClip {
+            path_events: diamond,
+            fill_rule: FillRule::NonZero,
+        },
+        PaintCommand::PushTransform(TransformInstance::translation(6.0, 0.0)),
+        PaintCommand::Fill(Paint::Intrinsic(gradient.into())),
+        PaintCommand::PopTransform,
+        PaintCommand::PopClip,
+        PaintCommand::PopClip,
+        PaintCommand::PopLayer,
+        PaintCommand::PushTransform(TransformInstance::translation(0.0, 26.0)),
+        PaintCommand::PushClip {
+            path_events: ring,
+            fill_rule: FillRule::EvenOdd,
+        },
+        PaintCommand::Fill(Paint::TextFill { opacity: 1.0 }),
+        PaintCommand::PopClip,
+        PaintCommand::PopTransform,
+    ];
+    let bundle = Glyph {
+        path_events: &events,
+        commands: &commands,
+    }
+    .to_bundle()
+    .unwrap();
+    scene.load_bundle(bundle, 131_000).unwrap();
+    scene
+        .add_shape(
+            Shape::rect([(x + 44.0, y + 17.0), (x + 68.0, y + 37.0)]),
+            None,
+            None,
+            ShapeDrawOptions::new().color(Color::rgb(0, 255, 255)),
+        )
+        .unwrap();
+    for (left, color) in [
+        (8.0, Color::rgb(0, 255, 0)),
+        (44.0, Color::rgb(255, 0, 255)),
+    ] {
+        scene
+            .add_cached_bundle(
+                131_000,
+                None,
+                BundleDrawOptions::new()
+                    .default_color(color)
+                    .transform(TransformInstance::translation(x + left, y + 17.0)),
+            )
+            .unwrap();
+    }
+    [
+        (10, 35, (255, 0, 0), "t131_outer_clip_fill"),
+        (12, 25, (0, 255, 0), "t131_gradient_before_start"),
+        (28, 25, (0, 0, 255), "t131_gradient_after_end"),
+        (46, 35, (0, 0, 0), "t131_layer_multiply"),
+        (64, 25, (0, 0, 255), "t131_nested_gradient_multiply"),
+        (11, 46, (0, 255, 0), "t131_first_foreground"),
+        (47, 46, (255, 0, 255), "t131_second_foreground"),
+        (18, 53, (255, 255, 255), "t131_even_odd_hole"),
+    ]
+    .into_iter()
+    .map(|(dx, dy, (r, g, b), label)| {
+        PixelExpectation::opaque(x as u32 + dx, y as u32 + dy, r, g, b, label)
+    })
+    .collect()
+}
+
+fn tile_132_colr_composites(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let (x, y) = tile_origin(132);
+    add_tile_caption(scene, "COLR BLEND", (x + 40.0, y + 4.0));
+    let mut events = Vec::new();
+    let mut ranges = Vec::new();
+    for points in [
+        vec![(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)],
+        vec![(0.0, 0.0), (8.0, 0.0), (8.0, 20.0), (0.0, 20.0)],
+        vec![(10.0, 0.0), (20.0, 10.0), (10.0, 20.0), (0.0, 10.0)],
+        vec![(0.0, 0.0), (20.0, 0.0), (0.0, 20.0)],
+        vec![(0.0, 0.0), (8.0, 8.0), (0.0, 0.0)],
+    ] {
+        let start = events.len();
+        let mut path = Path::builder();
+        path.begin(points[0].into());
+        for point in &points[1..] {
+            path.line_to((*point).into());
+        }
+        path.close();
+        events.extend(path.build().iter());
+        ranges.push(start..events.len());
+    }
+    let start = events.len();
+    let mut path = Path::builder();
+    path.begin((0.0, 0.0).into());
+    path.quadratic_bezier_to((5.0, 8.0).into(), (10.0, 0.0).into());
+    path.close();
+    events.extend(path.build().iter());
+    ranges.push(start..events.len());
+    let clip = |index: usize| PaintCommand::PushClip {
+        path_events: ranges[index].clone(),
+        fill_rule: FillRule::NonZero,
+    };
+    let fill = |color: Color| PaintCommand::Fill(Paint::Intrinsic(color.into()));
+    let gradient = Gradient::linear(LinearGradientDesc {
+        common: two_stop_common((255, 0, 0), (0, 0, 255), SpreadMode::Pad),
+        line: LinearGradientLine {
+            start: [0.0, 0.0],
+            end: [4.0, 0.0],
+        },
+    })
+    .unwrap();
+    let cases = [
+        (
+            5.0,
+            17.0,
+            vec![
+                clip(2),
+                fill(Color::rgb(255, 0, 0)),
+                PaintCommand::PushLayer(BlendMode::Clear),
+                fill(Color::WHITE),
+                PaintCommand::PopLayer,
+                PaintCommand::PopClip,
+            ],
+        ),
+        (
+            29.0,
+            17.0,
+            vec![
+                PaintCommand::PushLayer(BlendMode::SourceOver),
+                clip(0),
+                fill(Color::rgb(255, 0, 0)),
+                PaintCommand::PopClip,
+                PaintCommand::PushLayer(BlendMode::DestinationIn),
+                clip(1),
+                fill(Color::WHITE),
+                PaintCommand::PopClip,
+                PaintCommand::PopLayer,
+                PaintCommand::PopLayer,
+            ],
+        ),
+        (
+            53.0,
+            17.0,
+            vec![
+                clip(3),
+                fill(Color::rgb(0, 0, 255)),
+                fill(Color::rgb(0, 255, 0)),
+                PaintCommand::PopClip,
+                PaintCommand::PushLayer(BlendMode::DestinationIn),
+                fill(Color::WHITE),
+                PaintCommand::PopLayer,
+            ],
+        ),
+        (
+            5.0,
+            45.0,
+            vec![
+                clip(0),
+                fill(Color::rgb(0, 255, 0)),
+                PaintCommand::PushClip {
+                    path_events: 0..0,
+                    fill_rule: FillRule::NonZero,
+                },
+                clip(0),
+                fill(Color::rgb(255, 0, 0)),
+                PaintCommand::PopClip,
+                PaintCommand::PopClip,
+                PaintCommand::PopClip,
+            ],
+        ),
+        (
+            29.0,
+            45.0,
+            vec![
+                PaintCommand::PushLayer(BlendMode::Multiply),
+                clip(1),
+                fill(Color::rgb(255, 0, 0)),
+                PaintCommand::PopClip,
+                PaintCommand::PushTransform(TransformInstance::translation(12.0, 0.0)),
+                clip(1),
+                fill(Color::rgb(0, 0, 255)),
+                PaintCommand::PopClip,
+                PaintCommand::PopTransform,
+                PaintCommand::PopLayer,
+            ],
+        ),
+        (
+            53.0,
+            45.0,
+            vec![
+                clip(0),
+                fill(Color::rgb(255, 0, 0)),
+                PaintCommand::PopClip,
+                PaintCommand::PushLayer(BlendMode::DestinationIn),
+                PaintCommand::PopLayer,
+            ],
+        ),
+        (
+            5.0,
+            69.0,
+            vec![
+                PaintCommand::PushLayer(BlendMode::Clear),
+                clip(5),
+                fill(Color::WHITE),
+                PaintCommand::PopClip,
+                PaintCommand::PushTransform(TransformInstance::scale(0.1, 0.1)),
+                clip(0),
+                fill(Color::WHITE),
+                PaintCommand::PopClip,
+                PaintCommand::PopTransform,
+                PaintCommand::PopLayer,
+            ],
+        ),
+        (
+            29.0,
+            69.0,
+            vec![
+                PaintCommand::PushLayer(BlendMode::Clear),
+                PaintCommand::PushClip {
+                    path_events: 0..0,
+                    fill_rule: FillRule::NonZero,
+                },
+                fill(Color::WHITE),
+                PaintCommand::PopClip,
+                clip(0),
+                PaintCommand::PopClip,
+                PaintCommand::PopLayer,
+            ],
+        ),
+        (
+            53.0,
+            69.0,
+            vec![
+                clip(4),
+                clip(0),
+                fill(Color::rgb(255, 0, 0)),
+                PaintCommand::PopClip,
+                PaintCommand::PopClip,
+            ],
+        ),
+        (
+            65.0,
+            69.0,
+            vec![
+                PaintCommand::PushTransform(TransformInstance::translation(2.0, 0.0)),
+                PaintCommand::Fill(Paint::Intrinsic(gradient.into())),
+                PaintCommand::PopTransform,
+                PaintCommand::PushLayer(BlendMode::DestinationIn),
+                PaintCommand::PushTransform(TransformInstance::scale(0.25, 0.25)),
+                clip(0),
+                fill(Color::WHITE),
+                PaintCommand::PopClip,
+                PaintCommand::PopTransform,
+                PaintCommand::PopLayer,
+            ],
+        ),
+        (
+            17.0,
+            69.0,
+            vec![
+                PaintCommand::PushTransform(TransformInstance::scale(0.4, 0.4)),
+                clip(0),
+                fill(Color::rgb(255, 0, 0)),
+                PaintCommand::PopClip,
+                PaintCommand::PopTransform,
+                PaintCommand::PushLayer(BlendMode::DestinationOut),
+                fill(Color::WHITE),
+                PaintCommand::PushTransform(TransformInstance::scale(0.4, 0.4)),
+                clip(1),
+                fill(Color::WHITE),
+                PaintCommand::PopClip,
+                PaintCommand::PopTransform,
+                PaintCommand::PopLayer,
+            ],
+        ),
+    ];
+    for (left, top, color) in [
+        (5.0, 17.0, Color::rgb(0, 0, 255)),
+        (29.0, 45.0, Color::rgb(0, 255, 255)),
+    ] {
+        scene
+            .add_shape(
+                Shape::rect([(x + left, y + top), (x + left + 20.0, y + top + 20.0)]),
+                None,
+                None,
+                ShapeDrawOptions::new().color(color),
+            )
+            .unwrap();
+    }
+    for left in [5.0, 29.0, 53.0] {
+        scene
+            .add_shape(
+                Shape::rect([(x + left, y + 69.0), (x + left + 20.0, y + 78.0)]),
+                None,
+                None,
+                ShapeDrawOptions::new().color(Color::rgb(0, 0, 255)),
+            )
+            .unwrap();
+    }
+    for (index, (left, top, commands)) in cases.into_iter().enumerate() {
+        let bundle = Glyph {
+            path_events: &events,
+            commands: &commands,
+        }
+        .to_bundle()
+        .unwrap();
+        let key = 132_000 + index as u64;
+        scene.load_bundle(bundle, key).unwrap();
+        scene
+            .add_cached_bundle(
+                key,
+                None,
+                BundleDrawOptions::new()
+                    .transform(TransformInstance::translation(x + left, y + top)),
+            )
+            .unwrap();
+    }
+    vec![
+        PixelExpectation::opaque(
+            x as u32 + 7,
+            y as u32 + 19,
+            0,
+            0,
+            255,
+            "t132_clear_stays_in_diamond",
+        ),
+        PixelExpectation::transparent(x as u32 + 15, y as u32 + 27, "t132_clear_inside_diamond"),
+        PixelExpectation::opaque(
+            x as u32 + 32,
+            y as u32 + 27,
+            255,
+            0,
+            0,
+            "t132_destination_in_source",
+        ),
+        PixelExpectation::transparent(
+            x as u32 + 44,
+            y as u32 + 27,
+            "t132_destination_in_full_clip_extent",
+        ),
+        PixelExpectation::opaque(
+            x as u32 + 55,
+            y as u32 + 19,
+            0,
+            255,
+            0,
+            "t132_ordered_fills_and_masks",
+        ),
+        PixelExpectation::opaque(
+            x as u32 + 69,
+            y as u32 + 33,
+            255,
+            255,
+            255,
+            "t132_borrowed_clip_keeps_triangle_extent",
+        ),
+        PixelExpectation::opaque(
+            x as u32 + 15,
+            y as u32 + 55,
+            0,
+            255,
+            0,
+            "t132_empty_clip_suppresses_paint",
+        ),
+        PixelExpectation::opaque(
+            x as u32 + 32,
+            y as u32 + 55,
+            0,
+            0,
+            0,
+            "t132_multiple_roots_multiply",
+        ),
+        PixelExpectation::opaque(
+            x as u32 + 39,
+            y as u32 + 55,
+            0,
+            255,
+            255,
+            "t132_multiple_roots_gap",
+        ),
+        PixelExpectation::opaque(
+            x as u32 + 44,
+            y as u32 + 55,
+            0,
+            0,
+            255,
+            "t132_transformed_second_root",
+        ),
+        PixelExpectation::transparent(
+            x as u32 + 63,
+            y as u32 + 55,
+            "t132_empty_mask_clears_backdrop",
+        ),
+        PixelExpectation::opaque(
+            x as u32 + 10,
+            y as u32 + 75,
+            0,
+            0,
+            255,
+            "t132_tight_curve_layer_bounds",
+        ),
+        PixelExpectation::transparent(
+            x as u32 + 24,
+            y as u32 + 73,
+            "t132_unbounded_mask_keeps_enclosing_extent",
+        ),
+        PixelExpectation::opaque(
+            x as u32 + 29,
+            y as u32 + 69,
+            0,
+            0,
+            255,
+            "t132_empty_layer_has_no_extent",
+        ),
+        PixelExpectation::opaque(
+            x as u32 + 58,
+            y as u32 + 74,
+            0,
+            0,
+            255,
+            "t132_collinear_clip_is_empty",
+        ),
+        PixelExpectation::opaque(
+            x as u32 + 66,
+            y as u32 + 71,
+            255,
+            0,
+            0,
+            "t132_unclipped_backdrop_gradient_transform",
+        ),
+    ]
+}
+
 /// Queues the tile grid and returns its expected pixel colors.
 /// The headless regression test and visual_test_grid example share this scene.
 pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
@@ -9959,6 +10433,8 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(texture_effect_tiles(scene));
     expectations.extend(tile_120_zoomed_curve(scene));
     expectations.extend(tile_130_bundles(scene));
+    expectations.extend(tile_131_colr_bundles(scene));
+    expectations.extend(tile_132_colr_composites(scene));
 
     expectations
 }
