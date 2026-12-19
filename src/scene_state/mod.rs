@@ -91,7 +91,7 @@ pub(crate) struct SceneState {
     effect_damage: EffectDamage,
     pub(crate) shape_mask_effects: HashMap<usize, ShapeMaskEffectInstance>,
     detached_mask_effect_keys: HashSet<MaskEffectOutputCacheKey>,
-    text_glyphs: HashSet<usize>,
+    text_glyphs: HashMap<usize, u64>,
     bundle_members: HashSet<usize>,
     group_effect_source_scratch: Vec<usize>,
     group_effect_index: GroupEffectIndex,
@@ -117,7 +117,7 @@ impl SceneState {
             effect_damage: EffectDamage::default(),
             shape_mask_effects: HashMap::new(),
             detached_mask_effect_keys: HashSet::default(),
-            text_glyphs: HashSet::default(),
+            text_glyphs: HashMap::default(),
             bundle_members: HashSet::default(),
             group_effect_source_scratch: Vec::new(),
             group_effect_index: GroupEffectIndex::default(),
@@ -396,12 +396,12 @@ impl SceneState {
             .draw_tree
             .replace(node_id, node)
             .expect("replacement node was validated before resource preparation");
-        if self.text_glyphs.remove(&node_id) {
+        if let Some(glyph_key) = self.text_glyphs.remove(&node_id) {
             self.context
                 .glyph_usage
                 .write()
                 .expect("shared glyph usage lock poisoned")
-                .remove_node(&previous);
+                .remove(glyph_key);
         }
         if !matches!(previous, DrawTreeNode::CachedShape(_))
             || !matches!(
@@ -464,12 +464,12 @@ impl SceneState {
                         .release(effect.instance.textures);
                 }
             }
-            if self.text_glyphs.remove(&id) {
+            if let Some(glyph_key) = self.text_glyphs.remove(&id) {
                 self.context
                     .glyph_usage
                     .write()
                     .expect("shared glyph usage lock poisoned")
-                    .remove_node(&node);
+                    .remove(glyph_key);
             }
             self.texture_index.remove_paint(id);
             let group_output = effect_removals.remove(EffectDamageKind::Content, id);

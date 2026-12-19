@@ -1,4 +1,3 @@
-use super::types::DrawTreeNode;
 use super::{SceneError, SceneState};
 use crate::core::{colr, CachedShapeHandle, GlyphContent, TextSource};
 use ahash::{HashMap, HashSet};
@@ -30,21 +29,13 @@ impl GlyphUsage {
         self.glyphs_to_remove.remove(&glyph_key);
     }
 
-    fn remove(&mut self, glyph_key: u64) {
+    pub(super) fn remove(&mut self, glyph_key: u64) {
         let Some(count) = self.counts.get_mut(&glyph_key) else {
             return;
         };
         *count -= 1;
         if *count == 0 {
             self.glyphs_to_remove.insert(glyph_key);
-        }
-    }
-
-    pub(super) fn remove_node(&mut self, node: &DrawTreeNode) {
-        if let DrawTreeNode::CachedShape(shape) = node {
-            if let Some(glyph_key) = shape.instance.cached_shape.geometry_id {
-                self.remove(glyph_key);
-            }
         }
     }
 
@@ -56,15 +47,15 @@ impl GlyphUsage {
 
 impl SceneState {
     pub(crate) fn is_text_glyph(&self, node_id: usize) -> bool {
-        self.text_glyphs.contains(&node_id)
+        self.text_glyphs.contains_key(&node_id)
     }
 
     pub(crate) fn has_text_glyphs(&self) -> bool {
         !self.text_glyphs.is_empty()
     }
 
-    pub(crate) fn register_text_glyph(&mut self, node_id: usize) {
-        self.text_glyphs.insert(node_id);
+    pub(crate) fn register_text_glyph(&mut self, node_id: usize, glyph_key: u64) {
+        self.text_glyphs.insert(node_id, glyph_key);
     }
 
     fn load_outline_glyph(
@@ -170,8 +161,8 @@ impl Drop for SceneState {
             .glyph_usage
             .write()
             .expect("shared glyph usage lock poisoned");
-        for &node_id in &self.text_glyphs {
-            glyph_usage.remove_node(self.draw_tree.get_unchecked(node_id));
+        for &glyph_key in self.text_glyphs.values() {
+            glyph_usage.remove(glyph_key);
         }
     }
 }

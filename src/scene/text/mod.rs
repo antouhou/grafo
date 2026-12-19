@@ -75,7 +75,7 @@ impl<B: RenderBackend> Scene<B> {
                     return Err(error);
                 }
             };
-            self.state.register_text_glyph(glyph_id);
+            self.state.register_text_glyph(glyph_id, cache_key);
         }
         Ok(())
     }
