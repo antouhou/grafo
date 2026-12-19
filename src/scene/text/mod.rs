@@ -1,4 +1,4 @@
-use super::draw_commands::NodeTarget;
+use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
 use crate::core::{
     geometry, GroupDrawCommandOptions, MathRect, ShapeDrawOptions, Size, TextSource,
@@ -6,6 +6,7 @@ use crate::core::{
 };
 use crate::render_backend::RenderBackend;
 use crate::scene_state::paint::GroupFill;
+use crate::scene_state::text::LoadedGlyph;
 use crate::scene_state::types::GroupDrawData;
 
 impl<B: RenderBackend> Scene<B> {
@@ -56,7 +57,11 @@ impl<B: RenderBackend> Scene<B> {
         options: ShapeDrawOptions,
     ) -> Result<(), DrawCommandError<B::Error>> {
         while let Some(glyph) = source.next_glyph() {
-            let Some(cache_key) = self.state.load_glyph(source, &glyph.key)? else {
+            let Some(LoadedGlyph {
+                cache_key,
+                shape_handle,
+            }) = self.state.load_glyph(source, &glyph.key)?
+            else {
                 continue;
             };
             let offset = TransformInstance::translation(glyph.position.0, glyph.position.1);
@@ -64,10 +69,14 @@ impl<B: RenderBackend> Scene<B> {
                 .compositing
                 .transform
                 .map_or(offset, |transform| offset.then(&transform));
-            let glyph_id = match self.add_cached_shape(
-                cache_key,
-                Some(group_id),
-                options.clone().transform(transform),
+            let glyph_node_id = match self.queue_draw_command(
+                NodeTarget::Insert {
+                    parent: Some(group_id),
+                },
+                DrawCommand::CachedShape {
+                    shape: shape_handle,
+                    options: options.clone().transform(transform),
+                },
             ) {
                 Ok(glyph_id) => glyph_id,
                 Err(error) => {
@@ -75,7 +84,7 @@ impl<B: RenderBackend> Scene<B> {
                     return Err(error);
                 }
             };
-            self.state.register_text_glyph(glyph_id, cache_key);
+            self.state.register_text_glyph(glyph_node_id, cache_key);
         }
         Ok(())
     }

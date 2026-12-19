@@ -4,6 +4,11 @@ use ahash::{HashMap, HashSet};
 use lyon::path::PathEvent;
 use std::any;
 
+pub(crate) struct LoadedGlyph {
+    pub(crate) cache_key: u64,
+    pub(crate) shape_handle: CachedShapeHandle,
+}
+
 #[derive(Default)]
 pub(super) struct GlyphUsage {
     counts: HashMap<u64, usize>,
@@ -62,35 +67,40 @@ impl SceneState {
         &mut self,
         events: &[PathEvent],
         geometry_id: u64,
-    ) -> Result<Option<u64>, SceneError> {
-        let shape =
+    ) -> Result<Option<LoadedGlyph>, SceneError> {
+        let shape_handle =
             CachedShapeHandle::from_fill_events(events, &mut self.shape_resources, geometry_id)?;
-        let has_outline = shape.has_outline();
         let mut glyph_usage = self
             .context
             .glyph_usage
             .write()
             .expect("shared glyph usage lock poisoned");
-        self.context
+        let shape_handle = self
+            .context
             .loaded_shapes
             .write()
             .expect("shared shape cache lock poisoned")
             .entry(geometry_id)
-            .or_insert(shape);
+            .or_insert(shape_handle)
+            .clone();
+        let has_outline = shape_handle.has_outline();
         if has_outline {
             glyph_usage.insert(geometry_id);
         } else {
             glyph_usage.counts.entry(geometry_id).or_default();
             glyph_usage.glyphs_to_remove.insert(geometry_id);
         }
-        Ok(has_outline.then_some(geometry_id))
+        Ok(has_outline.then_some(LoadedGlyph {
+            cache_key: geometry_id,
+            shape_handle,
+        }))
     }
 
     fn load_colr_glyph(
         &mut self,
         _glyph: &colr::Glyph<'_>,
         _glyph_id: u64,
-    ) -> Result<Option<u64>, SceneError> {
+    ) -> Result<Option<LoadedGlyph>, SceneError> {
         // TODO: Extract the color glyph's paths and paint commands.
         Ok(None)
     }
@@ -99,7 +109,7 @@ impl SceneState {
         &mut self,
         source: &mut Source,
         key: &Source::GlyphKey,
-    ) -> Result<Option<u64>, SceneError> {
+    ) -> Result<Option<LoadedGlyph>, SceneError> {
         let geometry_id = self
             .context
             .glyph_hasher
@@ -109,12 +119,15 @@ impl SceneState {
             .glyph_usage
             .write()
             .expect("shared glyph usage lock poisoned");
-        if let Ok(shape) = self.loaded_shape(geometry_id) {
-            if !shape.has_outline() {
+        if let Ok(shape_handle) = self.loaded_shape(geometry_id) {
+            if !shape_handle.has_outline() {
                 return Ok(None);
             }
             glyph_usage.insert(geometry_id);
-            return Ok(Some(geometry_id));
+            return Ok(Some(LoadedGlyph {
+                cache_key: geometry_id,
+                shape_handle,
+            }));
         }
         drop(glyph_usage);
         match source.glyph_content(key) {
