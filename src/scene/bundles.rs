@@ -127,14 +127,13 @@ impl<B: RenderBackend> Scene<B> {
         result
     }
 
-    pub(super) fn queue_bundle(
+    /// The target must be validated.
+    pub(super) fn queue_prepared_bundle(
         &mut self,
         target: NodeTarget,
-        cache_key: u64,
+        bundle: CachedBundleHandle,
         options: BundleDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        self.validate_draw_target(&target)?;
-        let bundle = self.state.loaded_bundle(cache_key)?;
         let compositing = options.compositing.clone();
         let group = GroupDrawData {
             fill: GroupFill::new(group_options(options))?,
@@ -150,5 +149,16 @@ impl<B: RenderBackend> Scene<B> {
         })?;
         self.state.register_bundle_members(root);
         Ok(root)
+    }
+
+    pub(super) fn queue_bundle(
+        &mut self,
+        target: NodeTarget,
+        cache_key: u64,
+        options: BundleDrawOptions,
+    ) -> Result<usize, DrawCommandError<B::Error>> {
+        self.validate_draw_target(&target)?;
+        let bundle = self.state.loaded_bundle(cache_key)?;
+        self.queue_prepared_bundle(target, bundle, options)
     }
 }
