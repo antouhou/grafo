@@ -6,8 +6,11 @@
 //! [OpenType COLR rendering model]: https://learn.microsoft.com/en-us/typography/opentype/spec/colr#colr-version-1-rendering-algorithm
 
 use super::{BlendMode, Fill, TransformInstance};
+pub use conversion::BundleConversionError;
 use lyon::path::{FillRule, PathEvent};
 use std::ops::Range;
+
+mod conversion;
 
 /// The paint applied by [`PaintCommand::Fill`].
 // Keep paints inline to avoid a heap allocation per drawing operation.
