@@ -19,7 +19,7 @@ use effects::{
 };
 pub use errors::SceneError;
 use std::sync::{Arc, RwLock};
-use text::GlyphUsage;
+use text::GlyphCache;
 use texture_index::TextureIndex;
 pub(crate) use texture_index::TextureUpdateTarget;
 use types::{CachedShapeDrawData, ClipRectDrawData, DrawTreeNode, GroupDrawData};
@@ -41,7 +41,7 @@ pub(crate) mod types;
 pub(crate) struct SceneStateContext {
     loaded_shapes: Arc<RwLock<HashMap<u64, CachedShapeHandle>>>,
     loaded_bundles: Arc<RwLock<HashMap<u64, CachedBundleHandle>>>,
-    glyph_usage: Arc<RwLock<GlyphUsage>>,
+    glyph_cache: Arc<RwLock<GlyphCache>>,
     glyph_hasher: RandomState,
     texture_updates: TextureUpdatePublisher,
 }
@@ -55,21 +55,19 @@ impl SceneStateContext {
     }
 
     pub(crate) fn clear_caches(&self) {
-        let mut glyph_usage = self
-            .glyph_usage
+        self.glyph_cache
             .write()
-            .expect("shared glyph usage lock poisoned");
+            .expect("shared glyph cache lock poisoned")
+            .clear_caches();
         let mut loaded_shapes = self
             .loaded_shapes
             .write()
             .expect("shared shape cache lock poisoned");
-        glyph_usage.clear_caches(&mut loaded_shapes);
         for shape in loaded_shapes.values() {
             shape.clear_higher_lods();
         }
         loaded_shapes.shrink_to_fit();
         drop(loaded_shapes);
-        drop(glyph_usage);
         self.clear_bundle_caches();
         self.texture_updates.clear_caches();
     }
@@ -203,12 +201,6 @@ impl SceneState {
         geometry_id: Option<u64>,
     ) -> Result<(), SceneError> {
         let shape = self.tessellate(shape.as_ref(), geometry_id)?;
-        let mut glyph_usage = self
-            .context
-            .glyph_usage
-            .write()
-            .expect("shared glyph usage lock poisoned");
-        glyph_usage.forget(cache_key);
         self.context
             .loaded_shapes
             .write()
@@ -218,12 +210,6 @@ impl SceneState {
     }
 
     pub(crate) fn remove_shape(&mut self, cache_key: u64) {
-        let mut glyph_usage = self
-            .context
-            .glyph_usage
-            .write()
-            .expect("shared glyph usage lock poisoned");
-        glyph_usage.forget(cache_key);
         self.context
             .loaded_shapes
             .write()
@@ -398,10 +384,10 @@ impl SceneState {
             .expect("replacement node was validated before resource preparation");
         if let Some(glyph_key) = self.text_glyphs.remove(&node_id) {
             self.context
-                .glyph_usage
+                .glyph_cache
                 .write()
-                .expect("shared glyph usage lock poisoned")
-                .remove(glyph_key);
+                .expect("shared glyph cache lock poisoned")
+                .release(glyph_key);
         }
         if !matches!(previous, DrawTreeNode::CachedShape(_))
             || !matches!(
@@ -466,10 +452,10 @@ impl SceneState {
             }
             if let Some(glyph_key) = self.text_glyphs.remove(&id) {
                 self.context
-                    .glyph_usage
+                    .glyph_cache
                     .write()
-                    .expect("shared glyph usage lock poisoned")
-                    .remove(glyph_key);
+                    .expect("shared glyph cache lock poisoned")
+                    .release(glyph_key);
             }
             self.texture_index.remove_paint(id);
             let group_output = effect_removals.remove(EffectDamageKind::Content, id);

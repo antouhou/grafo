@@ -9,6 +9,7 @@ use crate::scene::DrawCommandError;
 use crate::scene_state::effects::EffectConfig;
 use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::SceneError;
+use std::sync::Arc;
 
 #[derive(Clone, Copy)]
 enum ReplacedNodeKind {
@@ -114,16 +115,17 @@ fn text_to_stroke_replacement_discards_only_generated_children_after_registratio
             .unwrap();
         let glyphs = scene.state.draw_tree.children(text).to_vec();
         assert_eq!(glyphs.len(), 2);
-        let glyph_keys: Vec<_> = glyphs
+        let glyph_geometry: Vec<_> = glyphs
             .iter()
             .map(|&id| {
-                scene
-                    .state
-                    .shape(id)
-                    .unwrap()
-                    .cached_shape
-                    .geometry_id
-                    .unwrap()
+                Arc::downgrade(
+                    &scene
+                        .state
+                        .shape(id)
+                        .unwrap()
+                        .cached_shape
+                        .fill_tessellation,
+                )
             })
             .collect();
         let caller_child = scene.add_group(Some(text), Default::default()).unwrap();
@@ -177,9 +179,10 @@ fn text_to_stroke_replacement_discards_only_generated_children_after_registratio
         scene.render(&mut target).unwrap();
         assert_eq!(target.resource().draws, [text]);
         assert_eq!(target.resource().effects, [8]);
-        assert!(glyph_keys
+        scene.render(&mut target).unwrap();
+        assert!(glyph_geometry
             .iter()
-            .all(|&key| scene.state.loaded_shape(key).is_err()));
+            .all(|geometry| geometry.upgrade().is_none()));
     }
 }
 
