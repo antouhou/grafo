@@ -1,3 +1,4 @@
+use super::bundles::{clear_bundle_higher_lods, CachedBundleHandle};
 use super::{SceneError, SceneState};
 use crate::core::{colr, CachedShapeHandle, GlyphContent, TextSource};
 use ahash::{HashMap, HashSet};
@@ -5,13 +6,19 @@ use lyon::path::PathEvent;
 use std::any;
 
 #[derive(Clone)]
+pub(crate) enum GlyphHandle {
+    Outline(CachedShapeHandle),
+    Colr(CachedBundleHandle),
+}
+
+#[derive(Clone)]
 pub(crate) struct LoadedGlyph {
     pub(crate) cache_key: u64,
-    pub(crate) shape_handle: CachedShapeHandle,
+    pub(crate) handle: GlyphHandle,
 }
 
 struct GlyphCacheEntry {
-    glyph: LoadedGlyph,
+    glyph_handle: LoadedGlyph,
     placement_count: usize,
 }
 
@@ -34,8 +41,17 @@ impl GlyphCache {
     pub(super) fn clear_caches(&mut self) {
         self.remove_unused();
         for entry in self.entries.values() {
-            entry.glyph.shape_handle.clear_higher_lods();
+            if let GlyphHandle::Outline(shape_handle) = &entry.glyph_handle.handle {
+                shape_handle.clear_higher_lods();
+            }
         }
+        clear_bundle_higher_lods(self.entries.values().filter_map(|entry| {
+            if let GlyphHandle::Colr(bundle_handle) = &entry.glyph_handle.handle {
+                Some(bundle_handle)
+            } else {
+                None
+            }
+        }));
         self.entries.shrink_to_fit();
         self.glyphs_to_remove.shrink_to_fit();
     }
@@ -80,29 +96,49 @@ impl SceneState {
             .entries
             .entry(geometry_id)
             .or_insert(GlyphCacheEntry {
-                glyph: LoadedGlyph {
+                glyph_handle: LoadedGlyph {
                     cache_key: geometry_id,
-                    shape_handle,
+                    handle: GlyphHandle::Outline(shape_handle),
                 },
                 placement_count: 0,
             });
-        if !entry.glyph.shape_handle.has_outline() {
+        if matches!(&entry.glyph_handle.handle, GlyphHandle::Outline(shape_handle) if !shape_handle.has_outline())
+        {
             glyph_cache.glyphs_to_remove.insert(geometry_id);
             return Ok(None);
         }
         entry.placement_count += 1;
-        let loaded_glyph = entry.glyph.clone();
+        let loaded_glyph = entry.glyph_handle.clone();
         glyph_cache.glyphs_to_remove.remove(&geometry_id);
         Ok(Some(loaded_glyph))
     }
 
     fn load_colr_glyph(
         &mut self,
-        _glyph: &colr::Glyph<'_>,
-        _glyph_id: u64,
+        glyph: &colr::Glyph<'_>,
+        cache_key: u64,
     ) -> Result<Option<LoadedGlyph>, SceneError> {
-        // TODO: Extract the color glyph's paths and paint commands.
-        Ok(None)
+        let bundle = glyph.to_bundle()?;
+        let bundle_handle = self.prepare_bundle(&bundle)?;
+        let mut glyph_cache = self
+            .context
+            .glyph_cache
+            .write()
+            .expect("shared glyph cache lock poisoned");
+        let entry = glyph_cache
+            .entries
+            .entry(cache_key)
+            .or_insert(GlyphCacheEntry {
+                glyph_handle: LoadedGlyph {
+                    cache_key,
+                    handle: GlyphHandle::Colr(bundle_handle),
+                },
+                placement_count: 0,
+            });
+        entry.placement_count += 1;
+        let loaded_glyph = entry.glyph_handle.clone();
+        glyph_cache.glyphs_to_remove.remove(&cache_key);
+        Ok(Some(loaded_glyph))
     }
 
     pub(crate) fn load_glyph<Source: TextSource>(
@@ -110,7 +146,7 @@ impl SceneState {
         source: &mut Source,
         key: &Source::GlyphKey,
     ) -> Result<Option<LoadedGlyph>, SceneError> {
-        let geometry_id = self
+        let cache_key = self
             .context
             .glyph_hasher
             .hash_one((any::type_name::<Source::GlyphKey>(), key));
@@ -119,19 +155,20 @@ impl SceneState {
             .glyph_cache
             .write()
             .expect("shared glyph cache lock poisoned");
-        if let Some(entry) = glyph_cache.entries.get_mut(&geometry_id) {
-            if !entry.glyph.shape_handle.has_outline() {
+        if let Some(entry) = glyph_cache.entries.get_mut(&cache_key) {
+            if matches!(&entry.glyph_handle.handle, GlyphHandle::Outline(shape_handle) if !shape_handle.has_outline())
+            {
                 return Ok(None);
             }
             entry.placement_count += 1;
-            let loaded_glyph = entry.glyph.clone();
-            glyph_cache.glyphs_to_remove.remove(&geometry_id);
+            let loaded_glyph = entry.glyph_handle.clone();
+            glyph_cache.glyphs_to_remove.remove(&cache_key);
             return Ok(Some(loaded_glyph));
         }
         drop(glyph_cache);
         match source.glyph_content(key) {
-            Some(GlyphContent::Outline(events)) => self.load_outline_glyph(events, geometry_id),
-            Some(GlyphContent::Colr(glyph)) => self.load_colr_glyph(&glyph, geometry_id),
+            Some(GlyphContent::Outline(events)) => self.load_outline_glyph(events, cache_key),
+            Some(GlyphContent::Colr(glyph)) => self.load_colr_glyph(&glyph, cache_key),
             Some(GlyphContent::Bitmap(_)) => Ok(None),
             None => Ok(None),
         }

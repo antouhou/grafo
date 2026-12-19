@@ -27,6 +27,26 @@ pub(crate) struct CachedBundle {
     pub(crate) tree: Tree<CachedBundleNode>,
 }
 
+pub(super) fn clear_bundle_higher_lods<'a>(
+    bundles: impl IntoIterator<Item = &'a CachedBundleHandle>,
+) {
+    // Multiple roots and nested bundles can share the same loaded tree.
+    let mut visited = HashSet::default();
+    let mut pending: Vec<_> = bundles.into_iter().collect();
+    while let Some(bundle) = pending.pop() {
+        if !visited.insert(Arc::as_ptr(bundle)) {
+            continue;
+        }
+        for (_, node) in bundle.tree.iter() {
+            match node {
+                CachedBundleNode::Shape(shape_handle, _) => shape_handle.clear_higher_lods(),
+                CachedBundleNode::Bundle(child, _) => pending.push(child),
+                _ => {}
+            }
+        }
+    }
+}
+
 /// Since Bundle can reference other Bundle that can reference another Bundle, we can have a large
 /// recursive Bundle, which at a level of 4096 will cause a stack overflow on drop. This Drop impl
 /// drains the contents manually to avoid recursive drops
@@ -131,21 +151,7 @@ impl SceneStateContext {
             .write()
             .expect("shared bundle cache lock poisoned");
         bundles.shrink_to_fit();
-        // Multiple keys and nested bundles can share the same loaded tree.
-        let mut visited = HashSet::default();
-        let mut pending: Vec<_> = bundles.values().collect();
-        while let Some(bundle) = pending.pop() {
-            if !visited.insert(Arc::as_ptr(bundle)) {
-                continue;
-            }
-            for (_, node) in bundle.tree.iter() {
-                match node {
-                    CachedBundleNode::Shape(shape, _) => shape.clear_higher_lods(),
-                    CachedBundleNode::Bundle(child, _) => pending.push(child),
-                    _ => {}
-                }
-            }
-        }
+        clear_bundle_higher_lods(bundles.values());
     }
 }
 

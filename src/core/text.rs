@@ -19,7 +19,7 @@ pub struct GlyphBitmap<'a> {
 
 /// Borrowed glyph data in logical, y-down coordinates relative to the glyph origin.
 /// Font size and variations have already been applied
-/// TODO: implement bitmap and color-vector drawing
+/// TODO: implement bitmap drawing
 pub enum GlyphContent<'a> {
     /// Complete contours
     Outline(&'a [PathEvent]),

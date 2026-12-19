@@ -1,12 +1,12 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
 use crate::core::{
-    geometry, GroupDrawCommandOptions, MathRect, ShapeDrawOptions, Size, TextSource,
-    TransformInstance,
+    geometry, BundleDrawOptions, GroupDrawCommandOptions, MathRect, ShapeDrawOptions, Size,
+    TextSource, TransformInstance,
 };
 use crate::render_backend::RenderBackend;
 use crate::scene_state::paint::GroupFill;
-use crate::scene_state::text::LoadedGlyph;
+use crate::scene_state::text::{GlyphHandle, LoadedGlyph};
 use crate::scene_state::types::GroupDrawData;
 
 impl<B: RenderBackend> Scene<B> {
@@ -57,10 +57,8 @@ impl<B: RenderBackend> Scene<B> {
         options: ShapeDrawOptions,
     ) -> Result<(), DrawCommandError<B::Error>> {
         while let Some(glyph) = source.next_glyph() {
-            let Some(LoadedGlyph {
-                cache_key,
-                shape_handle,
-            }) = self.state.load_glyph(source, &glyph.key)?
+            let Some(LoadedGlyph { cache_key, handle }) =
+                self.state.load_glyph(source, &glyph.key)?
             else {
                 continue;
             };
@@ -69,15 +67,29 @@ impl<B: RenderBackend> Scene<B> {
                 .compositing
                 .transform
                 .map_or(offset, |transform| offset.then(&transform));
-            let glyph_node_id = match self.queue_draw_command(
-                NodeTarget::Insert {
-                    parent: Some(group_id),
-                },
-                DrawCommand::CachedShape {
-                    shape: shape_handle,
-                    options: options.clone().transform(transform),
-                },
-            ) {
+            let target = NodeTarget::Insert {
+                parent: Some(group_id),
+            };
+            let result = match handle {
+                GlyphHandle::Outline(shape_handle) => self.queue_draw_command(
+                    target,
+                    DrawCommand::CachedShape {
+                        shape: shape_handle,
+                        options: options.clone().transform(transform),
+                    },
+                ),
+                GlyphHandle::Colr(bundle_handle) => {
+                    // Internal glyph clips must survive caller child-clipping options.
+                    self.queue_prepared_bundle(
+                        target,
+                        bundle_handle,
+                        BundleDrawOptions::new()
+                            .blend_mode(options.compositing.blend_mode)
+                            .transform(transform),
+                    )
+                }
+            };
+            let glyph_node_id = match result {
                 Ok(glyph_id) => glyph_id,
                 Err(error) => {
                     self.state.release_glyph(cache_key);
