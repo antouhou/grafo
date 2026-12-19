@@ -86,6 +86,41 @@ struct RepeatedOutline<'a> {
     positions: slice::Iter<'a, (f32, f32)>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum VectorGlyphKind {
+    Outline,
+    Colr,
+}
+
+struct VectorGlyphs<'a> {
+    key: &'static str,
+    events: &'a [PathEvent],
+    commands: &'a [PaintCommand],
+    glyphs: slice::Iter<'a, PositionedGlyph<VectorGlyphKind>>,
+}
+
+impl TextSource for VectorGlyphs<'_> {
+    type GlyphKey = (&'static str, VectorGlyphKind);
+
+    fn next_glyph(&mut self) -> Option<PositionedGlyph<Self::GlyphKey>> {
+        let glyph = self.glyphs.next()?;
+        Some(PositionedGlyph {
+            key: (self.key, glyph.key),
+            position: glyph.position,
+        })
+    }
+
+    fn glyph_content(&mut self, key: &Self::GlyphKey) -> Option<GlyphContent<'_>> {
+        Some(match key.1 {
+            VectorGlyphKind::Outline => GlyphContent::Outline(self.events),
+            VectorGlyphKind::Colr => GlyphContent::Colr(Glyph {
+                path_events: self.events,
+                commands: self.commands,
+            }),
+        })
+    }
+}
+
 impl TextSource for RepeatedOutline<'_> {
     type GlyphKey = &'static str;
 
@@ -9876,13 +9911,6 @@ fn tile_131_colr_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
         PaintCommand::PopClip,
         PaintCommand::PopTransform,
     ];
-    let bundle = Glyph {
-        path_events: &events,
-        commands: &commands,
-    }
-    .to_bundle()
-    .unwrap();
-    scene.load_bundle(bundle, 131_000).unwrap();
     scene
         .add_shape(
             Shape::rect([(x + 44.0, y + 17.0), (x + 68.0, y + 37.0)]),
@@ -9895,17 +9923,29 @@ fn tile_131_colr_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
         (8.0, Color::rgb(0, 255, 0)),
         (44.0, Color::rgb(255, 0, 255)),
     ] {
+        let glyphs = [PositionedGlyph {
+            key: VectorGlyphKind::Colr,
+            position: (0.0, 0.0),
+        }];
         scene
-            .add_cached_bundle(
-                131_000,
+            .add_text(
+                VectorGlyphs {
+                    key: "colr-clipped-rings",
+                    events: &events,
+                    commands: &commands,
+                    glyphs: glyphs.iter(),
+                },
                 None,
-                BundleDrawOptions::new()
-                    .default_color(color)
+                ShapeDrawOptions::new()
+                    .color(color)
+                    .clips_children(false)
                     .transform(TransformInstance::translation(x + left, y + 17.0)),
             )
             .unwrap();
     }
     [
+        (6, 25, (255, 255, 255), "t131_left_clip_intersection"),
+        (34, 25, (255, 255, 255), "t131_right_clip_intersection"),
         (10, 35, (255, 0, 0), "t131_outer_clip_fill"),
         (12, 25, (0, 255, 0), "t131_gradient_before_start"),
         (28, 25, (0, 0, 255), "t131_gradient_after_end"),
@@ -10286,6 +10326,151 @@ fn tile_132_colr_composites(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
+fn tile_133_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let (x, y) = tile_origin(133);
+    add_tile_caption(scene, "COLR TEXT", (x + 40.0, y + 4.0));
+    let mut path = Path::builder();
+    path.add_rectangle(
+        &Box2D::new((0.0, 0.0).into(), (10.0, 12.0).into()),
+        Winding::Positive,
+    );
+    let mut events: Vec<_> = path.build().iter().collect();
+    let outer = 0..events.len();
+    let mut path = Path::builder();
+    path.add_rectangle(
+        &Box2D::new((-4.0, 8.0).into(), (14.0, 16.0).into()),
+        Winding::Positive,
+    );
+    let inner_start = events.len();
+    events.extend(path.build().iter());
+    let commands = [
+        PaintCommand::PushClip {
+            path_events: outer,
+            fill_rule: FillRule::NonZero,
+        },
+        PaintCommand::Fill(Paint::TextFill { opacity: 1.0 }),
+        PaintCommand::PushClip {
+            path_events: inner_start..events.len(),
+            fill_rule: FillRule::NonZero,
+        },
+        PaintCommand::Fill(Paint::Intrinsic(Color::rgb(0, 255, 0).into())),
+        PaintCommand::PopClip,
+        PaintCommand::PopClip,
+    ];
+    let gradient = Gradient::linear(LinearGradientDesc {
+        common: two_stop_common((255, 0, 0), (0, 0, 255), SpreadMode::Pad),
+        line: LinearGradientLine {
+            start: [20.0, 0.0],
+            end: [40.0, 0.0],
+        },
+    })
+    .unwrap();
+    let parent = scene
+        .add_clipping_rect(
+            [(x + 8.0, y + 12.0), (x + 64.0, y + 70.0)],
+            None,
+            None::<TransformInstance>,
+            true,
+        )
+        .unwrap();
+    let first_glyphs = [
+        PositionedGlyph {
+            key: VectorGlyphKind::Colr,
+            position: (10.0, 16.0),
+        },
+        PositionedGlyph {
+            key: VectorGlyphKind::Outline,
+            position: (30.0, 16.0),
+        },
+        PositionedGlyph {
+            key: VectorGlyphKind::Colr,
+            position: (50.0, 16.0),
+        },
+    ];
+    scene
+        .add_text(
+            VectorGlyphs {
+                key: "mixed-colr-text",
+                events: &events,
+                commands: &commands,
+                glyphs: first_glyphs.iter(),
+            },
+            Some(parent),
+            ShapeDrawOptions::new()
+                .fill(gradient.into())
+                .clips_children(false)
+                .transform(TransformInstance::translation(x, y)),
+        )
+        .unwrap();
+    let second_glyphs = [
+        PositionedGlyph {
+            key: VectorGlyphKind::Colr,
+            position: (0.0, 0.0),
+        },
+        PositionedGlyph {
+            key: VectorGlyphKind::Outline,
+            position: (16.0, 0.0),
+        },
+        PositionedGlyph {
+            key: VectorGlyphKind::Colr,
+            position: (32.0, 0.0),
+        },
+    ];
+    let text = scene
+        .add_text(
+            VectorGlyphs {
+                key: "mixed-colr-text",
+                events: &events,
+                commands: &commands,
+                glyphs: second_glyphs.iter(),
+            },
+            Some(parent),
+            ShapeDrawOptions::new()
+                .color(Color::rgb(255, 0, 255))
+                .transform(
+                    TransformInstance::scale(1.5, 1.0)
+                        .then(&TransformInstance::translation(x + 6.0, y + 50.0)),
+                ),
+        )
+        .unwrap();
+    scene
+        .set_shape_mask_effect(
+            text,
+            MASK_PASSTHROUGH_EFFECT_ID,
+            &[],
+            &[],
+            ShapeMaskEffectConfig::new(),
+        )
+        .unwrap();
+    scene
+        .set_subtree_effect(
+            text,
+            CONTENT_COLOR_CHANNEL_EFFECT_ID,
+            &[],
+            &[],
+            ContentEffectConfig::new(),
+        )
+        .unwrap();
+    [
+        (12, 20, (255, 0, 0), "t133_run_gradient_first_colr"),
+        (58, 20, (0, 0, 255), "t133_run_gradient_last_colr"),
+        (42, 28, (0, 0, 255), "t133_run_gradient_outline"),
+        (12, 26, (0, 255, 0), "t133_intrinsic_fill"),
+        (8, 26, (255, 255, 255), "t133_nested_clip_left"),
+        (61, 26, (255, 255, 255), "t133_nested_clip_right"),
+        (12, 53, (255, 255, 0), "t133_repaint_scaled_colr"),
+        (60, 53, (255, 255, 0), "t133_repaint_last_colr"),
+        (12, 60, (0, 0, 255), "t133_intrinsic_fill_with_effects"),
+        (7, 53, (255, 255, 255), "t133_parent_clip"),
+        (66, 53, (255, 255, 255), "t133_parent_clip_right"),
+    ]
+    .into_iter()
+    .map(|(dx, dy, (r, g, b), label)| {
+        PixelExpectation::opaque(x as u32 + dx, y as u32 + dy, r, g, b, label)
+    })
+    .collect()
+}
+
 /// Queues the tile grid and returns its expected pixel colors.
 /// The headless regression test and visual_test_grid example share this scene.
 pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
@@ -10435,6 +10620,7 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(tile_130_bundles(scene));
     expectations.extend(tile_131_colr_bundles(scene));
     expectations.extend(tile_132_colr_composites(scene));
+    expectations.extend(tile_133_colr_text(scene));
 
     expectations
 }

@@ -11,7 +11,7 @@ use crate::scene_state::SceneError;
 use lyon::geom::euclid::default::Transform3D;
 use std::{ptr, sync::Arc};
 
-fn gradient(units: GradientUnits) -> Fill {
+pub(super) fn gradient(units: GradientUnits) -> Fill {
     Gradient::linear(
         LinearGradientDesc::new(
             LinearGradientLine {
@@ -29,14 +29,14 @@ fn gradient(units: GradientUnits) -> Fill {
     .into()
 }
 
-fn instance(scene: &Scene<TestBackend>, id: usize) -> &ShapeInstance {
+pub(super) fn instance(scene: &Scene<TestBackend>, id: usize) -> &ShapeInstance {
     let DrawTreeNode::CachedShape(shape) = scene.state.draw_tree.get(id).unwrap() else {
         panic!("expected a shape");
     };
     &shape.instance
 }
 
-fn assert_fill(instance: &ShapeInstance, expected: &Fill) {
+pub(super) fn assert_fill(instance: &ShapeInstance, expected: &Fill) {
     match (instance.fill.as_ref().unwrap(), expected) {
         (Fill::Solid(actual), Fill::Solid(expected)) => assert_eq!(actual, expected),
         (Fill::Gradient(actual), Fill::Gradient(expected)) => {
@@ -46,7 +46,11 @@ fn assert_fill(instance: &ShapeInstance, expected: &Fill) {
     }
 }
 
-fn assert_paint_position(instance: &ShapeInstance, position: (f32, f32), expected: (f32, f32)) {
+pub(super) fn assert_paint_position(
+    instance: &ShapeInstance,
+    position: (f32, f32),
+    expected: (f32, f32),
+) {
     let actual = instance
         .paint_transform
         .transform_point2d(position.into())

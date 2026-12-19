@@ -1,4 +1,5 @@
 use crate::core::{CachedShapeHandle, MathRect, TextSource, Viewport};
+use crate::scene_state::text::GlyphHandle;
 use crate::scene_state::SceneState;
 use crate::CosmicText;
 use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Scroll, Shaping};
@@ -15,9 +16,12 @@ fn buffer_glyphs(buffer: &Buffer, fonts: &mut FontSystem) -> Vec<(CachedShapeHan
     let mut source = CosmicText::new(buffer, fonts, None);
     let mut glyphs = Vec::new();
     while let Some(glyph) = source.next_glyph() {
-        if let Some(key) = state.load_glyph(&mut source, &glyph.key).unwrap() {
-            glyphs.push((state.loaded_shape(key).unwrap(), glyph.position));
-            state.release_glyph(key);
+        if let Some(loaded_glyph) = state.load_glyph(&mut source, &glyph.key).unwrap() {
+            let GlyphHandle::Outline(shape_handle) = loaded_glyph.handle else {
+                panic!("expected an outline glyph");
+            };
+            glyphs.push((shape_handle, glyph.position));
+            state.release_glyph(loaded_glyph.cache_key);
         }
     }
     glyphs

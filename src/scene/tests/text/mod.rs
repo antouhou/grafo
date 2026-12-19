@@ -13,6 +13,7 @@ use lyon::path::{Path, PathEvent};
 use std::sync::Arc;
 
 mod cache;
+mod colr;
 mod paint;
 mod replacement;
 

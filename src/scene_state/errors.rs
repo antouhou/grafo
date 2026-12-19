@@ -1,3 +1,4 @@
+use crate::core::colr::BundleConversionError;
 use crate::core::shape::{ShapeTessellationError, StrokeGeometryError};
 use crate::core::TextureSamplingError;
 use lyon::tessellation::TessellationError;
@@ -11,6 +12,8 @@ pub enum SceneError {
     InvalidStrokeGeometry(#[from] StrokeGeometryError),
     #[error("Invalid texture sampling: {0}")]
     InvalidTextureSampling(#[from] TextureSamplingError),
+    #[error(transparent)]
+    ColrConversion(#[from] BundleConversionError),
     #[error("Invalid shape ID: {0}")]
     InvalidShapeId(usize),
     #[error("Stroke draw {0} can't have any nodes attached to it")]
