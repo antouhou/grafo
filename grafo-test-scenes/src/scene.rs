@@ -13,19 +13,20 @@ use futures::stream;
 use futures::StreamExt;
 use grafo::core::color;
 use grafo::core::colr::{Glyph, Paint, PaintCommand};
+use grafo::cosmic_text::{fontdb::Database, Attrs, Buffer, Family, FontSystem, Metrics, Shaping};
 use grafo::lyon::math::Box2D;
 use grafo::lyon::path::{FillRule, Path, PathEvent, Winding};
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Bundle,
     BundleDrawOptions, BundleRoot, Color, ColorInterpolation, ConicGradientDesc,
-    ContentEffectConfig, DrawMode, EffectInput, EffectInputSource, EffectPass, Fill, GlyphContent,
-    Gradient, GradientCommonDesc, GradientStop, GradientStopOffset, GradientStopPositions,
-    GradientUnits, HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine,
-    PaintOptions, PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene,
-    Shape, ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions,
-    SpreadMode, StrokeGeometryOptions, TextSource, TextureManager, TextureMipmapMode,
-    TextureMipmaps, TexturePixelFormat, TexturePixelLayout, TexturePixels, TextureSampling,
-    TextureStorageFormat, TextureStreamError, TransformInstance,
+    ContentEffectConfig, CosmicText, DrawMode, EffectInput, EffectInputSource, EffectPass, Fill,
+    GlyphContent, Gradient, GradientCommonDesc, GradientStop, GradientStopOffset,
+    GradientStopPositions, GradientUnits, HueInterpolationMethod, LineCap, LinearGradientDesc,
+    LinearGradientLine, PaintOptions, PositionedGlyph, RadialGradientDesc, RadialGradientSize,
+    RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode,
+    ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource, TextureManager,
+    TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout, TexturePixels,
+    TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -10471,6 +10472,64 @@ fn tile_133_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
+fn tile_134_cosmic_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let (x, y) = tile_origin(134);
+    add_tile_caption(scene, "COSMIC COLR", (x + 40.0, y + 4.0));
+    let mut database = Database::new();
+    database.load_font_data(include_bytes!("../assets/BungeeSpice-Regular.ttf").to_vec());
+    let mut fonts = FontSystem::new_with_locale_and_db("en-US".into(), database);
+    let mut buffer = Buffer::new(&mut fonts, Metrics::new(28.0, 32.0));
+    buffer.set_text(
+        "GO",
+        &Attrs::new().family(Family::Name("Bungee Spice")),
+        Shaping::Advanced,
+        None,
+    );
+    buffer.shape_until_scroll(&mut fonts, false);
+    scene
+        .add_text(
+            CosmicText::new(&buffer, &mut fonts, None),
+            None,
+            ShapeDrawOptions::new()
+                .color(Color::rgb(0, 0, 255))
+                .transform(TransformInstance::translation(x + 8.0, y + 12.0)),
+        )
+        .unwrap();
+    let parent = scene
+        .add_clipping_rect(
+            [(x + 8.0, y + 46.0), (x + 40.0, y + 73.0)],
+            None,
+            None::<TransformInstance>,
+            true,
+        )
+        .unwrap();
+    scene
+        .add_text(
+            CosmicText::new(&buffer, &mut fonts, None),
+            Some(parent),
+            ShapeDrawOptions::new()
+                .color(Color::rgb(0, 255, 0))
+                .transform(
+                    TransformInstance::rotation_z_deg(-8.0)
+                        .then(&TransformInstance::translation(x + 10.0, y + 45.0)),
+                ),
+        )
+        .unwrap();
+    [
+        (10, 24, (230, 120, 0), "t134_colrv1_gradient_top"),
+        (24, 32, (213, 53, 0), "t134_colrv1_gradient_bottom"),
+        (20, 24, (255, 255, 255), "t134_colrv1_counter"),
+        (20, 56, (235, 141, 0), "t134_colrv1_rotated_gradient"),
+        (24, 68, (211, 47, 0), "t134_colrv1_rotated_lower_gradient"),
+        (44, 60, (255, 255, 255), "t134_colrv1_parent_clip"),
+    ]
+    .into_iter()
+    .map(|(dx, dy, (red, green, blue), label)| {
+        PixelExpectation::opaque(x as u32 + dx, y as u32 + dy, red, green, blue, label)
+    })
+    .collect()
+}
+
 /// Queues the tile grid and returns its expected pixel colors.
 /// The headless regression test and visual_test_grid example share this scene.
 pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
@@ -10621,6 +10680,7 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(tile_131_colr_bundles(scene));
     expectations.extend(tile_132_colr_composites(scene));
     expectations.extend(tile_133_colr_text(scene));
+    expectations.extend(tile_134_cosmic_colr_text(scene));
 
     expectations
 }

@@ -1,4 +1,4 @@
-use super::outline;
+use super::{colr::ColrGlyph, outline};
 use crate::core::GlyphContent;
 use cosmic_text::{CacheKey, CacheKeyFlags, Font};
 use lyon::path::PathEvent;
@@ -15,12 +15,19 @@ pub struct CosmicGlyphExtractor {
     scale_context: ScaleContext,
     outline: Outline,
     events: Vec<PathEvent>,
+    color_glyph: ColrGlyph,
 }
 
 impl CosmicGlyphExtractor {
     /// Extracts a glyph using the font and weight that produced its cache key.
     /// The returned content is borrowed until the next extraction.
     pub fn glyph_content(&mut self, font: &Font, key: &CacheKey) -> Option<GlyphContent<'_>> {
+        if self
+            .color_glyph
+            .extract(font, key, &mut self.scale_context, &mut self.outline)
+        {
+            return Some(GlyphContent::Colr(self.color_glyph.borrow()));
+        }
         let font = font.as_swash();
         let mut scaler = self
             .scale_context

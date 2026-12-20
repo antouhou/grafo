@@ -1,14 +1,18 @@
 use crate::core::{geometry, MathRect, TransformInstance};
 use cosmic_text::{CacheKeyFlags, Font, LayoutGlyph};
 use lyon::math::point;
+use swash::Tag;
 
 pub(super) fn glyph_bounds(
     font: &Font,
     glyph: &LayoutGlyph,
     position: (f32, f32),
 ) -> Option<MathRect> {
-    // The font-wide box does not guarantee coverage of variable outlines.
-    if font.as_swash().variations().next().is_some() {
+    // Font-wide outline bounds do not cover variations or COLR paint transforms.
+    let swash_font = font.as_swash();
+    if swash_font.variations().next().is_some()
+        || swash_font.table(Tag::from_be_bytes(*b"COLR")).is_some()
+    {
         return None;
     }
     let metrics = font.metrics();
