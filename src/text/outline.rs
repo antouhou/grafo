@@ -6,6 +6,10 @@ use swash::{
 
 pub(super) fn collect_events(outline: &Outline, events: &mut Vec<PathEvent>) {
     events.clear();
+    append_events(outline, events);
+}
+
+pub(super) fn append_events(outline: &Outline, events: &mut Vec<PathEvent>) {
     let mut first = point(0.0, 0.0);
     let mut last = first;
     for command in outline.path().commands() {

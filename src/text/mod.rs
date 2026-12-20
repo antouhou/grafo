@@ -4,11 +4,13 @@ pub use glyphs::CosmicGlyphExtractor;
 use std::slice;
 
 mod bounds;
+mod colr;
 mod glyphs;
 mod outline;
 
 /// A cursor over an already shaped cosmic-text buffer. Borrowed only during add or replace.
-/// Span colors, decorations, and glyphs without ordinary outlines are ignored.
+/// Supports ordinary outlines and COLR color glyphs.
+/// Span colors and decorations are ignored.
 pub struct CosmicText<'a> {
     runs: LayoutRunIter<'a>,
     glyphs: slice::Iter<'a, LayoutGlyph>,
