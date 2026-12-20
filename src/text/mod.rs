@@ -3,13 +3,14 @@ use cosmic_text::{Buffer, CacheKey, CacheKeyFlags, FontSystem, LayoutGlyph, Layo
 pub use glyphs::CosmicGlyphExtractor;
 use std::slice;
 
+mod bitmap;
 mod bounds;
 mod colr;
 mod glyphs;
 mod outline;
 
 /// A cursor over an already shaped cosmic-text buffer. Borrowed only during add or replace.
-/// Supports ordinary outlines and COLR color glyphs.
+/// Supports ordinary outlines, COLR color glyphs, and embedded color or alpha bitmaps.
 /// Span colors and decorations are ignored.
 pub struct CosmicText<'a> {
     runs: LayoutRunIter<'a>,
