@@ -5,6 +5,13 @@ use ahash::{HashMap, HashSet};
 use lyon::path::PathEvent;
 use std::any;
 
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub(crate) struct BitmapGlyphHandle {
+    pub(crate) shape: CachedShapeHandle,
+    pub(crate) texture_id: u64,
+}
+
 #[derive(Clone)]
 pub(crate) enum GlyphHandle {
     Outline(CachedShapeHandle),

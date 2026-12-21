@@ -112,10 +112,20 @@ where
     Ok(())
 }
 
+struct TestTextureUpload {
+    texture_id: u64,
+    storage_format: TextureStorageFormat,
+    mipmaps: TextureMipmaps,
+    layout: TexturePixelLayout,
+    bytes: Vec<u8>,
+}
+
 #[derive(Clone, Default)]
 struct TestTextureManager {
     textures: Arc<Mutex<HashSet<u64>>>,
     updates: TextureUpdatePublisher,
+    last_upload: Arc<Mutex<Option<TestTextureUpload>>>,
+    failed_upload: Option<u64>,
 }
 
 impl TextureManager for TestTextureManager {
@@ -150,8 +160,19 @@ impl TextureManager for TestTextureManager {
         mipmaps: TextureMipmaps,
         pixels: TexturePixels<'_>,
     ) -> Result<(), Self::Error> {
-        pixels.validated_bytes().map_err(|_| TestBackendError)?;
-        self.allocate_texture_with_format(texture_id, pixels.layout.size, storage_format, mipmaps)
+        let bytes = pixels.validated_bytes().map_err(|_| TestBackendError)?;
+        if self.failed_upload == Some(texture_id) {
+            return Err(TestBackendError);
+        }
+        self.allocate_texture_with_format(texture_id, pixels.layout.size, storage_format, mipmaps)?;
+        *self.last_upload.lock().unwrap() = Some(TestTextureUpload {
+            texture_id,
+            storage_format,
+            mipmaps,
+            layout: pixels.layout,
+            bytes: bytes.to_vec(),
+        });
+        Ok(())
     }
 
     async fn allocate_texture_with_stream<Source, Chunk, SourceError>(

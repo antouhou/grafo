@@ -1,15 +1,76 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
 use crate::core::{
-    geometry, BundleDrawOptions, GroupDrawCommandOptions, MathRect, ShapeDrawOptions, Size,
-    TextSource, TransformInstance,
+    geometry, BundleDrawOptions, GlyphBitmap, GlyphBitmapFormat, GroupDrawCommandOptions, MathRect,
+    Shape, ShapeDrawOptions, Size, TextSource, TransformInstance,
+};
+use crate::render_backend::texture_manager::{
+    AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
+    TextureStorageFormat,
 };
 use crate::render_backend::RenderBackend;
 use crate::scene_state::paint::GroupFill;
-use crate::scene_state::text::{GlyphHandle, LoadedGlyph};
+use crate::scene_state::text::{BitmapGlyphHandle, GlyphHandle, LoadedGlyph};
 use crate::scene_state::types::GroupDrawData;
+use crate::scene_state::SceneError;
+use lyon::tessellation::GeometryBuilderError;
 
 impl<B: RenderBackend> Scene<B> {
+    #[allow(dead_code)]
+    pub(in crate::scene) fn load_bitmap_glyph(
+        &mut self,
+        bitmap: GlyphBitmap<'_>,
+        cache_key: u64,
+    ) -> Result<Option<BitmapGlyphHandle>, DrawCommandError<B::Error>> {
+        let (format, alpha) = match bitmap.format {
+            GlyphBitmapFormat::Rgba8 => (
+                TexturePixelFormat::Rgba8,
+                AlphaMode::PremultipliedInLinearSpace,
+            ),
+            GlyphBitmapFormat::Bgra8 => (
+                TexturePixelFormat::Bgra8,
+                AlphaMode::PremultipliedInEncodedSpace,
+            ),
+            GlyphBitmapFormat::Alpha8 => {
+                // TODO: Upload alpha-only glyph bitmaps.
+                return Ok(None);
+            }
+        };
+        let [(left, top), (right, bottom)] = bitmap.bounds;
+        if ![left, top, right, bottom]
+            .iter()
+            .all(|value| value.is_finite())
+            || ![right - left, bottom - top]
+                .iter()
+                .all(|&size| size.is_finite() && size > 0.0)
+        {
+            return Err(
+                SceneError::Tessellation(GeometryBuilderError::InvalidVertex.into()).into(),
+            );
+        }
+        let pixels = TexturePixelLayout {
+            size: bitmap.pixel_size,
+            bytes_per_row: (bitmap.pixel_size.0 as usize).saturating_mul(format.bytes_per_pixel()),
+            format,
+            encoding: RgbEncoding::Srgb,
+            alpha,
+        }
+        .pixels(bitmap.pixels);
+        let shape = self.state.tessellate(&Shape::rect(bitmap.bounds), None)?;
+        self.texture_manager()
+            .allocate_texture_with_pixels(
+                cache_key,
+                TextureStorageFormat::Rgba8Srgb,
+                TextureMipmaps::None,
+                pixels,
+            )
+            .map_err(DrawCommandError::Backend)?;
+        Ok(Some(BitmapGlyphHandle {
+            shape,
+            texture_id: cache_key,
+        }))
+    }
+
     fn text_visible_bounds(
         &self,
         target: &NodeTarget,
