@@ -1,6 +1,8 @@
-use super::{options, scene, surface, Glyphs};
+use super::paint::{assert_fill, instance};
+use super::{glyph_ids, options, scene, surface, Glyphs};
 use crate::core::{
-    GlyphBitmap, GlyphBitmapFormat, GlyphContent, PositionedGlyph, Shape, TextSource,
+    BlendMode, Color, DrawMode, Fill, GlyphBitmap, GlyphBitmapFormat, GlyphContent,
+    PositionedGlyph, Shape, ShapeTextureFitMode, TextSource, TransformInstance,
 };
 use crate::render_backend::texture_manager::{
     AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TexturePixelFormat,
@@ -50,6 +52,103 @@ impl TextSource for BitmapGlyphs {
 }
 
 #[test]
+fn bitmap_draws_preserve_intrinsic_paint_and_retain_their_textures() {
+    for format in [GlyphBitmapFormat::Rgba8, GlyphBitmapFormat::Bgra8] {
+        let mut scene = scene();
+        let mut target = surface();
+        let mut source = BitmapGlyphs::new(&[71, 71]);
+        source.format = format;
+        let transform =
+            TransformInstance::scale(2.0, 1.5).then(&TransformInstance::translation(8.0, 14.0));
+        let text = scene
+            .add_text(
+                &mut source,
+                None,
+                options()
+                    .color(Color::rgb(255, 0, 255))
+                    .draw_mode(DrawMode::Stroke)
+                    .foreground_texture_id(404)
+                    .texture_fit_mode(ShapeTextureFitMode::OriginalSize)
+                    .blend_mode(BlendMode::Multiply)
+                    .transform(transform),
+            )
+            .unwrap();
+        let glyphs = glyph_ids(&scene, text);
+        assert_eq!(glyphs.len(), 2);
+        assert_eq!(source.glyphs.extractions, [71]);
+        let texture_id = scene
+            .texture_manager()
+            .last_upload
+            .lock()
+            .unwrap()
+            .take()
+            .unwrap()
+            .texture_id;
+        scene.render(&mut target).unwrap();
+        assert_eq!(target.resource().draws, glyphs);
+        assert!(scene.texture_manager().is_texture_loaded(texture_id));
+        for (index, &id) in glyphs.iter().enumerate() {
+            let shape = instance(&scene, id);
+            assert_fill(shape, &Fill::Solid(Color::TRANSPARENT));
+            assert_eq!(shape.draw_mode(), DrawMode::Fill);
+            assert_eq!(shape.textures[0].texture_id, Some(texture_id));
+            assert_eq!(shape.textures[0].fit_mode, ShapeTextureFitMode::Stretch);
+            assert_eq!(shape.textures[1].texture_id, None);
+            assert_eq!(
+                shape.transform.unwrap().col3,
+                [8.0 + index as f32 * 12.0, 17.0, 0.0, 1.0]
+            );
+        }
+
+        scene
+            .replace_with_text(text, BitmapGlyphs::new(&[72]), options())
+            .unwrap();
+        let replacement_texture = scene
+            .texture_manager()
+            .last_upload
+            .lock()
+            .unwrap()
+            .take()
+            .unwrap()
+            .texture_id;
+        scene.render(&mut target).unwrap();
+        assert!(!scene.texture_manager().is_texture_loaded(texture_id));
+        assert!(scene
+            .texture_manager()
+            .is_texture_loaded(replacement_texture));
+        assert_eq!(target.resource().draws.len(), 1);
+        scene.remove_subtrees([text], |_| {});
+        scene.render(&mut target).unwrap();
+        assert!(target.resource().draws.is_empty());
+        assert!(!scene
+            .texture_manager()
+            .is_texture_loaded(replacement_texture));
+    }
+}
+
+#[test]
+fn failed_bitmap_draw_registration_releases_partial_glyphs() {
+    for failed_glyph in 0..2 {
+        let mut scene = scene();
+        let parent = scene.add_group(None, Default::default()).unwrap();
+        scene.backend.registration_failure = Some(scene.state.next_node_id() + 1 + failed_glyph);
+        assert!(scene
+            .add_text(BitmapGlyphs::new(&[71, 72]), Some(parent), options())
+            .is_err());
+        scene.backend.registration_failure = None;
+        scene.render(&mut surface()).unwrap();
+        assert!(scene.texture_manager().textures.lock().unwrap().is_empty());
+
+        let mut source = BitmapGlyphs::new(&[71, 72]);
+        let text = scene
+            .add_text(&mut source, Some(parent), options())
+            .unwrap();
+        assert_eq!(source.glyphs.extractions, [71, 72]);
+        assert_eq!(glyph_ids(&scene, text).len(), 2);
+    }
+}
+
+#[test]
 fn text_loading_caches_bitmap_glyphs_and_uploads_only_once() {
     let mut scene = scene();
     let mut source = BitmapGlyphs::new(&[71, 71]);
@@ -89,6 +188,7 @@ fn unused_bitmap_textures_are_released_at_frame_end() {
         .unwrap();
     assert!(scene.texture_manager().is_texture_loaded(upload.texture_id));
 
+    scene.clear();
     scene.render(&mut surface()).unwrap();
 
     assert!(!scene.texture_manager().is_texture_loaded(upload.texture_id));
@@ -126,6 +226,7 @@ fn dropping_an_unrelated_scene_preserves_bitmap_glyphs_for_reinsertion() {
     let mut source = BitmapGlyphs::new(&[71]);
     active.add_text(&mut source, None, options()).unwrap();
     active.texture_manager().last_upload.lock().unwrap().take();
+    active.clear();
 
     drop(idle);
 
