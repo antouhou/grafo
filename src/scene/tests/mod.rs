@@ -13,7 +13,7 @@ use crate::render_backend::texture_manager::{
     AlphaMode, TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels,
     TextureStorageFormat, TextureStreamError, TextureUpdatePublisher,
 };
-use crate::render_backend::MaskEffectOutputCacheKey;
+use crate::render_backend::{MaskEffectOutputCacheKey, RenderContext};
 use crate::scene_state::SceneStateContext;
 use ahash::HashSet;
 use futures::StreamExt;
@@ -80,7 +80,7 @@ impl<'target> From<PixmapMut<'target>> for TestTarget<'target> {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 #[error("backend unavailable")]
-struct TestBackendError;
+pub(crate) struct TestBackendError;
 
 impl From<RenderTargetError> for TestBackendError {
     fn from(_: RenderTargetError) -> Self {
@@ -121,7 +121,7 @@ struct TestTextureUpload {
 }
 
 #[derive(Clone, Default)]
-struct TestTextureManager {
+pub(crate) struct TestTextureManager {
     textures: Arc<Mutex<HashSet<u64>>>,
     updates: TextureUpdatePublisher,
     last_upload: Arc<Mutex<Option<TestTextureUpload>>>,
@@ -233,6 +233,14 @@ impl TextureManager for TestTextureManager {
     fn is_texture_loaded(&self, texture_id: u64) -> bool {
         self.textures.lock().unwrap().contains(&texture_id)
     }
+}
+
+impl RenderContext for TestTextureManager {
+    fn remove_texture(&self, texture_id: u64) {
+        TextureManager::remove_texture(self, texture_id);
+    }
+
+    fn clear_caches(&self) {}
 }
 
 #[derive(Default)]

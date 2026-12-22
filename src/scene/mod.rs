@@ -16,6 +16,7 @@ use crate::scene_state::effects::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig,
 };
 use crate::scene_state::paint::GroupFill;
+use crate::scene_state::text::GlyphLoadError;
 use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
 use crate::scene_state::{SceneError, SceneState, SceneStateContext, TextureUpdateTarget};
 use ahash::{HashMap, HashSet};
@@ -55,6 +56,15 @@ impl<E> From<TextureSamplingError> for DrawCommandError<E> {
     }
 }
 
+impl<E> From<GlyphLoadError<E>> for DrawCommandError<E> {
+    fn from(error: GlyphLoadError<E>) -> Self {
+        match error {
+            GlyphLoadError::Scene(error) => Self::Scene(error),
+            GlyphLoadError::Backend(error) => Self::Backend(error),
+        }
+    }
+}
+
 /// Scene attachment or backend effect validation failed.
 #[derive(Debug, Error)]
 pub enum EffectError<E> {
@@ -75,7 +85,9 @@ impl<B: RenderContext> SceneContext<B> {
     /// Releases shared disposable caches and spare capacity, preserving loaded assets.
     /// Clear each scene's caches separately to release its private rendering resources.
     pub fn clear_caches(&self) {
-        self.state.clear_caches();
+        for texture_id in self.state.clear_caches() {
+            self.backend.remove_texture(texture_id);
+        }
         self.backend.clear_caches();
     }
 }
@@ -870,7 +882,8 @@ impl<B: RenderBackend> Scene<B> {
         });
         self.process_texture_updates(maximum_texture_dimension);
         self.dirty_bounds = self.state.expand_effect_damage(self.dirty_bounds);
-        self.state.finish_preparation();
+        self.state
+            .finish_preparation(self.backend.texture_manager());
         // The command planning should be the last step: it needs expanded damage region to plan
         //  properly
         let commands = self
@@ -1056,5 +1069,13 @@ impl<B: RenderBackend> Scene<B> {
     }
 }
 
+impl<B: RenderBackend> Drop for Scene<B> {
+    fn drop(&mut self) {
+        self.state.release_text_glyphs();
+        self.state
+            .unload_unused_bitmap_glyphs(self.backend.texture_manager());
+    }
+}
+
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

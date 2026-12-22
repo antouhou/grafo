@@ -13,6 +13,10 @@ pub mod texture_manager;
 
 /// Shared backend resources used by multiple scenes.
 pub trait RenderContext {
+    /// Removes the texture identified by `texture_id` and its cached bindings.
+    /// The default does nothing. Contexts that own textures must override this method.
+    fn remove_texture(&self, _texture_id: u64) {}
+
     /// Releases disposable caches and spare capacity while preserving loaded assets.
     fn clear_caches(&self);
 }

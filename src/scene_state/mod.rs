@@ -5,7 +5,9 @@ use crate::core::shape::{
 };
 use crate::core::vertex::InstanceTransform;
 use crate::core::{geometry, UnsignedPhysicalRect, Viewport};
-use crate::render_backend::texture_manager::{TextureUpdatePublisher, TextureUpdateSubscription};
+use crate::render_backend::texture_manager::{
+    TextureManager, TextureUpdatePublisher, TextureUpdateSubscription,
+};
 use crate::render_backend::MaskEffectOutputCacheKey;
 use ahash::{HashMap, HashMapExt, HashSet, RandomState};
 use bundles::CachedBundleHandle;
@@ -54,8 +56,9 @@ impl SceneStateContext {
         }
     }
 
-    pub(crate) fn clear_caches(&self) {
-        self.glyph_cache
+    pub(crate) fn clear_caches(&self) -> Vec<u64> {
+        let unused_texture_ids = self
+            .glyph_cache
             .write()
             .expect("shared glyph cache lock poisoned")
             .clear_caches();
@@ -70,6 +73,7 @@ impl SceneStateContext {
         drop(loaded_shapes);
         self.clear_bundle_caches();
         self.texture_updates.clear_caches();
+        unused_texture_ids
     }
 }
 
@@ -100,6 +104,11 @@ pub(crate) struct SceneState {
 impl SceneState {
     /// Creates an empty scene for the supplied output dimensions and rasterization settings.
     pub(crate) fn new(context: SceneStateContext, viewport: Viewport) -> Self {
+        context
+            .glyph_cache
+            .write()
+            .expect("shared glyph cache lock poisoned")
+            .scene_count += 1;
         Self {
             texture_updates: context.texture_updates.subscribe(),
             updated_texture_ids: Vec::new(),
@@ -533,8 +542,8 @@ impl SceneState {
             .expand(self.viewport.physical_size.into(), dirty_bounds)
     }
 
-    pub(crate) fn finish_preparation(&mut self) {
+    pub(crate) fn finish_preparation(&mut self, texture_manager: &impl TextureManager) {
         self.shape_resources.tessellation_cache.end_frame();
-        self.unload_unused_glyphs();
+        self.unload_unused_glyphs(texture_manager);
     }
 }

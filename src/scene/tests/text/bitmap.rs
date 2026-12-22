@@ -1,12 +1,238 @@
-use super::scene;
-use crate::core::{GlyphBitmap, GlyphBitmapFormat, Shape};
+use super::{options, scene, surface, Glyphs};
+use crate::core::{
+    GlyphBitmap, GlyphBitmapFormat, GlyphContent, PositionedGlyph, Shape, TextSource,
+};
 use crate::render_backend::texture_manager::{
     AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TexturePixelFormat,
     TextureStorageFormat,
 };
+use crate::scene::tests::TestBackend;
 use crate::scene::DrawCommandError;
-use crate::scene_state::SceneError;
+use crate::scene::{Scene, SceneContext};
+use crate::scene_state::text::{GlyphHandle, GlyphLoadError};
+use crate::scene_state::{SceneError, SceneStateContext};
 use lyon::tessellation::{GeometryBuilderError, TessellationError};
+
+struct BitmapGlyphs {
+    glyphs: Glyphs,
+    pixels: Vec<u8>,
+    format: GlyphBitmapFormat,
+    bounds: [(f32, f32); 2],
+}
+
+impl BitmapGlyphs {
+    fn new(keys: &[u64]) -> Self {
+        Self {
+            glyphs: Glyphs::new(keys),
+            pixels: vec![255; 8],
+            format: GlyphBitmapFormat::Rgba8,
+            bounds: [(-3.0, -9.0), (13.0, -1.0)],
+        }
+    }
+}
+
+impl TextSource for BitmapGlyphs {
+    type GlyphKey = u64;
+
+    fn next_glyph(&mut self) -> Option<PositionedGlyph<u64>> {
+        self.glyphs.next_glyph()
+    }
+
+    fn glyph_content(&mut self, key: &u64) -> Option<GlyphContent<'_>> {
+        self.glyphs.extractions.push(*key);
+        Some(GlyphContent::Bitmap(GlyphBitmap {
+            pixels: &self.pixels,
+            format: self.format,
+            pixel_size: (2, 1),
+            bounds: self.bounds,
+        }))
+    }
+}
+
+#[test]
+fn text_loading_caches_bitmap_glyphs_and_uploads_only_once() {
+    let mut scene = scene();
+    let mut source = BitmapGlyphs::new(&[71, 71]);
+    scene.add_text(&mut source, None, options()).unwrap();
+    assert_eq!(source.glyphs.extractions, [71]);
+    let upload = scene.texture_manager().last_upload.lock().unwrap().take();
+    let upload = upload.expect("bitmap glyph should upload its pixels");
+    assert_eq!(upload.bytes, source.pixels);
+    assert!(scene.texture_manager().is_texture_loaded(upload.texture_id));
+
+    let mut source = BitmapGlyphs::new(&[71]);
+    scene.add_text(&mut source, None, options()).unwrap();
+    assert!(source.glyphs.extractions.is_empty());
+    assert!(scene
+        .texture_manager()
+        .last_upload
+        .lock()
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn unused_bitmap_textures_are_released_at_frame_end() {
+    let mut scene = scene();
+    let mut source = BitmapGlyphs::new(&[71]);
+    scene.add_text(&mut source, None, options()).unwrap();
+    let upload = scene
+        .texture_manager()
+        .last_upload
+        .lock()
+        .unwrap()
+        .take()
+        .unwrap();
+    scene
+        .texture_manager()
+        .allocate_texture(404, (1, 1), TextureMipmaps::None)
+        .unwrap();
+    assert!(scene.texture_manager().is_texture_loaded(upload.texture_id));
+
+    scene.render(&mut surface()).unwrap();
+
+    assert!(!scene.texture_manager().is_texture_loaded(upload.texture_id));
+    assert!(scene.texture_manager().is_texture_loaded(404));
+}
+
+#[test]
+fn dropping_the_last_scene_releases_unused_bitmap_textures() {
+    let mut scene = scene();
+    let mut source = BitmapGlyphs::new(&[71]);
+    scene.add_text(&mut source, None, options()).unwrap();
+    let texture_manager = scene.backend.texture_manager.clone();
+    let upload = texture_manager.last_upload.lock().unwrap().take().unwrap();
+    texture_manager
+        .allocate_texture(404, (1, 1), TextureMipmaps::None)
+        .unwrap();
+
+    drop(scene);
+
+    assert!(!texture_manager.is_texture_loaded(upload.texture_id));
+    assert!(texture_manager.is_texture_loaded(404));
+}
+
+#[test]
+fn dropping_an_unrelated_scene_preserves_bitmap_glyphs_for_reinsertion() {
+    let context = SceneStateContext::default();
+    let mut active = Scene::from_parts(TestBackend::default(), context.clone());
+    let idle = Scene::from_parts(
+        TestBackend {
+            texture_manager: active.backend.texture_manager.clone(),
+            ..Default::default()
+        },
+        context,
+    );
+    let mut source = BitmapGlyphs::new(&[71]);
+    active.add_text(&mut source, None, options()).unwrap();
+    active.texture_manager().last_upload.lock().unwrap().take();
+
+    drop(idle);
+
+    let mut source = BitmapGlyphs::new(&[71]);
+    active.add_text(&mut source, None, options()).unwrap();
+    assert!(source.glyphs.extractions.is_empty());
+    assert!(active
+        .texture_manager()
+        .last_upload
+        .lock()
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn failed_bitmap_uploads_leave_the_glyph_available_for_retry() {
+    let mut scene = scene();
+    let mut source = BitmapGlyphs::new(&[71]);
+    source.pixels.clear();
+    assert!(matches!(
+        scene.add_text(&mut source, None, options()),
+        Err(DrawCommandError::Backend(_))
+    ));
+    assert_eq!(source.glyphs.extractions, [71]);
+    assert!(scene
+        .texture_manager()
+        .last_upload
+        .lock()
+        .unwrap()
+        .is_none());
+
+    let mut source = BitmapGlyphs::new(&[71]);
+    scene.add_text(&mut source, None, options()).unwrap();
+    assert_eq!(source.glyphs.extractions, [71]);
+    assert!(scene
+        .texture_manager()
+        .last_upload
+        .lock()
+        .unwrap()
+        .is_some());
+}
+
+#[test]
+fn bitmap_glyph_cache_is_shared_and_keeps_referenced_entries() {
+    let context = SceneStateContext::default();
+    let mut first_scene = Scene::from_parts(TestBackend::default(), context.clone());
+    let texture_manager = first_scene.backend.texture_manager.clone();
+    let shared_context = SceneContext {
+        backend: texture_manager.clone(),
+        state: context.clone(),
+    };
+    let mut second_scene = Scene::from_parts(
+        TestBackend {
+            texture_manager: texture_manager.clone(),
+            ..Default::default()
+        },
+        context.clone(),
+    );
+    let mut first_source = BitmapGlyphs::new(&[]);
+    let first = first_scene
+        .state
+        .load_glyph(&mut first_source, &71, &texture_manager)
+        .unwrap()
+        .unwrap();
+    assert_eq!(first_source.glyphs.extractions, [71]);
+    let upload = texture_manager.last_upload.lock().unwrap().take().unwrap();
+    assert_eq!(upload.texture_id, first.cache_key);
+    texture_manager
+        .allocate_texture(404, (1, 1), TextureMipmaps::None)
+        .unwrap();
+
+    let mut second_source = BitmapGlyphs::new(&[]);
+    let second = second_scene
+        .state
+        .load_glyph(&mut second_source, &71, &texture_manager)
+        .unwrap()
+        .unwrap();
+    assert_eq!(second.cache_key, first.cache_key);
+    assert!(second_source.glyphs.extractions.is_empty());
+    assert!(texture_manager.last_upload.lock().unwrap().is_none());
+
+    first_scene.state.release_glyph(first.cache_key);
+    drop(first);
+    drop(first_scene);
+    shared_context.clear_caches();
+    assert!(texture_manager.is_texture_loaded(second.cache_key));
+    let retained = second_scene
+        .state
+        .load_glyph(&mut second_source, &71, &texture_manager)
+        .unwrap()
+        .unwrap();
+    assert!(second_source.glyphs.extractions.is_empty());
+
+    second_scene.state.release_glyph(second.cache_key);
+    second_scene.state.release_glyph(retained.cache_key);
+    shared_context.clear_caches();
+    assert!(!texture_manager.is_texture_loaded(second.cache_key));
+    assert!(texture_manager.is_texture_loaded(404));
+    let reloaded = second_scene
+        .state
+        .load_glyph(&mut second_source, &71, &texture_manager)
+        .unwrap()
+        .unwrap();
+    assert_eq!(second_source.glyphs.extractions, [71]);
+    assert!(texture_manager.last_upload.lock().unwrap().is_some());
+    second_scene.state.release_glyph(reloaded.cache_key);
+}
 
 #[test]
 fn bitmap_loading_uploads_native_pixels_and_preserves_logical_geometry() {
@@ -32,6 +258,7 @@ fn bitmap_loading_uploads_native_pixels_and_preserves_logical_geometry() {
             .tessellate(&Shape::rect([(0.0, 0.0), (1.0, 1.0)]), Some(texture_id))
             .unwrap();
         let handle = scene
+            .state
             .load_bitmap_glyph(
                 GlyphBitmap {
                     pixels: &pixels,
@@ -40,9 +267,14 @@ fn bitmap_loading_uploads_native_pixels_and_preserves_logical_geometry() {
                     bounds,
                 },
                 texture_id,
+                &scene.backend.texture_manager,
             )
             .unwrap()
             .unwrap();
+        assert_eq!(handle.cache_key, texture_id);
+        let GlyphHandle::Bitmap(handle) = handle.handle else {
+            panic!("expected a cached bitmap glyph");
+        };
         assert_eq!(handle.texture_id, texture_id);
         assert_eq!(handle.shape.geometry_id, None);
         assert_eq!(handle.shape.fill_local_bounds(), bounds);
@@ -80,12 +312,14 @@ fn bitmap_loading_returns_no_handle_on_failure_or_for_alpha_only_pixels() {
     };
     scene.backend.texture_manager.failed_upload = Some(71);
     assert!(matches!(
-        scene.load_bitmap_glyph(bitmap, 71),
-        Err(DrawCommandError::Backend(_))
+        scene
+            .state
+            .load_bitmap_glyph(bitmap, 71, &scene.backend.texture_manager),
+        Err(GlyphLoadError::Backend(_))
     ));
     assert!(!scene.texture_manager().is_texture_loaded(71));
     for format in [GlyphBitmapFormat::Alpha8, GlyphBitmapFormat::Rgba8] {
-        let result = scene.load_bitmap_glyph(
+        let result = scene.state.load_bitmap_glyph(
             GlyphBitmap {
                 pixels: &[],
                 format,
@@ -93,16 +327,17 @@ fn bitmap_loading_returns_no_handle_on_failure_or_for_alpha_only_pixels() {
                 bounds: [(0.0, 0.0), (8.0, 4.0)],
             },
             72,
+            &scene.backend.texture_manager,
         );
         if format == GlyphBitmapFormat::Alpha8 {
             assert!(result.unwrap().is_none());
         } else {
-            assert!(matches!(result, Err(DrawCommandError::Backend(_))));
+            assert!(matches!(result, Err(GlyphLoadError::Backend(_))));
         }
         assert!(!scene.texture_manager().is_texture_loaded(72));
     }
     assert!(matches!(
-        scene.load_bitmap_glyph(
+        scene.state.load_bitmap_glyph(
             GlyphBitmap {
                 pixels: &pixels,
                 format: GlyphBitmapFormat::Bgra8,
@@ -110,8 +345,9 @@ fn bitmap_loading_returns_no_handle_on_failure_or_for_alpha_only_pixels() {
                 bounds: [(f32::NAN, 0.0), (8.0, 4.0)],
             },
             73,
+            &scene.backend.texture_manager,
         ),
-        Err(DrawCommandError::Scene(SceneError::Tessellation(
+        Err(GlyphLoadError::Scene(SceneError::Tessellation(
             TessellationError::GeometryBuilder(GeometryBuilderError::InvalidVertex)
         )))
     ));
