@@ -18,9 +18,9 @@ use grafo::lyon::math::Box2D;
 use grafo::lyon::path::{FillRule, Path, PathEvent, Winding};
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Bundle,
-    BundleDrawOptions, BundleRoot, Color, ColorInterpolation, ConicGradientDesc,
-    ContentEffectConfig, CosmicText, DrawMode, EffectInput, EffectInputSource, EffectPass, Fill,
-    GlyphBitmap, GlyphBitmapFormat, GlyphContent, Gradient, GradientCommonDesc, GradientStop,
+    BundleDrawOptions, Color, ColorInterpolation, ConicGradientDesc, ContentEffectConfig,
+    CosmicText, DrawMode, EffectInput, EffectInputSource, EffectPass, Fill, GlyphBitmap,
+    GlyphBitmapFormat, GlyphContent, Gradient, GradientCommonDesc, GradientStop,
     GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod, LineCap,
     LinearGradientDesc, LinearGradientLine, PaintOptions, PositionedGlyph, RadialGradientDesc,
     RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
@@ -9768,6 +9768,7 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
     add_tile_caption(scene, "BUNDLES", (x + 40.0, y + 4.0));
     let mut lines = Bundle::new(
         Shape::rect([(0.0, 0.0), (17.0, 8.0)]),
+        None,
         PaintOptions::new().color(Color::TRANSPARENT),
     );
     let clip = lines.root();
@@ -9782,10 +9783,8 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
             .unwrap();
     }
     let mut card = Bundle::new(
-        BundleRoot::Shape {
-            shape: Shape::rounded_rect([(0.0, 0.0), (28.0, 16.0)], BorderRadii::new(3.0)),
-            geometry_id: Some(130_003),
-        },
+        Shape::rounded_rect([(0.0, 0.0), (28.0, 16.0)], BorderRadii::new(3.0)),
+        Some(130_003),
         PaintOptions::new(),
     );
     let lines_placement = card

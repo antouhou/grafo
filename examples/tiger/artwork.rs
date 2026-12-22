@@ -167,6 +167,7 @@ impl TigerArtwork {
         let bounds = tree.root().abs_stroke_bounding_box();
         let mut bundle = Bundle::new(
             Shape::rect([(bounds.x(), bounds.y()), (bounds.right(), bounds.bottom())]),
+            None,
             PaintOptions::new().color(Color::TRANSPARENT),
         );
         let mut next_geometry_id = 0;

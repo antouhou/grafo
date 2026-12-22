@@ -6,7 +6,6 @@ use crate::core::{
 };
 use ahash::{HashMap, HashSet};
 use easy_tree::Tree;
-use std::collections::hash_map::Entry;
 use std::ptr;
 use std::sync::Arc;
 
@@ -62,13 +61,6 @@ impl Drop for CachedBundle {
     }
 }
 
-#[derive(Default)]
-struct BundleDependencies {
-    shapes: HashMap<u64, CachedShapeHandle>,
-    bundles: HashMap<u64, CachedBundleHandle>,
-    nested: HashMap<*const Bundle, CachedBundleHandle>,
-}
-
 /// Collect children before parents and make prepared geometry available before
 /// any new shape is tessellated, regardless of its position in the hierarchy.
 fn collect_bundle_sources<'a>(root: &'a Bundle, tessellation_cache: &mut Cache) -> Vec<&'a Bundle> {
@@ -100,51 +92,25 @@ fn collect_bundle_sources<'a>(root: &'a Bundle, tessellation_cache: &mut Cache) 
     order
 }
 
-impl SceneStateContext {
-    /// Pin all referenced assets together, then release both locks before tessellation.
-    fn bundle_dependencies(&self, sources: &[&Bundle]) -> Result<BundleDependencies, SceneError> {
-        let shapes = self
-            .loaded_shapes
-            .read()
-            .expect("shared shape cache lock poisoned");
-        let bundles = self
-            .loaded_bundles
-            .read()
-            .expect("shared bundle cache lock poisoned");
-        let mut dependencies = BundleDependencies::default();
-        for (_, node) in sources.iter().flat_map(|source| source.tree.iter()) {
-            if let BundleNode::Shape { options, .. } | BundleNode::CachedShape { options, .. } =
-                node
-            {
+fn validate_bundle_sources(sources: &[&Bundle]) -> Result<(), SceneError> {
+    for (_, node) in sources.iter().flat_map(|source| source.tree.iter()) {
+        match node {
+            BundleNode::Shape { options, .. } => {
                 options.paint.background_texture.validate()?;
                 options.paint.foreground_texture.validate()?;
             }
-            match node {
-                BundleNode::CachedShape { cache_key, .. } => {
-                    if let Entry::Vacant(entry) = dependencies.shapes.entry(*cache_key) {
-                        let shape = shapes
-                            .get(cache_key)
-                            .ok_or(SceneError::ShapeNotLoaded(*cache_key))?;
-                        entry.insert(shape.clone());
-                    }
-                }
-                BundleNode::ClipRect { transform, .. }
-                    if !geometry::is_axis_aligned_rect_transform(*transform) =>
-                {
-                    return Err(SceneError::UnsupportedClipRectTransform);
-                }
-                BundleNode::CachedBundle(key, _) => {
-                    if let Entry::Vacant(entry) = dependencies.bundles.entry(*key) {
-                        let bundle = bundles.get(key).ok_or(SceneError::BundleNotLoaded(*key))?;
-                        entry.insert(bundle.clone());
-                    }
-                }
-                _ => {}
+            BundleNode::ClipRect { transform, .. }
+                if !geometry::is_axis_aligned_rect_transform(*transform) =>
+            {
+                return Err(SceneError::UnsupportedClipRectTransform);
             }
+            _ => {}
         }
-        Ok(dependencies)
     }
+    Ok(())
+}
 
+impl SceneStateContext {
     pub(super) fn clear_bundle_caches(&self) {
         let mut bundles = self
             .loaded_bundles
@@ -196,13 +162,14 @@ impl SceneState {
         bundle: &Bundle,
     ) -> Result<CachedBundleHandle, SceneError> {
         let order = collect_bundle_sources(bundle, &mut self.shape_resources.tessellation_cache);
-        let mut dependencies = self.context.bundle_dependencies(&order)?;
+        validate_bundle_sources(&order)?;
+        let mut prepared_bundles = HashMap::default();
         let (root, children) = order.split_last().expect("load order includes the root");
         for &child in children {
-            let loaded = dependencies.prepare_tree(child, self)?;
-            dependencies.nested.insert(ptr::from_ref(child), loaded);
+            let loaded = self.prepare_bundle_tree(child, &prepared_bundles)?;
+            prepared_bundles.insert(ptr::from_ref(child), loaded);
         }
-        dependencies.prepare_tree(root, self)
+        self.prepare_bundle_tree(root, &prepared_bundles)
     }
 
     pub(crate) fn load_bundle(
@@ -226,20 +193,14 @@ impl SceneState {
             .expect("shared bundle cache lock poisoned")
             .remove(&cache_key);
     }
-}
-
-impl BundleDependencies {
-    fn prepare_node(
-        &self,
+    fn prepare_bundle_node(
+        &mut self,
         node: &BundleNode,
-        scene: &mut SceneState,
+        prepared_bundles: &HashMap<*const Bundle, CachedBundleHandle>,
     ) -> Result<CachedBundleNode, SceneError> {
         Ok(match node {
             BundleNode::Shape { source, options } => {
-                CachedBundleNode::Shape(scene.prepare_bundle_shape(source)?, options.clone())
-            }
-            BundleNode::CachedShape { cache_key, options } => {
-                CachedBundleNode::Shape(self.shapes[cache_key].clone(), options.clone())
+                CachedBundleNode::Shape(self.prepare_bundle_shape(source)?, options.clone())
             }
             BundleNode::ClipRect {
                 bounds,
@@ -250,29 +211,28 @@ impl BundleDependencies {
                 transform: *transform,
                 clips_children: *clips_children,
             },
-            BundleNode::Bundle(child, options) => {
-                CachedBundleNode::Bundle(self.nested[&Arc::as_ptr(child)].clone(), options.clone())
-            }
-            BundleNode::CachedBundle(key, options) => {
-                CachedBundleNode::Bundle(self.bundles[key].clone(), options.clone())
-            }
+            BundleNode::Bundle(child, options) => CachedBundleNode::Bundle(
+                prepared_bundles[&Arc::as_ptr(child)].clone(),
+                options.clone(),
+            ),
         })
     }
 
-    fn prepare_tree(
-        &self,
+    fn prepare_bundle_tree(
+        &mut self,
         source: &Bundle,
-        scene: &mut SceneState,
+        prepared_bundles: &HashMap<*const Bundle, CachedBundleHandle>,
     ) -> Result<CachedBundleHandle, SceneError> {
         let mut tree = Tree::new();
         let structural_root = tree.add_node(CachedBundleNode::Root);
-        let node = self.prepare_node(source.tree.get_unchecked(0), scene)?;
+        let node = self.prepare_bundle_node(source.tree.get_unchecked(0), prepared_bundles)?;
         let shape_root = tree.add_child(structural_root, node);
         let mut pending = vec![(0, shape_root)];
         while let Some((id, parent)) = pending.pop() {
             // Edits can reuse node slots. Follow child lists to preserve paint order.
             for &child in source.tree.children(id) {
-                let node = self.prepare_node(source.tree.get_unchecked(child), scene)?;
+                let node =
+                    self.prepare_bundle_node(source.tree.get_unchecked(child), prepared_bundles)?;
                 let loaded = tree.add_child(parent, node);
                 if !source.tree.children(child).is_empty() {
                     pending.push((child, loaded));

@@ -198,8 +198,7 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Loads a reusable copy of a bundle under `cache_key` in the shared [`SceneContext`].
-    /// Shapes and bundles added by cache key must be loaded first. Reloading or removing
-    /// them later does not affect this copy. Shape and bundle keys are independent.
+    /// Shape and bundle keys are independent.
     /// Errors leave the previous bundle unchanged.
     pub fn load_bundle(
         &mut self,

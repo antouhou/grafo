@@ -140,7 +140,11 @@ impl ClipTemplate {
     }
 
     fn into_bundle(self) -> Bundle {
-        Bundle::new(self.shape, PaintOptions::new().color(Color::TRANSPARENT))
+        Bundle::new(
+            self.shape,
+            None,
+            PaintOptions::new().color(Color::TRANSPARENT),
+        )
     }
 }
 
@@ -278,6 +282,7 @@ impl Member {
             }
             ClipGeometry::Rectangle(rectangle) => Bundle::new(
                 Shape::rect([rectangle.min.into(), rectangle.max.into()]),
+                None,
                 PaintOptions::new().color(Color::TRANSPARENT),
             ),
         };

@@ -1,8 +1,8 @@
 use super::{path_with_nan_positions, scene, surface, Scene, TestBackend};
 use crate::commands::RenderOperation;
 use crate::core::{
-    BlendMode, Bundle, BundleDrawOptions, BundleError, BundleRoot, CachedShapeHandle, Color,
-    DrawMode, PaintOptions, Shape, ShapeDrawOptions, StrokeGeometryOptions, TransformInstance,
+    BlendMode, Bundle, BundleDrawOptions, BundleError, CachedShapeHandle, Color, DrawMode,
+    PaintOptions, Shape, ShapeDrawOptions, StrokeGeometryOptions, TransformInstance,
     UnsignedPhysicalRect,
 };
 use crate::scene::DrawCommandError;
@@ -27,6 +27,7 @@ fn stroke_options() -> ShapeDrawOptions {
 fn two_squares() -> Bundle {
     let mut bundle = Bundle::new(
         Shape::rect([(0.0, 0.0), (9.0, 4.0)]),
+        None,
         PaintOptions::new().color(Color::TRANSPARENT),
     );
     for x in [0.0, 5.0] {
@@ -88,7 +89,7 @@ fn set_effect(scene: &mut Scene<TestBackend>, root: usize, effect: u64) {
 
 #[test]
 fn concurrent_clones_share_unkeyed_geometry_but_keep_their_own_paint() {
-    let mut icon = Bundle::new(stroked_square(), PaintOptions::new());
+    let mut icon = Bundle::new(stroked_square(), None, PaintOptions::new());
     let face = icon.root();
     icon.set_color(face, Color::BLACK).unwrap();
     let mut selected = icon.clone();
@@ -124,6 +125,7 @@ fn concurrent_clones_share_unkeyed_geometry_but_keep_their_own_paint() {
 fn cloned_bundles_reuse_scene_geometry_or_the_original_prepared_shape() {
     let mut icon = Bundle::new(
         Shape::rect([(0.0, 0.0), (8.0, 8.0)]),
+        None,
         PaintOptions::new().color(Color::TRANSPARENT),
     );
     let clip = icon
@@ -168,63 +170,12 @@ fn cloned_bundles_reuse_scene_geometry_or_the_original_prepared_shape() {
 }
 
 #[test]
-fn concurrent_reloads_cannot_mix_dependencies_within_one_snapshot() {
-    const COPIES: usize = 128;
-
-    let context = SceneStateContext::default();
-    let mut writer = Scene::from_parts(TestBackend::default(), context.clone());
-    let mut reader = Scene::from_parts(TestBackend::default(), context);
-    let icon = Bundle::new(
-        BundleRoot::CachedShape { cache_key: 1 },
-        PaintOptions::new(),
-    );
-    writer.load_shape(square(), 1, None).unwrap();
-    writer.load_bundle(&icon, 1).unwrap();
-
-    let mut row = Bundle::new(
-        Shape::rect([(0.0, 0.0), (4.0, 4.0)]),
-        PaintOptions::new().color(Color::TRANSPARENT),
-    );
-    for _ in 0..COPIES {
-        row.add_cached_shape(1, row.root(), Default::default())
-            .unwrap();
-        row.add_cached_bundle(1, row.root(), Default::default())
-            .unwrap();
-    }
-    let start = Barrier::new(2);
-    thread::scope(|scope| {
-        scope.spawn(|| {
-            start.wait();
-            for shape in [square(), stroked_square()] {
-                for _ in 0..64 {
-                    writer.load_shape(&shape, 1, None).unwrap();
-                    writer.load_bundle(&icon, 1).unwrap();
-                }
-            }
-        });
-        start.wait();
-        reader.load_bundle(row, 2).unwrap();
-    });
-
-    place_bundle(&mut reader, 2);
-    let draws = render_draws::<{ COPIES * 2 }>(&mut reader);
-    let [direct, nested, ..] = draws;
-    let geometry = |id| &cached_shape(&reader, id).fill_tessellation;
-    for pair in draws.as_chunks::<2>().0 {
-        assert!(Arc::ptr_eq(geometry(direct), geometry(pair[0])));
-        assert!(Arc::ptr_eq(geometry(nested), geometry(pair[1])));
-    }
-    // The writer always updates the shape before the icon.
-    let has_stroke = |id| cached_shape(&reader, id).stroke_tessellation.is_some();
-    assert!(!has_stroke(nested) || has_stroke(direct));
-}
-
-#[test]
 fn deeply_nested_bundles_load_place_and_release() {
     let mut bundle = two_squares();
     for _ in 0..4096 {
         let mut parent = Bundle::new(
             Shape::rect([(0.0, 0.0), (9.0, 4.0)]),
+            None,
             PaintOptions::new().color(Color::TRANSPARENT),
         );
         parent
@@ -254,25 +205,15 @@ fn failed_loads_preserve_the_previous_snapshot() {
         assert!(Arc::ptr_eq(&snapshot, &retained));
         error
     };
-    let mut bundle = Bundle::new(
-        Shape::rect([(0.0, 0.0), (4.0, 4.0)]),
-        PaintOptions::new().color(Color::TRANSPARENT),
-    );
-    bundle
-        .add_cached_bundle(2, bundle.root(), Default::default())
-        .unwrap();
-    assert!(matches!(reject(bundle), SceneError::BundleNotLoaded(2)));
-
     let bundle = Bundle::new(
-        BundleRoot::CachedShape { cache_key: 3 },
+        Shape::path(path_with_nan_positions()),
+        None,
         PaintOptions::new(),
     );
-    assert!(matches!(reject(bundle), SceneError::ShapeNotLoaded(3)));
-
-    let bundle = Bundle::new(Shape::path(path_with_nan_positions()), PaintOptions::new());
     assert!(matches!(reject(bundle), SceneError::Tessellation(_)));
     let mut bundle = Bundle::new(
         Shape::rect([(0.0, 0.0), (4.0, 4.0)]),
+        None,
         PaintOptions::new().color(Color::TRANSPARENT),
     );
     bundle
@@ -296,19 +237,17 @@ fn nested_snapshots_retain_geometry_and_inherit_each_placements_fill() {
     let context = SceneStateContext::default();
     let mut loader = Scene::from_parts(TestBackend::default(), context.clone());
     let mut scene = Scene::from_parts(TestBackend::default(), context.clone());
-    loader.load_shape(square(), 7, None).unwrap();
+    loader.load_shape(square(), 7, Some(100)).unwrap();
     let original = loader.state.loaded_shape(7).unwrap();
-    let icon = Bundle::new(
-        BundleRoot::CachedShape { cache_key: 7 },
-        PaintOptions::new(),
-    );
+    let icon = Bundle::new(square(), Some(100), PaintOptions::new());
     loader.load_bundle(&icon, 7).unwrap();
 
     let mut row = Bundle::new(
         Shape::rect([(0.0, 0.0), (9.0, 4.0)]),
+        None,
         PaintOptions::new().color(Color::TRANSPARENT),
     );
-    row.add_cached_bundle(7, row.root(), Default::default())
+    row.add_bundle(icon.clone(), row.root(), Default::default())
         .unwrap();
     let offset = BundleDrawOptions::new().transform(TransformInstance::translation(5.0, 0.0));
     let highlighted = row.add_bundle(icon, row.root(), offset).unwrap();
@@ -316,13 +255,7 @@ fn nested_snapshots_retain_geometry_and_inherit_each_placements_fill() {
     loader.load_bundle(row, 8).unwrap();
     loader.load_shape(stroked_square(), 7, None).unwrap();
     loader
-        .load_bundle(
-            Bundle::new(
-                BundleRoot::CachedShape { cache_key: 7 },
-                PaintOptions::new(),
-            ),
-            7,
-        )
+        .load_bundle(Bundle::new(stroked_square(), None, PaintOptions::new()), 7)
         .unwrap();
     loader.remove_bundle(7);
     loader.remove_shape(7);
@@ -358,25 +291,17 @@ fn nested_snapshots_retain_geometry_and_inherit_each_placements_fill() {
 
 #[test]
 fn bundles_reject_children_of_stroke_draws() {
-    for root in [
-        BundleRoot::Shape {
-            shape: stroked_square(),
-            geometry_id: None,
-        },
-        BundleRoot::CachedShape { cache_key: 1 },
-    ] {
-        let mut bundle = Bundle::new(root, stroke_options().paint);
-        let stroke = bundle.root();
-        assert!(matches!(
-            bundle.add_cached_shape(3, stroke, Default::default()),
-            Err(BundleError::StrokeDrawMustBeLeaf(id)) if id == stroke
-        ));
-    }
+    let mut bundle = Bundle::new(stroked_square(), None, stroke_options().paint);
+    let stroke = bundle.root();
+    assert!(matches!(
+        bundle.add_shape(square(), stroke, None, Default::default()),
+        Err(BundleError::StrokeDrawMustBeLeaf(id)) if id == stroke
+    ));
 }
 
 #[test]
 fn placement_compositing_uses_the_root_and_preserves_child_compositing() {
-    let mut bundle = Bundle::new(square(), PaintOptions::new().color(Color::WHITE));
+    let mut bundle = Bundle::new(square(), None, PaintOptions::new().color(Color::WHITE));
     bundle
         .add_shape(
             Shape::rect([(1.0, 1.0), (3.0, 3.0)]),
@@ -453,6 +378,7 @@ fn edits_preserve_paint_order_when_slots_are_reused() {
     };
     let mut bundle = Bundle::new(
         Shape::rect([(0.0, 0.0), (8.0, 8.0)]),
+        None,
         PaintOptions::new().color(Color::TRANSPARENT),
     );
     let removed = add_member(&mut bundle, square(), Color::rgb(255, 0, 0));
@@ -480,7 +406,7 @@ fn edits_preserve_paint_order_when_slots_are_reused() {
 #[test]
 fn failed_placements_restore_scene_and_registration_state() {
     let mut scene = scene();
-    let mut bundle = Bundle::new(square(), PaintOptions::new());
+    let mut bundle = Bundle::new(square(), None, PaintOptions::new());
     bundle
         .add_shape(square(), bundle.root(), None, Default::default())
         .unwrap();
@@ -532,6 +458,7 @@ fn replacement_retains_effects_and_only_discards_owned_members_on_conversion_to_
     set_effect(&mut scene, root, 8);
     let mut bundle = Bundle::new(
         Shape::rect([(0.0, 0.0), (9.0, 4.0)]),
+        None,
         PaintOptions::new().color(Color::TRANSPARENT),
     );
     let options = BundleDrawOptions::new().default_color(Color::BLACK);
