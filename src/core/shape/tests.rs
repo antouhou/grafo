@@ -2,10 +2,51 @@ use super::{
     CachedShapeHandle, LineCap, Shape, ShapeDrawOptions, ShapeGeometry, ShapeInstance,
     ShapeResources, StrokeGeometryOptions,
 };
-use crate::core::TransformInstance;
+use crate::core::{MathRect, TransformInstance};
 use lyon::math::point;
 use lyon::path::{Path, PathEvent};
 use std::sync::Arc;
+
+#[test]
+fn path_bounds_follow_curve_extrema_in_the_transformed_plane() {
+    let curve = Shape::builder()
+        .begin((0.0, 0.0))
+        .quadratic_bezier_to((5.0, 8.0), (10.0, 0.0))
+        .close()
+        .build();
+    assert_eq!(
+        curve.local_bounds(),
+        MathRect::new(point(0.0, 0.0), point(10.0, 4.0))
+    );
+
+    let transform = TransformInstance::from_cols([
+        [2.0, 0.0, 0.0, 0.0],
+        [2.0, 4.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [8.0, -4.0, 3.0, -2.0],
+    ]);
+    assert_eq!(
+        curve.transformed_bounds(transform),
+        MathRect::new(point(4.0, -2.0), point(14.5625, 6.0))
+    );
+}
+
+#[test]
+fn perspective_bounds_include_the_curve_between_projected_endpoints() {
+    let curve = Shape::builder()
+        .begin((0.0, 0.0))
+        .cubic_bezier_to((0.0, 8.0), (8.0, 8.0), (8.0, 0.0))
+        .close()
+        .build();
+    let mut transform = TransformInstance::identity();
+    transform.col1[3] = 0.5;
+    assert_eq!(
+        curve.transformed_bounds(transform),
+        MathRect::new(point(0.0, 0.0), point(8.0, 1.5))
+    );
+    transform.col1[3] = -0.5;
+    assert!(!curve.transformed_bounds(transform).is_finite());
+}
 
 #[test]
 fn tessellation_reuse_survives_queue_rebuilds_in_independent_caches() {

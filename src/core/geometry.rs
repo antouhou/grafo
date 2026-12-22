@@ -1,9 +1,11 @@
 //! Geometry types and coordinate conversions backed by Lyon and Euclid.
 
 use crate::core::vertex::InstanceTransform;
+use lyon::algorithms::aabb;
 use lyon::geom::euclid::default::{Transform2D, Transform3D};
 use lyon::geom::{self, Box2D, Point};
 use lyon::math;
+use lyon::path::Path;
 
 const HOMOGENEOUS_W_CLAMP: f64 = 1e-6;
 
@@ -281,6 +283,32 @@ pub(crate) fn transformed_bounds_to_logical_screen_rect(
         return UNBOUNDED_LOGICAL_SCREEN_RECT;
     }
     outward_logical_bounds(Box2D::from_points(projected_corners))
+}
+
+/// Rotations and shears need the curve extrema in the transformed coordinates.
+pub(super) fn transformed_path_bounds(
+    path: &Path,
+    transform: InstanceTransform,
+    local_bounds: impl FnOnce() -> MathRect,
+) -> MathRect {
+    if path.as_slice().is_empty() {
+        return MathRect::zero();
+    }
+
+    let projection = project_transform(transform);
+    if projection.m14 != 0.0 || projection.m24 != 0.0 || !projection.m44.is_finite() {
+        // Projecting Bezier control points individually changes the curve.
+        return transformed_bounds_to_logical_screen_rect(local_bounds(), Some(transform));
+    }
+
+    let affine = projection.to_2d().cast::<f32>();
+    let bounds =
+        if (affine.m12 == 0.0 && affine.m21 == 0.0) || (affine.m11 == 0.0 && affine.m22 == 0.0) {
+            affine.outer_transformed_box(&local_bounds())
+        } else {
+            aabb::bounding_box(path.iter().map(|event| event.transformed(&affine)))
+        };
+    bounds / projection.m44 as f32
 }
 
 /// Returns conservative local bounds, or no restriction for uncertain projections.

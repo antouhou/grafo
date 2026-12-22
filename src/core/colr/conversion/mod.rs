@@ -4,7 +4,6 @@ use crate::core::{
     PaintOptions, PathShape, Shape, TransformInstance,
 };
 use ahash::HashMap;
-use lyon::algorithms::aabb;
 use lyon::geom::euclid::default::{Transform2D, Transform3D};
 use lyon::math::{Point, Vector};
 use lyon::path::{FillRule, Path, PathEvent};
@@ -109,9 +108,8 @@ struct Clip {
 
 struct ClipTemplate {
     index: usize,
-    path: Path,
-    fill_rule: FillRule,
-    bounds: Option<MathRect>,
+    shape: Shape,
+    can_have_area: bool,
 }
 
 impl ClipTemplate {
@@ -121,29 +119,16 @@ impl ClipTemplate {
         fill_rule: FillRule,
     ) -> Result<Self, BundleConversionError> {
         let (path, can_have_area) = build_path(events)?;
-        let bounds = can_have_area.then(|| aabb::bounding_box(path.iter()));
         Ok(Self {
             index,
-            path,
-            fill_rule,
-            bounds,
+            shape: PathShape::new(path).fill_rule(fill_rule).into(),
+            can_have_area,
         })
     }
 
     fn placed(&self, transform: Transform2D<f32>) -> Result<Clip, BundleConversionError> {
-        let bounds = self
-            .bounds
-            .filter(|_| transform.determinant() != 0.0)
-            .map(|bounds| {
-                if (transform.m12 == 0.0 && transform.m21 == 0.0)
-                    || (transform.m11 == 0.0 && transform.m22 == 0.0)
-                {
-                    transform.outer_transformed_box(&bounds)
-                } else {
-                    // Use the path to avoid inflating rotated or sheared bounds.
-                    aabb::bounding_box(self.path.iter().map(|event| event.transformed(&transform)))
-                }
-            });
+        let bounds = (self.can_have_area && transform.determinant() != 0.0)
+            .then(|| self.shape.transformed_bounds(instance_transform(transform)));
         if bounds.is_some_and(|bounds| !bounds.is_finite()) {
             return Err(BundleConversionError::InvalidTransform);
         }
@@ -155,11 +140,7 @@ impl ClipTemplate {
     }
 
     fn into_bundle(self) -> Bundle {
-        let shape = PathShape::new(self.path).fill_rule(self.fill_rule);
-        Bundle::new(
-            Shape::from(shape),
-            PaintOptions::new().color(Color::TRANSPARENT),
-        )
+        Bundle::new(self.shape, PaintOptions::new().color(Color::TRANSPARENT))
     }
 }
 
