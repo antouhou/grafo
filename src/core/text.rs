@@ -9,9 +9,21 @@ pub struct PositionedGlyph<Key> {
     pub position: (f32, f32),
 }
 
+/// Pixel representation of an embedded glyph bitmap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GlyphBitmapFormat {
+    /// One linear coverage byte per pixel, to be painted with the text fill.
+    Alpha8,
+    /// RGBA8, premultiplied in linear space and then encoded as sRGB.
+    Rgba8,
+    /// BGRA8 with sRGB channels premultiplied in encoded space.
+    Bgra8,
+}
+
 pub struct GlyphBitmap<'a> {
-    /// Tightly packed RGBA8, premultiplied in linear space and then encoded as sRGB.
+    /// Tightly packed rows in `format`, starting at the top-left pixel.
     pub pixels: &'a [u8],
+    pub format: GlyphBitmapFormat,
     pub pixel_size: (u32, u32),
     /// Logical bounds relative to the glyph origin, independent of pixel dimensions.
     pub bounds: [(f32, f32); 2],
@@ -19,7 +31,6 @@ pub struct GlyphBitmap<'a> {
 
 /// Borrowed glyph data in logical, y-down coordinates relative to the glyph origin.
 /// Font size and variations have already been applied
-/// TODO: implement bitmap drawing
 pub enum GlyphContent<'a> {
     /// Complete contours
     Outline(&'a [PathEvent]),

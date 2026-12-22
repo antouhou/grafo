@@ -1,8 +1,8 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
 use crate::core::{
-    geometry, BundleDrawOptions, GroupDrawCommandOptions, MathRect, ShapeDrawOptions, Size,
-    TextSource, TransformInstance,
+    geometry, BundleDrawOptions, Color, GroupDrawCommandOptions, MathRect, ShapeDrawOptions,
+    ShapeTextureOptions, Size, TextSource, TransformInstance,
 };
 use crate::render_backend::RenderBackend;
 use crate::scene_state::paint::GroupFill;
@@ -58,7 +58,8 @@ impl<B: RenderBackend> Scene<B> {
     ) -> Result<(), DrawCommandError<B::Error>> {
         while let Some(glyph) = source.next_glyph() {
             let Some(LoadedGlyph { cache_key, handle }) =
-                self.state.load_glyph(source, &glyph.key)?
+                self.state
+                    .load_glyph(source, &glyph.key, self.backend.texture_manager())?
             else {
                 continue;
             };
@@ -88,6 +89,17 @@ impl<B: RenderBackend> Scene<B> {
                             .transform(transform),
                     )
                 }
+                GlyphHandle::Bitmap(bitmap) => self.queue_draw_command(
+                    target,
+                    DrawCommand::CachedShape {
+                        shape: bitmap.shape,
+                        options: ShapeDrawOptions::new()
+                            .compositing(options.compositing.clone())
+                            .transform(transform)
+                            .color(Color::TRANSPARENT)
+                            .background_texture(ShapeTextureOptions::new(bitmap.texture_id)),
+                    },
+                ),
             };
             let glyph_node_id = match result {
                 Ok(glyph_id) => glyph_id,

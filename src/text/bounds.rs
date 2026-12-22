@@ -8,10 +8,12 @@ pub(super) fn glyph_bounds(
     glyph: &LayoutGlyph,
     position: (f32, f32),
 ) -> Option<MathRect> {
-    // Font-wide outline bounds do not cover variations or COLR paint transforms.
+    // Font-wide outline bounds do not cover variations, COLR paints, or bitmap strikes.
     let swash_font = font.as_swash();
     if swash_font.variations().next().is_some()
         || swash_font.table(Tag::from_be_bytes(*b"COLR")).is_some()
+        || swash_font.color_strikes().next().is_some()
+        || swash_font.alpha_strikes().next().is_some()
     {
         return None;
     }

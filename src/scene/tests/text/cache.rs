@@ -113,6 +113,23 @@ fn reinserting_a_glyph_before_frame_end_cancels_its_unload() {
 }
 
 #[test]
+fn dropping_an_unrelated_scene_preserves_glyphs_for_reinsertion() {
+    let context = SceneStateContext::default();
+    let mut active = Scene::from_parts(TestBackend::default(), context.clone());
+    let idle = Scene::from_parts(TestBackend::default(), context);
+    active
+        .add_text(Glyphs::new(&[10]), None, options())
+        .unwrap();
+    active.clear();
+
+    drop(idle);
+
+    let mut source = Glyphs::new(&[10]);
+    active.add_text(&mut source, None, options()).unwrap();
+    assert!(source.extractions.is_empty());
+}
+
+#[test]
 fn failed_text_insertion_releases_partial_glyphs() {
     for failed_glyph in 0..2 {
         let mut scene = scene();

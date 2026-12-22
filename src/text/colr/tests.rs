@@ -4,6 +4,7 @@ use crate::core::{
     colr::{Paint, PaintCommand},
     BlendMode, Color, Fill, GlyphContent, TextSource, TransformInstance, Viewport,
 };
+use crate::scene::tests::TestTextureManager;
 use crate::scene_state::{text::GlyphHandle, SceneState};
 use crate::{CosmicGlyphExtractor, CosmicText};
 use cosmic_text::{
@@ -185,9 +186,16 @@ fn cosmic_text_loads_color_glyphs_and_reuses_the_existing_cache() {
         },
     );
     let first = source.next_glyph().unwrap();
-    let first = state.load_glyph(&mut source, &first.key).unwrap().unwrap();
+    let texture_manager = TestTextureManager::default();
+    let first = state
+        .load_glyph(&mut source, &first.key, &texture_manager)
+        .unwrap()
+        .unwrap();
     let second = source.next_glyph().unwrap();
-    let second = state.load_glyph(&mut source, &second.key).unwrap().unwrap();
+    let second = state
+        .load_glyph(&mut source, &second.key, &texture_manager)
+        .unwrap()
+        .unwrap();
     let (GlyphHandle::Colr(first_bundle), GlyphHandle::Colr(second_bundle)) =
         (&first.handle, &second.handle)
     else {

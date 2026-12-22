@@ -12,6 +12,7 @@ use crate::scene_state::SceneStateContext;
 use lyon::path::{Path, PathEvent};
 use std::sync::Arc;
 
+mod bitmap;
 mod cache;
 mod colr;
 mod paint;

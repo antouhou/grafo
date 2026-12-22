@@ -20,13 +20,13 @@ use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Bundle,
     BundleDrawOptions, BundleRoot, Color, ColorInterpolation, ConicGradientDesc,
     ContentEffectConfig, CosmicText, DrawMode, EffectInput, EffectInputSource, EffectPass, Fill,
-    GlyphContent, Gradient, GradientCommonDesc, GradientStop, GradientStopOffset,
-    GradientStopPositions, GradientUnits, HueInterpolationMethod, LineCap, LinearGradientDesc,
-    LinearGradientLine, PaintOptions, PositionedGlyph, RadialGradientDesc, RadialGradientSize,
-    RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode,
-    ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource, TextureManager,
-    TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout, TexturePixels,
-    TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
+    GlyphBitmap, GlyphBitmapFormat, GlyphContent, Gradient, GradientCommonDesc, GradientStop,
+    GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod, LineCap,
+    LinearGradientDesc, LinearGradientLine, PaintOptions, PositionedGlyph, RadialGradientDesc,
+    RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    ShapeTextureFitMode, ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource,
+    TextureManager, TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
+    TexturePixels, TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -85,6 +85,33 @@ struct RepeatedOutline<'a> {
     key: &'static str,
     events: &'a [PathEvent],
     positions: slice::Iter<'a, (f32, f32)>,
+}
+
+struct BitmapGlyphs<'a> {
+    key: &'static str,
+    format: GlyphBitmapFormat,
+    pixels: &'a [u8],
+    positions: slice::Iter<'a, (f32, f32)>,
+}
+
+impl TextSource for BitmapGlyphs<'_> {
+    type GlyphKey = &'static str;
+
+    fn next_glyph(&mut self) -> Option<PositionedGlyph<Self::GlyphKey>> {
+        Some(PositionedGlyph {
+            key: self.key,
+            position: *self.positions.next()?,
+        })
+    }
+
+    fn glyph_content(&mut self, _: &Self::GlyphKey) -> Option<GlyphContent<'_>> {
+        Some(GlyphContent::Bitmap(GlyphBitmap {
+            pixels: self.pixels,
+            format: self.format,
+            pixel_size: (2, 2),
+            bounds: [(-2.0, -18.0), (18.0, 2.0)],
+        }))
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -10530,6 +10557,102 @@ fn tile_134_cosmic_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
+fn tile_135_bitmap_text(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let (x, y) = tile_origin(135);
+    add_tile_caption(scene, "BITMAP TEXT", (x + 40.0, y + 4.0));
+    let positions = [(2.0, 18.0), (26.0, 18.0)];
+    let rgba = [255, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 255, 0, 0, 188, 128];
+    let bgra = [0, 0, 255, 255, 0, 0, 0, 0, 0, 255, 0, 255, 128, 0, 0, 128];
+    let options = ShapeDrawOptions::new()
+        .color(Color::rgb(255, 0, 255))
+        .draw_mode(DrawMode::Stroke)
+        .foreground_texture_id(SOLID_GREEN_TEXTURE_ID)
+        .texture_fit_mode(ShapeTextureFitMode::OriginalSize);
+    scene
+        .add_shape(
+            Shape::rect([(x + 8.0, y + 16.0), (x + 52.0, y + 36.0)]),
+            None,
+            None,
+            ShapeDrawOptions::new().color(Color::rgb(128, 192, 224)),
+        )
+        .unwrap();
+    scene
+        .add_text(
+            BitmapGlyphs {
+                key: "t135-rgba",
+                format: GlyphBitmapFormat::Rgba8,
+                pixels: &rgba,
+                positions: positions.iter(),
+            },
+            None,
+            options
+                .clone()
+                .blend_mode(BlendMode::Multiply)
+                .transform(TransformInstance::translation(x + 8.0, y + 16.0)),
+        )
+        .unwrap();
+    let parent = scene
+        .add_clipping_rect(
+            [(x + 8.0, y + 42.0), (x + 46.0, y + 74.0)],
+            None,
+            None::<TransformInstance>,
+            true,
+        )
+        .unwrap();
+    let text = scene
+        .add_text(
+            BitmapGlyphs {
+                key: "t135-bgra",
+                format: GlyphBitmapFormat::Bgra8,
+                pixels: &bgra,
+                positions: positions.iter(),
+            },
+            Some(parent),
+            options.blend_mode(BlendMode::Multiply).transform(
+                TransformInstance::scale(1.0, 1.1)
+                    .then(&TransformInstance::rotation_z_deg(-8.0))
+                    .then(&TransformInstance::translation(x + 12.0, y + 44.0)),
+            ),
+        )
+        .unwrap();
+    scene
+        .set_subtree_effect(
+            text,
+            CONTENT_COLOR_CHANNEL_EFFECT_ID,
+            &[],
+            &[],
+            ContentEffectConfig::new(),
+        )
+        .unwrap();
+    scene
+        .set_backdrop_effect(
+            text,
+            BACKDROP_PASSTHROUGH_EFFECT_ID,
+            &[],
+            &[],
+            BackdropEffectConfig::default(),
+        )
+        .unwrap();
+    [
+        (11, 19, (128, 0, 0), "t135_rgba_multiply_red"),
+        (24, 19, (128, 192, 224), "t135_rgba_transparent"),
+        (11, 32, (0, 192, 0), "t135_rgba_multiply_green"),
+        (24, 32, (92, 140, 224), "t135_rgba_half_alpha"),
+        (35, 19, (128, 0, 0), "t135_rgba_repeated_glyph"),
+        (15, 48, (0, 255, 0), "t135_bgra_rotated_effect"),
+        (28, 50, (255, 255, 255), "t135_bgra_transparent"),
+        (13, 62, (0, 0, 255), "t135_bgra_scaled_effect"),
+        (26, 64, (255, 187, 187), "t135_bgra_half_alpha_effect"),
+        (39, 52, (0, 255, 0), "t135_bgra_repeated_glyph"),
+        (50, 68, (255, 255, 255), "t135_bgra_parent_clip"),
+    ]
+    .into_iter()
+    .map(|(dx, dy, (red, green, blue), label)| {
+        PixelExpectation::opaque(x as u32 + dx, y as u32 + dy, red, green, blue, label)
+    })
+    .collect()
+}
+
 /// Queues the tile grid and returns its expected pixel colors.
 /// The headless regression test and visual_test_grid example share this scene.
 pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
@@ -10681,6 +10804,7 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(tile_132_colr_composites(scene));
     expectations.extend(tile_133_colr_text(scene));
     expectations.extend(tile_134_cosmic_colr_text(scene));
+    expectations.extend(tile_135_bitmap_text(scene));
 
     expectations
 }

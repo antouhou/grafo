@@ -13,7 +13,7 @@ use crate::render_backend::texture_manager::{
     AlphaMode, TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels,
     TextureStorageFormat, TextureStreamError, TextureUpdatePublisher,
 };
-use crate::render_backend::MaskEffectOutputCacheKey;
+use crate::render_backend::{MaskEffectOutputCacheKey, RenderContext};
 use crate::scene_state::SceneStateContext;
 use ahash::HashSet;
 use futures::StreamExt;
@@ -80,7 +80,7 @@ impl<'target> From<PixmapMut<'target>> for TestTarget<'target> {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 #[error("backend unavailable")]
-struct TestBackendError;
+pub(crate) struct TestBackendError;
 
 impl From<RenderTargetError> for TestBackendError {
     fn from(_: RenderTargetError) -> Self {
@@ -112,10 +112,20 @@ where
     Ok(())
 }
 
+struct TestTextureUpload {
+    texture_id: u64,
+    storage_format: TextureStorageFormat,
+    mipmaps: TextureMipmaps,
+    layout: TexturePixelLayout,
+    bytes: Vec<u8>,
+}
+
 #[derive(Clone, Default)]
-struct TestTextureManager {
+pub(crate) struct TestTextureManager {
     textures: Arc<Mutex<HashSet<u64>>>,
     updates: TextureUpdatePublisher,
+    last_upload: Arc<Mutex<Option<TestTextureUpload>>>,
+    failed_upload: Option<u64>,
 }
 
 impl TextureManager for TestTextureManager {
@@ -150,8 +160,19 @@ impl TextureManager for TestTextureManager {
         mipmaps: TextureMipmaps,
         pixels: TexturePixels<'_>,
     ) -> Result<(), Self::Error> {
-        pixels.validated_bytes().map_err(|_| TestBackendError)?;
-        self.allocate_texture_with_format(texture_id, pixels.layout.size, storage_format, mipmaps)
+        let bytes = pixels.validated_bytes().map_err(|_| TestBackendError)?;
+        if self.failed_upload == Some(texture_id) {
+            return Err(TestBackendError);
+        }
+        self.allocate_texture_with_format(texture_id, pixels.layout.size, storage_format, mipmaps)?;
+        *self.last_upload.lock().unwrap() = Some(TestTextureUpload {
+            texture_id,
+            storage_format,
+            mipmaps,
+            layout: pixels.layout,
+            bytes: bytes.to_vec(),
+        });
+        Ok(())
     }
 
     async fn allocate_texture_with_stream<Source, Chunk, SourceError>(
@@ -212,6 +233,14 @@ impl TextureManager for TestTextureManager {
     fn is_texture_loaded(&self, texture_id: u64) -> bool {
         self.textures.lock().unwrap().contains(&texture_id)
     }
+}
+
+impl RenderContext for TestTextureManager {
+    fn remove_texture(&self, texture_id: u64) {
+        TextureManager::remove_texture(self, texture_id);
+    }
+
+    fn clear_caches(&self) {}
 }
 
 #[derive(Default)]

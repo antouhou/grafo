@@ -1,14 +1,37 @@
 use super::bundles::{clear_bundle_higher_lods, CachedBundleHandle};
 use super::{SceneError, SceneState};
-use crate::core::{colr, CachedShapeHandle, GlyphContent, TextSource};
+use crate::core::{
+    colr, CachedShapeHandle, GlyphBitmap, GlyphBitmapFormat, GlyphContent, Shape, TextSource,
+};
+use crate::render_backend::texture_manager::{
+    AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
+    TextureStorageFormat,
+};
 use ahash::{HashMap, HashSet};
 use lyon::path::PathEvent;
+use lyon::tessellation::GeometryBuilderError;
 use std::any;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub(crate) enum GlyphLoadError<BackendError> {
+    #[error(transparent)]
+    Scene(#[from] SceneError),
+    #[error("Glyph texture upload failed: {0}")]
+    Backend(#[source] BackendError),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct BitmapGlyphHandle {
+    pub(crate) shape: CachedShapeHandle,
+    pub(crate) texture_id: u64,
+}
 
 #[derive(Clone)]
 pub(crate) enum GlyphHandle {
     Outline(CachedShapeHandle),
     Colr(CachedBundleHandle),
+    Bitmap(BitmapGlyphHandle),
 }
 
 #[derive(Clone)]
@@ -25,24 +48,48 @@ struct GlyphCacheEntry {
 #[derive(Default)]
 pub(super) struct GlyphCache {
     entries: HashMap<u64, GlyphCacheEntry>,
-    glyphs_to_remove: HashSet<u64>,
+    vector_glyphs_to_remove: HashSet<u64>,
+    bitmap_glyphs_to_remove: HashSet<u64>,
+    pub(super) scene_count: usize,
 }
 
 impl GlyphCache {
-    fn remove_unused(&mut self) {
-        if self.glyphs_to_remove.is_empty() {
-            return;
-        }
-        for glyph_key in self.glyphs_to_remove.drain() {
-            self.entries.remove(&glyph_key);
-        }
+    fn remove_unused_bitmaps(&mut self) -> impl Iterator<Item = u64> + '_ {
+        let entries = &mut self.entries;
+        let pending_glyph_keys = if self.bitmap_glyphs_to_remove.is_empty() {
+            None
+        } else {
+            Some(self.bitmap_glyphs_to_remove.drain())
+        };
+        pending_glyph_keys
+            .into_iter()
+            .flatten()
+            .filter_map(|glyph_key| {
+                let entry = entries.remove(&glyph_key)?;
+                match entry.glyph_handle.handle {
+                    GlyphHandle::Bitmap(bitmap_handle) => Some(bitmap_handle.texture_id),
+                    _ => None,
+                }
+            })
     }
 
-    pub(super) fn clear_caches(&mut self) {
-        self.remove_unused();
+    fn remove_unused(&mut self) -> impl Iterator<Item = u64> + '_ {
+        if !self.vector_glyphs_to_remove.is_empty() {
+            for glyph_key in self.vector_glyphs_to_remove.drain() {
+                self.entries.remove(&glyph_key);
+            }
+        }
+        self.remove_unused_bitmaps()
+    }
+
+    pub(super) fn clear_caches(&mut self) -> Vec<u64> {
+        let unused_texture_ids = self.remove_unused().collect();
         for entry in self.entries.values() {
             if let GlyphHandle::Outline(shape_handle) = &entry.glyph_handle.handle {
                 shape_handle.clear_higher_lods();
+            }
+            if let GlyphHandle::Bitmap(bitmap_handle) = &entry.glyph_handle.handle {
+                bitmap_handle.shape.clear_higher_lods();
             }
         }
         clear_bundle_higher_lods(self.entries.values().filter_map(|entry| {
@@ -53,7 +100,9 @@ impl GlyphCache {
             }
         }));
         self.entries.shrink_to_fit();
-        self.glyphs_to_remove.shrink_to_fit();
+        self.vector_glyphs_to_remove.shrink_to_fit();
+        self.bitmap_glyphs_to_remove.shrink_to_fit();
+        unused_texture_ids
     }
 
     pub(super) fn release(&mut self, glyph_key: u64) {
@@ -62,7 +111,11 @@ impl GlyphCache {
         };
         entry.placement_count -= 1;
         if entry.placement_count == 0 {
-            self.glyphs_to_remove.insert(glyph_key);
+            if matches!(&entry.glyph_handle.handle, GlyphHandle::Bitmap(_)) {
+                self.bitmap_glyphs_to_remove.insert(glyph_key);
+            } else {
+                self.vector_glyphs_to_remove.insert(glyph_key);
+            }
         }
     }
 }
@@ -104,12 +157,12 @@ impl SceneState {
             });
         if matches!(&entry.glyph_handle.handle, GlyphHandle::Outline(shape_handle) if !shape_handle.has_outline())
         {
-            glyph_cache.glyphs_to_remove.insert(geometry_id);
+            glyph_cache.vector_glyphs_to_remove.insert(geometry_id);
             return Ok(None);
         }
         entry.placement_count += 1;
         let loaded_glyph = entry.glyph_handle.clone();
-        glyph_cache.glyphs_to_remove.remove(&geometry_id);
+        glyph_cache.vector_glyphs_to_remove.remove(&geometry_id);
         Ok(Some(loaded_glyph))
     }
 
@@ -137,15 +190,89 @@ impl SceneState {
             });
         entry.placement_count += 1;
         let loaded_glyph = entry.glyph_handle.clone();
-        glyph_cache.glyphs_to_remove.remove(&cache_key);
+        glyph_cache.vector_glyphs_to_remove.remove(&cache_key);
         Ok(Some(loaded_glyph))
     }
 
-    pub(crate) fn load_glyph<Source: TextSource>(
+    pub(crate) fn load_bitmap_glyph<Manager: TextureManager>(
+        &mut self,
+        bitmap: GlyphBitmap<'_>,
+        cache_key: u64,
+        texture_manager: &Manager,
+    ) -> Result<Option<LoadedGlyph>, GlyphLoadError<Manager::Error>> {
+        let (format, alpha) = match bitmap.format {
+            GlyphBitmapFormat::Rgba8 => (
+                TexturePixelFormat::Rgba8,
+                AlphaMode::PremultipliedInLinearSpace,
+            ),
+            GlyphBitmapFormat::Bgra8 => (
+                TexturePixelFormat::Bgra8,
+                AlphaMode::PremultipliedInEncodedSpace,
+            ),
+            GlyphBitmapFormat::Alpha8 => {
+                // TODO: Upload alpha-only glyph bitmaps.
+                return Ok(None);
+            }
+        };
+        let [(left, top), (right, bottom)] = bitmap.bounds;
+        if ![left, top, right, bottom]
+            .iter()
+            .all(|value| value.is_finite())
+            || ![right - left, bottom - top]
+                .iter()
+                .all(|&size| size.is_finite() && size > 0.0)
+        {
+            return Err(
+                SceneError::Tessellation(GeometryBuilderError::InvalidVertex.into()).into(),
+            );
+        }
+        let pixels = TexturePixelLayout {
+            size: bitmap.pixel_size,
+            bytes_per_row: (bitmap.pixel_size.0 as usize).saturating_mul(format.bytes_per_pixel()),
+            format,
+            encoding: RgbEncoding::Srgb,
+            alpha,
+        }
+        .pixels(bitmap.pixels);
+        let shape = self.tessellate(&Shape::rect(bitmap.bounds), None)?;
+        texture_manager
+            .allocate_texture_with_pixels(
+                cache_key,
+                TextureStorageFormat::Rgba8Srgb,
+                TextureMipmaps::None,
+                pixels,
+            )
+            .map_err(GlyphLoadError::Backend)?;
+        let mut glyph_cache = self
+            .context
+            .glyph_cache
+            .write()
+            .expect("shared glyph cache lock poisoned");
+        let entry = glyph_cache
+            .entries
+            .entry(cache_key)
+            .or_insert(GlyphCacheEntry {
+                glyph_handle: LoadedGlyph {
+                    cache_key,
+                    handle: GlyphHandle::Bitmap(BitmapGlyphHandle {
+                        shape,
+                        texture_id: cache_key,
+                    }),
+                },
+                placement_count: 0,
+            });
+        entry.placement_count += 1;
+        let loaded_glyph = entry.glyph_handle.clone();
+        glyph_cache.bitmap_glyphs_to_remove.remove(&cache_key);
+        Ok(Some(loaded_glyph))
+    }
+
+    pub(crate) fn load_glyph<Source: TextSource, Manager: TextureManager>(
         &mut self,
         source: &mut Source,
         key: &Source::GlyphKey,
-    ) -> Result<Option<LoadedGlyph>, SceneError> {
+        texture_manager: &Manager,
+    ) -> Result<Option<LoadedGlyph>, GlyphLoadError<Manager::Error>> {
         let cache_key = self
             .context
             .glyph_hasher
@@ -162,14 +289,20 @@ impl SceneState {
             }
             entry.placement_count += 1;
             let loaded_glyph = entry.glyph_handle.clone();
-            glyph_cache.glyphs_to_remove.remove(&cache_key);
+            if matches!(&loaded_glyph.handle, GlyphHandle::Bitmap(_)) {
+                glyph_cache.bitmap_glyphs_to_remove.remove(&cache_key);
+            } else {
+                glyph_cache.vector_glyphs_to_remove.remove(&cache_key);
+            }
             return Ok(Some(loaded_glyph));
         }
         drop(glyph_cache);
         match source.glyph_content(key) {
-            Some(GlyphContent::Outline(events)) => self.load_outline_glyph(events, cache_key),
-            Some(GlyphContent::Colr(glyph)) => self.load_colr_glyph(&glyph, cache_key),
-            Some(GlyphContent::Bitmap(_)) => Ok(None),
+            Some(GlyphContent::Outline(events)) => Ok(self.load_outline_glyph(events, cache_key)?),
+            Some(GlyphContent::Colr(glyph)) => Ok(self.load_colr_glyph(&glyph, cache_key)?),
+            Some(GlyphContent::Bitmap(bitmap)) => {
+                self.load_bitmap_glyph(bitmap, cache_key, texture_manager)
+            }
             None => Ok(None),
         }
     }
@@ -182,17 +315,7 @@ impl SceneState {
             .release(glyph_key);
     }
 
-    pub(super) fn unload_unused_glyphs(&mut self) {
-        self.context
-            .glyph_cache
-            .write()
-            .expect("shared glyph cache lock poisoned")
-            .remove_unused();
-    }
-}
-
-impl Drop for SceneState {
-    fn drop(&mut self) {
+    pub(crate) fn release_text_glyphs(&mut self) {
         if !self.has_text_glyphs() {
             return;
         }
@@ -201,8 +324,43 @@ impl Drop for SceneState {
             .glyph_cache
             .write()
             .expect("shared glyph cache lock poisoned");
-        for &glyph_key in self.text_glyphs.values() {
+        for (_, glyph_key) in self.text_glyphs.drain() {
             glyph_cache.release(glyph_key);
         }
+    }
+
+    pub(crate) fn unload_unused_glyphs(&mut self, texture_manager: &impl TextureManager) {
+        let mut glyph_cache = self
+            .context
+            .glyph_cache
+            .write()
+            .expect("shared glyph cache lock poisoned");
+        for texture_id in glyph_cache.remove_unused() {
+            texture_manager.remove_texture(texture_id);
+        }
+    }
+
+    pub(crate) fn unload_unused_bitmap_glyphs(&mut self, texture_manager: &impl TextureManager) {
+        let mut glyph_cache = self
+            .context
+            .glyph_cache
+            .write()
+            .expect("shared glyph cache lock poisoned");
+        if glyph_cache.scene_count == 1 {
+            for texture_id in glyph_cache.remove_unused_bitmaps() {
+                texture_manager.remove_texture(texture_id);
+            }
+        }
+    }
+}
+
+impl Drop for SceneState {
+    fn drop(&mut self) {
+        self.release_text_glyphs();
+        self.context
+            .glyph_cache
+            .write()
+            .expect("shared glyph cache lock poisoned")
+            .scene_count -= 1;
     }
 }

@@ -7,7 +7,7 @@ use super::vertex::InstanceMetadata;
 use super::{SurfaceError, WgpuBackend, WgpuBackendError, WgpuContext, WgpuSurfaceState};
 use crate::core::gradient::types::RAMP_RESOLUTION;
 use crate::render_backend::render_target::{Surface, SurfaceFormatConfig, SurfaceOptions};
-use crate::render_backend::texture_manager::TextureUpdatePublisher;
+use crate::render_backend::texture_manager::{TextureManager, TextureUpdatePublisher};
 use crate::render_backend::RenderContext;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -93,6 +93,10 @@ pub enum BackendCreationError {
 }
 
 impl RenderContext for Arc<WgpuContext> {
+    fn remove_texture(&self, texture_id: u64) {
+        self.texture_manager.remove_texture(texture_id);
+    }
+
     fn clear_caches(&self) {
         self.texture_manager.clear_caches();
     }
