@@ -315,32 +315,6 @@ impl Member {
         }
         Ok((bundle, self.options.blend_mode(BlendMode::SourceOver)))
     }
-
-    fn into_bundle(
-        self,
-        templates: impl ExactSizeIterator<Item = ClipTemplate>,
-    ) -> Result<Bundle, BundleConversionError> {
-        let mut remaining_uses = vec![0; templates.len()];
-        {
-            let mut pending = vec![&self];
-            while let Some(member) = pending.pop() {
-                if let ClipGeometry::PathTemplate(template) = member.root.geometry {
-                    remaining_uses[template] += 1;
-                }
-                pending.extend(&member.children);
-            }
-        }
-        let mut path_bundles = Vec::with_capacity(remaining_uses.len());
-        path_bundles.resize_with(remaining_uses.len(), || None);
-        for template in templates {
-            let index = template.index;
-            if remaining_uses[index] != 0 {
-                path_bundles[index] = Some(template.into_bundle()?);
-            }
-        }
-        let (bundle, _) = self.build(&mut path_bundles, &mut remaining_uses)?;
-        Ok(bundle)
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -573,6 +547,57 @@ impl<'paint> Scope<'paint> {
         member.is_fill = false;
         Ok(member)
     }
+
+    fn into_bundle(
+        self,
+        templates: impl ExactSizeIterator<Item = ClipTemplate>,
+    ) -> Result<Bundle, BundleConversionError> {
+        let clip = self.root();
+        let bounds = clip
+            .and_then(|clip| clip.bounds)
+            .unwrap_or_else(MathRect::zero);
+        let dimensions = (bounds.max.x.max(0.0), bounds.max.y.max(0.0));
+        if clip.is_some_and(|clip| clip.bounds.is_none_or(|bounds| bounds.is_empty())) {
+            return Ok(Bundle::new_with_bounds(dimensions));
+        }
+        let mut members = self
+            .members
+            .into_iter()
+            .map(|member| member.finish(clip))
+            .collect::<Result<Vec<_>, _>>()?;
+        members.retain(|member| member.root.bounds.is_some_and(|bounds| !bounds.is_empty()));
+        let mut remaining_uses = vec![0; templates.len()];
+        {
+            let mut pending: Vec<_> = members.iter().collect();
+            while let Some(member) = pending.pop() {
+                if let ClipGeometry::PathTemplate(template) = member.root.geometry {
+                    remaining_uses[template] += 1;
+                }
+                pending.extend(&member.children);
+            }
+        }
+        let mut path_bundles = Vec::with_capacity(remaining_uses.len());
+        path_bundles.resize_with(remaining_uses.len(), || None);
+        for template in templates {
+            let index = template.index;
+            if remaining_uses[index] != 0 {
+                path_bundles[index] = Some(template.into_bundle()?);
+            }
+        }
+        if members.len() == 1 {
+            let (bundle, _) = members
+                .pop()
+                .expect("one glyph member is present")
+                .build(&mut path_bundles, &mut remaining_uses)?;
+            return Ok(bundle);
+        }
+        let mut bundle = Bundle::new_with_bounds(dimensions);
+        for member in members {
+            let (child, options) = member.build(&mut path_bundles, &mut remaining_uses)?;
+            bundle.add_bundle(child, bundle.root(), options)?;
+        }
+        Ok(bundle)
+    }
 }
 
 impl Glyph<'_> {
@@ -678,10 +703,7 @@ impl Glyph<'_> {
         if !parents.is_empty() || !transforms.is_empty() {
             return Err(BundleConversionError::UnbalancedCommands);
         }
-        let root = scope.root();
-        scope
-            .finish(root, None)?
-            .into_bundle(clip_templates.into_values())
+        scope.into_bundle(clip_templates.into_values())
     }
 }
 

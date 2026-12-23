@@ -341,6 +341,7 @@ fn an_empty_operand_bounds_an_unclipped_paint() {
     };
     let fill = PaintCommand::Fill(Paint::Intrinsic(Color::WHITE.into()));
     for commands in [
+        vec![],
         vec![
             clip.clone(),
             fill.clone(),
@@ -368,12 +369,13 @@ fn an_empty_operand_bounds_an_unclipped_paint() {
             PaintCommand::PopLayer,
         ],
     ] {
-        assert!(Glyph {
+        let bundle = Glyph {
             path_events: &[],
             commands: &commands,
         }
         .to_bundle()
-        .is_ok());
+        .unwrap();
+        assert!(bundle.tree.children(0).is_empty());
     }
 }
 
@@ -459,22 +461,16 @@ fn reused_curved_clips_keep_tight_bounds_after_shear() {
     }
     .to_bundle()
     .unwrap();
-    let [clip] = bundle.tree.children(0) else {
-        panic!("expected one clip");
+    let BundleNode::Root { bounds } = bundle.tree.get_unchecked(0) else {
+        panic!("expected bundle dimensions");
     };
-    let BundleNode::Shape { source, .. } = bundle.tree.get_unchecked(*clip) else {
-        panic!("expected a clip shape");
-    };
-    let geometry = source
-        .shape
-        .tessellate_fill(0.1, &mut ShapeResources::new())
-        .unwrap();
-    assert_eq!(geometry.local_bounds, [(-0.5625, 0.0), (10.5625, 4.0)]);
-    let paints: Vec<_> = shapes(&bundle)
-        .into_iter()
-        .filter(|(_, fill)| matches!(fill, Some(Fill::Solid(Color::BLACK))))
-        .collect();
+    assert_eq!(*bounds, (10.5625, 4.0));
+    assert_eq!(bundle.tree.children(0).len(), 3);
+    let paints = shapes(&bundle);
     assert_eq!(paints.len(), 3);
+    assert!(paints
+        .iter()
+        .all(|(_, fill)| matches!(fill, Some(Fill::Solid(Color::BLACK)))));
     assert!(paints
         .iter()
         .all(|(source, _)| Arc::ptr_eq(source, paints[0].0)));
