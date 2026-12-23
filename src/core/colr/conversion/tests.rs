@@ -298,7 +298,7 @@ fn a_blend_scope_reuses_its_enclosing_clip_shape() {
 }
 
 #[test]
-fn a_collapsed_clip_skips_gradient_painting() {
+fn transformed_gradients_respect_their_clip() {
     let events = rectangle();
     let gradient = Gradient::linear(LinearGradientDesc::new(
         LinearGradientLine {
@@ -311,25 +311,57 @@ fn a_collapsed_clip_skips_gradient_painting() {
         ],
     ))
     .unwrap();
-    for translation in [0.0, 1.0] {
+    for (scale, translation_x, translation_y) in [
+        (0.0, 0.0, 0.0),
+        (0.0, 0.0, 1.0),
+        (0.0, 33_554_432.0, 0.0),
+        (1.0, 0.0, 0.0),
+        (1.0, 0.0, 1.0),
+        (1.0, 33_554_432.0, 0.0),
+    ] {
         let commands = [
-            PaintCommand::PushTransform(TransformInstance::scale(0.0, 1.0)),
+            PaintCommand::PushTransform(TransformInstance::scale(scale, 1.0)),
             PaintCommand::PushClip {
                 path_events: 0..events.len(),
                 fill_rule: FillRule::NonZero,
             },
-            PaintCommand::PushTransform(TransformInstance::translation(0.0, translation)),
+            PaintCommand::PushTransform(TransformInstance::translation(
+                translation_x,
+                translation_y,
+            )),
             PaintCommand::Fill(Paint::Intrinsic(gradient.clone().into())),
             PaintCommand::PopTransform,
             PaintCommand::PopClip,
             PaintCommand::PopTransform,
         ];
-        assert!(Glyph {
+        let bundle = Glyph {
             path_events: &events,
-            commands: &commands
+            commands: &commands,
         }
         .to_bundle()
-        .is_ok());
+        .unwrap();
+        assert!(bundle
+            .tree
+            .iter()
+            .all(|(_, node)| !matches!(node, BundleNode::Bundle(_, _))));
+        let gradients = bundle.tree.iter().filter_map(|(_, node)| match node {
+            BundleNode::Shape { source, options }
+                if matches!(options.paint.fill, Some(Fill::Gradient(_))) =>
+            {
+                Some((source, options))
+            }
+            _ => None,
+        });
+        let mut gradient_count = 0;
+        for (source, options) in gradients {
+            gradient_count += 1;
+            let bounds = source
+                .shape
+                .transformed_bounds(options.compositing.transform.unwrap());
+            assert!(bounds.min.x <= 1.0 && bounds.min.y <= 2.0);
+            assert!(bounds.max.x >= 5.0 && bounds.max.y >= 8.0);
+        }
+        assert_eq!(gradient_count, usize::from(scale != 0.0));
     }
 }
 

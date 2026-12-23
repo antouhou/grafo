@@ -222,7 +222,7 @@ fn conversion_failure_preserves_text_and_releases_partial_replacement() {
 #[test]
 fn failed_bundle_expansion_rolls_back_and_releases_glyph_reservations() {
     let mut failure_count = 0;
-    for failed_node_offset in 0..12 {
+    for failed_node_offset in 0..8 {
         let mut scene = scene();
         let text = scene.add_text(Glyphs::new(&[10]), None, options()).unwrap();
         let original = glyph_ids(&scene, text);
@@ -259,7 +259,7 @@ fn failed_bundle_expansion_rolls_back_and_releases_glyph_reservations() {
         scene.render(&mut target).unwrap();
         assert!(discarded.iter().all(|shape| shape.upgrade().is_none()));
     }
-    assert_eq!(failure_count, 8);
+    assert_eq!(failure_count, 6);
 }
 
 #[test]
