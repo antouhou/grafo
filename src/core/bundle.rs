@@ -1,20 +1,28 @@
 use super::{
-    BlendMode, CachedShapeHandle, Color, CompositingOptions, DrawMode, Fill, PaintOptions, Shape,
+    BlendMode, CachedShapeHandle, Color, CompositingOptions, DrawMode, Fill, Shape,
     ShapeDrawOptions, TransformInstance,
 };
 use easy_tree::Tree;
 use std::sync::{Arc, Mutex};
 use thiserror::Error;
 
-/// Compositing, placement and default paint for one bundle instance.
-#[derive(Clone, Debug, Default)]
+/// Drawing options for a bundle.
+#[derive(Clone, Debug)]
 pub struct BundleDrawOptions {
-    /// Blending and clipping apply to the root. The transform moves every member
-    /// from bundle coordinates to the enclosing bundle or scene.
+    /// Transform, blend mode, and artwork clipping for the bundle.
     pub compositing: CompositingOptions,
     /// Shapes without an explicit fill inherit the nearest enclosing fill.
     /// A local gradient uses this bundle's coordinates across all inheriting shapes.
     pub default_fill: Option<Fill>,
+}
+
+impl Default for BundleDrawOptions {
+    fn default() -> Self {
+        Self {
+            compositing: CompositingOptions::new().clips_children(false),
+            default_fill: None,
+        }
+    }
 }
 
 impl BundleDrawOptions {
@@ -54,7 +62,7 @@ impl BundleDrawOptions {
 
 /// Identifies a member within a bundle and its clones. Removed IDs can be reused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct BundleNodeId(usize);
+pub struct BundleNodeId(pub(crate) usize);
 
 #[derive(Debug, Error)]
 pub enum BundleError {
@@ -64,6 +72,8 @@ pub enum BundleError {
     StrokeDrawMustBeLeaf(BundleNodeId),
     #[error("Bundle node {0:?} has no fill")]
     UnsupportedFill(BundleNodeId),
+    #[error("Bundle transforms can be applied only when adding a bundle to the scene")]
+    RootTransformationIsNotAllowed,
     #[error("The bundle root cannot be removed")]
     CannotRemoveRoot,
 }
@@ -76,6 +86,9 @@ pub(crate) struct ShapeSource {
 
 #[derive(Clone)]
 pub(crate) enum BundleNode {
+    Root {
+        bounds: (f32, f32),
+    },
     Shape {
         source: Arc<ShapeSource>,
         options: ShapeDrawOptions,
@@ -90,10 +103,11 @@ pub(crate) enum BundleNode {
 
 /// An editable hierarchy of shapes, clipping rectangles and nested bundles.
 ///
-/// The constructor supplies its single root. Use [`Bundle::root`] to add children
-/// beneath it. Siblings draw in insertion order. The root cannot be removed.
-/// Root paint belongs to the bundle definition. Each placement supplies the root's
-/// compositing options through [`BundleDrawOptions`].
+/// Bundle bounds start at `(0, 0)` and extend to the supplied dimensions.
+/// Use [`Bundle::root`] to add children beneath it. Siblings draw in insertion order.
+/// [`Scene::add_cached_bundle`](crate::Scene::add_cached_bundle) uses
+/// [`BundleDrawOptions`] to position the bundle, set its blend mode, and control
+/// clipping of its artwork.
 /// Shape and clip transforms use bundle coordinates. A nested bundle establishes
 /// its own coordinates for its contents.
 ///
@@ -101,19 +115,15 @@ pub(crate) enum BundleNode {
 /// and prepares its embedded geometry.
 ///
 /// ```
-/// use grafo::{Bundle, BundleError, Color, PaintOptions, Shape, ShapeDrawOptions};
+/// use grafo::{Bundle, BundleError, Color, Shape, ShapeDrawOptions};
 ///
 /// # fn main() -> Result<(), BundleError> {
-/// let mut bundle = Bundle::new(
-///     Shape::rect([(0.0, 0.0), (20.0, 20.0)]),
-///     None,
-///     PaintOptions::new().color(Color::WHITE),
-/// );
+/// let mut bundle = Bundle::new_with_bounds((20.0, 20.0));
 /// bundle.add_shape(
 ///     Shape::rect([(2.0, 2.0), (8.0, 8.0)]),
 ///     bundle.root(),
 ///     None,
-///     ShapeDrawOptions::new(),
+///     ShapeDrawOptions::new().color(Color::WHITE),
 /// )?;
 /// # Ok(())
 /// # }
@@ -156,22 +166,19 @@ impl Drop for Bundle {
 }
 
 impl Bundle {
-    /// Creates a bundle containing its root. Use [`Self::root`] to attach children.
-    /// `geometry_id` follows the same sharing rules as [`Self::add_shape`].
-    /// Compositing is supplied when placing the bundle, independently of its root paint.
-    pub fn new(root: Shape, geometry_id: Option<u64>, paint: PaintOptions) -> Self {
-        let options = ShapeDrawOptions::new().paint(paint);
-        let node = BundleNode::Shape {
-            source: Arc::new(ShapeSource {
-                shape: root,
-                geometry_id,
-                prepared: Mutex::new(None),
-            }),
-            options,
-        };
+    /// Creates an empty bundle whose bounds extend from `(0, 0)` to `bounds`.
+    pub fn new_with_bounds(bounds: (f32, f32)) -> Self {
         let mut tree = Tree::new();
-        tree.add_node(node);
+        tree.add_node(BundleNode::Root { bounds });
         Self { tree }
+    }
+
+    /// Changes the bundle's dimensions without moving its artwork.
+    pub fn set_bounds(&mut self, bounds: (f32, f32)) {
+        let BundleNode::Root { bounds: current } = self.tree.get_unchecked_mut(0) else {
+            unreachable!("the bundle root contains its dimensions");
+        };
+        *current = bounds;
     }
 
     /// Returns the root's ID, which stays valid for the lifetime of the bundle.
@@ -252,7 +259,9 @@ impl Bundle {
         {
             BundleNode::Shape { options, .. } => options.paint.fill = fill,
             BundleNode::Bundle(_, options) => options.default_fill = fill,
-            BundleNode::ClipRect { .. } => return Err(BundleError::UnsupportedFill(id)),
+            BundleNode::Root { .. } | BundleNode::ClipRect { .. } => {
+                return Err(BundleError::UnsupportedFill(id));
+            }
         }
         Ok(())
     }
@@ -275,6 +284,7 @@ impl Bundle {
             .get_mut(id.0)
             .ok_or(BundleError::NodeNotFound(id))?
         {
+            BundleNode::Root { .. } => return Err(BundleError::RootTransformationIsNotAllowed),
             BundleNode::Shape { options, .. } => options.compositing.transform = transform,
             BundleNode::Bundle(_, options) => options.compositing.transform = transform,
             BundleNode::ClipRect {

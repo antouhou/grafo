@@ -1,16 +1,19 @@
+use super::types::DrawTreeNode;
 use super::{SceneError, SceneState, SceneStateContext};
 use crate::core::bundle::{self, BundleNode, ShapeSource};
 use crate::core::cache::Cache;
 use crate::core::{
-    geometry, Bundle, BundleDrawOptions, CachedShapeHandle, ShapeDrawOptions, TransformInstance,
+    geometry, Bundle, BundleDrawOptions, CachedShapeHandle, Shape, ShapeDrawOptions,
+    TransformInstance,
 };
 use ahash::{HashMap, HashSet};
 use easy_tree::Tree;
+use std::mem;
 use std::ptr;
 use std::sync::Arc;
 
 pub(crate) enum CachedBundleNode {
-    Root,
+    Root(CachedShapeHandle),
     Shape(CachedShapeHandle, ShapeDrawOptions),
     ClipRect {
         bounds: [(f32, f32); 2],
@@ -38,7 +41,9 @@ pub(super) fn clear_bundle_higher_lods<'a>(
         }
         for (_, node) in bundle.tree.iter() {
             match node {
-                CachedBundleNode::Shape(shape_handle, _) => shape_handle.clear_higher_lods(),
+                CachedBundleNode::Root(shape_handle) | CachedBundleNode::Shape(shape_handle, _) => {
+                    shape_handle.clear_higher_lods();
+                }
                 CachedBundleNode::Bundle(child, _) => pending.push(child),
                 _ => {}
             }
@@ -122,6 +127,40 @@ impl SceneStateContext {
 }
 
 impl SceneState {
+    pub(crate) fn bundle_group(&self, root: usize) -> Option<usize> {
+        if !self.bundle_roots.contains(&root) {
+            return None;
+        }
+        self.draw_tree
+            .parent_index_unchecked(root)
+            .filter(|&parent| {
+                matches!(self.draw_tree.get_unchecked(parent), DrawTreeNode::Group(_))
+            })
+    }
+
+    pub(crate) fn register_bundle_root(&mut self, root: usize) {
+        self.bundle_roots.insert(root);
+        self.bundle_members.insert(root);
+    }
+
+    pub(crate) fn bundle_removal_roots(
+        &mut self,
+        node_ids: impl IntoIterator<Item = usize>,
+    ) -> Vec<usize> {
+        let mut roots = mem::take(&mut self.bundle_removal_scratch);
+        roots.extend(
+            node_ids
+                .into_iter()
+                .map(|id| self.bundle_group(id).unwrap_or(id)),
+        );
+        roots
+    }
+
+    pub(crate) fn recycle_bundle_removal_roots(&mut self, mut roots: Vec<usize>) {
+        roots.clear();
+        self.bundle_removal_scratch = roots;
+    }
+
     pub(crate) fn is_bundle_member(&self, id: usize) -> bool {
         self.bundle_members.contains(&id)
     }
@@ -199,6 +238,9 @@ impl SceneState {
         prepared_bundles: &HashMap<*const Bundle, CachedBundleHandle>,
     ) -> Result<CachedBundleNode, SceneError> {
         Ok(match node {
+            BundleNode::Root { bounds } => {
+                CachedBundleNode::Root(self.tessellate(&Shape::rect([(0.0, 0.0), *bounds]), None)?)
+            }
             BundleNode::Shape { source, options } => {
                 CachedBundleNode::Shape(self.prepare_bundle_shape(source)?, options.clone())
             }
@@ -224,10 +266,9 @@ impl SceneState {
         prepared_bundles: &HashMap<*const Bundle, CachedBundleHandle>,
     ) -> Result<CachedBundleHandle, SceneError> {
         let mut tree = Tree::new();
-        let structural_root = tree.add_node(CachedBundleNode::Root);
         let node = self.prepare_bundle_node(source.tree.get_unchecked(0), prepared_bundles)?;
-        let shape_root = tree.add_child(structural_root, node);
-        let mut pending = vec![(0, shape_root)];
+        let root = tree.add_node(node);
+        let mut pending = vec![(0, root)];
         while let Some((id, parent)) = pending.pop() {
             // Edits can reuse node slots. Follow child lists to preserve paint order.
             for &child in source.tree.children(id) {

@@ -1,8 +1,9 @@
 use super::{glyph_ids, options, scene, surface, Glyphs, Scene, TestBackend};
 use crate::commands::RenderOperation;
 use crate::core::{
-    BackdropEffectConfig, Color, ContentEffectConfig, DrawMode, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, StrokeGeometryOptions, TransformInstance, UnsignedPhysicalRect,
+    BackdropEffectConfig, Bundle, BundleDrawOptions, Color, ContentEffectConfig, DrawMode, Shape,
+    ShapeDrawOptions, ShapeMaskEffectConfig, StrokeGeometryOptions, TransformInstance,
+    UnsignedPhysicalRect,
 };
 use crate::scene::tests::path_with_nan_positions;
 use crate::scene::DrawCommandError;
@@ -16,6 +17,37 @@ enum ReplacedNodeKind {
     Shape,
     ClipRect,
     Group,
+}
+
+#[test]
+fn empty_text_replaces_an_enclosing_bundle_group_without_removing_it() {
+    let mut scene = scene();
+    let mut bundle = Bundle::new_with_bounds((4.0, 4.0));
+    bundle
+        .add_shape(
+            Shape::rect([(0.0, 0.0), (4.0, 4.0)]),
+            bundle.root(),
+            None,
+            ShapeDrawOptions::new().color(Color::WHITE),
+        )
+        .unwrap();
+    scene.load_bundle(bundle, 1).unwrap();
+    let bundle_root = scene
+        .add_cached_bundle(1, None, BundleDrawOptions::new())
+        .unwrap();
+    let group = scene.state.bundle_group(bundle_root).unwrap();
+    assert_eq!(
+        scene
+            .replace_with_text(group, Glyphs::new(&[]), options())
+            .unwrap(),
+        group
+    );
+    assert!(matches!(
+        scene.state.draw_tree.get(group),
+        Some(DrawTreeNode::Group(_))
+    ));
+    assert!(scene.state.draw_tree.children(group).is_empty());
+    assert!(scene.backend.registered_shapes.is_empty());
 }
 
 #[test]
@@ -90,11 +122,9 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
             scene.render(&mut surface).unwrap();
             assert_eq!(surface.resource().draws, glyphs);
             assert!(!scene.backend.registered_shapes.contains(&stroke));
-            assert!(scene
-                .state
-                .node_effects(stroke)
-                .iter()
-                .any(|effect| effect.instance.effect_id == 8));
+            assert!(scene.state.node_effects(stroke).iter().next().is_none());
+            assert!(!scene.state.content_groups.contains_key(&stroke));
+            assert!(surface.resource().effects.is_empty());
         }
     }
 }
@@ -297,7 +327,7 @@ fn clip_replacement_validates_only_surviving_text_glyphs() {
 }
 
 #[test]
-fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
+fn text_replacement_removes_previous_subtrees_and_their_effects() {
     for config in [
         EffectConfig::Content(ContentEffectConfig::default()),
         EffectConfig::Backdrop(BackdropEffectConfig::default()),
@@ -361,6 +391,11 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
             assert!(removed_ids
                 .iter()
                 .all(|&id| scene.state.draw_tree.get(id).is_some()));
+            if has_own_effect {
+                let effect = scene.state.node_effects(node).get(config.kind()).unwrap();
+                assert_eq!(effect.instance.effect_id, 9);
+                assert_eq!(scene.effect_texture_ids(&effect), [9, 90]);
+            }
             assert!(scene.dirty_bounds.is_none());
             scene.backend.registration_failure = None;
             assert_eq!(
@@ -385,23 +420,14 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
                 assert!(!scene.state.backdrop_effects.contains_key(&id));
                 assert!(!scene.state.shape_mask_effects.contains_key(&id));
             }
-            let expected = if has_own_effect {
-                (9, Some(node))
-            } else {
-                (8, Some(ancestor))
-            };
-            let texture_ids: &[u64] = if has_own_effect {
-                &[9, 90]
-            } else {
-                &[8, 80, 8]
-            };
+            assert!(scene.state.node_effects(node).get(config.kind()).is_none());
             for &id in &glyphs {
                 let effect = scene.state.node_effects(id).get(config.kind()).unwrap();
                 assert_eq!(
                     (effect.instance.effect_id, effect.source_group_id),
-                    expected
+                    (8, Some(ancestor))
                 );
-                assert_eq!(scene.effect_texture_ids(&effect), texture_ids);
+                assert_eq!(scene.effect_texture_ids(&effect), [8, 80, 8]);
             }
             scene.render(&mut surface).unwrap();
             assert_eq!(surface.resource().draws, glyphs);
@@ -429,10 +455,11 @@ fn text_replacement_removes_previous_subtrees_and_preserves_node_effects() {
                 .iter()
                 .all(|&id| scene.state.draw_tree.get(id).is_none()));
             scene.render(&mut surface).unwrap();
-            assert_eq!(surface.resource().effects, [12]);
+            assert_eq!(surface.resource().effects, [8]);
+            assert!(scene.state.node_effects(node).get(config.kind()).is_none());
             let glyph = glyph_ids(&scene, node)[0];
             let effect = scene.state.node_effects(glyph).get(config.kind()).unwrap();
-            assert_eq!(scene.effect_texture_ids(&effect), [12, 21, 12]);
+            assert_eq!(scene.effect_texture_ids(&effect), [8, 80, 8]);
             scene
                 .replace_with_text(node, Glyphs::new(&[]), options())
                 .unwrap();

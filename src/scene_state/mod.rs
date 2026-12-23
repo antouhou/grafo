@@ -95,6 +95,8 @@ pub(crate) struct SceneState {
     detached_mask_effect_keys: HashSet<MaskEffectOutputCacheKey>,
     text_glyphs: HashMap<usize, u64>,
     bundle_members: HashSet<usize>,
+    bundle_roots: HashSet<usize>,
+    bundle_removal_scratch: Vec<usize>,
     group_effect_source_scratch: Vec<usize>,
     group_effect_index: GroupEffectIndex,
     has_pending_fill_changes: bool,
@@ -126,6 +128,8 @@ impl SceneState {
             detached_mask_effect_keys: HashSet::default(),
             text_glyphs: HashMap::default(),
             bundle_members: HashSet::default(),
+            bundle_roots: HashSet::default(),
+            bundle_removal_scratch: Vec::new(),
             group_effect_source_scratch: Vec::new(),
             group_effect_index: GroupEffectIndex::default(),
             has_pending_fill_changes: false,
@@ -166,6 +170,8 @@ impl SceneState {
         self.detached_mask_effect_keys.shrink_to_fit();
         self.text_glyphs.shrink_to_fit();
         self.bundle_members.shrink_to_fit();
+        self.bundle_roots.shrink_to_fit();
+        self.bundle_removal_scratch.shrink_to_fit();
         self.group_effect_source_scratch.clear();
         self.group_effect_source_scratch.shrink_to_fit();
         self.group_effect_index.clear_caches();
@@ -329,10 +335,8 @@ impl SceneState {
     pub(crate) fn stage_generated_group(
         &mut self,
         node_id: usize,
-        mut group: GroupDrawData,
+        group: GroupDrawData,
     ) -> DrawTreeNode {
-        group.effects = self.node_effects(node_id);
-        group.effects.remove_inherited();
         let previous = self
             .draw_tree
             .replace(node_id, DrawTreeNode::Group(group))
@@ -449,6 +453,7 @@ impl SceneState {
         let mut effect_removals = self.effect_damage.removal_batch();
         self.draw_tree.remove_subtrees_with(node_ids, |id, node| {
             self.bundle_members.remove(&id);
+            self.bundle_roots.remove(&id);
             self.group_effect_index
                 .replace(id, node.group_effects(), EffectAttachments::default());
             if let DrawTreeNode::Group(group) = &node {

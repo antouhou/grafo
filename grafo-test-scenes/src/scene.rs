@@ -4,9 +4,10 @@ use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{
     BlurParams, DissolveParams, DropShadowParams, BOKEH_WGSL, CONSTANT_GRAY_WGSL,
-    DISSOLVE_MAP_WGSL, DISSOLVE_WGSL, HORIZONTAL_BLUR_WGSL, LEFT_CAPTURE_MARGIN_WGSL,
-    PADDED_BACKDROP_SAMPLING_WGSL, PASSTHROUGH_WGSL, REFRACTION_WGSL, ROTATE_COLOR_CHANNELS_WGSL,
-    SHADOW_TINT_WGSL, SHAPE_DROP_WGSL, VERTICAL_BLUR_WGSL, WAVE_DISTORTION_WGSL,
+    CONTENT_ALPHA_WGSL, DISSOLVE_MAP_WGSL, DISSOLVE_WGSL, HORIZONTAL_BLUR_WGSL,
+    LEFT_CAPTURE_MARGIN_WGSL, PADDED_BACKDROP_SAMPLING_WGSL, PASSTHROUGH_WGSL, REFRACTION_WGSL,
+    ROTATE_COLOR_CHANNELS_WGSL, SHADOW_TINT_WGSL, SHAPE_DROP_WGSL, VERTICAL_BLUR_WGSL,
+    WAVE_DISTORTION_WGSL,
 };
 use futures::executor::block_on;
 use futures::stream;
@@ -22,7 +23,7 @@ use grafo::{
     CosmicText, DrawMode, EffectInput, EffectInputSource, EffectPass, Fill, GlyphBitmap,
     GlyphBitmapFormat, GlyphContent, Gradient, GradientCommonDesc, GradientStop,
     GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod, LineCap,
-    LinearGradientDesc, LinearGradientLine, PaintOptions, PositionedGlyph, RadialGradientDesc,
+    LinearGradientDesc, LinearGradientLine, PositionedGlyph, RadialGradientDesc,
     RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
     ShapeTextureFitMode, ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource,
     TextureManager, TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
@@ -53,6 +54,7 @@ const BACKDROP_COLOR_CHANNEL_EFFECT_ID: u64 = 8;
 const BACKDROP_PASSTHROUGH_EFFECT_ID: u64 = 9;
 const MASK_PASSTHROUGH_EFFECT_ID: u64 = 10;
 const CONTENT_WAVE_DISTORTION_EFFECT_ID: u64 = 11;
+const CONTENT_ALPHA_EFFECT_ID: u64 = 12;
 const DISSOLVE_EFFECT_ID: u64 = 121;
 const REFRACTION_EFFECT_ID: u64 = 124;
 const BOKEH_EFFECT_ID: u64 = 127;
@@ -200,6 +202,19 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     scene
+        .replace_with_text(
+            text,
+            RepeatedOutline {
+                key: "visual-regression-ring",
+                events: &events,
+                positions: first_positions.iter(),
+            },
+            ShapeDrawOptions::new()
+                .color(Color::rgb(255, 0, 0))
+                .transform(transform),
+        )
+        .unwrap();
+    scene
         .set_shape_mask_effect(
             text,
             DROP_SHADOW_EFFECT_ID,
@@ -220,19 +235,6 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
             &[],
             &[],
             ContentEffectConfig::new(),
-        )
-        .unwrap();
-    scene
-        .replace_with_text(
-            text,
-            RepeatedOutline {
-                key: "visual-regression-ring",
-                events: &events,
-                positions: first_positions.iter(),
-            },
-            ShapeDrawOptions::new()
-                .color(Color::rgb(255, 0, 0))
-                .transform(transform),
         )
         .unwrap();
     scene
@@ -1602,16 +1604,33 @@ fn load_shared_resources(scene: &mut Scene) {
             )
             .expect("Failed to compile blur effect");
     }
-    for (effect_id, input_source) in [
-        (CONTENT_PASSTHROUGH_EFFECT_ID, EffectInputSource::Content),
-        (BACKDROP_PASSTHROUGH_EFFECT_ID, EffectInputSource::Backdrop),
-        (MASK_PASSTHROUGH_EFFECT_ID, EffectInputSource::Mask),
+    for (effect_id, input_source, source) in [
+        (
+            CONTENT_PASSTHROUGH_EFFECT_ID,
+            EffectInputSource::Content,
+            PASSTHROUGH_WGSL,
+        ),
+        (
+            BACKDROP_PASSTHROUGH_EFFECT_ID,
+            EffectInputSource::Backdrop,
+            PASSTHROUGH_WGSL,
+        ),
+        (
+            MASK_PASSTHROUGH_EFFECT_ID,
+            EffectInputSource::Mask,
+            PASSTHROUGH_WGSL,
+        ),
+        (
+            CONTENT_ALPHA_EFFECT_ID,
+            EffectInputSource::Content,
+            CONTENT_ALPHA_WGSL,
+        ),
     ] {
         scene
             .load_effect(
                 effect_id,
                 &[EffectPass {
-                    source: PASSTHROUGH_WGSL,
+                    source,
                     inputs: &[EffectInput {
                         name: "image",
                         source: input_source,
@@ -9766,11 +9785,7 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Tile 33 uses the lower-right corner to test both canvas edges.
     let (x, y) = tile_origin(130);
     add_tile_caption(scene, "BUNDLES", (x + 40.0, y + 4.0));
-    let mut lines = Bundle::new(
-        Shape::rect([(0.0, 0.0), (17.0, 8.0)]),
-        None,
-        PaintOptions::new().color(Color::TRANSPARENT),
-    );
+    let mut lines = Bundle::new_with_bounds((17.0, 8.0));
     let clip = lines.root();
     for (width, top) in [(22.0, 0.0), (11.0, 6.0)] {
         lines
@@ -9782,16 +9797,21 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
             )
             .unwrap();
     }
-    let mut card = Bundle::new(
-        Shape::rounded_rect([(0.0, 0.0), (28.0, 16.0)], BorderRadii::new(3.0)),
-        Some(130_003),
-        PaintOptions::new(),
-    );
+    let mut card = Bundle::new_with_bounds((28.0, 16.0));
+    let face = card
+        .add_shape(
+            Shape::rounded_rect([(0.0, 0.0), (28.0, 16.0)], BorderRadii::new(3.0)),
+            card.root(),
+            Some(130_003),
+            ShapeDrawOptions::new(),
+        )
+        .unwrap();
     let lines_placement = card
         .add_bundle(
             lines,
-            card.root(),
+            face,
             BundleDrawOptions::new()
+                .clips_children(true)
                 .default_color(Color::WHITE)
                 .transform(TransformInstance::translation(5.0, 4.0)),
         )
@@ -9859,6 +9879,37 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
             ContentEffectConfig::default(),
         )
         .unwrap();
+    let mut silhouette = Bundle::new_with_bounds((28.0, 20.0));
+    for (bounds, color) in [
+        ([(4.0, 0.0), (12.0, 12.0)], Color::rgb(255, 0, 0)),
+        ([(16.0, 4.0), (24.0, 16.0)], Color::rgb(0, 0, 255)),
+    ] {
+        silhouette
+            .add_shape(
+                Shape::rect(bounds),
+                silhouette.root(),
+                None,
+                ShapeDrawOptions::new().color(color),
+            )
+            .unwrap();
+    }
+    scene.load_bundle(silhouette, 130_002).unwrap();
+    let silhouette = scene
+        .add_cached_bundle(
+            130_002,
+            None,
+            BundleDrawOptions::new().transform(TransformInstance::translation(x + 44.0, y + 48.0)),
+        )
+        .unwrap();
+    scene
+        .set_subtree_effect(
+            silhouette,
+            CONTENT_ALPHA_EFFECT_ID,
+            &[],
+            &[],
+            ContentEffectConfig::default(),
+        )
+        .unwrap();
     [
         (11, 25, (24, 141, 120), "t130_first_fill"),
         (47, 25, (0, 0, 255), "t130_instance_multiply"),
@@ -9867,6 +9918,10 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
         (34, 51, (145, 60, 165), "t130_clipped_line"),
         (28, 51, (255, 255, 255), "t130_scaled_line"),
         (34, 56, (145, 60, 165), "t130_gradient_end"),
+        (50, 54, (255, 0, 255), "t130_first_subroot_alpha"),
+        (62, 56, (255, 0, 255), "t130_second_subroot_alpha"),
+        (46, 54, (255, 255, 255), "t130_leading_transparency"),
+        (58, 54, (255, 255, 255), "t130_transparent_gap"),
     ]
     .into_iter()
     .map(|(dx, dy, (r, g, b), label)| {

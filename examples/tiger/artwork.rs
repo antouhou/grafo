@@ -1,6 +1,6 @@
 use super::ExampleError;
 use grafo::{
-    Bundle, Color, DrawMode, FillRule, LineCap, LineJoin, PaintOptions, Shape, ShapeDrawOptions,
+    Bundle, Color, DrawMode, FillRule, LineCap, LineJoin, Shape, ShapeDrawOptions,
     StrokeGeometryOptions, TransformInstance,
 };
 use usvg::tiny_skia_path::PathSegment;
@@ -165,11 +165,7 @@ impl TigerArtwork {
     pub fn load() -> Result<Self, ExampleError> {
         let tree = Tree::from_str(include_str!("../assets/tiger.svg"), &Default::default())?;
         let bounds = tree.root().abs_stroke_bounding_box();
-        let mut bundle = Bundle::new(
-            Shape::rect([(bounds.x(), bounds.y()), (bounds.right(), bounds.bottom())]),
-            None,
-            PaintOptions::new().color(Color::TRANSPARENT),
-        );
+        let mut bundle = Bundle::new_with_bounds((bounds.right(), bounds.bottom()));
         let mut next_geometry_id = 0;
         load_group(tree.root(), &mut bundle, &mut next_geometry_id)?;
         Ok(Self {

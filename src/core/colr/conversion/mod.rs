@@ -1,7 +1,8 @@
 use super::{Glyph, Paint, PaintCommand};
+use crate::core::bundle::BundleNode;
 use crate::core::{
-    BlendMode, Bundle, BundleDrawOptions, BundleError, Color, Fill, GradientUnits, MathRect,
-    PaintOptions, PathShape, Shape, TransformInstance,
+    BlendMode, Bundle, BundleDrawOptions, BundleError, BundleNodeId, Color, Fill, GradientUnits,
+    MathRect, PathShape, Shape, ShapeDrawOptions, TransformInstance,
 };
 use ahash::HashMap;
 use lyon::geom::euclid::default::{Transform2D, Transform3D};
@@ -106,6 +107,26 @@ struct Clip {
     bounds: Option<MathRect>,
 }
 
+#[derive(Clone)]
+struct ClipBundle {
+    bundle: Bundle,
+    clip: BundleNodeId,
+}
+
+impl ClipBundle {
+    fn new(shape: Shape) -> Result<Self, BundleError> {
+        let bounds = shape.local_bounds();
+        let mut bundle = Bundle::new_with_bounds((bounds.max.x.max(0.0), bounds.max.y.max(0.0)));
+        let clip = bundle.add_shape(
+            shape,
+            bundle.root(),
+            None,
+            ShapeDrawOptions::new().color(Color::TRANSPARENT),
+        )?;
+        Ok(Self { bundle, clip })
+    }
+}
+
 struct ClipTemplate {
     index: usize,
     shape: Shape,
@@ -139,12 +160,8 @@ impl ClipTemplate {
         })
     }
 
-    fn into_bundle(self) -> Bundle {
-        Bundle::new(
-            self.shape,
-            None,
-            PaintOptions::new().color(Color::TRANSPARENT),
-        )
+    fn into_bundle(self) -> Result<ClipBundle, BundleError> {
+        ClipBundle::new(self.shape)
     }
 }
 
@@ -262,10 +279,10 @@ impl Member {
 
     fn build(
         self,
-        path_bundles: &mut [Option<Bundle>],
+        path_bundles: &mut [Option<ClipBundle>],
         remaining_uses: &mut [usize],
     ) -> Result<(Bundle, BundleDrawOptions), BundleConversionError> {
-        let mut bundle = match self.root.geometry {
+        let ClipBundle { mut bundle, clip } = match self.root.geometry {
             ClipGeometry::PathTemplate(template) => {
                 remaining_uses[template] -= 1;
                 let definition = &mut path_bundles[template];
@@ -280,19 +297,23 @@ impl Member {
                         .clone()
                 }
             }
-            ClipGeometry::Rectangle(rectangle) => Bundle::new(
-                Shape::rect([rectangle.min.into(), rectangle.max.into()]),
-                None,
-                PaintOptions::new().color(Color::TRANSPARENT),
-            ),
+            ClipGeometry::Rectangle(rectangle) => {
+                ClipBundle::new(Shape::rect([rectangle.min.into(), rectangle.max.into()]))?
+            }
         };
-        bundle.set_fill(bundle.root(), self.fill)?;
-        bundle.set_transform(bundle.root(), Some(self.shape_transform))?;
+        let BundleNode::Shape { source, options } = bundle.tree.get_unchecked_mut(clip.0) else {
+            unreachable!("a clip template contains a shape");
+        };
+        options.paint.fill = self.fill;
+        options.compositing.transform = Some(self.shape_transform);
+        options.compositing.blend_mode = self.options.compositing.blend_mode;
+        let bounds = source.shape.transformed_bounds(self.shape_transform);
+        bundle.set_bounds((bounds.max.x.max(0.0), bounds.max.y.max(0.0)));
         for child in self.children {
             let (child, options) = child.build(path_bundles, remaining_uses)?;
-            bundle.add_bundle(child, bundle.root(), options)?;
+            bundle.add_bundle(child, clip, options)?;
         }
-        Ok((bundle, self.options))
+        Ok((bundle, self.options.blend_mode(BlendMode::SourceOver)))
     }
 
     fn into_bundle(
@@ -321,7 +342,7 @@ impl Member {
         for template in templates {
             let index = template.index;
             if remaining_uses[index] != 0 {
-                path_bundles[index] = Some(template.into_bundle());
+                path_bundles[index] = Some(template.into_bundle()?);
             }
         }
         let (bundle, _) = root.build(&mut path_bundles, &mut remaining_uses)?;

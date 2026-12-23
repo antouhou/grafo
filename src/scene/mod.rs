@@ -213,9 +213,10 @@ impl<B: RenderBackend> Scene<B> {
         self.state.remove_bundle(cache_key);
     }
 
-    /// Adds a loaded bundle and returns the new node's ID.
+    /// Adds a loaded bundle and returns its root ID.
     /// With `parent: None`, the bundle becomes the scene root or a child of the existing root.
-    /// Effects apply to individual shapes. Errors leave the scene unchanged.
+    /// Subtree effects on the returned ID process the composited bundle.
+    /// Errors leave the scene unchanged.
     pub fn add_cached_bundle(
         &mut self,
         cache_key: u64,
@@ -225,8 +226,8 @@ impl<B: RenderBackend> Scene<B> {
         self.queue_bundle(NodeTarget::Insert { parent }, cache_key, options)
     }
 
-    /// Replaces a node and its descendants with a loaded bundle.
-    /// Keeps the node's ID, parent, and effects. Errors leave the subtree unchanged.
+    /// Replaces a node or bundle with a loaded bundle and returns its new root ID.
+    /// Removes the previous contents and their effects. Errors leave the scene unchanged.
     pub fn replace_with_cached_bundle(
         &mut self,
         node_id: usize,
@@ -391,8 +392,9 @@ impl<B: RenderBackend> Scene<B> {
         )
     }
 
-    /// Replaces a node and all its descendants with text, preserving its ID, parent, and effects.
-    /// An empty source removes all previous children. Errors preserve the original subtree.
+    /// Replaces a node and all its descendants with text, preserving its ID and parent.
+    /// Removes the previous contents and their effects. An empty source leaves no children.
+    /// Errors preserve the original subtree.
     /// Supplies the current visible bounds to the source. Call after changing the source or
     /// resizing a parent node. Resize the scene first when the target dimensions change.
     /// While text is a node like any other, don't try to manually add children to it. This can mess
@@ -446,12 +448,7 @@ impl<B: RenderBackend> Scene<B> {
         )
     }
 
-    /// Removes queued nodes and their descendants.
-    ///
-    /// Calls `removed` once per removed ID.
-    /// Remaining nodes keep their IDs and effects. New nodes may reuse removed IDs.
-    /// Loaded shapes, bundles and textures remain available.
-    pub fn remove_subtrees(
+    fn remove_queued_subtrees(
         &mut self,
         node_ids: impl IntoIterator<Item = usize>,
         mut removed: impl FnMut(usize),
@@ -488,6 +485,22 @@ impl<B: RenderBackend> Scene<B> {
             self.backend.unregister_shapes(&self.removed_shape_ids);
         }
         self.removed_shape_ids.clear();
+    }
+
+    /// Removes queued nodes and their descendants.
+    ///
+    /// Calls `removed` once per removed ID.
+    /// Passing a bundle's root ID removes the whole bundle.
+    /// Remaining nodes keep their IDs and effects. New nodes may reuse removed IDs.
+    /// Loaded shapes, bundles and textures remain available.
+    pub fn remove_subtrees(
+        &mut self,
+        node_ids: impl IntoIterator<Item = usize>,
+        removed: impl FnMut(usize),
+    ) {
+        let roots = self.state.bundle_removal_roots(node_ids);
+        self.remove_queued_subtrees(roots.iter().copied(), removed);
+        self.state.recycle_bundle_removal_roots(roots);
     }
 
     /// Removes all groups, shapes, clipping rectangles, and attached effects from the scene.

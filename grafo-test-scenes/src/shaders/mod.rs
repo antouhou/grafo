@@ -65,6 +65,15 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// Colors composited content magenta while retaining its alpha.
+pub const CONTENT_ALPHA_WGSL: &str = r#"
+@fragment
+fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+    let alpha = textureSample(image, s_input, uv).a;
+    return vec4<f32>(alpha, 0.0, alpha, alpha);
+}
+"#;
+
 /// Reads the left capture margin at a distance independent of the physical scale.
 pub const LEFT_CAPTURE_MARGIN_WGSL: &str = r#"
 @fragment

@@ -108,7 +108,11 @@ impl<B: RenderBackend> Scene<B> {
                     return Err(error);
                 }
             };
-            self.state.register_text_glyph(glyph_node_id, cache_key);
+            let glyph_owner = self
+                .state
+                .bundle_group(glyph_node_id)
+                .unwrap_or(glyph_node_id);
+            self.state.register_text_glyph(glyph_owner, cache_key);
         }
         Ok(())
     }
