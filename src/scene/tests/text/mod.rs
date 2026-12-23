@@ -150,7 +150,7 @@ fn combined_text_effects_draw_each_glyph_once() {
 }
 
 #[test]
-fn text_replacement_preserves_inherited_and_explicit_effects() {
+fn text_replacement_removes_explicit_effects_and_inherits_ancestor_effects() {
     for config in [
         EffectConfig::Content(ContentEffectConfig::default()),
         EffectConfig::Backdrop(BackdropEffectConfig::default()),
@@ -193,24 +193,18 @@ fn text_replacement_preserves_inherited_and_explicit_effects() {
                     .unwrap();
             }
             scene.render(&mut surface).unwrap();
-            let expected_effect_id = if has_explicit_effect { 9 } else { 10 };
-            let expected_rendered_effects: &[u64] = if has_explicit_effect && !is_initially_empty {
-                &[]
-            } else {
-                &[expected_effect_id; 2]
-            };
             assert_eq!(
                 surface.resource().effects,
-                expected_rendered_effects,
+                [10; 2],
                 "{config:?}, explicit effect: {has_explicit_effect}, initially empty: {is_initially_empty}"
             );
-            assert_eq!(planned_effect_ids(&mut scene), [expected_effect_id; 2]);
+            assert_eq!(planned_effect_ids(&mut scene), [10; 2]);
 
             scene
                 .replace_with_text(child, Glyphs::new(&[10, 11]), options())
                 .unwrap();
             scene.render(&mut surface).unwrap();
-            assert_eq!(surface.resource().effects, [expected_effect_id; 2]);
+            assert_eq!(surface.resource().effects, [10; 2]);
             match config {
                 EffectConfig::Content(_) => scene.remove_subtree_effect(parent),
                 EffectConfig::Backdrop(_) => scene.remove_backdrop_effect(parent),
@@ -218,8 +212,7 @@ fn text_replacement_preserves_inherited_and_explicit_effects() {
             }
             scene.render(&mut surface).unwrap();
             assert!(surface.resource().effects.is_empty());
-            let expected_effects: &[u64] = if has_explicit_effect { &[9, 9] } else { &[] };
-            assert_eq!(planned_effect_ids(&mut scene), expected_effects);
+            assert!(planned_effect_ids(&mut scene).is_empty());
         }
     }
 }
@@ -431,15 +424,24 @@ fn failed_shape_replacement_preserves_text_glyphs_and_other_children() {
 }
 
 #[test]
-fn text_effects_apply_to_each_glyph_and_survive_empty_replacements() {
+fn ancestor_text_effects_apply_to_each_glyph_and_survive_empty_replacements() {
     let mut scene = scene();
-    let text = scene.add_text(Glyphs::new(&[]), None, options()).unwrap();
+    let parent = scene.add_group(None, Default::default()).unwrap();
+    let text = scene
+        .add_text(Glyphs::new(&[]), Some(parent), options())
+        .unwrap();
     scene
-        .set_subtree_effect(text, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
+        .set_subtree_effect(
+            parent,
+            8,
+            &[1, 2, 3, 4],
+            &[],
+            ContentEffectConfig::default(),
+        )
         .unwrap();
     scene
         .set_shape_mask_effect(
-            text,
+            parent,
             7,
             &[1, 2, 3, 4],
             &[],
@@ -447,7 +449,13 @@ fn text_effects_apply_to_each_glyph_and_survive_empty_replacements() {
         )
         .unwrap();
     scene
-        .set_backdrop_effect(text, 9, &[1, 2, 3, 4], &[], BackdropEffectConfig::default())
+        .set_backdrop_effect(
+            parent,
+            9,
+            &[1, 2, 3, 4],
+            &[],
+            BackdropEffectConfig::default(),
+        )
         .unwrap();
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
@@ -469,14 +477,26 @@ fn text_effects_apply_to_each_glyph_and_survive_empty_replacements() {
     }
     let glyphs = glyph_ids(&scene, text);
     scene
-        .set_subtree_effect(text, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
+        .set_subtree_effect(
+            parent,
+            8,
+            &[1, 2, 3, 4],
+            &[],
+            ContentEffectConfig::default(),
+        )
         .unwrap();
     scene
-        .set_backdrop_effect(text, 9, &[1, 2, 3, 4], &[], BackdropEffectConfig::default())
+        .set_backdrop_effect(
+            parent,
+            9,
+            &[1, 2, 3, 4],
+            &[],
+            BackdropEffectConfig::default(),
+        )
         .unwrap();
-    scene.remove_subtree_effect(text);
-    scene.remove_backdrop_effect(text);
-    scene.remove_shape_mask_effect(text);
+    scene.remove_subtree_effect(parent);
+    scene.remove_backdrop_effect(parent);
+    scene.remove_shape_mask_effect(parent);
     for id in glyphs {
         assert!(!scene.state.content_groups.contains_key(&id));
         assert!(!scene.state.backdrop_effects.contains_key(&id));
@@ -484,7 +504,7 @@ fn text_effects_apply_to_each_glyph_and_survive_empty_replacements() {
     }
     scene
         .set_shape_mask_effect(
-            text,
+            parent,
             7,
             &[1, 2, 3, 4],
             &[],

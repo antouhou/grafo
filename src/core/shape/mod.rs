@@ -6,7 +6,8 @@ use crate::core::cache::{CachedTessellationData, Tessellation};
 use crate::core::gradient::types::Fill;
 use crate::core::shape::boundary::RoundedRectBoundary;
 use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
-use crate::core::{BlendMode, Color, MathRect, TextureSampling, TextureSamplingError};
+use crate::core::{geometry, BlendMode, Color, MathRect, TextureSampling, TextureSamplingError};
+use lyon::algorithms::aabb;
 use lyon::geom::euclid::default::Transform3D;
 use lyon::path::{Builder, Path, PathEvent, Winding};
 pub use lyon::path::{FillRule, LineCap};
@@ -365,6 +366,31 @@ impl Shape {
         self.stroke.as_ref()
     }
 
+    /// Returns the local bounds of the rectangle or path, excluding any stroke.
+    pub fn local_bounds(&self) -> MathRect {
+        match &self.geometry {
+            ShapeGeometry::Rect(rect) => MathRect::new(rect.rect[0].into(), rect.rect[1].into()),
+            ShapeGeometry::Path(path) => *path
+                .local_bounds
+                .get_or_init(|| aabb::bounding_box(path.path.iter())),
+        }
+    }
+
+    /// Returns the projected bounds of the rectangle or path, excluding any stroke.
+    /// Perspective can produce conservative bounds or an unbounded rectangle when
+    /// the projection crosses the camera plane.
+    pub fn transformed_bounds(&self, transform: InstanceTransform) -> MathRect {
+        match &self.geometry {
+            ShapeGeometry::Rect(_) => geometry::transformed_bounds_to_logical_screen_rect(
+                self.local_bounds(),
+                Some(transform),
+            ),
+            ShapeGeometry::Path(path) => {
+                geometry::transformed_path_bounds(&path.path, transform, || self.local_bounds())
+            }
+        }
+    }
+
     /// Creates a rectangle from its top-left and bottom-right coordinates.
     ///
     /// # Examples
@@ -521,6 +547,7 @@ impl RectShape {
 #[derive(Clone, Debug)]
 pub struct PathShape {
     pub(crate) path: Path,
+    local_bounds: OnceLock<MathRect>,
     control_point_bounds: OnceLock<MathRect>,
     fill_rule: FillRule,
     is_rounded_rect: bool,
@@ -542,6 +569,7 @@ impl PathShape {
     pub fn new(path: Path) -> Self {
         Self {
             path,
+            local_bounds: OnceLock::new(),
             control_point_bounds: OnceLock::new(),
             fill_rule: FillRule::NonZero,
             is_rounded_rect: false,

@@ -97,7 +97,7 @@ impl TigerWindow {
     }
 
     fn update_camera(&mut self) -> Result<(), ExampleError> {
-        self.scene.replace_with_cached_bundle(
+        self.tiger_id = self.scene.replace_with_cached_bundle(
             self.tiger_id,
             TIGER_CACHE_KEY,
             BundleDrawOptions::new()

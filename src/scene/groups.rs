@@ -41,7 +41,7 @@ impl<B: RenderBackend> Scene<B> {
                 .copied()
                 .filter(|&id| self.state.is_generated_child(id)),
         );
-        self.remove_subtrees(removed.iter().copied(), |_| {});
+        self.remove_queued_subtrees(removed.iter().copied(), |_| {});
         removed.clear();
         self.group_child_ids_to_remove = removed;
     }
@@ -83,7 +83,7 @@ impl<B: RenderBackend> Scene<B> {
                 .split_at(previous_child_count);
             let mut removed = mem::take(&mut self.group_child_ids_to_remove);
             removed.extend_from_slice(if result.is_ok() { old } else { new });
-            self.remove_subtrees(removed.iter().copied(), |_| {});
+            self.remove_queued_subtrees(removed.iter().copied(), |_| {});
             removed.clear();
             self.group_child_ids_to_remove = removed;
             if result.is_ok() {
@@ -91,7 +91,7 @@ impl<B: RenderBackend> Scene<B> {
                 self.replace_node(root, staged, None);
             }
         } else if result.is_err() {
-            self.remove_subtrees([root], |_| {});
+            self.remove_queued_subtrees([root], |_| {});
         }
         if let Err(error) = result {
             self.dirty_bounds = previous_dirty;

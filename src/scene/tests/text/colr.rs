@@ -77,7 +77,8 @@ fn shape_ids(scene: &Scene<TestBackend>, root: usize) -> Vec<usize> {
         if matches!(
             scene.state.draw_tree.get(node_id),
             Some(DrawTreeNode::CachedShape(_))
-        ) {
+        ) && scene.state.bundle_group(node_id).is_none()
+        {
             shapes.push(node_id);
         }
         pending.extend(scene.state.draw_tree.children(node_id).iter().rev());
@@ -221,7 +222,7 @@ fn conversion_failure_preserves_text_and_releases_partial_replacement() {
 #[test]
 fn failed_bundle_expansion_rolls_back_and_releases_glyph_reservations() {
     let mut failure_count = 0;
-    for failed_node_offset in 0..9 {
+    for failed_node_offset in 0..12 {
         let mut scene = scene();
         let text = scene.add_text(Glyphs::new(&[10]), None, options()).unwrap();
         let original = glyph_ids(&scene, text);
@@ -258,7 +259,7 @@ fn failed_bundle_expansion_rolls_back_and_releases_glyph_reservations() {
         scene.render(&mut target).unwrap();
         assert!(discarded.iter().all(|shape| shape.upgrade().is_none()));
     }
-    assert_eq!(failure_count, 4);
+    assert_eq!(failure_count, 8);
 }
 
 #[test]

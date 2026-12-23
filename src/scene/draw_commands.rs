@@ -262,7 +262,7 @@ impl<B: RenderBackend> Scene<B> {
                 if shape_bounds.is_some() {
                     let effects = self.state.inherited_effects(node_id);
                     if let Err(error) = self.apply_effects(node_id, effects) {
-                        self.remove_subtrees([node_id], |_| {});
+                        self.remove_queued_subtrees([node_id], |_| {});
                         self.dirty_bounds = previous_dirty;
                         return Err(error);
                     }

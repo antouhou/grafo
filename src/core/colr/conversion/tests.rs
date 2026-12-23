@@ -28,6 +28,7 @@ fn shapes(bundle: &Bundle) -> Vec<(&Arc<ShapeSource>, Option<&Fill>)> {
                     shapes.push((source, options.paint.fill.as_ref()));
                 }
                 BundleNode::Bundle(child, _) => pending.push(child),
+                BundleNode::Root { .. } => {}
                 _ => panic!("unexpected generated member"),
             }
         }
@@ -156,7 +157,7 @@ fn invalid_paths_and_scope_sequences_return_errors() {
 }
 
 #[test]
-fn a_single_fill_uses_the_clip_as_the_bundle_root() {
+fn a_single_fill_keeps_its_clip_beneath_the_implicit_root() {
     let events = rectangle();
     let commands = [
         PaintCommand::PushClip {
@@ -172,14 +173,22 @@ fn a_single_fill_uses_the_clip_as_the_bundle_root() {
     }
     .to_bundle()
     .unwrap();
-    let BundleNode::Shape { options, .. } = bundle.tree.get_unchecked(0) else {
-        panic!("expected a shape root");
+    let BundleNode::Root { bounds } = bundle.tree.get_unchecked(0) else {
+        panic!("expected bundle dimensions");
     };
+    assert_eq!(*bounds, (5.0, 8.0));
+    let [clip] = bundle.tree.children(0) else {
+        panic!("expected one clip");
+    };
+    let BundleNode::Shape { source, options } = bundle.tree.get_unchecked(*clip) else {
+        panic!("expected a clip shape");
+    };
+    assert_eq!(source.shape.local_bounds().min, (1.0, 2.0).into());
     assert!(matches!(
         options.paint.fill,
         Some(Fill::Solid(Color::BLACK))
     ));
-    assert!(bundle.tree.children(0).is_empty());
+    assert!(bundle.tree.children(*clip).is_empty());
 }
 
 #[test]
@@ -267,15 +276,15 @@ fn a_blend_scope_reuses_its_enclosing_clip_shape() {
     let mut matched = false;
     while let Some(bundle) = pending.pop() {
         for (_, node) in bundle.tree.iter() {
-            if let BundleNode::Bundle(child, options) = node {
-                if options.compositing.blend_mode == BlendMode::DestinationIn {
-                    let BundleNode::Shape { source, .. } = child.tree.get_unchecked(0) else {
-                        panic!("expected shape")
-                    };
+            match node {
+                BundleNode::Shape { source, options }
+                    if options.compositing.blend_mode == BlendMode::DestinationIn =>
+                {
                     assert!(Arc::ptr_eq(source, outer));
                     matched = true;
                 }
-                pending.push(child);
+                BundleNode::Bundle(child, _) => pending.push(child),
+                _ => {}
             }
         }
     }
@@ -397,11 +406,10 @@ fn an_ordinary_layer_keeps_its_own_bounds() {
     let mut matched = false;
     while let Some(bundle) = pending.pop() {
         for (_, node) in bundle.tree.iter() {
-            if let BundleNode::Bundle(child, options) = node {
-                if options.compositing.blend_mode == BlendMode::Multiply {
-                    let BundleNode::Shape { source, .. } = child.tree.get_unchecked(0) else {
-                        panic!("expected a shape root");
-                    };
+            match node {
+                BundleNode::Shape { source, options }
+                    if options.compositing.blend_mode == BlendMode::Multiply =>
+                {
                     let geometry = source
                         .shape
                         .tessellate_fill(0.1, &mut ShapeResources::new())
@@ -409,7 +417,8 @@ fn an_ordinary_layer_keeps_its_own_bounds() {
                     assert_eq!(geometry.local_bounds, [(1.0, 2.0), (15.0, 8.0)]);
                     matched = true;
                 }
-                pending.push(child);
+                BundleNode::Bundle(child, _) => pending.push(child),
+                _ => {}
             }
         }
     }
@@ -444,8 +453,11 @@ fn reused_curved_clips_keep_tight_bounds_after_shear() {
     }
     .to_bundle()
     .unwrap();
-    let BundleNode::Shape { source, .. } = bundle.tree.get_unchecked(0) else {
-        panic!("expected a shape root");
+    let [clip] = bundle.tree.children(0) else {
+        panic!("expected one clip");
+    };
+    let BundleNode::Shape { source, .. } = bundle.tree.get_unchecked(*clip) else {
+        panic!("expected a clip shape");
     };
     let geometry = source
         .shape

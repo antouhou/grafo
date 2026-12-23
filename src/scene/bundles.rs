@@ -1,7 +1,8 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
 use crate::core::{
-    BundleDrawOptions, CompositingOptions, GroupDrawCommandOptions, TransformInstance,
+    BundleDrawOptions, Color, CompositingOptions, GroupDrawCommandOptions, ShapeDrawOptions,
+    TransformInstance,
 };
 use crate::render_backend::RenderBackend;
 use crate::scene_state::bundles::{CachedBundleHandle, CachedBundleNode};
@@ -31,33 +32,55 @@ struct BundleBranch {
     bundle: CachedBundleHandle,
     bundle_parent: usize,
     scene_parent: usize,
-    compositing: CompositingOptions,
+    transform: Option<TransformInstance>,
 }
 
 #[derive(Default)]
 pub(super) struct BundleScratch {
     branches: Vec<BundleBranch>,
+    roots: Vec<usize>,
 }
 
 impl<B: RenderBackend> Scene<B> {
+    fn insert_bundle_root(
+        &mut self,
+        bundle: &CachedBundleHandle,
+        group: usize,
+        compositing: CompositingOptions,
+    ) -> Result<usize, DrawCommandError<B::Error>> {
+        let CachedBundleNode::Root(shape) = bundle.tree.get_unchecked(0) else {
+            unreachable!("a cached bundle root contains its rectangle");
+        };
+        let bundle_root = self.queue_draw_command(
+            NodeTarget::Insert {
+                parent: Some(group),
+            },
+            DrawCommand::CachedShape {
+                shape: shape.clone(),
+                options: ShapeDrawOptions::new()
+                    .color(Color::TRANSPARENT)
+                    .compositing(compositing),
+            },
+        )?;
+        Ok(bundle_root)
+    }
+
     fn queue_bundle_branch(
         &mut self,
         branch: BundleBranch,
         pending: &mut Vec<BundleBranch>,
+        bundle_roots: &mut Vec<usize>,
     ) -> Result<(), DrawCommandError<B::Error>> {
         let tree = &branch.bundle.tree;
         let parent = Some(branch.scene_parent);
         for &id in tree.children(branch.bundle_parent) {
             let node = tree.get_unchecked(id);
-            let mut transform = branch.compositing.transform;
+            let mut transform = branch.transform;
             let scene_id = match node {
-                CachedBundleNode::Root => unreachable!("a bundle root cannot be a child"),
+                CachedBundleNode::Root(_) => unreachable!("a bundle root cannot be a child"),
                 CachedBundleNode::Shape(shape, options) => {
                     let mut options = options.clone();
                     let local_transform = options.compositing.transform;
-                    if branch.bundle_parent == 0 {
-                        options.compositing = branch.compositing.clone();
-                    }
                     options.compositing.transform = compose_transform(local_transform, transform);
                     self.queue_draw_command(
                         NodeTarget::Insert { parent },
@@ -77,11 +100,15 @@ impl<B: RenderBackend> Scene<B> {
                     compose_transform(*local, transform),
                     *clips_children,
                 )?,
-                CachedBundleNode::Bundle(_, options) => {
+                CachedBundleNode::Bundle(bundle, options) => {
                     let mut options = options.clone();
                     transform = compose_transform(options.compositing.transform, transform);
                     options.compositing.transform = transform;
-                    self.add_group(parent, group_options(options))?
+                    let compositing = options.compositing.clone();
+                    let group = self.add_group(parent, group_options(options))?;
+                    let bundle_root = self.insert_bundle_root(bundle, group, compositing)?;
+                    bundle_roots.push(bundle_root);
+                    bundle_root
                 }
             };
             if !tree.children(id).is_empty() {
@@ -89,22 +116,16 @@ impl<B: RenderBackend> Scene<B> {
                     bundle: branch.bundle.clone(),
                     bundle_parent: id,
                     scene_parent: scene_id,
-                    compositing: CompositingOptions {
-                        transform,
-                        ..branch.compositing.clone()
-                    },
+                    transform,
                 });
             }
             // Draw the nested contents before any children attached to the nested root.
-            if let CachedBundleNode::Bundle(bundle, options) = node {
+            if let CachedBundleNode::Bundle(bundle, _) = node {
                 pending.push(BundleBranch {
                     bundle: bundle.clone(),
                     bundle_parent: 0,
                     scene_parent: scene_id,
-                    compositing: CompositingOptions {
-                        transform,
-                        ..options.compositing.clone()
-                    },
+                    transform,
                 });
             }
         }
@@ -113,17 +134,28 @@ impl<B: RenderBackend> Scene<B> {
 
     fn expand_bundle(&mut self, root: BundleBranch) -> Result<(), DrawCommandError<B::Error>> {
         let mut pending = mem::take(&mut self.bundle_scratch.branches);
+        let mut bundle_roots = mem::take(&mut self.bundle_scratch.roots);
+        bundle_roots.push(root.scene_parent);
         pending.push(root);
         let result = loop {
             let Some(branch) = pending.pop() else {
                 break Ok(());
             };
-            if let Err(error) = self.queue_bundle_branch(branch, &mut pending) {
+            if let Err(error) = self.queue_bundle_branch(branch, &mut pending, &mut bundle_roots) {
                 pending.clear();
                 break Err(error);
             }
         };
+        if result.is_ok() {
+            for &bundle_root in &bundle_roots {
+                self.state.register_bundle_members(bundle_root);
+            }
+        }
+        if result.is_err() {
+            bundle_roots.clear();
+        }
         self.bundle_scratch.branches = pending;
+        self.bundle_scratch.roots = bundle_roots;
         result
     }
 
@@ -134,21 +166,37 @@ impl<B: RenderBackend> Scene<B> {
         bundle: CachedBundleHandle,
         options: BundleDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
+        let target = match target {
+            NodeTarget::Replace { node_id } => {
+                let group = self.state.bundle_group(node_id).unwrap_or(node_id);
+                NodeTarget::Replace { node_id: group }
+            }
+            _ => target,
+        };
         let compositing = options.compositing.clone();
+        let transform = compositing.transform;
         let group = GroupDrawData {
             fill: GroupFill::new(group_options(options))?,
             ..Default::default()
         };
-        let root = self.queue_generated_group(target, group, |scene, root| {
+        let mut bundle_root = None;
+        self.queue_generated_group(target, group, |scene, group| {
+            let root = scene.insert_bundle_root(&bundle, group, compositing)?;
+            bundle_root = Some(root);
             scene.expand_bundle(BundleBranch {
                 bundle,
                 bundle_parent: 0,
                 scene_parent: root,
-                compositing,
+                transform,
             })
         })?;
-        self.state.register_bundle_members(root);
-        Ok(root)
+        let mut bundle_roots = mem::take(&mut self.bundle_scratch.roots);
+        for &bundle_root in &bundle_roots {
+            self.state.register_bundle_root(bundle_root);
+        }
+        bundle_roots.clear();
+        self.bundle_scratch.roots = bundle_roots;
+        Ok(bundle_root.expect("successful population creates the bundle root"))
     }
 
     pub(super) fn queue_bundle(
