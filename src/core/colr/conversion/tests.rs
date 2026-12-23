@@ -157,38 +157,44 @@ fn invalid_paths_and_scope_sequences_return_errors() {
 }
 
 #[test]
-fn a_single_fill_keeps_its_clip_beneath_the_implicit_root() {
+fn a_single_fill_keeps_its_clip_and_blend_beneath_the_implicit_root() {
     let events = rectangle();
-    let commands = [
-        PaintCommand::PushClip {
-            path_events: 0..events.len(),
-            fill_rule: FillRule::NonZero,
-        },
-        PaintCommand::Fill(Paint::Intrinsic(Color::BLACK.into())),
-        PaintCommand::PopClip,
-    ];
-    let bundle = Glyph {
-        path_events: &events,
-        commands: &commands,
+    for blend_mode in [BlendMode::SourceOver, BlendMode::Multiply] {
+        let commands = [
+            PaintCommand::PushLayer(blend_mode),
+            PaintCommand::PushClip {
+                path_events: 0..events.len(),
+                fill_rule: FillRule::NonZero,
+            },
+            PaintCommand::Fill(Paint::Intrinsic(Color::BLACK.into())),
+            PaintCommand::PopClip,
+            PaintCommand::PopLayer,
+        ];
+        let bundle = Glyph {
+            path_events: &events,
+            commands: &commands,
+        }
+        .to_bundle()
+        .unwrap();
+        assert_eq!(shapes(&bundle).len(), 1);
+        let BundleNode::Root { bounds } = bundle.tree.get_unchecked(0) else {
+            panic!("expected bundle dimensions");
+        };
+        assert_eq!(*bounds, (5.0, 8.0));
+        let [clip] = bundle.tree.children(0) else {
+            panic!("expected one clip");
+        };
+        let BundleNode::Shape { source, options } = bundle.tree.get_unchecked(*clip) else {
+            panic!("expected a clip shape");
+        };
+        assert_eq!(source.shape.local_bounds().min, (1.0, 2.0).into());
+        assert!(matches!(
+            options.paint.fill,
+            Some(Fill::Solid(Color::BLACK))
+        ));
+        assert_eq!(options.compositing.blend_mode, blend_mode);
+        assert!(bundle.tree.children(*clip).is_empty());
     }
-    .to_bundle()
-    .unwrap();
-    let BundleNode::Root { bounds } = bundle.tree.get_unchecked(0) else {
-        panic!("expected bundle dimensions");
-    };
-    assert_eq!(*bounds, (5.0, 8.0));
-    let [clip] = bundle.tree.children(0) else {
-        panic!("expected one clip");
-    };
-    let BundleNode::Shape { source, options } = bundle.tree.get_unchecked(*clip) else {
-        panic!("expected a clip shape");
-    };
-    assert_eq!(source.shape.local_bounds().min, (1.0, 2.0).into());
-    assert!(matches!(
-        options.paint.fill,
-        Some(Fill::Solid(Color::BLACK))
-    ));
-    assert!(bundle.tree.children(*clip).is_empty());
 }
 
 #[test]

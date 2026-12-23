@@ -320,16 +320,9 @@ impl Member {
         self,
         templates: impl ExactSizeIterator<Item = ClipTemplate>,
     ) -> Result<Bundle, BundleConversionError> {
-        let root = if self.can_inline() {
-            self
-        } else {
-            let mut root = self.root.transparent();
-            root.children.push(self);
-            root
-        };
         let mut remaining_uses = vec![0; templates.len()];
         {
-            let mut pending = vec![&root];
+            let mut pending = vec![&self];
             while let Some(member) = pending.pop() {
                 if let ClipGeometry::PathTemplate(template) = member.root.geometry {
                     remaining_uses[template] += 1;
@@ -345,7 +338,7 @@ impl Member {
                 path_bundles[index] = Some(template.into_bundle()?);
             }
         }
-        let (bundle, _) = root.build(&mut path_bundles, &mut remaining_uses)?;
+        let (bundle, _) = self.build(&mut path_bundles, &mut remaining_uses)?;
         Ok(bundle)
     }
 }
