@@ -178,7 +178,7 @@ struct Member {
     fill: Option<Fill>,
     children: Vec<Member>,
     blend_mode: BlendMode,
-    root: Clip,
+    clip: Clip,
     is_fill: bool,
 }
 
@@ -188,7 +188,7 @@ impl Clip {
             fill: Some(Fill::Solid(Color::TRANSPARENT)),
             children: Vec::new(),
             blend_mode: BlendMode::SourceOver,
-            root: self,
+            clip: self,
             is_fill: false,
         }
     }
@@ -218,9 +218,13 @@ impl Clip {
                 };
                 let mut member = self.transparent();
                 member.is_fill = true;
-                member
-                    .children
-                    .push(rectangle.paint(Paint::Intrinsic(Fill::Gradient(gradient)), transform)?);
+                member.children.push(Member {
+                    fill: Some(Fill::Gradient(gradient)),
+                    children: Vec::new(),
+                    blend_mode: BlendMode::SourceOver,
+                    clip: rectangle,
+                    is_fill: true,
+                });
                 return Ok(member);
             }
             Paint::Intrinsic(fill) => Some(fill),
@@ -233,7 +237,7 @@ impl Clip {
             fill,
             children: Vec::new(),
             blend_mode: BlendMode::SourceOver,
-            root: self,
+            clip: self,
             is_fill: true,
         })
     }
@@ -258,7 +262,7 @@ impl Member {
         parent: BundleNodeId,
         templates: &[ClipTemplate],
     ) -> Result<(), BundleError> {
-        let source = match self.root.geometry {
+        let source = match self.clip.geometry {
             ClipGeometry::PathTemplate(template) => Arc::clone(&templates[template].source),
             ClipGeometry::Rectangle(rectangle) => Arc::new(ShapeSource::new(
                 Shape::rect([rectangle.min.into(), rectangle.max.into()]),
@@ -267,7 +271,7 @@ impl Member {
         };
         let mut options = ShapeDrawOptions::new();
         options.paint.fill = self.fill;
-        options.compositing.transform = Some(instance_transform(self.root.transform));
+        options.compositing.transform = Some(instance_transform(self.clip.transform));
         options.compositing.blend_mode = self.blend_mode;
         let clip = bundle.insert(parent, BundleNode::Shape { source, options })?;
         for child in self.children {
@@ -329,15 +333,15 @@ enum ScopeMember<'paint> {
     },
     Scope {
         scope: Scope<'paint>,
-        root: Option<Clip>,
+        extent: Option<Clip>,
     },
 }
 
 impl ScopeMember<'_> {
-    fn root(&self) -> Option<Clip> {
+    fn extent(&self) -> Option<Clip> {
         match self {
             Self::Paint { clip, .. } => *clip,
-            Self::Scope { root, .. } => *root,
+            Self::Scope { extent, .. } => *extent,
         }
     }
 
@@ -351,7 +355,7 @@ impl ScopeMember<'_> {
                 .or(enclosing_clip)
                 .ok_or(BundleConversionError::UnboundedFill)?
                 .paint(paint.clone(), transform),
-            Self::Scope { scope, root } => scope.finish(root, enclosing_clip),
+            Self::Scope { scope, extent } => scope.finish(extent, enclosing_clip),
         }
     }
 }
@@ -404,19 +408,19 @@ impl<'paint> Scope<'paint> {
         }
     }
 
-    fn root(&self) -> Option<Clip> {
-        let content = Clip::enclosing(self.members.iter().filter_map(ScopeMember::root));
+    fn extent(&self) -> Option<Clip> {
+        let content = Clip::enclosing(self.members.iter().filter_map(ScopeMember::extent));
         let Some(mut clip) = self.clip() else {
             return match self.content_extent {
                 ContentExtent::Empty => Some(content.unwrap_or_else(|| Clip::rectangle(None))),
                 ContentExtent::Bounded => {
-                    content.filter(|root| root.bounds.is_some_and(|bounds| !bounds.is_empty()))
+                    content.filter(|extent| extent.bounds.is_some_and(|bounds| !bounds.is_empty()))
                 }
                 ContentExtent::Unbounded => None,
             };
         };
         if !clears_with_transparent_source(self.blend_mode())
-            && content.is_none_or(|root| root.bounds.is_none_or(|bounds| bounds.is_empty()))
+            && content.is_none_or(|extent| extent.bounds.is_none_or(|bounds| bounds.is_empty()))
         {
             clip.bounds = None;
         }
@@ -424,17 +428,20 @@ impl<'paint> Scope<'paint> {
     }
 
     fn into_member(self) -> ScopeMember<'paint> {
-        let root = self.root();
-        ScopeMember::Scope { scope: self, root }
+        let extent = self.extent();
+        ScopeMember::Scope {
+            scope: self,
+            extent,
+        }
     }
 
     fn finish_clip(clip: Clip, mut members: Vec<Member>, blend_mode: BlendMode) -> Member {
         if clip.bounds.is_none_or(|bounds| bounds.is_empty()) {
-            let mut root = clip.transparent();
-            root.blend_mode = blend_mode;
-            return root;
+            let mut member = clip.transparent();
+            member.blend_mode = blend_mode;
+            return member;
         }
-        let mut root = if members
+        let mut member = if members
             .first()
             .is_some_and(|first| first.is_fill && first.blend_mode == BlendMode::SourceOver)
         {
@@ -442,14 +449,18 @@ impl<'paint> Scope<'paint> {
         } else {
             clip.transparent()
         };
-        root.children.extend(members);
-        root.blend_mode = blend_mode;
-        root.root = clip;
-        root
+        member.children.extend(members);
+        member.blend_mode = blend_mode;
+        member.clip = clip;
+        member
     }
 
-    fn finish_layer(mut members: Vec<Member>, blend_mode: BlendMode, root: Option<Clip>) -> Member {
-        members.retain(|member| member.root.bounds.is_some_and(|bounds| !bounds.is_empty()));
+    fn finish_layer(
+        mut members: Vec<Member>,
+        blend_mode: BlendMode,
+        extent: Option<Clip>,
+    ) -> Member {
+        members.retain(|member| member.clip.bounds.is_some_and(|bounds| !bounds.is_empty()));
         if members.len() == 1 {
             let mut member = members.pop().expect("one layer member is present");
             if blend_mode == BlendMode::SourceOver {
@@ -459,32 +470,32 @@ impl<'paint> Scope<'paint> {
                 member.blend_mode = blend_mode;
                 return member;
             }
-            let mut root = member.root.transparent();
-            root.blend_mode = blend_mode;
+            let mut parent = member.clip.transparent();
+            parent.blend_mode = blend_mode;
             members.push(member);
-            root.children = members;
-            return root;
+            parent.children = members;
+            return parent;
         }
-        let clip = root
-            .or_else(|| Clip::enclosing(members.iter().map(|member| member.root)))
+        let clip = extent
+            .or_else(|| Clip::enclosing(members.iter().map(|member| member.clip)))
             .unwrap_or_else(|| Clip::rectangle(None));
-        let mut root = clip.transparent();
-        root.blend_mode = blend_mode;
+        let mut member = clip.transparent();
+        member.blend_mode = blend_mode;
         if !members.is_empty() {
-            root.children = members;
+            member.children = members;
         }
-        root
+        member
     }
 
     fn finish(
         self,
-        root: Option<Clip>,
+        extent: Option<Clip>,
         enclosing_clip: Option<Clip>,
     ) -> Result<Member, BundleConversionError> {
         let has_clip = self.clip().is_some();
         let blend_mode = self.blend_mode();
         let clip = if has_clip || !clears_with_transparent_source(blend_mode) {
-            root.or(enclosing_clip)
+            extent.or(enclosing_clip)
         } else {
             enclosing_clip
         };
@@ -500,14 +511,14 @@ impl<'paint> Scope<'paint> {
             Some(clip) if has_clip || clears_with_transparent_source(blend_mode) => {
                 Self::finish_clip(clip, members, blend_mode)
             }
-            root => Self::finish_layer(members, blend_mode, root),
+            _ => Self::finish_layer(members, blend_mode, clip),
         };
         member.is_fill = false;
         Ok(member)
     }
 
     fn into_bundle(self, templates: &[ClipTemplate]) -> Result<Bundle, BundleConversionError> {
-        let clip = self.root();
+        let clip = self.extent();
         let bounds = clip
             .and_then(|clip| clip.bounds)
             .unwrap_or_else(MathRect::zero);
@@ -519,7 +530,7 @@ impl<'paint> Scope<'paint> {
         let parent = bundle.root();
         for member in self.members {
             let member = member.finish(clip)?;
-            if member.root.bounds.is_some_and(|bounds| !bounds.is_empty()) {
+            if member.clip.bounds.is_some_and(|bounds| !bounds.is_empty()) {
                 member.append_to(&mut bundle, parent, templates)?;
             }
         }
