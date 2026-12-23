@@ -157,38 +157,44 @@ fn invalid_paths_and_scope_sequences_return_errors() {
 }
 
 #[test]
-fn a_single_fill_keeps_its_clip_beneath_the_implicit_root() {
+fn a_single_fill_keeps_its_clip_and_blend_beneath_the_implicit_root() {
     let events = rectangle();
-    let commands = [
-        PaintCommand::PushClip {
-            path_events: 0..events.len(),
-            fill_rule: FillRule::NonZero,
-        },
-        PaintCommand::Fill(Paint::Intrinsic(Color::BLACK.into())),
-        PaintCommand::PopClip,
-    ];
-    let bundle = Glyph {
-        path_events: &events,
-        commands: &commands,
+    for blend_mode in [BlendMode::SourceOver, BlendMode::Multiply] {
+        let commands = [
+            PaintCommand::PushLayer(blend_mode),
+            PaintCommand::PushClip {
+                path_events: 0..events.len(),
+                fill_rule: FillRule::NonZero,
+            },
+            PaintCommand::Fill(Paint::Intrinsic(Color::BLACK.into())),
+            PaintCommand::PopClip,
+            PaintCommand::PopLayer,
+        ];
+        let bundle = Glyph {
+            path_events: &events,
+            commands: &commands,
+        }
+        .to_bundle()
+        .unwrap();
+        assert_eq!(shapes(&bundle).len(), 1);
+        let BundleNode::Root { bounds } = bundle.tree.get_unchecked(0) else {
+            panic!("expected bundle dimensions");
+        };
+        assert_eq!(*bounds, (5.0, 8.0));
+        let [clip] = bundle.tree.children(0) else {
+            panic!("expected one clip");
+        };
+        let BundleNode::Shape { source, options } = bundle.tree.get_unchecked(*clip) else {
+            panic!("expected a clip shape");
+        };
+        assert_eq!(source.shape.local_bounds().min, (1.0, 2.0).into());
+        assert!(matches!(
+            options.paint.fill,
+            Some(Fill::Solid(Color::BLACK))
+        ));
+        assert_eq!(options.compositing.blend_mode, blend_mode);
+        assert!(bundle.tree.children(*clip).is_empty());
     }
-    .to_bundle()
-    .unwrap();
-    let BundleNode::Root { bounds } = bundle.tree.get_unchecked(0) else {
-        panic!("expected bundle dimensions");
-    };
-    assert_eq!(*bounds, (5.0, 8.0));
-    let [clip] = bundle.tree.children(0) else {
-        panic!("expected one clip");
-    };
-    let BundleNode::Shape { source, options } = bundle.tree.get_unchecked(*clip) else {
-        panic!("expected a clip shape");
-    };
-    assert_eq!(source.shape.local_bounds().min, (1.0, 2.0).into());
-    assert!(matches!(
-        options.paint.fill,
-        Some(Fill::Solid(Color::BLACK))
-    ));
-    assert!(bundle.tree.children(*clip).is_empty());
 }
 
 #[test]
@@ -292,7 +298,7 @@ fn a_blend_scope_reuses_its_enclosing_clip_shape() {
 }
 
 #[test]
-fn a_collapsed_clip_skips_gradient_painting() {
+fn transformed_gradients_respect_their_clip() {
     let events = rectangle();
     let gradient = Gradient::linear(LinearGradientDesc::new(
         LinearGradientLine {
@@ -305,25 +311,57 @@ fn a_collapsed_clip_skips_gradient_painting() {
         ],
     ))
     .unwrap();
-    for translation in [0.0, 1.0] {
+    for (scale, translation_x, translation_y) in [
+        (0.0, 0.0, 0.0),
+        (0.0, 0.0, 1.0),
+        (0.0, 33_554_432.0, 0.0),
+        (1.0, 0.0, 0.0),
+        (1.0, 0.0, 1.0),
+        (1.0, 33_554_432.0, 0.0),
+    ] {
         let commands = [
-            PaintCommand::PushTransform(TransformInstance::scale(0.0, 1.0)),
+            PaintCommand::PushTransform(TransformInstance::scale(scale, 1.0)),
             PaintCommand::PushClip {
                 path_events: 0..events.len(),
                 fill_rule: FillRule::NonZero,
             },
-            PaintCommand::PushTransform(TransformInstance::translation(0.0, translation)),
+            PaintCommand::PushTransform(TransformInstance::translation(
+                translation_x,
+                translation_y,
+            )),
             PaintCommand::Fill(Paint::Intrinsic(gradient.clone().into())),
             PaintCommand::PopTransform,
             PaintCommand::PopClip,
             PaintCommand::PopTransform,
         ];
-        assert!(Glyph {
+        let bundle = Glyph {
             path_events: &events,
-            commands: &commands
+            commands: &commands,
         }
         .to_bundle()
-        .is_ok());
+        .unwrap();
+        assert!(bundle
+            .tree
+            .iter()
+            .all(|(_, node)| !matches!(node, BundleNode::Bundle(_, _))));
+        let gradients = bundle.tree.iter().filter_map(|(_, node)| match node {
+            BundleNode::Shape { source, options }
+                if matches!(options.paint.fill, Some(Fill::Gradient(_))) =>
+            {
+                Some((source, options))
+            }
+            _ => None,
+        });
+        let mut gradient_count = 0;
+        for (source, options) in gradients {
+            gradient_count += 1;
+            let bounds = source
+                .shape
+                .transformed_bounds(options.compositing.transform.unwrap());
+            assert!(bounds.min.x <= 1.0 && bounds.min.y <= 2.0);
+            assert!(bounds.max.x >= 5.0 && bounds.max.y >= 8.0);
+        }
+        assert_eq!(gradient_count, usize::from(scale != 0.0));
     }
 }
 
@@ -335,6 +373,7 @@ fn an_empty_operand_bounds_an_unclipped_paint() {
     };
     let fill = PaintCommand::Fill(Paint::Intrinsic(Color::WHITE.into()));
     for commands in [
+        vec![],
         vec![
             clip.clone(),
             fill.clone(),
@@ -362,12 +401,13 @@ fn an_empty_operand_bounds_an_unclipped_paint() {
             PaintCommand::PopLayer,
         ],
     ] {
-        assert!(Glyph {
+        let bundle = Glyph {
             path_events: &[],
             commands: &commands,
         }
         .to_bundle()
-        .is_ok());
+        .unwrap();
+        assert!(bundle.tree.children(0).is_empty());
     }
 }
 
@@ -453,22 +493,16 @@ fn reused_curved_clips_keep_tight_bounds_after_shear() {
     }
     .to_bundle()
     .unwrap();
-    let [clip] = bundle.tree.children(0) else {
-        panic!("expected one clip");
+    let BundleNode::Root { bounds } = bundle.tree.get_unchecked(0) else {
+        panic!("expected bundle dimensions");
     };
-    let BundleNode::Shape { source, .. } = bundle.tree.get_unchecked(*clip) else {
-        panic!("expected a clip shape");
-    };
-    let geometry = source
-        .shape
-        .tessellate_fill(0.1, &mut ShapeResources::new())
-        .unwrap();
-    assert_eq!(geometry.local_bounds, [(-0.5625, 0.0), (10.5625, 4.0)]);
-    let paints: Vec<_> = shapes(&bundle)
-        .into_iter()
-        .filter(|(_, fill)| matches!(fill, Some(Fill::Solid(Color::BLACK))))
-        .collect();
+    assert_eq!(*bounds, (10.5625, 4.0));
+    assert_eq!(bundle.tree.children(0).len(), 3);
+    let paints = shapes(&bundle);
     assert_eq!(paints.len(), 3);
+    assert!(paints
+        .iter()
+        .all(|(_, fill)| matches!(fill, Some(Fill::Solid(Color::BLACK)))));
     assert!(paints
         .iter()
         .all(|(source, _)| Arc::ptr_eq(source, paints[0].0)));

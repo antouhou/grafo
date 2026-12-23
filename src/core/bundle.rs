@@ -84,6 +84,16 @@ pub(crate) struct ShapeSource {
     pub(crate) prepared: Mutex<Option<CachedShapeHandle>>,
 }
 
+impl ShapeSource {
+    pub(crate) fn new(shape: Shape, geometry_id: Option<u64>) -> Self {
+        Self {
+            shape,
+            geometry_id,
+            prepared: Mutex::new(None),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) enum BundleNode {
     Root {
@@ -186,7 +196,7 @@ impl Bundle {
         BundleNodeId(0)
     }
 
-    fn insert(
+    pub(crate) fn insert(
         &mut self,
         parent: BundleNodeId,
         node: BundleNode,
@@ -214,11 +224,7 @@ impl Bundle {
         geometry_id: Option<u64>,
         options: ShapeDrawOptions,
     ) -> Result<BundleNodeId, BundleError> {
-        let source = Arc::new(ShapeSource {
-            shape,
-            geometry_id,
-            prepared: Mutex::new(None),
-        });
+        let source = Arc::new(ShapeSource::new(shape, geometry_id));
         self.insert(parent, BundleNode::Shape { source, options })
     }
 

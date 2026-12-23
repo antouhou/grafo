@@ -10323,13 +10323,10 @@ fn tile_132_colr_composites(scene: &mut Scene) -> Vec<PixelExpectation> {
             0,
             "t132_ordered_fills_and_masks",
         ),
-        PixelExpectation::opaque(
+        PixelExpectation::transparent(
             x as u32 + 69,
             y as u32 + 33,
-            255,
-            255,
-            255,
-            "t132_borrowed_clip_keeps_triangle_extent",
+            "t132_unclipped_mask_clears_outside_triangle",
         ),
         PixelExpectation::opaque(
             x as u32 + 15,

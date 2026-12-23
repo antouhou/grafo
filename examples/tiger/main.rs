@@ -100,9 +100,7 @@ impl TigerWindow {
         self.tiger_id = self.scene.replace_with_cached_bundle(
             self.tiger_id,
             TIGER_CACHE_KEY,
-            BundleDrawOptions::new()
-                .transform(self.camera.transform())
-                .clips_children(false),
+            BundleDrawOptions::new().transform(self.camera.transform()),
         )?;
         Ok(())
     }
@@ -142,9 +140,7 @@ impl TigerWindow {
             self.tiger_id = self.scene.add_cached_bundle(
                 TIGER_CACHE_KEY,
                 None,
-                BundleDrawOptions::new()
-                    .transform(self.camera.transform())
-                    .clips_children(false),
+                BundleDrawOptions::new().transform(self.camera.transform()),
             )?;
             self.overlay.queue(&mut self.scene, viewport)?;
             started.elapsed()
@@ -214,9 +210,7 @@ impl TigerWindow {
         let tiger_id = scene.add_cached_bundle(
             TIGER_CACHE_KEY,
             None,
-            BundleDrawOptions::new()
-                .transform(camera.transform())
-                .clips_children(false),
+            BundleDrawOptions::new().transform(camera.transform()),
         )?;
         overlay.queue(&mut scene, viewport)?;
         window.request_redraw();
