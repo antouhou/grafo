@@ -1,6 +1,6 @@
 use super::super::{scene, surface, TestBackend};
 use crate::commands::RenderOperation;
-use crate::core::effect::{ContentEffectConfig, ShapeMaskEffectBounds};
+use crate::core::effect::{ShapeMaskEffectBounds, SubtreeEffectConfig};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
     BackdropEffectConfig, Color, EffectId, EffectInput, EffectInputSource, EffectPass, MathRect,
@@ -414,7 +414,7 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
                     EffectId(7),
                     &[1, 2, 3, 4],
                     &[],
-                    ContentEffectConfig::default(),
+                    SubtreeEffectConfig::default(),
                 )
                 .unwrap();
         }
@@ -474,7 +474,7 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
                 EffectId(8),
                 &[1, 2, 3, 4],
                 &[],
-                ContentEffectConfig::default(),
+                SubtreeEffectConfig::default(),
             )
             .unwrap();
         scene

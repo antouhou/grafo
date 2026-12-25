@@ -1,7 +1,7 @@
 use crate::commands::{
     IntermediateTextureId, ShapeTextureLayer, ShapeTextureSource, TextureSamplingCoordinates,
 };
-use crate::core::effect::ContentEffectConfig;
+use crate::core::effect::SubtreeEffectConfig;
 use crate::core::gradient::types::{
     ColorInterpolation, Fill, Gradient, GradientStop, GradientStopOffset, LinearGradientDesc,
     LinearGradientLine,
@@ -9,11 +9,11 @@ use crate::core::gradient::types::{
 use crate::core::shape::ShapeResources;
 use crate::core::{EffectId, TextureId};
 use crate::planner::draws::{shape_material, should_skip_visible_draw};
-use crate::scene_state::content_groups::ContentGroup;
+use crate::scene_state::content_captures::ContentCaptureData;
 use crate::scene_state::effects::argument_storage::{
     EffectParameterStorage, EffectTextureIdsStorage,
 };
-use crate::scene_state::effects::ContentEffectInstance;
+use crate::scene_state::effects::SubtreeEffectInstance;
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::DrawTreeNode;
 use crate::{CachedShapeHandle, Color, Shape, ShapeDrawOptions, Viewport};
@@ -57,29 +57,33 @@ fn rect_draw_tree_node() -> DrawTreeNode {
     rect_draw_tree_node_with_options(ShapeDrawOptions::new())
 }
 
-fn should_skip(node_id: usize, node: &DrawTreeNode, groups: &HashMap<usize, ContentGroup>) -> bool {
+fn should_skip(
+    node_id: usize,
+    node: &DrawTreeNode,
+    captures: &HashMap<usize, ContentCaptureData>,
+) -> bool {
     let material = match node {
         DrawTreeNode::CachedShape(description) => Some(shape_material(&description.instance)),
         _ => None,
     };
-    should_skip_visible_draw(node_id, node, material, groups)
+    should_skip_visible_draw(node_id, node, material, captures)
 }
 
 #[test]
-fn skip_visible_draw_rejects_content_effect_nodes() {
+fn skip_visible_draw_rejects_subtree_effect_nodes() {
     let draw_tree_node = rect_draw_tree_node();
     let node_id = 7usize;
 
-    let mut content_groups = HashMap::new();
-    content_groups.insert(
+    let mut content_captures = HashMap::new();
+    content_captures.insert(
         node_id,
-        ContentGroup::new(
-            Some(ContentEffectInstance {
+        ContentCaptureData::new(
+            Some(SubtreeEffectInstance {
                 needs_backdrop: false,
                 effect_id: EffectId(1),
                 parameters: EffectParameterStorage::default().store(&[]),
                 textures: EffectTextureIdsStorage::default().store(&[]),
-                config: ContentEffectConfig::default(),
+                config: SubtreeEffectConfig::default(),
             }),
             &draw_tree_node,
             None,
@@ -91,7 +95,7 @@ fn skip_visible_draw_rejects_content_effect_nodes() {
         ),
     );
 
-    assert!(!should_skip(node_id, &draw_tree_node, &content_groups,));
+    assert!(!should_skip(node_id, &draw_tree_node, &content_captures,));
 }
 
 #[test]

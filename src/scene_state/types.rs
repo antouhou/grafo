@@ -9,7 +9,7 @@ use crate::core::{geometry, BlendMode, Color, Fill, MathRect};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct GroupEffectSources {
-    pub(crate) content: Option<usize>,
+    pub(crate) subtree: Option<usize>,
     pub(crate) backdrop: Option<usize>,
     pub(crate) shape_mask: Option<usize>,
 }
@@ -17,14 +17,14 @@ pub(crate) struct GroupEffectSources {
 impl GroupEffectSources {
     pub(crate) fn get_mut(&mut self, kind: EffectAttachmentKind) -> &mut Option<usize> {
         match kind {
-            EffectAttachmentKind::Content => &mut self.content,
+            EffectAttachmentKind::Subtree => &mut self.subtree,
             EffectAttachmentKind::Backdrop => &mut self.backdrop,
             EffectAttachmentKind::ShapeMask => &mut self.shape_mask,
         }
     }
 
     pub(crate) fn iter(self) -> impl Iterator<Item = usize> {
-        self.content
+        self.subtree
             .into_iter()
             .chain(self.backdrop)
             .chain(self.shape_mask)

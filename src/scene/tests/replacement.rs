@@ -4,10 +4,10 @@ use super::{
 };
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectId, EffectInput,
-    EffectInputSource, EffectPass, GeometryId, LineJoin, NodeId, Shape, ShapeDrawOptions, ShapeKey,
-    ShapeMaskEffectConfig, StrokeGeometryError, StrokeGeometryOptions, TextureId,
-    UnsignedPhysicalRect,
+    BackdropCaptureArea, BackdropEffectConfig, EffectId, EffectInput, EffectInputSource,
+    EffectPass, GeometryId, LineJoin, NodeId, Shape, ShapeDrawOptions, ShapeKey,
+    ShapeMaskEffectConfig, StrokeGeometryError, StrokeGeometryOptions, SubtreeEffectConfig,
+    TextureId, UnsignedPhysicalRect,
 };
 use crate::scene_state::effects::EffectConfig;
 use crate::scene_state::types::DrawTreeNode;
@@ -164,7 +164,7 @@ fn invalid_stroke_preserves_both_loaded_meshes() {
 #[test]
 fn shape_to_clip_replacement_restores_inheritance_and_preserves_overrides() {
     for config in [
-        EffectConfig::Content(ContentEffectConfig::default()),
+        EffectConfig::Subtree(SubtreeEffectConfig::default()),
         EffectConfig::Backdrop(BackdropEffectConfig::default()),
         EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
     ] {
@@ -302,7 +302,7 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
         (
             EffectId(8),
             &[TextureId(81), TextureId(82), TextureId(81)],
-            EffectConfig::Content(ContentEffectConfig::default()),
+            EffectConfig::Subtree(SubtreeEffectConfig::default()),
         ),
         (
             EffectId(9),
@@ -397,7 +397,7 @@ fn group_to_clip_replacement_rejects_invalid_inherited_masks_before_mutation() {
 #[test]
 fn replacing_a_group_with_a_clip_restores_member_effects() {
     for config in [
-        EffectConfig::Content(ContentEffectConfig::default()),
+        EffectConfig::Subtree(SubtreeEffectConfig::default()),
         EffectConfig::Backdrop(BackdropEffectConfig::default()),
         EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
     ] {
@@ -611,7 +611,7 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
             EffectId(8),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene
@@ -675,8 +675,8 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     assert!(!scene.backend.registered_shapes.contains(&parent));
     assert!(!scene.state.shape_mask_effects.contains_key(&parent.0));
     assert!(!scene.state.backdrop_effects.contains_key(&parent.0));
-    assert!(!scene.state.content_groups.contains_key(&parent.0));
-    assert!(scene.state.content_groups.contains_key(&first.0));
+    assert!(!scene.state.content_captures.contains_key(&parent.0));
+    assert!(scene.state.content_captures.contains_key(&first.0));
     scene
         .replace_with_cached_shape(parent, ShapeKey(1), ShapeDrawOptions::new())
         .unwrap();
@@ -687,7 +687,7 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     scene.render(&mut surface).unwrap();
     assert_eq!(surface.resource().shape_masks, 0);
     assert!(surface.resource().effects.contains(&EffectId(8)));
-    let effect = scene.state.node_effects(first.0).content.unwrap();
+    let effect = scene.state.node_effects(first.0).subtree.unwrap();
     assert_eq!(scene.effect_parameters(&effect), [1, 2, 3, 4]);
 }
 

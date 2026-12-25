@@ -3,9 +3,9 @@ use crate::commands::{
     ClipDraw, ClipGeometry, RenderCommand, RenderOperation, ShapeDrawId, Target,
 };
 use crate::core::{
-    Color, ContentEffectConfig, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryId,
-    NodeId, Shape, ShapeDrawOptions, ShapeInstance, ShapeKey, ShapeMaskEffectConfig, TextureId,
-    UnsignedPhysicalRect, Viewport,
+    Color, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryId, NodeId, Shape,
+    ShapeDrawOptions, ShapeInstance, ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig,
+    TextureId, UnsignedPhysicalRect, Viewport,
 };
 use crate::render_backend::render_target::{
     PixelFormat, PixelLayout, Pixmap, PixmapMut, RenderTarget, RenderTargetError, Surface,
@@ -26,8 +26,8 @@ use std::sync::{Arc, Mutex};
 use thiserror::Error;
 
 mod bundles;
-mod content_effects;
-mod content_group_lifecycle;
+mod content_capture_lifecycle;
+mod content_captures;
 mod damage;
 mod effect_kinds;
 mod groups;
@@ -497,7 +497,7 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> NodeId {
             .load_effect(
                 EffectId(8),
                 &[EffectPass {
-                    source: "content effect",
+                    source: "subtree effect",
                     inputs: &[EffectInput {
                         name: "image",
                         source: EffectInputSource::Content,
@@ -511,7 +511,7 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> NodeId {
                 EffectId(8),
                 &[1, 2, 3, 4],
                 &[],
-                ContentEffectConfig::default(),
+                SubtreeEffectConfig::default(),
             )
             .unwrap();
         scene

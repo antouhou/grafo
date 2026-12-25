@@ -10,11 +10,11 @@ use crate::core::{EffectId, Viewport};
 use crate::planner::commands::TraversalCommands;
 use crate::planner::tests::RecordedCommands;
 use crate::planner::TextureIdAllocator;
-use crate::scene_state::content_groups::ContentGroup;
+use crate::scene_state::content_captures::ContentCaptureData;
 use crate::scene_state::effects::argument_storage::{
     EffectParameterStorage, EffectTextureIdsStorage,
 };
-use crate::scene_state::effects::{BackdropEffectInstance, ContentEffectInstance, EffectInstance};
+use crate::scene_state::effects::{BackdropEffectInstance, EffectInstance, SubtreeEffectInstance};
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::{ClipRectDrawData, DrawTreeNode};
 use crate::{BlendMode, BorderRadii, Color, Shape, ShapeDrawOptions, Size, UnsignedPhysicalRect};
@@ -90,7 +90,7 @@ fn clip(min: (f32, f32), max: (f32, f32)) -> DrawTreeNode {
 struct Scene {
     tree: Tree<DrawTreeNode>,
     shape_mask_effects: HashMap<usize, TextureComposite>,
-    groups: HashMap<usize, ContentGroup>,
+    content_captures: HashMap<usize, ContentCaptureData>,
     backdrops: HashMap<usize, BackdropEffectInstance>,
     backdrop_source: CaptureSource,
     parameters_storage: EffectParameterStorage,
@@ -104,7 +104,7 @@ impl Scene {
             texture_ids_storage: EffectTextureIdsStorage::default(),
             tree: Tree::new(),
             shape_mask_effects: HashMap::new(),
-            groups: HashMap::new(),
+            content_captures: HashMap::new(),
             backdrops: HashMap::new(),
             backdrop_source: CaptureSource::Target,
         }
@@ -129,7 +129,7 @@ impl Scene {
             parameters_storage: &self.parameters_storage,
             texture_ids_storage: &self.texture_ids_storage,
             shape_mask_effects: &self.shape_mask_effects,
-            content_groups: &self.groups,
+            content_captures: &self.content_captures,
             backdrop_effects: &self.backdrops,
             scale_factor: 1.0,
             physical_size: Size::new(100, 100),

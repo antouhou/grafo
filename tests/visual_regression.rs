@@ -8,12 +8,12 @@ use grafo::wgpu::{
 };
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
-    ColorInterpolation, ContentEffectConfig, DrawCommandError, EffectError, EffectId, EffectInput,
-    EffectInputSource, EffectPass, EffectResourceError, Fill, GeometryId, Gradient, GradientStop,
-    GradientStopOffset, LinearGradientDesc, LinearGradientLine, PixelFormat, PixelLayout, Pixmap,
-    PixmapMut, Scene, SceneContext, SceneCreationError, SceneError, Shape, ShapeDrawOptions,
-    ShapeKey, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, TextureId,
-    TextureManager, TextureMipmaps, TexturePixels, TransformInstance, WgpuBackendError,
+    ColorInterpolation, DrawCommandError, EffectError, EffectId, EffectInput, EffectInputSource,
+    EffectPass, EffectResourceError, Fill, GeometryId, Gradient, GradientStop, GradientStopOffset,
+    LinearGradientDesc, LinearGradientLine, PixelFormat, PixelLayout, Pixmap, PixmapMut, Scene,
+    SceneContext, SceneCreationError, SceneError, Shape, ShapeDrawOptions, ShapeKey,
+    ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SubtreeEffectConfig,
+    TextureId, TextureManager, TextureMipmaps, TexturePixels, TransformInstance, WgpuBackendError,
 };
 use grafo_test_scenes::scene::{tile_origin, CITY_TEXTURE_ID, FISHEYE_MAP_ID, HEART_APERTURE_ID};
 use grafo_test_scenes::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
@@ -612,7 +612,7 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
             EffectId(9_201),
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
 
@@ -1443,7 +1443,7 @@ fn registered_textures_and_layer_views_update_retained_shapes_and_effects() {
             )
             .unwrap();
         scene
-            .set_subtree_effect(shape, EffectId(1), &[], &[id], ContentEffectConfig::new())
+            .set_subtree_effect(shape, EffectId(1), &[], &[id], SubtreeEffectConfig::new())
             .unwrap();
     }
     let mut pixels = Vec::new();
@@ -2602,10 +2602,10 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
     let Some(mut scene) = create_headless_scene_with_size_and_scale((64, 64), 1.0) else {
         return;
     };
-    let content_effect_id = EffectId(9_301);
+    let subtree_effect_id = EffectId(9_301);
     let backdrop_effect_id = EffectId(9_302);
     for (effect_id, input_source) in [
-        (content_effect_id, EffectInputSource::Content),
+        (subtree_effect_id, EffectInputSource::Content),
         (backdrop_effect_id, EffectInputSource::Backdrop),
     ] {
         scene
@@ -2656,10 +2656,10 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
     scene
         .set_subtree_effect(
             group,
-            content_effect_id,
+            subtree_effect_id,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene

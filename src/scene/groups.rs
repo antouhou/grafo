@@ -290,7 +290,7 @@ impl<B: RenderBackend> Scene<B> {
         });
         for &member_id in &scratch.members {
             match kind {
-                EffectAttachmentKind::Content => self.remove_subtree_effect(NodeId(member_id)),
+                EffectAttachmentKind::Subtree => self.remove_subtree_effect(NodeId(member_id)),
                 EffectAttachmentKind::Backdrop => self.remove_backdrop_effect(NodeId(member_id)),
                 EffectAttachmentKind::ShapeMask => self.remove_shape_mask_effect(NodeId(member_id)),
             }
@@ -326,7 +326,7 @@ impl<B: RenderBackend> Scene<B> {
     pub(super) fn remove_inherited_member_effects(&mut self, node_id: usize) {
         let mut scratch = mem::take(&mut self.group_effect_scratch);
         for kind in [
-            EffectAttachmentKind::Content,
+            EffectAttachmentKind::Subtree,
             EffectAttachmentKind::Backdrop,
             EffectAttachmentKind::ShapeMask,
         ] {
@@ -340,7 +340,7 @@ impl<B: RenderBackend> Scene<B> {
                     .is_some_and(|effect| effect.source_group_id.is_some());
                 if is_inherited {
                     match kind {
-                        EffectAttachmentKind::Content => {
+                        EffectAttachmentKind::Subtree => {
                             self.remove_subtree_effect(NodeId(member_id))
                         }
                         EffectAttachmentKind::Backdrop => {

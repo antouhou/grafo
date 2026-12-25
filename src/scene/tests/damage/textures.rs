@@ -1,8 +1,9 @@
 use super::super::{load_fixture_effects, Scene, TestBackend, TestSurface, TestTextureManager};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectId, NodeId, Shape,
-    ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode, TextureId, UnsignedPhysicalRect,
+    BackdropCaptureArea, BackdropEffectConfig, EffectId, NodeId, Shape, ShapeDrawOptions,
+    ShapeMaskEffectConfig, ShapeTextureFitMode, SubtreeEffectConfig, TextureId,
+    UnsignedPhysicalRect,
 };
 use crate::render_backend::render_target::Surface;
 use crate::render_backend::texture_manager::{
@@ -296,9 +297,9 @@ fn shared_paint_and_effect_inputs_refresh_the_shape_once() {
     let inputs = &[TextureId(42), TextureId(43), TextureId(42)];
     let mask = attach_mask(&mut scene, node, inputs);
     let parameters = &[1, 2, 3, 4];
-    let content = ContentEffectConfig::new().outset(2.0);
+    let subtree = SubtreeEffectConfig::new().outset(2.0);
     scene
-        .set_subtree_effect(node, EffectId(8), parameters, inputs, content)
+        .set_subtree_effect(node, EffectId(8), parameters, inputs, subtree)
         .unwrap();
     scene
         .set_backdrop_effect(
@@ -375,17 +376,17 @@ fn shared_effect_texture_updates_damage_each_output_and_survive_a_failed_render(
     manager
         .allocate_texture(TextureId(42), (1, 1), TextureMipmaps::None)
         .unwrap();
-    let (mut content, mut content_surface, content_nodes) = scene(manager.clone());
+    let (mut subtree, mut subtree_surface, subtree_nodes) = scene(manager.clone());
     let (mut mask, mut mask_surface, mask_nodes) = scene(manager.clone());
-    content.backend.texture_input_counts = &[(EffectId(7), 1)];
+    subtree.backend.texture_input_counts = &[(EffectId(7), 1)];
     mask.backend.texture_input_counts = &[(EffectId(7), 1)];
-    content
+    subtree
         .set_subtree_effect(
-            content_nodes[1],
+            subtree_nodes[1],
             EffectId(7),
             &[1, 2, 3, 4],
             &[TextureId(42)],
-            ContentEffectConfig::new().outsets(2.0, 3.0, 4.0, 5.0),
+            SubtreeEffectConfig::new().outsets(2.0, 3.0, 4.0, 5.0),
         )
         .unwrap();
     mask.set_shape_mask_effect(
@@ -398,20 +399,20 @@ fn shared_effect_texture_updates_damage_each_output_and_survive_a_failed_render(
             .downsample(0.5),
     )
     .unwrap();
-    content.render(&mut content_surface).unwrap();
+    subtree.render(&mut subtree_surface).unwrap();
     mask.render(&mut mask_surface).unwrap();
 
     manager
         .load_data_into_texture(TextureId(42), (0, 0), WHITE_PIXEL)
         .unwrap();
-    content.backend.should_fail = true;
-    assert!(content.render(&mut content_surface).is_err());
-    content.backend.should_fail = false;
-    content.render(&mut content_surface).unwrap();
-    assert_eq!(content.backend.root_scissor, rect((38, 13), (52, 29)));
-    assert_eq!(content_surface.resource().effects, [EffectId(7)]);
-    content.render(&mut content_surface).unwrap();
-    assert_eq!(content.backend.root_scissor, None);
+    subtree.backend.should_fail = true;
+    assert!(subtree.render(&mut subtree_surface).is_err());
+    subtree.backend.should_fail = false;
+    subtree.render(&mut subtree_surface).unwrap();
+    assert_eq!(subtree.backend.root_scissor, rect((38, 13), (52, 29)));
+    assert_eq!(subtree_surface.resource().effects, [EffectId(7)]);
+    subtree.render(&mut subtree_surface).unwrap();
+    assert_eq!(subtree.backend.root_scissor, None);
 
     mask.render(&mut mask_surface).unwrap();
     let padded_mask = rect((97, 60), (113, 78));
@@ -428,7 +429,7 @@ fn shared_effect_texture_updates_damage_each_output_and_survive_a_failed_render(
     mask.render(&mut mask_surface).unwrap();
     assert_eq!(mask.backend.root_scissor, None);
     assert!(mask.backend.refreshed_uvs.is_empty());
-    assert!(content.backend.refreshed_uvs.is_empty());
+    assert!(subtree.backend.refreshed_uvs.is_empty());
 }
 
 #[test]

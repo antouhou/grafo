@@ -3,9 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BackdropEffectConfig, BorderRadii, Color, ContentEffectConfig, EffectId, EffectInput,
-    EffectInputSource, EffectPass, Scene, SceneContext, Shape, ShapeDrawOptions, Surface,
-    SurfaceOptions,
+    BackdropEffectConfig, BorderRadii, Color, EffectId, EffectInput, EffectInputSource, EffectPass,
+    Scene, SceneContext, Shape, ShapeDrawOptions, SubtreeEffectConfig, Surface, SurfaceOptions,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -238,7 +237,7 @@ impl ApplicationHandler for App {
                     )
                     .unwrap();
 
-                // Parent panel with a box shadow content effect
+                // Parent panel with a box shadow subtree effect
                 let panel_x = 150.0;
                 let panel_y = 120.0;
                 let panel_w = 500.0;
@@ -281,7 +280,7 @@ impl ApplicationHandler for App {
                         BOX_SHADOW_EFFECT,
                         bytemuck::bytes_of(&shadow_params),
                         &[],
-                        ContentEffectConfig::new().outset(shadow_padding),
+                        SubtreeEffectConfig::new().outset(shadow_padding),
                     )
                     .expect("Failed to set box shadow effect");
 

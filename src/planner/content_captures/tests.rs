@@ -2,18 +2,18 @@ use crate::commands::{
     CaptureSource, ClipDraw, ClipGeometry, IntermediateTextureId, RenderOperation,
     ShapeTextureSource, Target, TextureComposite,
 };
-use crate::core::effect::{BackdropEffectConfig, ContentEffectConfig};
+use crate::core::effect::{BackdropEffectConfig, SubtreeEffectConfig};
 use crate::core::shape::{CachedShapeHandle, ShapeResources};
 use crate::core::{BlendMode, EffectId, UnsignedPhysicalRect, Viewport};
 use crate::planner::commands::TraversalCommands;
 use crate::planner::draws::{DrawPlanner, DrawPlanningInput};
 use crate::planner::tests::RecordedCommands;
 use crate::planner::TextureIdAllocator;
-use crate::scene_state::content_groups::ContentGroup;
+use crate::scene_state::content_captures::ContentCaptureData;
 use crate::scene_state::effects::argument_storage::{
     EffectParameterStorage, EffectTextureIdsStorage,
 };
-use crate::scene_state::effects::{BackdropEffectInstance, ContentEffectInstance, EffectInstance};
+use crate::scene_state::effects::{BackdropEffectInstance, EffectInstance, SubtreeEffectInstance};
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::{ClipRectDrawData, DrawTreeNode};
 use crate::{Shape, ShapeDrawOptions, Size};
@@ -32,7 +32,7 @@ enum Command {
 
 fn planned_index(texture: IntermediateTextureId) -> usize {
     let IntermediateTextureId::Planned(index) = texture else {
-        panic!("group resources must use planned texture IDs");
+        panic!("capture resources must use planned texture IDs");
     };
     index
 }
@@ -144,7 +144,7 @@ struct Scene {
     parameters_storage: EffectParameterStorage,
     texture_ids_storage: EffectTextureIdsStorage,
     tree: Tree<DrawTreeNode>,
-    groups: HashMap<usize, ContentGroup>,
+    content_captures: HashMap<usize, ContentCaptureData>,
     backdrops: HashMap<usize, BackdropEffectInstance>,
     shapes: HashMap<usize, TextureComposite>,
     scale_factor: f64,
@@ -156,7 +156,7 @@ impl Scene {
             parameters_storage: EffectParameterStorage::default(),
             texture_ids_storage: EffectTextureIdsStorage::default(),
             tree: Tree::new(),
-            groups: HashMap::new(),
+            content_captures: HashMap::new(),
             backdrops: HashMap::new(),
             shapes: HashMap::new(),
             scale_factor: 1.0,
@@ -176,17 +176,22 @@ impl Scene {
         }
     }
 
-    fn group(&mut self, parent: Option<usize>, effect_id: EffectId) -> usize {
+    fn add_with_subtree_effect(&mut self, parent: Option<usize>, effect_id: EffectId) -> usize {
         let node = self.add(parent);
-        self.attach_content(node, effect_id, ContentEffectConfig::default());
+        self.attach_subtree_effect(node, effect_id, SubtreeEffectConfig::default());
         node
     }
 
-    fn attach_content(&mut self, node: usize, effect_id: EffectId, config: ContentEffectConfig) {
-        self.groups.insert(
+    fn attach_subtree_effect(
+        &mut self,
+        node: usize,
+        effect_id: EffectId,
+        config: SubtreeEffectConfig,
+    ) {
+        self.content_captures.insert(
             node,
-            ContentGroup::new(
-                Some(ContentEffectInstance {
+            ContentCaptureData::new(
+                Some(SubtreeEffectInstance {
                     needs_backdrop: false,
                     effect_id,
                     parameters: self.parameters_storage.store(&effect_id.0.to_le_bytes()),
@@ -240,7 +245,7 @@ impl Scene {
             tree: &self.tree,
             parameters_storage: &self.parameters_storage,
             texture_ids_storage: &self.texture_ids_storage,
-            content_groups: &self.groups,
+            content_captures: &self.content_captures,
             backdrop_effects: &self.backdrops,
             shape_mask_effects: &self.shapes,
             scale_factor: self.scale_factor,
@@ -271,12 +276,12 @@ impl Scene {
 }
 
 #[test]
-fn nested_groups_close_into_their_parent_targets() {
+fn nested_captures_close_into_their_parent_targets() {
     let mut output = RecordedCommands::default();
     let mut scene = Scene::new();
-    let outer = scene.group(None, EffectId(1));
-    let inner = scene.group(Some(outer), EffectId(2));
-    scene.group(Some(inner), EffectId(3));
+    let outer = scene.add_with_subtree_effect(None, EffectId(1));
+    let inner = scene.add_with_subtree_effect(Some(outer), EffectId(2));
+    scene.add_with_subtree_effect(Some(inner), EffectId(3));
     scene.plan(&mut DrawPlanner::default(), &mut output);
     validate_dependencies(&output);
     let blend_modes: Vec<_> = output
@@ -324,14 +329,14 @@ fn nested_groups_close_into_their_parent_targets() {
 }
 
 #[test]
-fn uneven_groups_resume_the_parent_between_siblings() {
+fn uneven_captures_resume_the_parent_between_siblings() {
     let mut output = RecordedCommands::default();
     let mut scene = Scene::new();
     let root = scene.add(None);
-    let first = scene.group(Some(root), EffectId(1));
-    let inner = scene.group(Some(first), EffectId(2));
-    scene.group(Some(inner), EffectId(3));
-    scene.group(Some(root), EffectId(4));
+    let first = scene.add_with_subtree_effect(Some(root), EffectId(1));
+    let inner = scene.add_with_subtree_effect(Some(first), EffectId(2));
+    scene.add_with_subtree_effect(Some(inner), EffectId(3));
+    scene.add_with_subtree_effect(Some(root), EffectId(4));
     scene.plan(&mut DrawPlanner::default(), &mut output);
     validate_dependencies(&output);
     assert_eq!(
@@ -365,9 +370,9 @@ fn layered_backdrop_sources_capture_preceding_parent_content() {
     let mut scene = Scene::new();
     let root = scene.add(None);
     scene.backdrop(root);
-    let outer = scene.group(Some(root), EffectId(1));
+    let outer = scene.add_with_subtree_effect(Some(root), EffectId(1));
     scene.backdrop(outer);
-    let inner = scene.group(Some(outer), EffectId(2));
+    let inner = scene.add_with_subtree_effect(Some(outer), EffectId(2));
     scene.backdrop(inner);
     scene.backdrop(root);
     scene.plan(&mut DrawPlanner::default(), &mut output);
@@ -429,8 +434,8 @@ fn layered_backdrop_sources_capture_preceding_parent_content() {
 fn queue_rebuilds_reuse_scheduling_storage_and_empty_scenes_clear_the_surface() {
     let mut planner = DrawPlanner::default();
     let mut scene = Scene::new();
-    let group = scene.group(None, EffectId(1));
-    scene.backdrop(group);
+    let node_id = scene.add_with_subtree_effect(None, EffectId(1));
+    scene.backdrop(node_id);
     let mut output = RecordedCommands::default();
     scene.plan(&mut planner, &mut output);
     let capacities = (
@@ -439,8 +444,8 @@ fn queue_rebuilds_reuse_scheduling_storage_and_empty_scenes_clear_the_surface() 
     );
     for _ in 0..3 {
         let mut rebuilt = Scene::new();
-        let group = rebuilt.group(None, EffectId(7));
-        rebuilt.backdrop(group);
+        let node_id = rebuilt.add_with_subtree_effect(None, EffectId(7));
+        rebuilt.backdrop(node_id);
         let mut output = RecordedCommands::default();
         rebuilt.plan(&mut planner, &mut output);
         validate_dependencies(&output);

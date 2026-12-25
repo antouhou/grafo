@@ -2,8 +2,8 @@ use super::{scene, TestBackend, TestBackendError};
 use crate::commands::CaptureSource;
 use crate::commands::RenderOperation::{ApplyEffect, Capture, EndTarget};
 use crate::core::{
-    BackdropEffectConfig, BlendMode, ContentEffectConfig, EffectId, EffectInput, EffectInputSource,
-    EffectPass, NodeId, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, Size, TextureId,
+    BackdropEffectConfig, BlendMode, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId,
+    Shape, ShapeDrawOptions, ShapeMaskEffectConfig, Size, SubtreeEffectConfig, TextureId,
     UnsignedPhysicalRect,
 };
 use crate::scene::{EffectError, Scene};
@@ -20,7 +20,7 @@ fn attachment_configs() -> [EffectConfig; 3] {
     [
         EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
         EffectConfig::Backdrop(BackdropEffectConfig::default()),
-        EffectConfig::Content(ContentEffectConfig::default()),
+        EffectConfig::Subtree(SubtreeEffectConfig::default()),
     ]
 }
 
@@ -138,7 +138,7 @@ fn nested_subtree_reads_the_parent_backdrop_after_its_content_target_closes() {
             EFFECT_ID,
             &[1, 2, 3, 4],
             &[DETAIL_TEXTURE_ID],
-            ContentEffectConfig::new().outset(4.0).downsample(0.5),
+            SubtreeEffectConfig::new().outset(4.0).downsample(0.5),
         )
         .unwrap();
 
@@ -196,7 +196,7 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
             EFFECT_ID,
             &[1; 4],
             &[DETAIL_TEXTURE_ID],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     for sources in [
@@ -209,14 +209,14 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
                 EFFECT_ID
             )))
         ));
-        assert!(scene.loaded_effects[&EFFECT_ID].is_allowed(EffectAttachmentKind::Content));
+        assert!(scene.loaded_effects[&EFFECT_ID].is_allowed(EffectAttachmentKind::Subtree));
         assert!(!scene.loaded_effects[&EFFECT_ID].is_allowed(EffectAttachmentKind::ShapeMask));
         for node in [group, member] {
             assert_eq!(
                 scene
                     .state
                     .node_effects(node.0)
-                    .content
+                    .subtree
                     .unwrap()
                     .instance
                     .effect_id,
@@ -231,7 +231,7 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
             EFFECT_ID,
             &[1; 4],
             &[DETAIL_TEXTURE_ID],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene.clear();
@@ -242,19 +242,19 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
             EFFECT_ID,
             &[1; 4],
             &[DETAIL_TEXTURE_ID],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene.unload_effect(EFFECT_ID);
     assert!(!scene.loaded_effects.contains_key(&EFFECT_ID));
-    assert!(scene.state.node_effects(node.0).content.is_none());
+    assert!(scene.state.node_effects(node.0).subtree.is_none());
     assert!(matches!(
         scene.set_subtree_effect(
             node,
             EFFECT_ID,
             &[1; 4],
             &[DETAIL_TEXTURE_ID],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         ),
         Err(EffectError::Scene(SceneError::EffectNotLoaded(EFFECT_ID)))
     ));

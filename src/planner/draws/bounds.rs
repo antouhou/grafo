@@ -67,8 +67,8 @@ impl DrawPlanner {
                 .expect("traversal contains live nodes");
             let bounds = if input.shape_mask_effects.contains_key(&node_id) {
                 None
-            } else if let Some(group) = input.content_groups.get(&node_id) {
-                group
+            } else if let Some(capture_data) = input.content_captures.get(&node_id) {
+                capture_data
                     .output_bounds
                     .map(|bounds| bounds.to_f32() / input.scale_factor as f32)
             } else {

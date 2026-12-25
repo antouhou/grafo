@@ -4,14 +4,14 @@ use crate::commands::{
     IntermediateTextureId, RenderCommand, RenderOperation, ShapeDrawId,
 };
 use crate::core::{
-    BackdropEffectConfig, Color, ContentEffectConfig, EffectId, GeometryId, Shape,
-    ShapeDrawOptions, ShapeMaskEffectConfig, TextureId, UnsignedPhysicalRect, Viewport,
+    BackdropEffectConfig, Color, EffectId, GeometryId, Shape, ShapeDrawOptions,
+    ShapeMaskEffectConfig, SubtreeEffectConfig, TextureId, UnsignedPhysicalRect, Viewport,
 };
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
 use crate::scene_state::{SceneState, SceneStateContext};
 
 const SHAPE_MASK_EFFECT_ID: EffectId = EffectId(17);
-const CONTENT_EFFECT_ID: EffectId = EffectId(18);
+const SUBTREE_EFFECT_ID: EffectId = EffectId(18);
 const BACKDROP_EFFECT_ID: EffectId = EffectId(19);
 
 #[derive(Default)]
@@ -153,10 +153,10 @@ fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
     scene
         .set_subtree_effect(
             node,
-            CONTENT_EFFECT_ID,
+            SUBTREE_EFFECT_ID,
             parameters,
             &[TextureId(18), TextureId(node as u64), TextureId(18)],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
             false,
             4096,
         )
@@ -231,10 +231,10 @@ fn parameter_compaction_preserves_replanned_effects() {
     scene
         .set_subtree_effect(
             root,
-            CONTENT_EFFECT_ID,
+            SUBTREE_EFFECT_ID,
             &[2; 4],
             &[TextureId(22), TextureId(21), TextureId(22)],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
             false,
             4096,
         )
@@ -354,7 +354,7 @@ fn yielded_effect_arguments_borrow_the_scene_independently_of_planner_scratch() 
         assert_eq!(effect.parameters.bytes, &[1, 2, 3, 4]);
         let expected_sources = match effect.effect_id {
             SHAPE_MASK_EFFECT_ID => [true, false, false],
-            CONTENT_EFFECT_ID => [false, false, true],
+            SUBTREE_EFFECT_ID => [false, false, true],
             BACKDROP_EFFECT_ID => [false, true, false],
             _ => panic!("unexpected effect"),
         };
@@ -434,12 +434,12 @@ fn damage_excludes_disjoint_shapes_and_all_their_effect_commands() {
 }
 
 #[test]
-fn damage_in_effect_padding_retains_mask_and_content_outputs() {
-    for is_content_effect in [false, true] {
+fn damage_in_effect_padding_retains_mask_and_subtree_outputs() {
+    for is_subtree_effect in [false, true] {
         let mut scene = scene();
         scene.insert_node(DrawTreeNode::Group(Default::default()), None, 4096);
         let node = add_rectangle(&mut scene, None, [(12.0, 12.0), (16.0, 16.0)], true);
-        let child = if is_content_effect {
+        let child = if is_subtree_effect {
             scene
                 .set_shape_mask_effect(
                     node,
@@ -453,10 +453,10 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
             scene
                 .set_subtree_effect(
                     node,
-                    CONTENT_EFFECT_ID,
+                    SUBTREE_EFFECT_ID,
                     &[],
                     &[],
-                    ContentEffectConfig::new().outset(4.0),
+                    SubtreeEffectConfig::new().outset(4.0),
                     false,
                     4096,
                 )
@@ -489,7 +489,7 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
         let outside = add_rectangle(&mut scene, None, [(24.0, 24.0), (28.0, 28.0)], true);
         attach_effects(&mut scene, outside, &[1; 4]);
         let damage = UnsignedPhysicalRect::new((8, 13).into(), (10, 15).into());
-        if is_content_effect {
+        if is_subtree_effect {
             assert!(!scene
                 .shape_mask_effect(node)
                 .unwrap()
@@ -503,8 +503,8 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
             .into_iter()
             .map(|effect| effect.effect_id)
             .collect();
-        let expected_effect_ids: &[EffectId] = if is_content_effect {
-            &[EffectId(22), EffectId(23), CONTENT_EFFECT_ID]
+        let expected_effect_ids: &[EffectId] = if is_subtree_effect {
+            &[EffectId(22), EffectId(23), SUBTREE_EFFECT_ID]
         } else {
             &[SHAPE_MASK_EFFECT_ID]
         };

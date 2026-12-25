@@ -1,8 +1,8 @@
 use super::{queue_shape, scene, surface, TestBackend};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropEffectConfig, BundleDrawOptions, BundleKey, Color, ContentEffectConfig, EffectId,
-    GeometryId, NodeId, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
+    BackdropEffectConfig, BundleDrawOptions, BundleKey, Color, EffectId, GeometryId, NodeId, Shape,
+    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig,
 };
 use crate::scene::{DrawCommandError, EffectError, Scene};
 use crate::scene_state::{SceneError, SCENE_ROOT};
@@ -14,7 +14,7 @@ fn attach_effects(scene: &mut Scene<TestBackend>, node: NodeId) {
             EffectId(8),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene
@@ -102,7 +102,7 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
     assert_eq!(scene.backend.registered_shapes, [root, survivor]);
     for node in expected_removed_ids {
         assert!(scene.state.draw_tree.get(node.0).is_none());
-        assert!(!scene.state.content_groups.contains_key(&node.0));
+        assert!(!scene.state.content_captures.contains_key(&node.0));
         assert!(!scene.state.backdrop_effects.contains_key(&node.0));
         assert!(!scene.state.shape_mask_effects.contains_key(&node.0));
     }
@@ -128,7 +128,7 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
     scene.backend.should_fail = false;
     let replacement = queue_shape(&mut scene, false);
     assert!(expected_removed_ids.contains(&replacement));
-    assert!(!scene.state.content_groups.contains_key(&replacement.0));
+    assert!(!scene.state.content_captures.contains_key(&replacement.0));
     assert!(!scene.state.backdrop_effects.contains_key(&replacement.0));
     assert!(!scene.state.shape_mask_effects.contains_key(&replacement.0));
     scene.render(&mut surface).unwrap();
@@ -303,7 +303,7 @@ fn replacements_and_subtree_removals_preserve_surviving_parameters() {
                 EffectId(8),
                 &[5; 4],
                 &[],
-                ContentEffectConfig::default(),
+                SubtreeEffectConfig::default(),
             )
             .unwrap();
         scene
@@ -336,7 +336,7 @@ fn replacements_and_subtree_removals_preserve_surviving_parameters() {
         scene.remove_subtrees([converted], |_| {});
         scene.state.compact_effect_storage();
         let effects = scene.state.node_effects(survivor.0);
-        assert_eq!(scene.effect_parameters(&effects.content.unwrap()), &[5; 4]);
+        assert_eq!(scene.effect_parameters(&effects.subtree.unwrap()), &[5; 4]);
         assert_eq!(scene.effect_parameters(&effects.backdrop.unwrap()), &[6; 4]);
         assert_eq!(
             scene.effect_parameters(&effects.shape_mask.unwrap()),

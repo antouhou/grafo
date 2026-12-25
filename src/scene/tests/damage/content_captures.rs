@@ -1,8 +1,8 @@
 use super::super::{load_fixture_effects, Scene, TestBackend, TestSurface};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectId, EffectInput,
-    EffectInputSource, EffectPass, NodeId, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    BackdropCaptureArea, BackdropEffectConfig, EffectId, EffectInput, EffectInputSource,
+    EffectPass, NodeId, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SubtreeEffectConfig,
     UnsignedPhysicalRect,
 };
 use crate::render_backend::render_target::Surface;
@@ -37,14 +37,14 @@ fn shape(
         .unwrap()
 }
 
-fn group(scene: &mut Scene<TestBackend>, node: NodeId, outset: f32) {
+fn attach_subtree_effect(scene: &mut Scene<TestBackend>, node: NodeId, outset: f32) {
     scene
         .set_subtree_effect(
             node,
             EffectId(8),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::new().outset(outset),
+            SubtreeEffectConfig::new().outset(outset),
         )
         .unwrap();
 }
@@ -54,11 +54,11 @@ fn rect(min: (u32, u32), max: (u32, u32)) -> Option<UnsignedPhysicalRect> {
 }
 
 #[test]
-fn child_damage_reaches_group_output_backdrop_and_another_group_on_the_same_node() {
+fn child_damage_reaches_capture_output_backdrop_and_another_capture_on_the_same_node() {
     let (mut scene, mut surface) = scene();
     let first = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
     let child = shape(&mut scene, Some(first), [(26.0, 26.0), (28.0, 28.0)]);
-    group(&mut scene, first, 10.0);
+    attach_subtree_effect(&mut scene, first, 10.0);
     let second = shape(&mut scene, None, [(90.0, 20.0), (100.0, 30.0)]);
     scene
         .set_backdrop_effect(
@@ -72,7 +72,7 @@ fn child_damage_reaches_group_output_backdrop_and_another_group_on_the_same_node
             ])),
         )
         .unwrap();
-    group(&mut scene, second, 5.0);
+    attach_subtree_effect(&mut scene, second, 5.0);
     scene.render(&mut surface).unwrap();
 
     scene.remove_subtrees([child], |_| {});
@@ -86,29 +86,29 @@ fn child_damage_reaches_group_output_backdrop_and_another_group_on_the_same_node
 }
 
 #[test]
-fn group_updates_clear_old_outputs_and_rejected_updates_preserve_damage() {
+fn subtree_effect_updates_clear_old_outputs_and_rejected_updates_preserve_damage() {
     let (mut scene, mut surface) = scene();
     let node = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
     scene.render(&mut surface).unwrap();
-    group(&mut scene, node, 6.0);
+    attach_subtree_effect(&mut scene, node, 6.0);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((14, 14), (46, 46)));
-    group(&mut scene, node, 2.0);
+    attach_subtree_effect(&mut scene, node, 2.0);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((14, 14), (46, 46)));
-    group(&mut scene, node, 2.0);
+    attach_subtree_effect(&mut scene, node, 2.0);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((18, 18), (42, 42)));
 
     for (params, config) in [
-        (&[1, 2, 3][..], ContentEffectConfig::default()),
-        (&[1, 2, 3, 4][..], ContentEffectConfig::new().outset(-1.0)),
+        (&[1, 2, 3][..], SubtreeEffectConfig::default()),
+        (&[1, 2, 3, 4][..], SubtreeEffectConfig::new().outset(-1.0)),
     ] {
         assert!(scene
             .set_subtree_effect(node, EffectId(8), params, &[], config)
             .is_err());
         assert_eq!(
-            scene.state.content_groups[&node.0]
+            scene.state.content_captures[&node.0]
                 .effect
                 .unwrap()
                 .config
@@ -127,11 +127,11 @@ fn group_updates_clear_old_outputs_and_rejected_updates_preserve_damage() {
 }
 
 #[test]
-fn shape_mask_effect_changes_clear_the_old_padded_group_output() {
+fn shape_mask_effect_changes_clear_the_old_padded_capture_output() {
     for unload in [false, true] {
         let (mut scene, mut surface) = scene();
         let node = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
-        group(&mut scene, node, 3.0);
+        attach_subtree_effect(&mut scene, node, 3.0);
         scene.render(&mut surface).unwrap();
         scene
             .set_shape_mask_effect(
@@ -166,10 +166,10 @@ fn shape_mask_effect_changes_clear_the_old_padded_group_output() {
 }
 
 #[test]
-fn removing_group_nodes_clears_outputs_and_removes_dependencies_before_id_reuse() {
+fn removing_nodes_with_subtree_effects_clears_outputs_and_removes_dependencies_before_id_reuse() {
     let (mut scene, mut surface) = scene();
     let node = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
-    group(&mut scene, node, 10.0);
+    attach_subtree_effect(&mut scene, node, 10.0);
     scene.render(&mut surface).unwrap();
     scene.remove_subtrees([node], |_| {});
     scene.render(&mut surface).unwrap();
@@ -186,18 +186,18 @@ fn content_capture_transitions_damage_overflowing_descendant_outputs() {
     let (mut scene, mut surface) = scene();
     let parent = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
     let child = shape(&mut scene, Some(parent), [(90.0, 90.0), (100.0, 100.0)]);
-    group(&mut scene, child, 10.0);
+    attach_subtree_effect(&mut scene, child, 10.0);
     scene.render(&mut surface).unwrap();
-    group(&mut scene, parent, 10.0);
+    attach_subtree_effect(&mut scene, parent, 10.0);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((10, 10), (110, 110)));
-    group(&mut scene, parent, 5_000.0);
-    assert!(scene.state.content_groups[&parent.0]
+    attach_subtree_effect(&mut scene, parent, 5_000.0);
+    assert!(scene.state.content_captures[&parent.0]
         .output_bounds
         .is_none());
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((10, 10), (110, 110)));
-    group(&mut scene, parent, 10.0);
+    attach_subtree_effect(&mut scene, parent, 10.0);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((10, 10), (110, 110)));
     scene.remove_subtree_effect(parent);
@@ -206,12 +206,12 @@ fn content_capture_transitions_damage_overflowing_descendant_outputs() {
 }
 
 #[test]
-fn replacing_a_group_marks_old_new_and_removed_group_outputs() {
+fn replacing_a_node_marks_old_new_and_removed_capture_outputs() {
     let (mut scene, mut surface) = scene();
     let node = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
     let child = shape(&mut scene, Some(node), [(110.0, 110.0), (115.0, 115.0)]);
-    group(&mut scene, child, 3.0);
-    group(&mut scene, node, 10.0);
+    attach_subtree_effect(&mut scene, child, 3.0);
+    attach_subtree_effect(&mut scene, node, 10.0);
     scene.render(&mut surface).unwrap();
     scene
         .replace_with_shape(
@@ -237,11 +237,11 @@ fn replacing_a_group_marks_old_new_and_removed_group_outputs() {
 }
 
 #[test]
-fn group_shader_removal_damages_the_previous_output() {
+fn subtree_shader_removal_damages_the_previous_output() {
     for unload in [false, true] {
         let (mut scene, mut surface) = scene();
         let node = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
-        group(&mut scene, node, 10.0);
+        attach_subtree_effect(&mut scene, node, 10.0);
         scene.render(&mut surface).unwrap();
         if unload {
             scene.unload_effect(EffectId(8));
@@ -250,7 +250,7 @@ fn group_shader_removal_damages_the_previous_output() {
                 .load_effect(
                     EffectId(8),
                     &[EffectPass {
-                        source: "changed group shader",
+                        source: "changed subtree shader",
                         inputs: &[EffectInput {
                             name: "image",
                             source: EffectInputSource::Content,
@@ -268,7 +268,7 @@ fn group_shader_removal_damages_the_previous_output() {
 fn redrawing_subtree_padding_restores_a_nested_backdrop_source() {
     let (mut scene, mut surface) = scene();
     let node = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
-    group(&mut scene, node, 10.0);
+    attach_subtree_effect(&mut scene, node, 10.0);
     let child = shape(&mut scene, Some(node), [(26.0, 26.0), (28.0, 28.0)]);
     scene
         .set_backdrop_effect(
@@ -291,7 +291,7 @@ fn redrawing_subtree_padding_restores_a_nested_backdrop_source() {
 }
 
 #[test]
-fn viewport_changes_refresh_group_input_and_full_resolution_output() {
+fn viewport_changes_refresh_capture_input_and_full_resolution_output() {
     let (mut scene, mut surface) = scene();
     let node = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
     scene
@@ -300,17 +300,17 @@ fn viewport_changes_refresh_group_input_and_full_resolution_output() {
             EffectId(8),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::new().outset(5.0).downsample(0.25),
+            SubtreeEffectConfig::new().outset(5.0).downsample(0.25),
         )
         .unwrap();
     assert_eq!(
-        scene.state.content_groups[&node.0].input_bounds,
+        scene.state.content_captures[&node.0].input_bounds,
         rect((20, 20), (40, 40))
     );
     scene.render(&mut surface).unwrap();
     scene.change_scale_factor(1.5).unwrap();
     assert_eq!(
-        scene.state.content_groups[&node.0].input_bounds,
+        scene.state.content_captures[&node.0].input_bounds,
         rect((30, 30), (60, 60))
     );
     surface.resize((192, 192));
@@ -327,7 +327,7 @@ fn viewport_changes_refresh_group_input_and_full_resolution_output() {
 fn cached_content_inputs_follow_masks_replacements_and_viewport_clipping() {
     let (mut scene, mut surface) = scene();
     let node = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
-    group(&mut scene, node, 2.0);
+    attach_subtree_effect(&mut scene, node, 2.0);
     scene
         .set_shape_mask_effect(
             node,
@@ -338,7 +338,7 @@ fn cached_content_inputs_follow_masks_replacements_and_viewport_clipping() {
         )
         .unwrap();
     assert_eq!(
-        scene.state.content_groups[&node.0].input_bounds,
+        scene.state.content_captures[&node.0].input_bounds,
         rect((15, 15), (45, 45))
     );
     scene.render(&mut surface).unwrap();
@@ -351,26 +351,28 @@ fn cached_content_inputs_follow_masks_replacements_and_viewport_clipping() {
         )
         .unwrap();
     assert_eq!(
-        scene.state.content_groups[&node.0].input_bounds,
+        scene.state.content_captures[&node.0].input_bounds,
         rect((25, 25), (55, 55))
     );
     scene.resize((40, 40));
     assert_eq!(
-        scene.state.content_groups[&node.0].input_bounds,
+        scene.state.content_captures[&node.0].input_bounds,
         rect((25, 25), (40, 40))
     );
     scene.change_scale_factor(2.0).unwrap();
-    assert!(scene.state.content_groups[&node.0].input_bounds.is_none());
-    assert!(scene.state.content_groups[&node.0].output_bounds.is_some());
+    assert!(scene.state.content_captures[&node.0].input_bounds.is_none());
+    assert!(scene.state.content_captures[&node.0]
+        .output_bounds
+        .is_some());
     scene.resize((128, 128));
     assert_eq!(
-        scene.state.content_groups[&node.0].input_bounds,
+        scene.state.content_captures[&node.0].input_bounds,
         rect((51, 51), (109, 109))
     );
     scene.render(&mut surface).unwrap();
     scene.remove_shape_mask_effect(node);
     assert_eq!(
-        scene.state.content_groups[&node.0].input_bounds,
+        scene.state.content_captures[&node.0].input_bounds,
         rect((60, 60), (100, 100))
     );
     scene.render(&mut surface).unwrap();
@@ -381,7 +383,7 @@ fn offscreen_subtree_redraws_and_clears_its_visible_padding() {
     let (mut scene, mut surface) = scene();
     let node = shape(&mut scene, None, [(-8.0, 20.0), (-2.0, 30.0)]);
     scene.render(&mut surface).unwrap();
-    group(&mut scene, node, 6.0);
+    attach_subtree_effect(&mut scene, node, 6.0);
     let visible_output = rect((0, 14), (4, 36));
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, visible_output);
@@ -394,7 +396,7 @@ fn offscreen_subtree_redraws_and_clears_its_visible_padding() {
 }
 
 #[test]
-fn shape_mask_effect_changes_refresh_group_damage_when_allocation_is_skipped_or_restored() {
+fn shape_mask_effect_changes_refresh_capture_damage_when_allocation_is_skipped_or_restored() {
     let (mut scene, mut surface) = scene();
     let node = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
     scene
@@ -403,7 +405,7 @@ fn shape_mask_effect_changes_refresh_group_damage_when_allocation_is_skipped_or_
             EffectId(8),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::new().outsets(0.0, 0.0, 240.0, 0.0),
+            SubtreeEffectConfig::new().outsets(0.0, 0.0, 240.0, 0.0),
         )
         .unwrap();
     scene.render(&mut surface).unwrap();
@@ -416,17 +418,21 @@ fn shape_mask_effect_changes_refresh_group_damage_when_allocation_is_skipped_or_
             ShapeMaskEffectConfig::new().outset(71.0),
         )
         .unwrap();
-    assert!(scene.state.content_groups[&node.0].output_bounds.is_none());
+    assert!(scene.state.content_captures[&node.0]
+        .output_bounds
+        .is_none());
     assert_eq!(
-        scene.state.content_groups[&node.0].input_bounds,
+        scene.state.content_captures[&node.0].input_bounds,
         rect((0, 0), (112, 112))
     );
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((0, 0), (128, 112)));
     scene.unload_effect(EffectId(7));
-    assert!(scene.state.content_groups[&node.0].output_bounds.is_some());
+    assert!(scene.state.content_captures[&node.0]
+        .output_bounds
+        .is_some());
     assert_eq!(
-        scene.state.content_groups[&node.0].input_bounds,
+        scene.state.content_captures[&node.0].input_bounds,
         rect((20, 20), (40, 40))
     );
     scene.render(&mut surface).unwrap();
@@ -434,11 +440,11 @@ fn shape_mask_effect_changes_refresh_group_damage_when_allocation_is_skipped_or_
 }
 
 #[test]
-fn changing_ancestor_clipping_damages_descendant_group_outputs() {
+fn changing_ancestor_clipping_damages_descendant_capture_outputs() {
     let (mut scene, mut surface) = scene();
     let parent = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
     let child = shape(&mut scene, Some(parent), [(90.0, 90.0), (100.0, 100.0)]);
-    group(&mut scene, child, 10.0);
+    attach_subtree_effect(&mut scene, child, 10.0);
     scene.render(&mut surface).unwrap();
     scene
         .replace_with_shape(

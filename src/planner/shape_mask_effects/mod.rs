@@ -5,9 +5,9 @@ use crate::commands::{
 use crate::core::vertex::TextureUvTransform;
 use crate::core::{geometry, BlendMode, MathRect, UnsignedPhysicalRect, Viewport};
 use crate::planner::commands::TraversalCommands;
-use crate::planner::content_effects::content_intersects_damage;
+use crate::planner::content_captures::content_intersects_damage;
 use crate::planner::TextureIdAllocator;
-use crate::scene_state::content_groups::ContentGroup;
+use crate::scene_state::content_captures::ContentCaptureData;
 use crate::scene_state::effects::argument_storage::{
     EffectParameterStorage, EffectTextureIdsStorage,
 };
@@ -16,7 +16,7 @@ use crate::scene_state::types::DrawTreeNode;
 use ahash::HashMap;
 use easy_tree::Tree;
 
-/// There's a nuance here. Let's say a square has a shadow and a blur content effect. Since the outer
+/// There's a nuance here. Let's say a square has a shadow and a blur subtree effect. Since the outer
 /// part of the blur effect intersect with the damage, we need to redraw there. But to do so, we first
 /// need to reconstruct effect's output. Since the mask is not really in the damage area,
 /// it's going to be excluded from the draw commands. But the blur might spread the mask's output
@@ -25,12 +25,12 @@ use easy_tree::Tree;
 pub(super) fn should_prepare_shape_mask_effect(
     node_id: usize,
     effect: &ShapeMaskEffectInstance,
-    content_groups: &HashMap<usize, ContentGroup>,
+    content_captures: &HashMap<usize, ContentCaptureData>,
     damage: MathRect,
     scale_factor: f64,
 ) -> bool {
     effect.bounds.logical_screen_bounds.intersects(&damage)
-        || content_intersects_damage(content_groups.get(&node_id), damage, scale_factor)
+        || content_intersects_damage(content_captures.get(&node_id), damage, scale_factor)
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -2,9 +2,9 @@ use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
 use grafo::{
-    BackdropEffectConfig, BlendMode, BorderRadii, Color, ContentEffectConfig, EffectId,
-    EffectInput, EffectInputSource, EffectPass, NodeId, Scene, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, TextureId, TextureManager, TextureMipmaps, TransformInstance,
+    BackdropEffectConfig, BlendMode, BorderRadii, Color, EffectId, EffectInput, EffectInputSource,
+    EffectPass, NodeId, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SubtreeEffectConfig,
+    TextureId, TextureManager, TextureMipmaps, TransformInstance,
 };
 use reference::{EXPECTED, MODES, SAMPLES};
 
@@ -13,7 +13,7 @@ mod reference;
 pub const BLEND_CANVAS_WIDTH: u32 = 728;
 pub const BLEND_CANVAS_HEIGHT: u32 = 600;
 
-const CONTENT_PASSTHROUGH_EFFECT: EffectId = EffectId(98_001);
+const SUBTREE_PASSTHROUGH_EFFECT: EffectId = EffectId(98_001);
 const MASK_EFFECT: EffectId = EffectId(98_002);
 const BACKDROP_PASSTHROUGH_EFFECT: EffectId = EffectId(98_004);
 const FOREGROUND_TEXTURE: TextureId = TextureId(98_003);
@@ -106,10 +106,10 @@ fn add_blend_mode_grid(scene: &mut Scene, expectations: &mut Vec<PixelExpectatio
                 scene
                     .set_subtree_effect(
                         source,
-                        CONTENT_PASSTHROUGH_EFFECT,
+                        SUBTREE_PASSTHROUGH_EFFECT,
                         &[],
                         &[],
-                        ContentEffectConfig::new().downsample(0.5),
+                        SubtreeEffectConfig::new().downsample(0.5),
                     )
                     .unwrap();
             }
@@ -185,10 +185,10 @@ fn add_padded_source_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_subtree_effect(
             source,
-            CONTENT_PASSTHROUGH_EFFECT,
+            SUBTREE_PASSTHROUGH_EFFECT,
             &[],
             &[],
-            ContentEffectConfig::new().outset(8.0).downsample(0.5),
+            SubtreeEffectConfig::new().outset(8.0).downsample(0.5),
         )
         .unwrap();
     vec![
@@ -234,14 +234,14 @@ fn add_nested_targets_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     for (node, config) in [
-        (outer, ContentEffectConfig::new().downsample(0.5)),
+        (outer, SubtreeEffectConfig::new().downsample(0.5)),
         (
             inner,
-            ContentEffectConfig::new().outset(6.0).downsample(0.5),
+            SubtreeEffectConfig::new().outset(6.0).downsample(0.5),
         ),
     ] {
         scene
-            .set_subtree_effect(node, CONTENT_PASSTHROUGH_EFFECT, &[], &[], config)
+            .set_subtree_effect(node, SUBTREE_PASSTHROUGH_EFFECT, &[], &[], config)
             .unwrap();
     }
     vec![
@@ -398,7 +398,7 @@ fn add_sampled_destination_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
     for (effect_id, input_source) in [
-        (CONTENT_PASSTHROUGH_EFFECT, EffectInputSource::Content),
+        (SUBTREE_PASSTHROUGH_EFFECT, EffectInputSource::Content),
         (BACKDROP_PASSTHROUGH_EFFECT, EffectInputSource::Backdrop),
     ] {
         scene

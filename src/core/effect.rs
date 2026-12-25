@@ -19,8 +19,8 @@
 use crate::core::geometry;
 use crate::core::vertex::InstanceTransform;
 use crate::core::{MathRect, Size};
-pub(crate) use content::content_effect_output_bounds;
-pub use content::ContentEffectConfig;
+pub(crate) use content::content_capture_output_bounds;
+pub use content::SubtreeEffectConfig;
 use thiserror::Error;
 
 pub(crate) mod backdrops;
@@ -76,8 +76,8 @@ pub struct EffectInput<'a> {
 ///
 /// ```
 /// use grafo::{
-///     ContentEffectConfig, EffectError, EffectId, EffectInput, EffectInputSource, EffectPass,
-///     NodeId, Scene, TextureId, TextureManager, TextureMipmaps,
+///     EffectError, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId, Scene,
+///     SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps,
 /// };
 /// # fn example(scene: &mut Scene, left: NodeId, right: NodeId) -> Result<(), EffectError> {
 ///
@@ -125,8 +125,8 @@ pub struct EffectInput<'a> {
 ///     .allocate_texture_with_data(right_mask, (2, 1), TextureMipmaps::None, &white_to_black)
 ///     .map_err(EffectError::Backend)?;
 ///
-/// scene.set_subtree_effect(left, effect_id, &[], &[left_mask], ContentEffectConfig::new())?;
-/// scene.set_subtree_effect(right, effect_id, &[], &[right_mask], ContentEffectConfig::new())?;
+/// scene.set_subtree_effect(left, effect_id, &[], &[left_mask], SubtreeEffectConfig::new())?;
+/// scene.set_subtree_effect(right, effect_id, &[], &[right_mask], SubtreeEffectConfig::new())?;
 /// # Ok(())
 /// # }
 /// ```

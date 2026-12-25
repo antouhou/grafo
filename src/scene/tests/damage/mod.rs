@@ -1,5 +1,5 @@
 mod backdrops;
 mod bounds;
-mod groups;
+mod content_captures;
 mod shapes;
 mod textures;

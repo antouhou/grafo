@@ -1,14 +1,14 @@
-use super::ContentGroup;
+use super::ContentCaptureData;
 use crate::core::effect::ShapeMaskEffectBounds;
 use crate::core::shape::{CachedShapeHandle, ShapeResources};
 use crate::core::{
-    ContentEffectConfig, EffectId, PhysicalRect, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    EffectId, PhysicalRect, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SubtreeEffectConfig,
     UnsignedPhysicalRect, Viewport,
 };
 use crate::scene_state::effects::argument_storage::{
     EffectParameterStorage, EffectTextureIdsStorage,
 };
-use crate::scene_state::effects::{ContentEffectInstance, ShapeMaskEffectInstance};
+use crate::scene_state::effects::{ShapeMaskEffectInstance, SubtreeEffectInstance};
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
 
 fn shape_node(bounds: [(f32, f32); 2]) -> DrawTreeNode {
@@ -18,7 +18,7 @@ fn shape_node(bounds: [(f32, f32); 2]) -> DrawTreeNode {
 }
 
 #[test]
-fn effect_free_groups_keep_full_resolution_mask_bounds_and_clip_only_the_input() {
+fn effect_free_captures_keep_full_resolution_mask_bounds_and_clip_only_the_input() {
     let viewport = Viewport {
         physical_size: (64, 48),
         scale_factor: 2.0,
@@ -36,14 +36,14 @@ fn effect_free_groups_keep_full_resolution_mask_bounds_and_clip_only_the_input()
         bounds: ShapeMaskEffectBounds::new(bounds, config, None, viewport.scale_factor).unwrap(),
     };
 
-    let group = ContentGroup::new(None, &node, Some(&mask), viewport, 4096);
+    let capture = ContentCaptureData::new(None, &node, Some(&mask), viewport, 4096);
 
     assert_eq!(
-        group.input_bounds,
+        capture.input_bounds,
         Some(UnsignedPhysicalRect::new((0, 3).into(), (31, 37).into()))
     );
     assert_eq!(
-        group.output_bounds,
+        capture.output_bounds,
         Some(PhysicalRect::new((-7, 3).into(), (31, 37).into()))
     );
 }
@@ -55,16 +55,16 @@ fn effect_padding_can_exceed_output_limits_without_losing_the_input() {
         scale_factor: 1.0,
     };
     let node = shape_node([(20.0, 20.0), (40.0, 40.0)]);
-    let effect = ContentEffectInstance {
+    let effect = SubtreeEffectInstance {
         needs_backdrop: false,
         effect_id: EffectId(8),
         parameters: EffectParameterStorage::default().store(&[]),
         textures: EffectTextureIdsStorage::default().store(&[]),
-        config: ContentEffectConfig::new().outset(64.0),
+        config: SubtreeEffectConfig::new().outset(64.0),
     };
 
-    let oversized = ContentGroup::new(Some(effect), &node, None, viewport, 128);
-    let without_effect = ContentGroup::new(None, &node, None, viewport, 128);
+    let oversized = ContentCaptureData::new(Some(effect), &node, None, viewport, 128);
+    let without_effect = ContentCaptureData::new(None, &node, None, viewport, 128);
 
     let expected_input = Some(UnsignedPhysicalRect::new((20, 20).into(), (40, 40).into()));
     assert_eq!(oversized.input_bounds, expected_input);

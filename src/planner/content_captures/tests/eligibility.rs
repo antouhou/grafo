@@ -1,8 +1,8 @@
 use super::validate_dependencies;
 use crate::commands::{CaptureSource, RenderOperation, ShapeDrawId, Target};
 use crate::core::{
-    BackdropEffectConfig, BlendMode, Color, ContentEffectConfig, EffectId, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, UnsignedPhysicalRect, Viewport,
+    BackdropEffectConfig, BlendMode, Color, EffectId, Shape, ShapeDrawOptions,
+    ShapeMaskEffectConfig, SubtreeEffectConfig, UnsignedPhysicalRect, Viewport,
 };
 use crate::planner::tests::RecordedCommands;
 use crate::planner::Planner;
@@ -71,7 +71,7 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
                         effect_id,
                         &[],
                         &[],
-                        ContentEffectConfig::default(),
+                        SubtreeEffectConfig::default(),
                         false,
                         4096,
                     )
@@ -269,7 +269,7 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
         let end_target = if inner_has_effect {
             let RenderOperation::ApplyEffect(effect) = commands[composite_index - 1].operation
             else {
-                panic!("the inner content effect finishes before blending");
+                panic!("the inner subtree effect finishes before blending");
             };
             let RenderOperation::Capture(backdrop) = commands[composite_index - 2].operation else {
                 panic!("the subtree reads its backdrop before the effect runs");

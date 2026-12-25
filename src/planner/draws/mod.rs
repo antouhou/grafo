@@ -5,9 +5,9 @@ use crate::commands::{
 use crate::core::shape::ShapeInstance;
 use crate::core::{BlendMode, MathRect};
 use crate::planner::commands::TraversalCommands;
-use crate::planner::content_effects::{content_intersects_damage, ContentCapture};
+use crate::planner::content_captures::{content_intersects_damage, ContentCapture};
 use crate::planner::TextureIdAllocator;
-use crate::scene_state::content_groups::ContentGroup;
+use crate::scene_state::content_captures::ContentCaptureData;
 use crate::scene_state::effects::argument_storage::{
     EffectParameterStorage, EffectTextureIdsStorage,
 };
@@ -19,7 +19,7 @@ use easy_tree::Tree;
 
 mod backdrops;
 mod bounds;
-mod content_effects;
+mod content_captures;
 mod rectangles;
 
 fn shape_material(instance: &ShapeInstance) -> ShapeDrawMaterial {
@@ -39,13 +39,13 @@ fn should_skip_visible_draw(
     node_id: usize,
     draw_tree_node: &DrawTreeNode,
     material: Option<ShapeDrawMaterial>,
-    content_groups: &HashMap<usize, ContentGroup>,
+    content_captures: &HashMap<usize, ContentCaptureData>,
 ) -> bool {
     if matches!(draw_tree_node, DrawTreeNode::CachedShape(shape) if shape.blend_mode != BlendMode::SourceOver)
     {
         return false;
     }
-    if content_groups.contains_key(&node_id) {
+    if content_captures.contains_key(&node_id) {
         return false;
     }
 
@@ -110,7 +110,7 @@ struct ParentDrawState {
     node_id: usize,
     next_child: usize,
     target_state: DrawTargetState,
-    group_capture: Option<ContentCapture>,
+    content_capture: Option<ContentCapture>,
 }
 
 pub(crate) struct DrawPlanningInput<'scene, 'planning> {
@@ -118,7 +118,7 @@ pub(crate) struct DrawPlanningInput<'scene, 'planning> {
     pub(crate) parameters_storage: &'scene EffectParameterStorage,
     pub(crate) texture_ids_storage: &'scene EffectTextureIdsStorage,
     pub(crate) shape_mask_effects: &'planning HashMap<usize, TextureComposite>,
-    pub(crate) content_groups: &'scene HashMap<usize, ContentGroup>,
+    pub(crate) content_captures: &'scene HashMap<usize, ContentCaptureData>,
     pub(crate) backdrop_effects: &'scene HashMap<usize, BackdropEffectInstance>,
     pub(crate) scale_factor: f64,
     pub(crate) physical_size: Size,
@@ -206,15 +206,15 @@ impl DrawPlanner {
         let Some(node) = input.tree.get(node_id) else {
             return;
         };
-        let content_group = input.content_groups.get(&node_id);
+        let capture_data = input.content_captures.get(&node_id);
         let intersects_damage = self.current.damaged_region.is_some_and(|damage| {
             node.logical_screen_bounds().intersects(&damage)
                 || input.shape_mask_effects.contains_key(&node_id)
-                || content_intersects_damage(content_group, damage, input.scale_factor)
+                || content_intersects_damage(capture_data, damage, input.scale_factor)
         });
         if !intersects_damage {
             let has_content_capture =
-                content_group.is_some_and(|group| group.output_bounds.is_some());
+                capture_data.is_some_and(|capture| capture.output_bounds.is_some());
             if !node.has_child_clip()
                 && !has_content_capture
                 && !input.tree.children(node_id).is_empty()
@@ -223,24 +223,24 @@ impl DrawPlanner {
                     node_id,
                     next_child: 0,
                     target_state: self.current,
-                    group_capture: None,
+                    content_capture: None,
                 });
                 self.current.decrements_stencil = false;
             }
             return;
         }
         let parent_state = self.current;
-        let group_capture = self.begin_content_capture(node_id, input, output, texture_ids);
+        let content_capture = self.begin_content_capture(node_id, input, output, texture_ids);
         if let Some(&composite) = input.shape_mask_effects.get(&node_id) {
             output.push_composite(composite, self.current.clip);
         }
         let has_children = !input.tree.children(node_id).is_empty();
-        if has_children || group_capture.is_some() {
+        if has_children || content_capture.is_some() {
             self.parents.push(ParentDrawState {
                 node_id,
                 next_child: 0,
                 target_state: parent_state,
-                group_capture,
+                content_capture,
             });
             self.current.decrements_stencil = false;
         }
@@ -293,7 +293,7 @@ impl DrawPlanner {
             }
             let parent = self.parents.pop().expect("parent clip is balanced");
             self.current = parent.target_state;
-            if let Some(capture) = parent.group_capture {
+            if let Some(capture) = parent.content_capture {
                 let blend_mode = match input.tree.get(node_id) {
                     Some(DrawTreeNode::CachedShape(shape)) => shape.blend_mode,
                     _ => BlendMode::SourceOver,
@@ -330,7 +330,7 @@ impl DrawPlanner {
             node_id,
             node,
             draw.map(|draw| draw.material),
-            input.content_groups,
+            input.content_captures,
         );
         let visible_draw = draw.filter(|_| should_draw);
         if input.tree.children(node_id).is_empty() {

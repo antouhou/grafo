@@ -2,12 +2,12 @@ use crate::core::effect;
 use crate::core::{geometry, MathRect, PhysicalRect, Viewport};
 use tracing::warn;
 
-/// Output padding around a content effect's input, in logical screen pixels.
+/// Output padding and capture scale for [`Scene::set_subtree_effect`](crate::Scene::set_subtree_effect).
 ///
-/// The input contains the node and its descendants within the node's bounds. Overflowing
-/// content does not expand the bounds.
+/// The input contains the node and its descendants within the node's bounds.
+/// Outsets add padding in logical screen pixels. Overflowing content does not expand the bounds.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ContentEffectConfig {
+pub struct SubtreeEffectConfig {
     pub left_outset: f32,
     pub top_outset: f32,
     pub right_outset: f32,
@@ -18,7 +18,7 @@ pub struct ContentEffectConfig {
     pub downsample: f32,
 }
 
-impl Default for ContentEffectConfig {
+impl Default for SubtreeEffectConfig {
     fn default() -> Self {
         Self {
             left_outset: 0.0,
@@ -30,7 +30,7 @@ impl Default for ContentEffectConfig {
     }
 }
 
-impl ContentEffectConfig {
+impl SubtreeEffectConfig {
     pub fn new() -> Self {
         Self::default()
     }
@@ -68,7 +68,7 @@ impl ContentEffectConfig {
     }
 }
 
-fn padded_output_bounds(input_bounds: MathRect, config: ContentEffectConfig) -> MathRect {
+fn padded_output_bounds(input_bounds: MathRect, config: SubtreeEffectConfig) -> MathRect {
     MathRect::new(
         (
             input_bounds.min.x - config.left_outset,
@@ -83,9 +83,9 @@ fn padded_output_bounds(input_bounds: MathRect, config: ContentEffectConfig) -> 
     )
 }
 
-pub(crate) fn content_effect_output_bounds(
+pub(crate) fn content_capture_output_bounds(
     logical_input_bounds: MathRect,
-    config: ContentEffectConfig,
+    config: SubtreeEffectConfig,
     viewport: Viewport,
     maximum_texture_dimension: u32,
 ) -> Option<PhysicalRect> {
@@ -103,7 +103,7 @@ pub(crate) fn content_effect_output_bounds(
     )
     .is_err()
     {
-        warn!("skipping oversized content effect texture");
+        warn!("skipping oversized content capture texture");
         return None;
     }
     Some(output_bounds)

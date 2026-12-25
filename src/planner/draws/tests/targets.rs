@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::effect::ContentEffectConfig;
+use crate::core::effect::SubtreeEffectConfig;
 use crate::core::EffectId;
 use crate::planner::tests::RecordedCommands;
 
@@ -17,15 +17,15 @@ fn nested_targets_reset_clips_and_restore_each_parent_before_compositing() {
         let outer_sibling = scene.add(Some(scissor), shape(true));
         let unclipped_sibling = scene.add(Some(root), shape(true));
         for (node, has_effect) in [(outer, outer_has_effect), (inner, inner_has_effect)] {
-            scene.groups.insert(
+            scene.content_captures.insert(
                 node,
-                ContentGroup::new(
-                    has_effect.then_some(ContentEffectInstance {
+                ContentCaptureData::new(
+                    has_effect.then_some(SubtreeEffectInstance {
                         needs_backdrop: false,
                         effect_id: EffectId(1),
                         parameters: scene.parameters_storage.store(&[]),
                         textures: scene.texture_ids_storage.store(&[]),
-                        config: ContentEffectConfig::default(),
+                        config: SubtreeEffectConfig::default(),
                     }),
                     scene.tree.get(node).unwrap(),
                     None,

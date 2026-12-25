@@ -4,19 +4,19 @@ use crate::scene_state::effects::EffectAttachmentKind;
 pub(super) struct AllowedEffectKinds {
     mask: bool,
     backdrop: bool,
-    content: bool,
+    subtree: bool,
 }
 
 impl AllowedEffectKinds {
     pub(super) fn is_valid(&self) -> bool {
-        self.mask || self.backdrop || self.content
+        self.mask || self.backdrop || self.subtree
     }
 
     pub(super) fn is_allowed(&self, attachment: EffectAttachmentKind) -> bool {
         match attachment {
             EffectAttachmentKind::ShapeMask => self.mask,
             EffectAttachmentKind::Backdrop => self.backdrop,
-            EffectAttachmentKind::Content => self.content,
+            EffectAttachmentKind::Subtree => self.subtree,
         }
     }
 }
@@ -25,7 +25,7 @@ pub(super) fn analyze_effect_passes(passes: &[EffectPass<'_>]) -> LoadedEffect {
     let mut allowed = AllowedEffectKinds {
         mask: true,
         backdrop: true,
-        content: true,
+        subtree: true,
     };
     let mut needs_backdrop = false;
     for pass in passes {
@@ -33,7 +33,7 @@ pub(super) fn analyze_effect_passes(passes: &[EffectPass<'_>]) -> LoadedEffect {
             match input.source {
                 EffectInputSource::Mask => {
                     allowed.backdrop = false;
-                    allowed.content = false;
+                    allowed.subtree = false;
                 }
                 EffectInputSource::Backdrop => {
                     allowed.mask = false;
