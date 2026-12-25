@@ -109,7 +109,7 @@ pub(super) fn convert(brush: Brush<'_>, palette: &[PaletteColor]) -> Option<Pain
                 color_stops,
                 extend,
                 false,
-                GradientStopOffset::linear_radial,
+                GradientStopOffset::linear_radial_normalized,
             )?;
             Gradient::linear(
                 LinearGradientDesc::new(
@@ -145,7 +145,7 @@ pub(super) fn convert(brush: Brush<'_>, palette: &[PaletteColor]) -> Option<Pain
                 } else {
                     (inner_radius + offset * (outer_radius - inner_radius)) / radius_scale
                 };
-                GradientStopOffset::linear_radial(position)
+                GradientStopOffset::linear_radial_normalized(position)
             })?;
             Gradient::radial(
                 RadialGradientDesc::new(

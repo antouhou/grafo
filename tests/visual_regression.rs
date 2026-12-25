@@ -10,7 +10,7 @@ use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
     ColorInterpolation, DrawCommandError, EffectError, EffectId, EffectInput, EffectInputSource,
     EffectPass, EffectResourceError, Fill, GeometryId, Gradient, GradientStop, GradientStopOffset,
-    LinearGradientDesc, LinearGradientLine, PixelFormat, PixelLayout, Pixmap, PixmapMut, Scene,
+    LinearGradientDesc, LinearGradientLine, Pixmap, PixmapFormat, PixmapLayout, PixmapMut, Scene,
     SceneContext, SceneCreationError, SceneError, Shape, ShapeDrawOptions, ShapeKey,
     ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SubtreeEffectConfig,
     TextureId, TextureManager, TextureMipmaps, TexturePixels, TransformInstance, WgpuBackendError,
@@ -80,9 +80,9 @@ fn assert_blend_format_transitions_and_retained_changes(scene: &mut Scene, pixel
     scene.set_msaa_samples(1);
     scene.clear();
     let grid = build_blend_modes_scene(scene);
-    let mut reference = Pixmap::new(size, PixelFormat::Bgra8).unwrap();
+    let mut reference = Pixmap::new(size, PixmapFormat::Bgra8).unwrap();
     scene.render(&mut reference).unwrap();
-    for format in [PixelFormat::Rgba8, PixelFormat::Bgra8] {
+    for format in [PixmapFormat::Rgba8, PixmapFormat::Bgra8] {
         let mut target = Pixmap::new(size, format).unwrap();
         scene.render(&mut target).unwrap();
         for (index, (actual, expected)) in target
@@ -93,7 +93,7 @@ fn assert_blend_format_transitions_and_retained_changes(scene: &mut Scene, pixel
             .zip(reference.pixels().as_chunks::<4>().0)
             .enumerate()
         {
-            let actual = if format == PixelFormat::Rgba8 {
+            let actual = if format == PixmapFormat::Rgba8 {
                 [actual[2], actual[1], actual[0], actual[3]]
             } else {
                 *actual
@@ -1071,11 +1071,11 @@ fn rebuild_texture_material_scene(
                     },
                     [
                         GradientStop::at_position(
-                            GradientStopOffset::linear_radial(0.0),
+                            GradientStopOffset::linear_radial_normalized(0.0),
                             gradient_color,
                         ),
                         GradientStop::at_position(
-                            GradientStopOffset::linear_radial(1.0),
+                            GradientStopOffset::linear_radial_normalized(1.0),
                             Color::rgba(0, 0, 0, 0),
                         ),
                     ],
@@ -2351,11 +2351,11 @@ fn gradient_fill_basic() {
             },
             [
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(0.0),
+                    GradientStopOffset::linear_radial_normalized(0.0),
                     Color::rgb(255, 0, 0),
                 ),
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(1.0),
+                    GradientStopOffset::linear_radial_normalized(1.0),
                     Color::rgb(0, 0, 255),
                 ),
             ],
@@ -2399,11 +2399,11 @@ fn gradient_survives_pipeline_recreation() {
             },
             [
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(0.0),
+                    GradientStopOffset::linear_radial_normalized(0.0),
                     Color::rgb(255, 0, 0),
                 ),
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(1.0),
+                    GradientStopOffset::linear_radial_normalized(1.0),
                     Color::rgb(0, 0, 255),
                 ),
             ],
@@ -2467,11 +2467,11 @@ fn stencil_increment_gradient_does_not_leak_to_solid_parent() {
             },
             [
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(0.0),
+                    GradientStopOffset::linear_radial_normalized(0.0),
                     Color::rgb(255, 0, 0),
                 ),
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(1.0),
+                    GradientStopOffset::linear_radial_normalized(1.0),
                     Color::rgb(0, 0, 255),
                 ),
             ],
@@ -2739,13 +2739,13 @@ fn assert_repeated_readback_pixels(
     scene: &mut Scene,
     pixels: &mut Vec<u8>,
     size: (u32, u32),
-    format: PixelFormat,
+    format: PixmapFormat,
 ) {
-    let layout = PixelLayout::tightly_packed(size, format).unwrap();
+    let layout = PixmapLayout::tightly_packed(size, format).unwrap();
     let expected_pixel = match format {
-        PixelFormat::Bgra8 => [153, 102, 51, 255],
-        PixelFormat::Rgba8 => [51, 102, 153, 255],
-        PixelFormat::Argb32 => 0xff33_6699_u32.to_ne_bytes(),
+        PixmapFormat::Bgra8 => [153, 102, 51, 255],
+        PixmapFormat::Rgba8 => [51, 102, 153, 255],
+        PixmapFormat::Argb32 => 0xff33_6699_u32.to_ne_bytes(),
     };
     pixels.resize(layout.byte_len(), 0);
     for _ in 0..3 {
@@ -2778,12 +2778,12 @@ fn readback_targets_survive_alternating_formats_and_resize() {
         scene.set_msaa_samples(samples);
         for size in [(65, 7), (129, 5), (65, 7)] {
             for format in [
-                PixelFormat::Bgra8,
-                PixelFormat::Rgba8,
-                PixelFormat::Bgra8,
-                PixelFormat::Argb32,
-                PixelFormat::Rgba8,
-                PixelFormat::Argb32,
+                PixmapFormat::Bgra8,
+                PixmapFormat::Rgba8,
+                PixmapFormat::Bgra8,
+                PixmapFormat::Argb32,
+                PixmapFormat::Rgba8,
+                PixmapFormat::Argb32,
             ] {
                 assert_repeated_readback_pixels(&mut scene, &mut pixels, size, format);
             }
@@ -2798,16 +2798,20 @@ fn main_scene_matches_owned_and_borrowed_surfaces_with_padding() {
     };
     let expectations = build_main_scene(&mut scene);
     let size = (CANVAS_WIDTH, CANVAS_HEIGHT);
-    let mut reference = Pixmap::new(size, PixelFormat::Bgra8).unwrap();
+    let mut reference = Pixmap::new(size, PixmapFormat::Bgra8).unwrap();
     let row_bytes = CANVAS_WIDTH as usize * 4;
     for samples in [1, 4] {
         scene.set_msaa_samples(samples);
         scene.render(&mut reference).unwrap();
         assert_pixels_match(reference.pixels(), &expectations);
-        for format in [PixelFormat::Bgra8, PixelFormat::Rgba8, PixelFormat::Argb32] {
+        for format in [
+            PixmapFormat::Bgra8,
+            PixmapFormat::Rgba8,
+            PixmapFormat::Argb32,
+        ] {
             let mut owned = Pixmap::new(size, format).unwrap();
             scene.render(&mut owned).unwrap();
-            let layout = PixelLayout::new(size, format, row_bytes + 12).unwrap();
+            let layout = PixmapLayout::new(size, format, row_bytes + 12).unwrap();
             let mut storage = vec![99; layout.byte_len() + 16];
             let mut borrowed = PixmapMut::new(&mut storage, layout).unwrap();
             scene.render(&mut borrowed).unwrap();
@@ -2823,9 +2827,9 @@ fn main_scene_matches_owned_and_borrowed_surfaces_with_padding() {
                         .iter(),
                 ) {
                     let bgra = match format {
-                        PixelFormat::Bgra8 => [pixel[0], pixel[1], pixel[2], pixel[3]],
-                        PixelFormat::Rgba8 => [pixel[2], pixel[1], pixel[0], pixel[3]],
-                        PixelFormat::Argb32 => u32::from_ne_bytes(*pixel).to_le_bytes(),
+                        PixmapFormat::Bgra8 => [pixel[0], pixel[1], pixel[2], pixel[3]],
+                        PixmapFormat::Rgba8 => [pixel[2], pixel[1], pixel[0], pixel[3]],
+                        PixmapFormat::Argb32 => u32::from_ne_bytes(*pixel).to_le_bytes(),
                     };
                     assert_eq!(
                         bgra, *reference_pixel,

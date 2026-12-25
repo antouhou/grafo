@@ -95,7 +95,7 @@ impl WgpuSurfaceState {
         Ok(())
     }
 
-    pub(crate) fn set_format(
+    pub(crate) fn set_format_config(
         &mut self,
         format_config: SurfaceFormatConfig,
     ) -> Result<bool, BackendCreationError> {

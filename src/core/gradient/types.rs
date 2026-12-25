@@ -351,13 +351,19 @@ pub enum GradientStopPositions {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum GradientStopOffset {
-    LinearRadial(f32),
+    /// A unitless fraction of the gradient line or radius.
+    ///
+    /// For linear gradients, `0.0` is the start and `1.0` is the end.
+    /// For radial gradients, `0.0` is the center and `1.0` is the edge of the circle or ellipse.
+    /// In both cases, `0.5` is halfway. Finite offsets outside `0.0..=1.0` are valid.
+    LinearRadialNormalized(f32),
     ConicRadians(f32),
 }
 
 impl GradientStopOffset {
-    pub fn linear_radial(value: f32) -> Self {
-        Self::LinearRadial(value)
+    /// Creates a [normalized offset](Self::LinearRadialNormalized) for a linear or radial gradient.
+    pub fn linear_radial_normalized(normalized_offset: f32) -> Self {
+        Self::LinearRadialNormalized(normalized_offset)
     }
 
     pub fn conic_radians(value: f32) -> Self {
@@ -366,13 +372,13 @@ impl GradientStopOffset {
 
     pub(crate) fn value(&self) -> f32 {
         match self {
-            GradientStopOffset::LinearRadial(v) => *v,
-            GradientStopOffset::ConicRadians(v) => *v,
+            GradientStopOffset::LinearRadialNormalized(offset) => *offset,
+            GradientStopOffset::ConicRadians(radians) => *radians,
         }
     }
 
     pub(crate) fn is_linear_radial(&self) -> bool {
-        matches!(self, GradientStopOffset::LinearRadial(_))
+        matches!(self, GradientStopOffset::LinearRadialNormalized(_))
     }
 
     pub(crate) fn is_conic(&self) -> bool {

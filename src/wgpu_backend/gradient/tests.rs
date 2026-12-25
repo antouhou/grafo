@@ -163,8 +163,8 @@ fn repeating_endpoint_hints_use_interval_limits_and_distinct_cache_entries() {
     ] {
         let make_gradient = |spread| {
             let mut first =
-                GradientStop::at_position(GradientStopOffset::linear_radial(0.0), start);
-            first.hint_to_next_segment = hint.map(GradientStopOffset::linear_radial);
+                GradientStop::at_position(GradientStopOffset::linear_radial_normalized(0.0), start);
+            first.hint_to_next_segment = hint.map(GradientStopOffset::linear_radial_normalized);
             Gradient::linear(
                 LinearGradientDesc::new(
                     LinearGradientLine {
@@ -173,7 +173,10 @@ fn repeating_endpoint_hints_use_interval_limits_and_distinct_cache_entries() {
                     },
                     [
                         first,
-                        GradientStop::at_position(GradientStopOffset::linear_radial(1.0), end),
+                        GradientStop::at_position(
+                            GradientStopOffset::linear_radial_normalized(1.0),
+                            end,
+                        ),
                     ],
                 )
                 .with_spread(spread)
@@ -203,13 +206,19 @@ fn non_padding_ramps_discard_duplicate_outer_stop_colors_before_caching() {
                 },
                 [
                     GradientStop::at_position(
-                        GradientStopOffset::linear_radial(0.0),
+                        GradientStopOffset::linear_radial_normalized(0.0),
                         Color::rgb(255, 0, 0),
                     ),
-                    GradientStop::at_position(GradientStopOffset::linear_radial(0.0), Color::BLACK),
-                    GradientStop::at_position(GradientStopOffset::linear_radial(1.0), Color::BLACK),
                     GradientStop::at_position(
-                        GradientStopOffset::linear_radial(1.0),
+                        GradientStopOffset::linear_radial_normalized(0.0),
+                        Color::BLACK,
+                    ),
+                    GradientStop::at_position(
+                        GradientStopOffset::linear_radial_normalized(1.0),
+                        Color::BLACK,
+                    ),
+                    GradientStop::at_position(
+                        GradientStopOffset::linear_radial_normalized(1.0),
                         Color::rgb(0, 0, 255),
                     ),
                 ],

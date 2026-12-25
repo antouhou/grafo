@@ -13,24 +13,24 @@ use std::cell::Cell;
 fn canonical_color_ramp_source(interpolation: ColorInterpolation) -> GradientRampSource {
     let common = GradientCommonDesc::new([
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(0.0),
+            GradientStopOffset::linear_radial_normalized(0.0),
             Color::from_srgba_f32(0.3, 0.1, 0.8, 0.4),
         )
-        .with_hint_to_next_segment(GradientStopOffset::linear_radial(0.1)),
+        .with_hint_to_next_segment(GradientStopOffset::linear_radial_normalized(0.1)),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(0.3),
+            GradientStopOffset::linear_radial_normalized(0.3),
             Color::from_srgba_f32(0.2, 0.7, 0.3, 1.0),
         ),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(0.3),
+            GradientStopOffset::linear_radial_normalized(0.3),
             Color::from_srgba_f32(0.8, 0.2, 0.4, 0.7),
         ),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(0.6),
+            GradientStopOffset::linear_radial_normalized(0.6),
             Color::from_srgba_f32(0.4, 0.5, 0.6, 0.2),
         ),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(1.0),
+            GradientStopOffset::linear_radial_normalized(1.0),
             Color::from_srgba_f32(0.1, 0.3, 0.9, 0.8),
         ),
     ])
@@ -164,11 +164,17 @@ fn canonical_color_ramps_preserve_interpolation_output() {
 fn rectangular_interpolation_keeps_tiny_hdr_endpoint_contributions() {
     let common = GradientCommonDesc::new([
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(-1.0),
+            GradientStopOffset::linear_radial_normalized(-1.0),
             Color::from_srgb_f32(1e10, 0.0, 0.0),
         ),
-        GradientStop::at_position(GradientStopOffset::linear_radial(1e-20), Color::BLACK),
-        GradientStop::at_position(GradientStopOffset::linear_radial(2.0), Color::BLACK),
+        GradientStop::at_position(
+            GradientStopOffset::linear_radial_normalized(1e-20),
+            Color::BLACK,
+        ),
+        GradientStop::at_position(
+            GradientStopOffset::linear_radial_normalized(2.0),
+            Color::BLACK,
+        ),
     ])
     .with_interpolation(ColorInterpolation::SrgbLinear);
     let ramp = bake_gradient_ramp(&GradientRampSource {
@@ -182,11 +188,20 @@ fn rectangular_interpolation_keeps_tiny_hdr_endpoint_contributions() {
 fn sampled_hard_stops_preserve_exact_dyadic_texel_alignment() {
     let boundary = 105.0 / 4096.0;
     let common = GradientCommonDesc::new([
-        GradientStop::at_position(GradientStopOffset::linear_radial(0.0), Color::BLACK),
-        GradientStop::at_position(GradientStopOffset::linear_radial(boundary), Color::BLACK),
-        GradientStop::at_position(GradientStopOffset::linear_radial(boundary), Color::WHITE),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(3069.0 / 4096.0),
+            GradientStopOffset::linear_radial_normalized(0.0),
+            Color::BLACK,
+        ),
+        GradientStop::at_position(
+            GradientStopOffset::linear_radial_normalized(boundary),
+            Color::BLACK,
+        ),
+        GradientStop::at_position(
+            GradientStopOffset::linear_radial_normalized(boundary),
+            Color::WHITE,
+        ),
+        GradientStop::at_position(
+            GradientStopOffset::linear_radial_normalized(3069.0 / 4096.0),
             Color::WHITE,
         ),
     ])
@@ -206,19 +221,19 @@ fn sampled_hard_stop_uses_the_last_coincident_color() {
     let boundary_position = boundary_index as f32;
     let common = GradientCommonDesc::new([
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(0.0),
+            GradientStopOffset::linear_radial_normalized(0.0),
             Color::from_srgb_f32(1.0, 0.0, 0.0),
         ),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(boundary_position),
+            GradientStopOffset::linear_radial_normalized(boundary_position),
             Color::from_srgb_f32(1.0, 0.0, 0.0),
         ),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(boundary_position),
+            GradientStopOffset::linear_radial_normalized(boundary_position),
             Color::from_srgb_f32(0.0, 0.0, 1.0),
         ),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial((RAMP_RESOLUTION - 1) as f32),
+            GradientStopOffset::linear_radial_normalized((RAMP_RESOLUTION - 1) as f32),
             Color::from_srgb_f32(0.0, 0.0, 1.0),
         ),
     ]);
@@ -235,13 +250,16 @@ fn sampled_hard_stop_uses_the_last_coincident_color() {
 #[test]
 fn sampled_hsl_ramp_keeps_the_last_coincident_stop_when_positions_round_down() {
     let common = GradientCommonDesc::new([
-        GradientStop::at_position(GradientStopOffset::linear_radial(-1.0), Color::BLACK),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(0.01),
+            GradientStopOffset::linear_radial_normalized(-1.0),
+            Color::BLACK,
+        ),
+        GradientStop::at_position(
+            GradientStopOffset::linear_radial_normalized(0.01),
             Color::rgb(0, 255, 0),
         ),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(0.01),
+            GradientStopOffset::linear_radial_normalized(0.01),
             Color::from_srgb_f32(1.5, 0.5, 0.5),
         ),
     ])
@@ -263,12 +281,15 @@ fn hsl_short_segments_keep_high_saturation_interpolation() {
     let end_color = Color::from_srgb_f32(0.55, 0.45, 0.45);
     let common = GradientCommonDesc::new([
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(0.0),
+            GradientStopOffset::linear_radial_normalized(0.0),
             Color::from_srgb_f32(10.0, -9.999979, -9.999979),
         ),
-        GradientStop::at_position(GradientStopOffset::linear_radial(5e-7), end_color),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(1.8e-6),
+            GradientStopOffset::linear_radial_normalized(5e-7),
+            end_color,
+        ),
+        GradientStop::at_position(
+            GradientStopOffset::linear_radial_normalized(1.8e-6),
             Color::rgb(0, 255, 0),
         ),
     ])
@@ -291,13 +312,16 @@ fn hinted_hsl_segments_keep_high_saturation_contributions_before_the_end_stop() 
     let end_color = Color::from_srgb_f32(0.55, 0.45, 0.45);
     let common = GradientCommonDesc::new([
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(0.0),
+            GradientStopOffset::linear_radial_normalized(0.0),
             Color::from_srgb_f32(50.0, -49.999973, -49.999973),
         )
-        .with_hint_to_next_segment(GradientStopOffset::linear_radial(0.01)),
-        GradientStop::at_position(GradientStopOffset::linear_radial(0.33333337), end_color),
+        .with_hint_to_next_segment(GradientStopOffset::linear_radial_normalized(0.01)),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(1.0),
+            GradientStopOffset::linear_radial_normalized(0.33333337),
+            end_color,
+        ),
+        GradientStop::at_position(
+            GradientStopOffset::linear_radial_normalized(1.0),
             Color::rgb(0, 255, 0),
         ),
     ])
@@ -323,12 +347,18 @@ fn hinted_rectangular_segments_preserve_small_hdr_contributions() {
     ] {
         let common = GradientCommonDesc::new([
             GradientStop::at_position(
-                GradientStopOffset::linear_radial(0.0),
+                GradientStopOffset::linear_radial_normalized(0.0),
                 Color::from_srgb_f32(red, 0.0, 0.0),
             )
-            .with_hint_to_next_segment(GradientStopOffset::linear_radial(0.01)),
-            GradientStop::at_position(GradientStopOffset::linear_radial(0.33333337), Color::BLACK),
-            GradientStop::at_position(GradientStopOffset::linear_radial(1.0), Color::BLACK),
+            .with_hint_to_next_segment(GradientStopOffset::linear_radial_normalized(0.01)),
+            GradientStop::at_position(
+                GradientStopOffset::linear_radial_normalized(0.33333337),
+                Color::BLACK,
+            ),
+            GradientStop::at_position(
+                GradientStopOffset::linear_radial_normalized(1.0),
+                Color::BLACK,
+            ),
         ])
         .with_interpolation(interpolation);
         let ramp = bake_gradient_ramp(&GradientRampSource {
@@ -348,10 +378,13 @@ fn hsl_ramps_preserve_authored_colors_at_stops() {
     // Integer offsets place this authored interior stop exactly on its sampled texel.
     let middle_position = middle_index as f32;
     let common = GradientCommonDesc::new([
-        GradientStop::at_position(GradientStopOffset::linear_radial(0.0), first),
-        GradientStop::at_position(GradientStopOffset::linear_radial(middle_position), middle),
+        GradientStop::at_position(GradientStopOffset::linear_radial_normalized(0.0), first),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial((RAMP_RESOLUTION - 1) as f32),
+            GradientStopOffset::linear_radial_normalized(middle_position),
+            middle,
+        ),
+        GradientStop::at_position(
+            GradientStopOffset::linear_radial_normalized((RAMP_RESOLUTION - 1) as f32),
             last,
         ),
     ])
@@ -422,9 +455,9 @@ fn short_segments_prepare_colors_only_when_the_segment_changes() {
     let middle = Color::rgb(0, 0, 255);
     let last = Color::rgb(0, 255, 0);
     let common = GradientCommonDesc::new([
-        GradientStop::at_position(GradientStopOffset::linear_radial(0.0), first),
-        GradientStop::at_position(GradientStopOffset::linear_radial(0.9e-6), middle),
-        GradientStop::at_position(GradientStopOffset::linear_radial(1.8e-6), last),
+        GradientStop::at_position(GradientStopOffset::linear_radial_normalized(0.0), first),
+        GradientStop::at_position(GradientStopOffset::linear_radial_normalized(0.9e-6), middle),
+        GradientStop::at_position(GradientStopOffset::linear_radial_normalized(1.8e-6), last),
     ]);
     let normalized = NormalizedGradient::from_common(&common, GradientKind::Linear);
     let preparations = Cell::new(0);
@@ -644,11 +677,11 @@ fn hwb_ramps_preserve_extended_neutrals_and_extremal_channels() {
         let common = GradientCommonDesc::new([
             GradientStop::auto(start),
             GradientStop::at_position(
-                GradientStopOffset::linear_radial(2.0 * midpoint_position),
+                GradientStopOffset::linear_radial_normalized(2.0 * midpoint_position),
                 end,
             ),
             GradientStop::at_position(
-                GradientStopOffset::linear_radial((RAMP_RESOLUTION - 1) as f32),
+                GradientStopOffset::linear_radial_normalized((RAMP_RESOLUTION - 1) as f32),
                 Color::BLACK,
             ),
         ])
@@ -757,8 +790,8 @@ fn hsl_ramps_preserve_authored_endpoints_despite_lossy_interpolation() {
         (Color::from_srgba_f32(-0.5, 0.5, 0.5, 0.5), 0.0),
     ] {
         let common = GradientCommonDesc::new([
-            GradientStop::at_position(GradientStopOffset::linear_radial(0.25), color),
-            GradientStop::at_position(GradientStopOffset::linear_radial(0.75), color),
+            GradientStop::at_position(GradientStopOffset::linear_radial_normalized(0.25), color),
+            GradientStop::at_position(GradientStopOffset::linear_radial_normalized(0.75), color),
         ])
         .with_interpolation(ColorInterpolation::Hsl {
             hue: HueInterpolationMethod::Shorter,
@@ -869,12 +902,16 @@ fn bake_gradient_ramp_preserves_degenerate_hard_stop_boundary() {
         interpolation: ColorInterpolation::Srgb,
         stops: vec![
             GradientStop {
-                positions: GradientStopPositions::Single(GradientStopOffset::LinearRadial(0.5)),
+                positions: GradientStopPositions::Single(
+                    GradientStopOffset::LinearRadialNormalized(0.5),
+                ),
                 color: Color::from_srgb_f32(1.0, 0.0, 0.0),
                 hint_to_next_segment: None,
             },
             GradientStop {
-                positions: GradientStopPositions::Single(GradientStopOffset::LinearRadial(0.5)),
+                positions: GradientStopPositions::Single(
+                    GradientStopOffset::LinearRadialNormalized(0.5),
+                ),
                 color: Color::from_srgb_f32(0.0, 0.0, 1.0),
                 hint_to_next_segment: None,
             },
@@ -908,14 +945,16 @@ fn bake_gradient_ramp_interpolates_positive_spans() {
         interpolation: ColorInterpolation::Srgb,
         stops: vec![
             GradientStop {
-                positions: GradientStopPositions::Single(GradientStopOffset::LinearRadial(0.0)),
+                positions: GradientStopPositions::Single(
+                    GradientStopOffset::LinearRadialNormalized(0.0),
+                ),
                 color: Color::from_srgb_f32(1.0, 0.0, 0.0),
                 hint_to_next_segment: None,
             },
             GradientStop {
-                positions: GradientStopPositions::Single(GradientStopOffset::LinearRadial(
-                    RESOLVED_DEGENERATE_EPSILON * 0.5,
-                )),
+                positions: GradientStopPositions::Single(
+                    GradientStopOffset::LinearRadialNormalized(RESOLVED_DEGENERATE_EPSILON * 0.5),
+                ),
                 color: Color::from_srgb_f32(0.0, 0.0, 1.0),
                 hint_to_next_segment: None,
             },

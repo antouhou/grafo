@@ -297,9 +297,8 @@ fn srgb_ramps_combine_signed_channels_before_dividing_weights() {
     ] {
         let start = GradientStop::auto(Color::from_srgb_f32(sign * 12.0 * unit, 0.0, 0.0));
         let start = match hint {
-            Some(position) => {
-                start.with_hint_to_next_segment(GradientStopOffset::linear_radial(position))
-            }
+            Some(position) => start
+                .with_hint_to_next_segment(GradientStopOffset::linear_radial_normalized(position)),
             None => start,
         };
         let gradient = Gradient::linear(
@@ -332,7 +331,7 @@ fn srgb_ramps_combine_signed_channels_before_dividing_weights() {
 fn sampled_positions_do_not_round_onto_lossy_hsl_stops() {
     let pink = Color::from_srgb_f32(1.5, 0.5, 0.5);
     let stops = [2.0_f32.powi(-80), 1.0 / 1024.0, 1023.0 / 1024.0].map(|position| {
-        GradientStop::at_position(GradientStopOffset::linear_radial(position), pink)
+        GradientStop::at_position(GradientStopOffset::linear_radial_normalized(position), pink)
     });
     let gradient = Gradient::linear(
         LinearGradientDesc::new(
@@ -363,7 +362,10 @@ fn sampled_positions_keep_the_correct_side_of_hard_stops() {
         (1023.0 / 1024.0, Color::WHITE),
     ]
     .map(|(position, color)| {
-        GradientStop::at_position(GradientStopOffset::linear_radial(position), color)
+        GradientStop::at_position(
+            GradientStopOffset::linear_radial_normalized(position),
+            color,
+        )
     });
     let gradient = Gradient::linear(
         LinearGradientDesc::new(
@@ -394,12 +396,12 @@ fn caller_owned_colors_bake_through_every_stop_constructor() {
             [
                 GradientStop::auto(LinearRgba([1.5, -0.25, 0.0, 0.25])),
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(0.4),
+                    GradientStopOffset::linear_radial_normalized(0.4),
                     LinearRgba([0.0, 0.5, 1.0, 0.5]),
                 ),
                 GradientStop::between_positions(
-                    GradientStopOffset::linear_radial(0.7),
-                    GradientStopOffset::linear_radial(1.0),
+                    GradientStopOffset::linear_radial_normalized(0.7),
+                    GradientStopOffset::linear_radial_normalized(1.0),
                     LinearRgba([0.25, 0.25, 0.25, 1.0]),
                 ),
             ],

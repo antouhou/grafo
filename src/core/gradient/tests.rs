@@ -22,10 +22,16 @@ fn single_stop_common() -> GradientCommonDesc {
 #[test]
 fn degenerate_repeating_gradients_use_css_average_colors() {
     let stops = [
-        GradientStop::at_position(GradientStopOffset::linear_radial(0.0), Color::BLACK),
-        GradientStop::at_position(GradientStopOffset::linear_radial(1.0), Color::WHITE),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(1.0),
+            GradientStopOffset::linear_radial_normalized(0.0),
+            Color::BLACK,
+        ),
+        GradientStop::at_position(
+            GradientStopOffset::linear_radial_normalized(1.0),
+            Color::WHITE,
+        ),
+        GradientStop::at_position(
+            GradientStopOffset::linear_radial_normalized(1.0),
             Color::rgb(255, 0, 0),
         ),
     ];
@@ -101,7 +107,7 @@ fn degenerate_repeat_average_retains_signed_hdr_cancellation() {
     for sign in [-1.0, 1.0] {
         let stops = [extreme, sign, -extreme].map(|red| {
             GradientStop::at_position(
-                GradientStopOffset::linear_radial(0.0),
+                GradientStopOffset::linear_radial_normalized(0.0),
                 Color::from_srgb_f32(red, 0.0, 0.0),
             )
         });
@@ -131,7 +137,7 @@ fn degenerate_repeat_average_preserves_interval_ratios_before_division() {
     for sign in [-1.0, 1.0] {
         let stops = [(0.0, -5.0 * extreme), (1.0, 0.0), (6.0, extreme)].map(|(position, red)| {
             GradientStop::at_position(
-                GradientStopOffset::linear_radial(position),
+                GradientStopOffset::linear_radial_normalized(position),
                 Color::from_srgb_f32(red * sign, 0.0, 0.0),
             )
         });
@@ -241,10 +247,10 @@ fn single_authored_color_stops_preserve_linear_premultiplied_color() {
     let color = Color::from_srgba_f32(1.0, 0.0, 0.0, 0.5);
     for stop in [
         GradientStop::auto(color),
-        GradientStop::at_position(GradientStopOffset::LinearRadial(0.5), color),
+        GradientStop::at_position(GradientStopOffset::LinearRadialNormalized(0.5), color),
         GradientStop::between_positions(
-            GradientStopOffset::LinearRadial(0.2),
-            GradientStopOffset::LinearRadial(0.8),
+            GradientStopOffset::LinearRadialNormalized(0.2),
+            GradientStopOffset::LinearRadialNormalized(0.8),
             color,
         ),
     ] {
@@ -368,11 +374,11 @@ fn nonconstant_gradients_retain_their_ramp_source() {
             },
             [
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(0.0),
+                    GradientStopOffset::linear_radial_normalized(0.0),
                     Color::rgb(255, 0, 0),
                 ),
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(1.0),
+                    GradientStopOffset::linear_radial_normalized(1.0),
                     Color::rgb(0, 0, 255),
                 ),
             ],

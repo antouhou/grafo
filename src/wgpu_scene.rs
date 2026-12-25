@@ -150,11 +150,11 @@ impl Surface {
     /// Validates against current capabilities and applies changes on the next render.
     /// An error preserves the previous policy and format.
     /// **IMPORTANT!** On macOS(Metal) Metal, call from the main thread to resolve automatic display settings.
-    pub fn set_format(
+    pub fn set_format_config(
         &mut self,
         format_config: SurfaceFormatConfig,
     ) -> Result<(), BackendCreationError> {
-        if self.resource_mut().set_format(format_config)? {
+        if self.resource_mut().set_format_config(format_config)? {
             self.invalidate();
         }
         Ok(())
