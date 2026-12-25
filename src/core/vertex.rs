@@ -124,62 +124,53 @@ impl InstanceTransform {
         }
     }
 
-    /// Composes transforms by applying `self` first, then `rhs`.
-    ///
-    /// The resulting matrix is `rhs * self`.
-    pub fn multiply(&self, rhs: &Self) -> Self {
-        // Dot product of a column from self with a row from rhs.
-        fn dot(col: [f32; 4], mat: &InstanceTransform, row_index: usize) -> f32 {
-            let other = [
-                mat.col0[row_index],
-                mat.col1[row_index],
-                mat.col2[row_index],
-                mat.col3[row_index],
-            ];
-            col[0] * other[0] + col[1] * other[1] + col[2] * other[2] + col[3] * other[3]
-        }
-
-        Self {
-            col0: [
-                dot(self.col0, rhs, 0),
-                dot(self.col0, rhs, 1),
-                dot(self.col0, rhs, 2),
-                dot(self.col0, rhs, 3),
-            ],
-            col1: [
-                dot(self.col1, rhs, 0),
-                dot(self.col1, rhs, 1),
-                dot(self.col1, rhs, 2),
-                dot(self.col1, rhs, 3),
-            ],
-            col2: [
-                dot(self.col2, rhs, 0),
-                dot(self.col2, rhs, 1),
-                dot(self.col2, rhs, 2),
-                dot(self.col2, rhs, 3),
-            ],
-            col3: [
-                dot(self.col3, rhs, 0),
-                dot(self.col3, rhs, 1),
-                dot(self.col3, rhs, 2),
-                dot(self.col3, rhs, 3),
-            ],
-        }
-    }
-
-    /// Compose two transforms so that `self` is applied first, then `next`.
-    ///
-    /// Alias for [`multiply`](Self::multiply) that mirrors euclid's `Transform3D::then()`.
+    /// Applies `self` first, then `next`. The resulting matrix is `next * self`.
     ///
     /// ```rust
     /// use grafo::TransformInstance;
     ///
-    /// let rotation = TransformInstance::rotation_z_deg(45.0);
+    /// let scale = TransformInstance::scale(2.0, 3.0);
     /// let translation = TransformInstance::translation(10.0, 20.0);
-    /// let composed = rotation.then(&translation); // rotate first, translate second
+    /// let composed = scale.then(&translation);
+    /// assert_eq!(composed.col3, [10.0, 20.0, 0.0, 1.0]);
     /// ```
     pub fn then(&self, next: &Self) -> Self {
-        self.multiply(next)
+        fn dot(column: [f32; 4], matrix: &InstanceTransform, row_index: usize) -> f32 {
+            let row = [
+                matrix.col0[row_index],
+                matrix.col1[row_index],
+                matrix.col2[row_index],
+                matrix.col3[row_index],
+            ];
+            column[0] * row[0] + column[1] * row[1] + column[2] * row[2] + column[3] * row[3]
+        }
+
+        Self {
+            col0: [
+                dot(self.col0, next, 0),
+                dot(self.col0, next, 1),
+                dot(self.col0, next, 2),
+                dot(self.col0, next, 3),
+            ],
+            col1: [
+                dot(self.col1, next, 0),
+                dot(self.col1, next, 1),
+                dot(self.col1, next, 2),
+                dot(self.col1, next, 3),
+            ],
+            col2: [
+                dot(self.col2, next, 0),
+                dot(self.col2, next, 1),
+                dot(self.col2, next, 2),
+                dot(self.col2, next, 3),
+            ],
+            col3: [
+                dot(self.col3, next, 0),
+                dot(self.col3, next, 1),
+                dot(self.col3, next, 2),
+                dot(self.col3, next, 3),
+            ],
+        }
     }
 
     /// Return the 4 columns as an array.

@@ -2362,7 +2362,7 @@ fn tile_13_rotated_rect_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(200, 200, 180))
-                .transform(rotation.multiply(&translation)),
+                .transform(rotation.then(&translation)),
         )
         .unwrap();
 
@@ -2375,7 +2375,7 @@ fn tile_13_rotated_rect_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(220, 80, 80))
-                .transform(rotation.multiply(&translation)),
+                .transform(rotation.then(&translation)),
         )
         .unwrap();
 
@@ -2777,7 +2777,7 @@ fn tile_18_scaled_rect(scene: &mut Scene) -> Vec<PixelExpectation> {
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(150, 50, 200))
-                .transform(to_origin.multiply(&scale.multiply(&back))),
+                .transform(to_origin.then(&scale.then(&back))),
         )
         .unwrap();
 
@@ -2826,7 +2826,7 @@ fn tile_19_rotated_rect_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(220, 100, 100))
-                .transform(rotation.multiply(&translation)),
+                .transform(rotation.then(&translation)),
         )
         .unwrap();
 
@@ -6581,7 +6581,7 @@ fn tile_76_rotated_under_fill_sampling(scene: &mut Scene) -> Vec<PixelExpectatio
             Shape::rect([(-20.0, -20.0), (20.0, 20.0)]),
             Some(group),
             None,
-            ShapeDrawOptions::new().transform(rotation.multiply(&translation)),
+            ShapeDrawOptions::new().transform(rotation.then(&translation)),
         )
         .unwrap();
     scene
