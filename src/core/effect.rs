@@ -305,9 +305,7 @@ impl ShapeMaskEffectBounds {
             config.right_outset,
             config.bottom_outset,
         ];
-        if !scale_factor.is_finite()
-            || scale_factor <= 0.0
-            || !config.downsample.is_finite()
+        if !config.downsample.is_finite()
             || config.downsample <= 0.0
             || config.downsample > 1.0
             || !bounds_and_outsets.iter().all(|value| value.is_finite())

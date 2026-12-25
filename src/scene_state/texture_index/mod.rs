@@ -1,5 +1,7 @@
 use super::effects::EffectAttachmentKind;
 use super::types::DrawTreeNode;
+use super::SceneState;
+use crate::core::{ShapeInstance, ShapeTextureFitMode};
 use ahash::{HashMap, HashSet};
 use smallvec::SmallVec;
 use std::collections::hash_map::Entry;
@@ -176,6 +178,26 @@ impl TextureIndex {
             TextureUpdateTarget::EffectOutput { node_id, kind },
             texture_ids,
         );
+    }
+}
+
+impl SceneState {
+    pub(crate) fn shapes_with_original_size_textures(
+        &self,
+    ) -> impl Iterator<Item = (usize, &ShapeInstance)> {
+        self.texture_index
+            .paint_textures_by_shape
+            .keys()
+            .filter_map(|&shape_id| {
+                let shape = self
+                    .shape(shape_id)
+                    .expect("paint textures belong to shape nodes");
+                let has_original_size_texture = shape.textures.iter().any(|texture| {
+                    texture.texture_id.is_some()
+                        && texture.fit_mode == ShapeTextureFitMode::OriginalSize
+                });
+                has_original_size_texture.then_some((shape_id, shape))
+            })
     }
 }
 

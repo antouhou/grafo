@@ -80,6 +80,22 @@ fn assert_shape_mask_effect_bounds_match_settings(scene: &Scene<TestBackend>, no
 }
 
 #[test]
+fn invalid_scale_factors_leave_the_viewport_and_damage_unchanged() {
+    let mut scene = scene();
+    scene.render(&mut surface()).unwrap();
+
+    for scale_factor in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(matches!(
+            scene.change_scale_factor(scale_factor),
+            Err(SceneError::InvalidScaleFactor(value)) if value.to_bits() == scale_factor.to_bits()
+        ));
+        assert_eq!(scene.scale_factor(), 1.0);
+        assert_eq!(scene.backend.size, None);
+        assert_eq!(scene.dirty_bounds, None);
+    }
+}
+
+#[test]
 fn rejected_scale_change_preserves_all_effects_and_allows_a_later_valid_change() {
     let mut scene = scene();
     let mut surface = surface();

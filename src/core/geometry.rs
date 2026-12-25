@@ -33,7 +33,12 @@ pub type Size = geom::Size<u32>;
 #[derive(Clone, Copy, Debug)]
 pub struct Viewport {
     pub physical_size: (u32, u32),
+    /// Finite and positive, validated at scene creation and on scale changes.
     pub scale_factor: f64,
+}
+
+pub(crate) fn is_valid_scale_factor(scale_factor: f64) -> bool {
+    scale_factor.is_finite() && scale_factor > 0.0
 }
 
 /// Maps permitted screen pixels into the source and destination textures.
@@ -338,7 +343,7 @@ pub(crate) fn logical_rect_to_physical_rect(
     logical_rect: MathRect,
     scale_factor: f64,
 ) -> Option<PhysicalRect> {
-    if !scale_factor.is_finite() || scale_factor <= 0.0 || !logical_rect.is_finite() {
+    if !logical_rect.is_finite() {
         return None;
     }
 

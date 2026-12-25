@@ -16,7 +16,6 @@ impl Projection {
             && self.matrix[1][0] == 0.0
             && self.matrix[2][0] == 0.0
             && self.matrix[2][1] == 0.0
-            && self.scale > 0.0
     }
 
     pub(super) fn new(

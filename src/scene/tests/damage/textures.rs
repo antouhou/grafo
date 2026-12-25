@@ -2,7 +2,7 @@ use super::super::{load_fixture_effects, Scene, TestBackend, TestSurface, TestTe
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
     BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, UnsignedPhysicalRect,
+    ShapeMaskEffectConfig, ShapeTextureFitMode, UnsignedPhysicalRect,
 };
 use crate::render_backend::render_target::Surface;
 use crate::render_backend::texture_manager::{
@@ -491,6 +491,28 @@ fn updates_during_rendering_remain_pending_for_the_next_render() {
     assert_eq!(scene.backend.root_scissor, rect((8, 8), (48, 24)));
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, None);
+}
+
+#[test]
+fn scale_changes_refresh_only_original_size_shapes_once_per_shape() {
+    let (mut scene, _) = scene(TestTextureManager::default());
+    let shape = scene
+        .add_shape(
+            Shape::rect([(0.0, 0.0), (32.0, 32.0)]),
+            None,
+            None,
+            ShapeDrawOptions::new()
+                .background_texture_id(11)
+                .foreground_texture_id(12)
+                .texture_fit_mode(ShapeTextureFitMode::OriginalSize),
+        )
+        .unwrap();
+
+    scene.change_scale_factor(2.0).unwrap();
+    assert_eq!(scene.backend.refreshed_uvs, [shape]);
+    scene.change_scale_factor(2.0).unwrap();
+    scene.resize((96, 96));
+    assert_eq!(scene.backend.refreshed_uvs, [shape]);
 }
 
 #[test]

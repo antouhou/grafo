@@ -5,7 +5,7 @@ use crate::core::MathRect;
 use crate::scene_state::types::DrawTreeNode;
 
 fn path_fully_fits_rect(node: &DrawTreeNode, bounds: MathRect, scale_factor: f64) -> bool {
-    if !bounds.is_finite() || !scale_factor.is_finite() || scale_factor <= 0.0 {
+    if !bounds.is_finite() {
         return false;
     }
     if bounds.is_empty() {
