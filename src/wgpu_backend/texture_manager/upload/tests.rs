@@ -1,7 +1,7 @@
 use super::{TextureUpload, TEXTURE_UPLOAD_BATCH_BYTE_LIMIT};
 use crate::render_backend::texture_manager::{
-    AlphaMode, RgbEncoding, TexturePixelFormat, TexturePixelLayout, TexturePixels,
-    TextureStorageFormat,
+    AlphaMode, RgbEncoding, TexturePixels, TextureStorageFormat, TextureUploadFormat,
+    TextureUploadLayout,
 };
 use crate::render_backend::PixelBufferError;
 use half::f16;
@@ -47,42 +47,42 @@ fn every_source_layout_uploads_to_both_storage_formats_with_fragmented_pixels() 
     let rgba32 = rgba8.map(|channel| f32::from(channel) / 255.0);
     let rgba_half = rgba32.map(|channel| f16::from_f32(channel).to_bits());
     for (format, bytes, alpha) in [
-        (TexturePixelFormat::Rgb8, &rgba8[..3], 255),
-        (TexturePixelFormat::Rgba8, &rgba8[..], 17),
-        (TexturePixelFormat::Bgra8, &bgra8[..], 17),
-        (TexturePixelFormat::Argb32, &argb[..], 17),
+        (TextureUploadFormat::Rgb8, &rgba8[..3], 255),
+        (TextureUploadFormat::Rgba8, &rgba8[..], 17),
+        (TextureUploadFormat::Bgra8, &bgra8[..], 17),
+        (TextureUploadFormat::Argb32, &argb[..], 17),
         (
-            TexturePixelFormat::Rgb16Unorm,
+            TextureUploadFormat::Rgb16Unorm,
             bytemuck::cast_slice(&rgba16[..3]),
             255,
         ),
         (
-            TexturePixelFormat::Rgba16Unorm,
+            TextureUploadFormat::Rgba16Unorm,
             bytemuck::cast_slice(&rgba16),
             17,
         ),
         (
-            TexturePixelFormat::Rgb16Float,
+            TextureUploadFormat::Rgb16Float,
             bytemuck::cast_slice(&rgba_half[..3]),
             255,
         ),
         (
-            TexturePixelFormat::Rgba16Float,
+            TextureUploadFormat::Rgba16Float,
             bytemuck::cast_slice(&rgba_half),
             17,
         ),
         (
-            TexturePixelFormat::Rgb32Float,
+            TextureUploadFormat::Rgb32Float,
             bytemuck::cast_slice(&rgba32[..3]),
             255,
         ),
         (
-            TexturePixelFormat::Rgba32Float,
+            TextureUploadFormat::Rgba32Float,
             bytemuck::cast_slice(&rgba32),
             17,
         ),
     ] {
-        let pixels = TexturePixelLayout {
+        let pixels = TextureUploadLayout {
             size: (1, 1),
             bytes_per_row: bytes.len(),
             format,
@@ -128,9 +128,9 @@ fn encoding_and_alpha_modes_produce_linear_premultiplied_colors() {
             (RgbEncoding::Srgb, encoded_source),
             (RgbEncoding::LinearSrgb, linear_source),
         ] {
-            let pixels = TexturePixelLayout {
+            let pixels = TextureUploadLayout {
                 encoding,
-                ..TexturePixelLayout::rgba8_srgb((1, 1), alpha)
+                ..TextureUploadLayout::rgba8_srgb((1, 1), alpha)
             }
             .pixels(&[128, 64, 0, 128]);
             for chunk_size in [1, usize::MAX] {
@@ -144,10 +144,10 @@ fn encoding_and_alpha_modes_produce_linear_premultiplied_colors() {
 #[test]
 fn float_storage_preserves_hdr_and_negative_channels_after_premultiplication() {
     let samples = [[8.0_f32, -4.0, 1e6, 0.5], [1.0, 1.0, 1.0, 0.0]];
-    let pixels = TexturePixelLayout {
+    let pixels = TextureUploadLayout {
         size: (2, 1),
         bytes_per_row: 32,
-        format: TexturePixelFormat::Rgba32Float,
+        format: TextureUploadFormat::Rgba32Float,
         encoding: RgbEncoding::LinearSrgb,
         alpha: AlphaMode::Straight,
     }
@@ -167,16 +167,16 @@ fn float_storage_preserves_hdr_and_negative_channels_after_premultiplication() {
 #[test]
 fn uploads_respect_byte_strides_and_end_at_the_final_pixel() {
     let bytes = [1, 2, 3, 255, 99, 4, 5, 6, 255, 77];
-    let pixels = TexturePixelLayout {
+    let pixels = TextureUploadLayout {
         bytes_per_row: 5,
-        ..TexturePixelLayout::rgba8_srgb((1, 2), AlphaMode::PremultipliedInLinearSpace)
+        ..TextureUploadLayout::rgba8_srgb((1, 2), AlphaMode::PremultipliedInLinearSpace)
     }
     .pixels(&bytes);
     for (format, expected) in [
-        (TexturePixelFormat::Rgba8, [1, 2, 3, 255, 4, 5, 6, 255]),
-        (TexturePixelFormat::Bgra8, [3, 2, 1, 255, 6, 5, 4, 255]),
+        (TextureUploadFormat::Rgba8, [1, 2, 3, 255, 4, 5, 6, 255]),
+        (TextureUploadFormat::Bgra8, [3, 2, 1, 255, 6, 5, 4, 255]),
     ] {
-        let pixels = TexturePixelLayout {
+        let pixels = TextureUploadLayout {
             format,
             ..pixels.layout
         }
@@ -227,9 +227,9 @@ fn narrow_uploads_bound_padded_staging_and_preserve_rows_across_batches() {
             bytes.extend_from_slice(&[91, 92, 93]);
         }
     }
-    let pixels = TexturePixelLayout {
+    let pixels = TextureUploadLayout {
         bytes_per_row: 7,
-        ..TexturePixelLayout::rgba8_srgb((1, height), AlphaMode::PremultipliedInLinearSpace)
+        ..TextureUploadLayout::rgba8_srgb((1, height), AlphaMode::PremultipliedInLinearSpace)
     }
     .pixels(&bytes);
     let mut upload = TextureUpload::new(TextureStorageFormat::Rgba8Srgb, pixels.layout).unwrap();
@@ -271,10 +271,10 @@ fn narrow_uploads_bound_padded_staging_and_preserve_rows_across_batches() {
 #[test]
 fn input_padding_never_requires_a_source_row_buffer() {
     let stride = 64 * 1024 * 1024;
-    let layout = TexturePixelLayout {
+    let layout = TextureUploadLayout {
         size: (1, 2),
         bytes_per_row: stride,
-        format: TexturePixelFormat::Rgb32Float,
+        format: TextureUploadFormat::Rgb32Float,
         encoding: RgbEncoding::LinearSrgb,
         alpha: AlphaMode::Straight,
     };
@@ -318,22 +318,22 @@ fn a_row_larger_than_the_batch_limit_still_uploads_as_one_row() {
 
 #[test]
 fn invalid_layouts_are_rejected_before_consuming_input() {
-    let layout = TexturePixelLayout::rgba8_srgb((1, 1), AlphaMode::Straight);
+    let layout = TextureUploadLayout::rgba8_srgb((1, 1), AlphaMode::Straight);
     for invalid in [
-        TexturePixelLayout {
+        TextureUploadLayout {
             size: (0, 1),
             ..layout
         },
-        TexturePixelLayout {
+        TextureUploadLayout {
             size: (1, 0),
             ..layout
         },
-        TexturePixelLayout {
+        TextureUploadLayout {
             size: (1, 2),
             bytes_per_row: usize::MAX,
             ..layout
         },
-        TexturePixelLayout {
+        TextureUploadLayout {
             size: (u32::MAX, 1),
             bytes_per_row: usize::MAX,
             ..layout
@@ -347,7 +347,7 @@ fn invalid_layouts_are_rejected_before_consuming_input() {
     assert!(matches!(
         TextureUpload::new(
             TextureStorageFormat::Rgba8Srgb,
-            TexturePixelLayout {
+            TextureUploadLayout {
                 bytes_per_row: 3,
                 ..layout
             },

@@ -2,8 +2,8 @@ use crate::core::TextureId;
 use ahash::HashSet;
 use futures_core::Stream;
 pub use pixels::{
-    AlphaMode, RgbEncoding, TexturePixelFormat, TexturePixelLayout, TexturePixels,
-    TextureStorageFormat,
+    AlphaMode, RgbEncoding, TexturePixels, TextureStorageFormat, TextureUploadFormat,
+    TextureUploadLayout,
 };
 use std::future::Future;
 use std::sync::{Arc, Mutex, Weak};
@@ -65,7 +65,7 @@ pub trait TextureManager {
         texture_id: TextureId,
         storage_format: TextureStorageFormat,
         mipmaps: TextureMipmaps,
-        layout: TexturePixelLayout,
+        layout: TextureUploadLayout,
         source: Source,
     ) -> impl Future<Output = Result<(), TextureStreamError<Self::Error, SourceError>>>
     where
@@ -126,7 +126,7 @@ pub trait TextureManager {
         &self,
         texture_id: TextureId,
         origin: (u32, u32),
-        layout: TexturePixelLayout,
+        layout: TextureUploadLayout,
         source: Source,
     ) -> impl Future<Output = Result<(), TextureStreamError<Self::Error, SourceError>>>
     where

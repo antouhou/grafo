@@ -1,5 +1,5 @@
 use super::{copy_readback_rows, validate_readback_size, ReadbackError};
-use crate::render_backend::render_target::{PixelFormat, PixelLayout, PixmapMut};
+use crate::render_backend::render_target::{PixmapFormat, PixmapLayout, PixmapMut};
 use wgpu::{Limits, TextureFormat};
 
 #[test]
@@ -8,11 +8,11 @@ fn byte_readback_limit_includes_gpu_row_padding() {
         max_texture_dimension_2d: 16_384,
         ..Limits::default()
     };
-    for format in [PixelFormat::Bgra8, PixelFormat::Rgba8] {
-        let at_limit = PixelLayout::tightly_packed((8192, 8192), format).unwrap();
+    for format in [PixmapFormat::Bgra8, PixmapFormat::Rgba8] {
+        let at_limit = PixmapLayout::tightly_packed((8192, 8192), format).unwrap();
         validate_readback_size(at_limit, &limits).unwrap();
 
-        let layout = PixelLayout::tightly_packed((8193, 8129), format).unwrap();
+        let layout = PixmapLayout::tightly_packed((8193, 8129), format).unwrap();
         assert!((layout.byte_len() as u64) < limits.max_buffer_size);
         assert!(matches!(
             validate_readback_size(layout, &limits),
@@ -31,13 +31,13 @@ fn only_argb_readback_requires_the_padded_buffer_to_fit_a_storage_binding() {
         max_storage_buffer_binding_size: 768,
         ..Limits::default()
     };
-    let at_limit = PixelLayout::tightly_packed((64, 3), PixelFormat::Argb32).unwrap();
+    let at_limit = PixmapLayout::tightly_packed((64, 3), PixmapFormat::Argb32).unwrap();
     validate_readback_size(at_limit, &limits).unwrap();
 
     let size = (65, 2);
-    let bytes = PixelLayout::tightly_packed(size, PixelFormat::Bgra8).unwrap();
+    let bytes = PixmapLayout::tightly_packed(size, PixmapFormat::Bgra8).unwrap();
     validate_readback_size(bytes, &limits).unwrap();
-    let words = PixelLayout::tightly_packed(size, PixelFormat::Argb32).unwrap();
+    let words = PixmapLayout::tightly_packed(size, PixmapFormat::Argb32).unwrap();
     assert!(matches!(
         validate_readback_size(words, &limits),
         Err(ReadbackError::BufferSizeLimit {
@@ -58,15 +58,19 @@ fn readback_converts_formats_and_preserves_destination_padding() {
         let mut source = vec![71; 24];
         source[..4].copy_from_slice(&pixel);
         source[12..16].copy_from_slice(&pixel);
-        for format in [PixelFormat::Bgra8, PixelFormat::Rgba8, PixelFormat::Argb32] {
-            let layout = PixelLayout::new((1, 2), format, 8).unwrap();
+        for format in [
+            PixmapFormat::Bgra8,
+            PixmapFormat::Rgba8,
+            PixmapFormat::Argb32,
+        ] {
+            let layout = PixmapLayout::new((1, 2), format, 8).unwrap();
             let mut destination = [99; 20];
             let mut surface = PixmapMut::new(&mut destination, layout).unwrap();
             copy_readback_rows(&source, 12, source_format, &mut surface).unwrap();
             let expected = match format {
-                PixelFormat::Bgra8 => [30, 20, 10, 40],
-                PixelFormat::Rgba8 => [10, 20, 30, 40],
-                PixelFormat::Argb32 => 0x280a141e_u32.to_ne_bytes(),
+                PixmapFormat::Bgra8 => [30, 20, 10, 40],
+                PixmapFormat::Rgba8 => [10, 20, 30, 40],
+                PixmapFormat::Argb32 => 0x280a141e_u32.to_ne_bytes(),
             };
             assert_eq!(destination[..4], expected);
             assert_eq!(destination[8..12], expected);
@@ -88,7 +92,7 @@ fn readback_handles_tight_rows_and_native_argb_words() {
 #[test]
 fn linear_readback_is_encoded_as_srgb_without_changing_alpha() {
     let mut destination = [0; 4];
-    let layout = PixelLayout::tightly_packed((1, 1), PixelFormat::Rgba8).unwrap();
+    let layout = PixmapLayout::tightly_packed((1, 1), PixmapFormat::Rgba8).unwrap();
     let mut surface = PixmapMut::new(&mut destination, layout).unwrap();
     copy_readback_rows(
         &[0, 128, 255, 64],

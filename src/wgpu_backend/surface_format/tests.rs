@@ -5,27 +5,33 @@ use super::{
 };
 use crate::render_backend::render_target::{
     HdrHeadroomConfig, ReferenceWhiteConfig, SurfaceColorSpace, SurfaceColorSpaceConfig,
-    SurfaceFormat, SurfaceFormatConfig, TextureFormat,
+    SurfaceFormat, SurfaceFormatConfig, SurfaceTextureFormat,
 };
 use crate::wgpu_backend::BackendCreationError;
 use wgpu::{
     DisplayCoarseRange, DisplayHdrInfo, DisplayHeadroom, DisplayLuminance, SurfaceCapabilities,
-    SurfaceColorSpaces, SurfaceFormatCapabilities, TextureFormat as WgpuTextureFormat,
+    SurfaceColorSpaces, SurfaceFormatCapabilities, TextureFormat,
 };
 
-const TEXTURE_FORMATS: [(TextureFormat, WgpuTextureFormat); 6] = [
-    (TextureFormat::Bgra8Unorm, WgpuTextureFormat::Bgra8Unorm),
+const TEXTURE_FORMATS: [(SurfaceTextureFormat, TextureFormat); 6] = [
+    (SurfaceTextureFormat::Bgra8Unorm, TextureFormat::Bgra8Unorm),
     (
+        SurfaceTextureFormat::Bgra8UnormSrgb,
         TextureFormat::Bgra8UnormSrgb,
-        WgpuTextureFormat::Bgra8UnormSrgb,
     ),
-    (TextureFormat::Rgba8Unorm, WgpuTextureFormat::Rgba8Unorm),
+    (SurfaceTextureFormat::Rgba8Unorm, TextureFormat::Rgba8Unorm),
     (
+        SurfaceTextureFormat::Rgba8UnormSrgb,
         TextureFormat::Rgba8UnormSrgb,
-        WgpuTextureFormat::Rgba8UnormSrgb,
     ),
-    (TextureFormat::Rgb10a2Unorm, WgpuTextureFormat::Rgb10a2Unorm),
-    (TextureFormat::Rgba16Float, WgpuTextureFormat::Rgba16Float),
+    (
+        SurfaceTextureFormat::Rgb10a2Unorm,
+        TextureFormat::Rgb10a2Unorm,
+    ),
+    (
+        SurfaceTextureFormat::Rgba16Float,
+        TextureFormat::Rgba16Float,
+    ),
 ];
 const COLOR_SPACES: [(SurfaceColorSpaceConfig, SurfaceColorSpaces); 9] = [
     (SurfaceColorSpaceConfig::Srgb, SurfaceColorSpaces::SRGB),
@@ -63,7 +69,7 @@ const COLOR_SPACES: [(SurfaceColorSpaceConfig, SurfaceColorSpaces); 9] = [
     ),
 ];
 
-fn capabilities(formats: &[(WgpuTextureFormat, SurfaceColorSpaces)]) -> SurfaceCapabilities {
+fn capabilities(formats: &[(TextureFormat, SurfaceColorSpaces)]) -> SurfaceCapabilities {
     SurfaceCapabilities {
         formats: formats
             .iter()
@@ -93,7 +99,7 @@ fn exact_format(format_settings: SurfaceFormatSettings) -> SurfaceFormatConfig {
 #[test]
 fn linear_hdr_output_queries_display_white_without_automatic_headroom() {
     let settings = SurfaceFormatSettings {
-        texture_format: TextureFormat::Rgba16Float,
+        texture_format: SurfaceTextureFormat::Rgba16Float,
         color_space: SurfaceColorSpaceConfig::ExtendedSrgbLinear,
     };
     for headroom in [
@@ -106,7 +112,7 @@ fn linear_hdr_output_queries_display_white_without_automatic_headroom() {
     }
 }
 
-fn render_format_for_settings(format_settings: SurfaceFormatSettings) -> WgpuTextureFormat {
+fn render_format_for_settings(format_settings: SurfaceFormatSettings) -> TextureFormat {
     render_format_for_surface(SurfaceFormat {
         texture_format: format_settings.texture_format,
         color_space: resolve_surface_color_space(
@@ -150,14 +156,14 @@ fn exact_selection_validates_every_public_format_and_color_space_pair() {
 #[test]
 fn exact_selection_requires_the_pair_to_be_advertised_together() {
     let capabilities = capabilities(&[
-        (WgpuTextureFormat::Bgra8UnormSrgb, SurfaceColorSpaces::SRGB),
+        (TextureFormat::Bgra8UnormSrgb, SurfaceColorSpaces::SRGB),
         (
-            WgpuTextureFormat::Rgba16Float,
+            TextureFormat::Rgba16Float,
             SurfaceColorSpaces::EXTENDED_SRGB_LINEAR,
         ),
     ]);
     let format_settings = SurfaceFormatSettings {
-        texture_format: TextureFormat::Rgba16Float,
+        texture_format: SurfaceTextureFormat::Rgba16Float,
         color_space: SurfaceColorSpaceConfig::Srgb,
     };
     assert!(matches!(
@@ -173,7 +179,7 @@ fn exact_selection_requires_the_pair_to_be_advertised_together() {
 #[test]
 fn exact_hdr_selection_preserves_reference_white_and_rejects_invalid_luminance() {
     let capabilities = capabilities(&[(
-        WgpuTextureFormat::Rgb10a2Unorm,
+        TextureFormat::Rgb10a2Unorm,
         SurfaceColorSpaces::BT2100_PQ | SurfaceColorSpaces::BT2100_HLG,
     )]);
     for reference_white_nits in [
@@ -196,7 +202,7 @@ fn exact_hdr_selection_preserves_reference_white_and_rejects_invalid_luminance()
             )),
         ] {
             let format_settings = SurfaceFormatSettings {
-                texture_format: TextureFormat::Rgb10a2Unorm,
+                texture_format: SurfaceTextureFormat::Rgb10a2Unorm,
                 color_space,
             };
             let result = surface_format_settings(&capabilities, exact_format(format_settings));
@@ -205,7 +211,7 @@ fn exact_hdr_selection_preserves_reference_white_and_rejects_invalid_luminance()
                 assert_eq!(selected, format_settings);
                 assert_eq!(
                     render_format_for_settings(selected),
-                    WgpuTextureFormat::Rgba16Float
+                    TextureFormat::Rgba16Float
                 );
             } else {
                 assert!(matches!(
@@ -220,34 +226,28 @@ fn exact_hdr_selection_preserves_reference_white_and_rejects_invalid_luminance()
 #[test]
 fn automatic_selection_prefers_srgb_for_sdr_and_linear_float_for_hdr() {
     let capabilities = capabilities(&[
+        (TextureFormat::Rgb10a2Unorm, SurfaceColorSpaces::BT2100_PQ),
+        (TextureFormat::Bgra8Unorm, SurfaceColorSpaces::DISPLAY_P3),
+        (TextureFormat::Rgba8UnormSrgb, SurfaceColorSpaces::SRGB),
         (
-            WgpuTextureFormat::Rgb10a2Unorm,
-            SurfaceColorSpaces::BT2100_PQ,
-        ),
-        (
-            WgpuTextureFormat::Bgra8Unorm,
-            SurfaceColorSpaces::DISPLAY_P3,
-        ),
-        (WgpuTextureFormat::Rgba8UnormSrgb, SurfaceColorSpaces::SRGB),
-        (
-            WgpuTextureFormat::Rgba16Float,
+            TextureFormat::Rgba16Float,
             SurfaceColorSpaces::EXTENDED_SRGB_LINEAR
                 | SurfaceColorSpaces::EXTENDED_SRGB
                 | SurfaceColorSpaces::SRGB,
         ),
-        (WgpuTextureFormat::Bgra8UnormSrgb, SurfaceColorSpaces::SRGB),
+        (TextureFormat::Bgra8UnormSrgb, SurfaceColorSpaces::SRGB),
     ]);
     assert_eq!(
         surface_format_settings(&capabilities, SurfaceFormatConfig::AutoSdr).unwrap(),
         SurfaceFormatSettings {
-            texture_format: TextureFormat::Bgra8UnormSrgb,
+            texture_format: SurfaceTextureFormat::Bgra8UnormSrgb,
             color_space: SurfaceColorSpaceConfig::Srgb,
         }
     );
     assert_eq!(
         surface_format_settings(&capabilities, SurfaceFormatConfig::AutoHdr).unwrap(),
         SurfaceFormatSettings {
-            texture_format: TextureFormat::Rgba16Float,
+            texture_format: SurfaceTextureFormat::Rgba16Float,
             color_space: SurfaceColorSpaceConfig::ExtendedSrgbLinear,
         }
     );
@@ -264,9 +264,9 @@ fn automatic_hdr_selection_finds_each_hdr_space_outside_the_default_format_list(
         }
         let texture_format = match color_space {
             SurfaceColorSpaceConfig::Bt2100Pq(_) | SurfaceColorSpaceConfig::Bt2100Hlg(_) => {
-                TextureFormat::Rgb10a2Unorm
+                SurfaceTextureFormat::Rgb10a2Unorm
             }
-            _ => TextureFormat::Rgba16Float,
+            _ => SurfaceTextureFormat::Rgba16Float,
         };
         let capabilities = capabilities(&[(texture_format.into(), wgpu_color_spaces)]);
         assert!(capabilities.formats.is_empty());
@@ -311,7 +311,7 @@ fn hdr_surfaces_render_in_float_regardless_of_surface_channel_storage() {
             let selected = surface_format_settings(&capabilities, exact_format(requested)).unwrap();
             assert_eq!(
                 render_format_for_settings(selected),
-                WgpuTextureFormat::Rgba16Float,
+                TextureFormat::Rgba16Float,
                 "{selected:?}",
             );
         }
@@ -325,21 +325,33 @@ fn surface_render_formats_preserve_sdr_precision_and_display_p3_gamut() {
         SurfaceColorSpaceConfig::DisplayP3,
     ] {
         for (texture_format, expected) in [
-            (TextureFormat::Bgra8Unorm, WgpuTextureFormat::Bgra8UnormSrgb),
             (
+                SurfaceTextureFormat::Bgra8Unorm,
                 TextureFormat::Bgra8UnormSrgb,
-                WgpuTextureFormat::Bgra8UnormSrgb,
             ),
-            (TextureFormat::Rgba8Unorm, WgpuTextureFormat::Rgba8UnormSrgb),
             (
-                TextureFormat::Rgba8UnormSrgb,
-                WgpuTextureFormat::Rgba8UnormSrgb,
+                SurfaceTextureFormat::Bgra8UnormSrgb,
+                TextureFormat::Bgra8UnormSrgb,
             ),
-            (TextureFormat::Rgb10a2Unorm, WgpuTextureFormat::Rgba16Float),
-            (TextureFormat::Rgba16Float, WgpuTextureFormat::Rgba16Float),
+            (
+                SurfaceTextureFormat::Rgba8Unorm,
+                TextureFormat::Rgba8UnormSrgb,
+            ),
+            (
+                SurfaceTextureFormat::Rgba8UnormSrgb,
+                TextureFormat::Rgba8UnormSrgb,
+            ),
+            (
+                SurfaceTextureFormat::Rgb10a2Unorm,
+                TextureFormat::Rgba16Float,
+            ),
+            (
+                SurfaceTextureFormat::Rgba16Float,
+                TextureFormat::Rgba16Float,
+            ),
         ] {
             let expected = if color_space == SurfaceColorSpaceConfig::DisplayP3 {
-                WgpuTextureFormat::Rgba16Float
+                TextureFormat::Rgba16Float
             } else {
                 expected
             };
@@ -357,11 +369,8 @@ fn surface_render_formats_preserve_sdr_precision_and_display_p3_gamut() {
 #[test]
 fn automatic_hdr_fallback_matches_sdr_selection_including_display_p3() {
     let mut capabilities = capabilities(&[
-        (WgpuTextureFormat::Rgba8UnormSrgb, SurfaceColorSpaces::SRGB),
-        (
-            WgpuTextureFormat::Bgra8Unorm,
-            SurfaceColorSpaces::DISPLAY_P3,
-        ),
+        (TextureFormat::Rgba8UnormSrgb, SurfaceColorSpaces::SRGB),
+        (TextureFormat::Bgra8Unorm, SurfaceColorSpaces::DISPLAY_P3),
     ]);
     for color_space in [
         SurfaceColorSpaceConfig::Srgb,
@@ -377,9 +386,9 @@ fn automatic_hdr_fallback_matches_sdr_selection_including_display_p3() {
         assert_eq!(
             render_format_for_settings(selected),
             if color_space == SurfaceColorSpaceConfig::Srgb {
-                WgpuTextureFormat::Rgba8UnormSrgb
+                TextureFormat::Rgba8UnormSrgb
             } else {
-                WgpuTextureFormat::Rgba16Float
+                TextureFormat::Rgba16Float
             },
         );
         capabilities.format_capabilities.remove(0);
@@ -390,7 +399,7 @@ fn automatic_hdr_fallback_matches_sdr_selection_including_display_p3() {
 fn automatic_selection_rejects_capabilities_without_a_public_format_pair() {
     for capabilities in [
         SurfaceCapabilities::default(),
-        capabilities(&[(WgpuTextureFormat::Rgba32Float, SurfaceColorSpaces::SRGB)]),
+        capabilities(&[(TextureFormat::Rgba32Float, SurfaceColorSpaces::SRGB)]),
     ] {
         for format_config in [SurfaceFormatConfig::AutoSdr, SurfaceFormatConfig::AutoHdr] {
             assert!(matches!(
@@ -538,7 +547,7 @@ fn automatic_headroom_rejects_unavailable_and_invalid_display_hints() {
 #[test]
 fn scrgb_display_refresh_updates_white_across_headroom_configurations() {
     let settings = SurfaceFormatSettings {
-        texture_format: TextureFormat::Rgba16Float,
+        texture_format: SurfaceTextureFormat::Rgba16Float,
         color_space: SurfaceColorSpaceConfig::ExtendedSrgbLinear,
     };
     for config in [
@@ -597,7 +606,7 @@ fn scrgb_display_refresh_updates_white_across_headroom_configurations() {
 #[test]
 fn scrgb_output_uses_fallback_white_and_preserves_sdr_mode() {
     let settings = SurfaceFormatSettings {
-        texture_format: TextureFormat::Rgba16Float,
+        texture_format: SurfaceTextureFormat::Rgba16Float,
         color_space: SurfaceColorSpaceConfig::ExtendedSrgbLinear,
     };
     for white in [
@@ -674,7 +683,7 @@ fn pq_and_hlg_display_settings_do_not_apply_scrgb_scaling() {
         ] {
             let resolved = resolve_surface_display_settings(
                 SurfaceFormatSettings {
-                    texture_format: TextureFormat::Rgb10a2Unorm,
+                    texture_format: SurfaceTextureFormat::Rgb10a2Unorm,
                     color_space,
                 },
                 HdrHeadroomConfig::Auto,
@@ -691,14 +700,11 @@ fn pq_and_hlg_display_settings_do_not_apply_scrgb_scaling() {
 fn scrgb_selection_preserves_advertised_encoded_extended_outputs() {
     let capabilities = capabilities(&[
         (
-            WgpuTextureFormat::Rgba16Float,
+            TextureFormat::Rgba16Float,
             SurfaceColorSpaces::EXTENDED_SRGB | SurfaceColorSpaces::EXTENDED_DISPLAY_P3,
         ),
-        (
-            WgpuTextureFormat::Rgb10a2Unorm,
-            SurfaceColorSpaces::BT2100_PQ,
-        ),
-        (WgpuTextureFormat::Bgra8UnormSrgb, SurfaceColorSpaces::SRGB),
+        (TextureFormat::Rgb10a2Unorm, SurfaceColorSpaces::BT2100_PQ),
+        (TextureFormat::Bgra8UnormSrgb, SurfaceColorSpaces::SRGB),
     ]);
     let selected = surface_format_settings(&capabilities, SurfaceFormatConfig::AutoHdr).unwrap();
     assert_eq!(selected.color_space, SurfaceColorSpaceConfig::ExtendedSrgb);
@@ -707,7 +713,7 @@ fn scrgb_selection_preserves_advertised_encoded_extended_outputs() {
         SurfaceColorSpaceConfig::ExtendedDisplayP3,
     ] {
         let requested = SurfaceFormatConfig::Exact {
-            texture_format: TextureFormat::Rgba16Float,
+            texture_format: SurfaceTextureFormat::Rgba16Float,
             color_space,
         };
         let selected = surface_format_settings(&capabilities, requested).unwrap();
@@ -718,7 +724,7 @@ fn scrgb_selection_preserves_advertised_encoded_extended_outputs() {
 #[test]
 fn encoded_scrgb_resolves_white_without_automatic_headroom() {
     let settings = SurfaceFormatSettings {
-        texture_format: TextureFormat::Rgba16Float,
+        texture_format: SurfaceTextureFormat::Rgba16Float,
         color_space: SurfaceColorSpaceConfig::ExtendedSrgb,
     };
     assert!(settings.needs_display_info(HdrHeadroomConfig::None));

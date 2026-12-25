@@ -5,8 +5,8 @@ use crate::core::{
     TextSource, TextureId,
 };
 use crate::render_backend::texture_manager::{
-    AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
-    TextureStorageFormat,
+    AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TextureStorageFormat,
+    TextureUploadFormat, TextureUploadLayout,
 };
 use ahash::{HashMap, HashSet};
 use lyon::path::PathEvent;
@@ -206,11 +206,11 @@ impl SceneState {
     ) -> Result<Option<LoadedGlyph>, GlyphLoadError<Manager::Error>> {
         let (format, alpha) = match bitmap.format {
             GlyphBitmapFormat::Rgba8 => (
-                TexturePixelFormat::Rgba8,
+                TextureUploadFormat::Rgba8,
                 AlphaMode::PremultipliedInLinearSpace,
             ),
             GlyphBitmapFormat::Bgra8 => (
-                TexturePixelFormat::Bgra8,
+                TextureUploadFormat::Bgra8,
                 AlphaMode::PremultipliedInEncodedSpace,
             ),
             GlyphBitmapFormat::Alpha8 => {
@@ -230,7 +230,7 @@ impl SceneState {
                 SceneError::Tessellation(GeometryBuilderError::InvalidVertex.into()).into(),
             );
         }
-        let pixels = TexturePixelLayout {
+        let pixels = TextureUploadLayout {
             size: bitmap.pixel_size,
             bytes_per_row: (bitmap.pixel_size.0 as usize).saturating_mul(format.bytes_per_pixel()),
             format,

@@ -27,8 +27,8 @@ use grafo::{
     RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeKey,
     ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SpreadMode,
     StrokeGeometryOptions, SubtreeEffectConfig, TextSource, TextureId, TextureManager,
-    TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout, TexturePixels,
-    TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
+    TextureMipmapMode, TextureMipmaps, TexturePixels, TextureSampling, TextureStorageFormat,
+    TextureStreamError, TextureUploadFormat, TextureUploadLayout, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -1352,9 +1352,15 @@ fn tile_68_gradient_transition_hints(scene: &mut Scene) -> Vec<PixelExpectation>
                 end: [origin_x + 72.5, origin_y],
             },
             [
-                GradientStop::at_position(GradientStopOffset::linear_radial(0.0), Color::BLACK)
-                    .with_hint_to_next_segment(GradientStopOffset::linear_radial(hint)),
-                GradientStop::at_position(GradientStopOffset::linear_radial(1.0), Color::WHITE),
+                GradientStop::at_position(
+                    GradientStopOffset::linear_radial_normalized(0.0),
+                    Color::BLACK,
+                )
+                .with_hint_to_next_segment(GradientStopOffset::linear_radial_normalized(hint)),
+                GradientStop::at_position(
+                    GradientStopOffset::linear_radial_normalized(1.0),
+                    Color::WHITE,
+                ),
             ],
         ))
         .unwrap();
@@ -1403,14 +1409,17 @@ fn tile_69_gradient_automatic_stop_after_decreasing_stop(
             end: [origin_x + 72.5, origin_y],
         },
         [
-            GradientStop::at_position(GradientStopOffset::linear_radial(0.5), Color::BLACK),
             GradientStop::at_position(
-                GradientStopOffset::linear_radial(0.25),
+                GradientStopOffset::linear_radial_normalized(0.5),
+                Color::BLACK,
+            ),
+            GradientStop::at_position(
+                GradientStopOffset::linear_radial_normalized(0.25),
                 Color::rgb(255, 0, 0),
             ),
             GradientStop::auto(Color::rgb(0, 255, 0)),
             GradientStop::at_position(
-                GradientStopOffset::linear_radial(1.0),
+                GradientStopOffset::linear_radial_normalized(1.0),
                 Color::rgb(0, 0, 255),
             ),
         ],
@@ -1502,10 +1511,10 @@ fn load_shared_resources(scene: &mut Scene) {
     let red_row = [[0u8, 0, 255, 128]; 1024];
     let red_bytes: &[u8] = bytemuck::cast_slice(&red_row);
     let red_chunks = (0..512).flat_map(|_| red_bytes.chunks(257).map(Ok::<_, Infallible>));
-    let red_layout = TexturePixelLayout {
+    let red_layout = TextureUploadLayout {
         size: (1024, 512),
         bytes_per_row: red_bytes.len(),
-        format: TexturePixelFormat::Bgra8,
+        format: TextureUploadFormat::Bgra8,
         encoding: RgbEncoding::Srgb,
         alpha: AlphaMode::Straight,
     };
@@ -1545,10 +1554,10 @@ fn load_shared_resources(scene: &mut Scene) {
         .unwrap();
     let green = [[0.0_f32, 1.0, 0.0, 128.0 / 255.0]; 2];
     let green_bytes: &[u8] = bytemuck::cast_slice(&green);
-    let green_layout = TexturePixelLayout {
+    let green_layout = TextureUploadLayout {
         size: (2, 1),
         bytes_per_row: 32,
-        format: TexturePixelFormat::Rgba32Float,
+        format: TextureUploadFormat::Rgba32Float,
         encoding: RgbEncoding::LinearSrgb,
         alpha: AlphaMode::Straight,
     };
@@ -1753,9 +1762,9 @@ fn load_shared_resources(scene: &mut Scene) {
         .load_data_into_texture(
             BANDED_20X20_TEXTURE_ID,
             (1, 1),
-            TexturePixelLayout {
+            TextureUploadLayout {
                 bytes_per_row: 19 * 4,
-                ..TexturePixelLayout::rgba8_srgb((18, 18), AlphaMode::PremultipliedInLinearSpace)
+                ..TextureUploadLayout::rgba8_srgb((18, 18), AlphaMode::PremultipliedInLinearSpace)
             }
             .pixels(bytemuck::cast_slice(&padded_rows)),
         )
@@ -3888,11 +3897,11 @@ fn two_stop_common_with_units(
 ) -> GradientCommonDesc {
     GradientCommonDesc::new([
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(0.0),
+            GradientStopOffset::linear_radial_normalized(0.0),
             Color::rgb(c1.0, c1.1, c1.2),
         ),
         GradientStop::at_position(
-            GradientStopOffset::linear_radial(1.0),
+            GradientStopOffset::linear_radial_normalized(1.0),
             Color::rgb(c2.0, c2.1, c2.2),
         ),
     ])
@@ -4067,17 +4076,23 @@ fn tile_42_repeating_linear_gradient(scene: &mut Scene) -> Vec<PixelExpectation>
             interpolation: ColorInterpolation::Srgb,
             stops: vec![
                 GradientStop {
-                    positions: GradientStopPositions::Single(GradientStopOffset::LinearRadial(0.0)),
+                    positions: GradientStopPositions::Single(
+                        GradientStopOffset::LinearRadialNormalized(0.0),
+                    ),
                     color: Color::from_srgba_f32(0.9, 0.1, 0.1, 1.0),
                     hint_to_next_segment: None,
                 },
                 GradientStop {
-                    positions: GradientStopPositions::Single(GradientStopOffset::LinearRadial(0.5)),
+                    positions: GradientStopPositions::Single(
+                        GradientStopOffset::LinearRadialNormalized(0.5),
+                    ),
                     color: Color::from_srgba_f32(0.1, 0.1, 0.9, 1.0),
                     hint_to_next_segment: None,
                 },
                 GradientStop {
-                    positions: GradientStopPositions::Single(GradientStopOffset::LinearRadial(1.0)),
+                    positions: GradientStopPositions::Single(
+                        GradientStopOffset::LinearRadialNormalized(1.0),
+                    ),
                     color: Color::from_srgba_f32(0.9, 0.1, 0.1, 1.0),
                     hint_to_next_segment: None,
                 },
@@ -4135,22 +4150,30 @@ fn tile_43_gradient_hard_stops(scene: &mut Scene) -> Vec<PixelExpectation> {
             interpolation: ColorInterpolation::Srgb,
             stops: vec![
                 GradientStop {
-                    positions: GradientStopPositions::Single(GradientStopOffset::LinearRadial(0.0)),
+                    positions: GradientStopPositions::Single(
+                        GradientStopOffset::LinearRadialNormalized(0.0),
+                    ),
                     color: Color::from_srgba_f32(0.86, 0.2, 0.2, 1.0),
                     hint_to_next_segment: None,
                 },
                 GradientStop {
-                    positions: GradientStopPositions::Single(GradientStopOffset::LinearRadial(0.5)),
+                    positions: GradientStopPositions::Single(
+                        GradientStopOffset::LinearRadialNormalized(0.5),
+                    ),
                     color: Color::from_srgba_f32(0.86, 0.2, 0.2, 1.0),
                     hint_to_next_segment: None,
                 },
                 GradientStop {
-                    positions: GradientStopPositions::Single(GradientStopOffset::LinearRadial(0.5)),
+                    positions: GradientStopPositions::Single(
+                        GradientStopOffset::LinearRadialNormalized(0.5),
+                    ),
                     color: Color::from_srgba_f32(0.12, 0.12, 0.86, 1.0),
                     hint_to_next_segment: None,
                 },
                 GradientStop {
-                    positions: GradientStopPositions::Single(GradientStopOffset::LinearRadial(1.0)),
+                    positions: GradientStopPositions::Single(
+                        GradientStopOffset::LinearRadialNormalized(1.0),
+                    ),
                     color: Color::from_srgba_f32(0.12, 0.12, 0.86, 1.0),
                     hint_to_next_segment: None,
                 },
@@ -6372,11 +6395,11 @@ fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> 
     let gradient = Gradient::linear(LinearGradientDesc {
         common: GradientCommonDesc::new([
             GradientStop::at_position(
-                GradientStopOffset::linear_radial(0.0),
+                GradientStopOffset::linear_radial_normalized(0.0),
                 Color::rgba(0, 0, 0, 128),
             ),
             GradientStop::at_position(
-                GradientStopOffset::linear_radial(1.0),
+                GradientStopOffset::linear_radial_normalized(1.0),
                 Color::rgba(0, 0, 0, 128),
             ),
         ]),
@@ -6461,19 +6484,19 @@ fn tile_75_under_fill_with_user_textures(scene: &mut Scene) -> Vec<PixelExpectat
                     Gradient::linear(LinearGradientDesc {
                         common: GradientCommonDesc::new([
                             GradientStop::at_position(
-                                GradientStopOffset::linear_radial(0.0),
+                                GradientStopOffset::linear_radial_normalized(0.0),
                                 Color::rgba(0, 0, 0, 128),
                             ),
                             GradientStop::at_position(
-                                GradientStopOffset::linear_radial(0.5),
+                                GradientStopOffset::linear_radial_normalized(0.5),
                                 Color::rgba(0, 0, 0, 128),
                             ),
                             GradientStop::at_position(
-                                GradientStopOffset::linear_radial(0.5),
+                                GradientStopOffset::linear_radial_normalized(0.5),
                                 Color::rgba(255, 255, 255, 128),
                             ),
                             GradientStop::at_position(
-                                GradientStopOffset::linear_radial(1.0),
+                                GradientStopOffset::linear_radial_normalized(1.0),
                                 Color::rgba(255, 255, 255, 128),
                             ),
                         ]),
@@ -8352,7 +8375,7 @@ fn tile_99_gradient_stop_normalization(scene: &mut Scene) -> Vec<PixelExpectatio
     let warm = Color::rgb(224, 64, 64);
     let cool = Color::rgb(64, 64, 224);
     let neutral = Color::rgb(64, 64, 64);
-    let offset = GradientStopOffset::linear_radial;
+    let offset = GradientStopOffset::linear_radial_normalized;
     let cases = [
         (
             4.0,
@@ -9341,8 +9364,8 @@ fn tile_100_hdr_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
             TextureId(100_000),
             TextureStorageFormat::Rgba16Float,
             TextureMipmaps::Generate,
-            TexturePixelLayout {
-                format: TexturePixelFormat::Rgba32Float,
+            TextureUploadLayout {
+                format: TextureUploadFormat::Rgba32Float,
                 encoding: RgbEncoding::LinearSrgb,
                 alpha: AlphaMode::Straight,
                 size: (64, 64),

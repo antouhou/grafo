@@ -1,9 +1,10 @@
 use super::{RenderTarget, RenderTargetError};
 use crate::render_backend::pixel_buffer;
 
+/// Channel order for pixmap output.
 /// RGB is premultiplied in linear space, then encoded as sRGB. Alpha is linear.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PixelFormat {
+pub enum PixmapFormat {
     /// Four bytes per pixel in blue, green, red, alpha order.
     Bgra8,
     /// Four bytes per pixel in red, green, blue, alpha order.
@@ -12,19 +13,19 @@ pub enum PixelFormat {
     Argb32,
 }
 
-/// Pixel dimensions, format, and row stride in bytes.
+/// Pixmap dimensions in pixels, output format, and row stride in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PixelLayout {
+pub struct PixmapLayout {
     size: (u32, u32),
-    format: PixelFormat,
+    format: PixmapFormat,
     stride: usize,
     byte_len: usize,
 }
 
-impl PixelLayout {
+impl PixmapLayout {
     pub fn new(
         size: (u32, u32),
-        format: PixelFormat,
+        format: PixmapFormat,
         stride: usize,
     ) -> Result<Self, RenderTargetError> {
         let byte_len = pixel_buffer::required_byte_len(size, 4, stride)?;
@@ -38,7 +39,7 @@ impl PixelLayout {
 
     pub fn tightly_packed(
         size: (u32, u32),
-        format: PixelFormat,
+        format: PixmapFormat,
     ) -> Result<Self, RenderTargetError> {
         let stride = (size.0 as usize)
             .checked_mul(4)
@@ -49,7 +50,7 @@ impl PixelLayout {
     pub fn size(&self) -> (u32, u32) {
         self.size
     }
-    pub fn format(&self) -> PixelFormat {
+    pub fn format(&self) -> PixmapFormat {
         self.format
     }
     pub fn stride(&self) -> usize {
@@ -68,11 +69,11 @@ impl PixelLayout {
 /// A mutable view of a pixel buffer. Rendering preserves row padding and trailing bytes.
 pub struct PixmapMut<'pixels> {
     pixels: &'pixels mut [u8],
-    layout: PixelLayout,
+    layout: PixmapLayout,
 }
 
 impl<'pixels> PixmapMut<'pixels> {
-    pub fn new(pixels: &'pixels mut [u8], layout: PixelLayout) -> Result<Self, RenderTargetError> {
+    pub fn new(pixels: &'pixels mut [u8], layout: PixmapLayout) -> Result<Self, RenderTargetError> {
         layout.validate_storage(pixels.len())?;
         Ok(Self { pixels, layout })
     }
@@ -80,18 +81,18 @@ impl<'pixels> PixmapMut<'pixels> {
     pub fn bgra8(pixels: &'pixels mut [u8], size: (u32, u32)) -> Result<Self, RenderTargetError> {
         Self::new(
             pixels,
-            PixelLayout::tightly_packed(size, PixelFormat::Bgra8)?,
+            PixmapLayout::tightly_packed(size, PixmapFormat::Bgra8)?,
         )
     }
 
     pub fn argb32(pixels: &'pixels mut [u32], size: (u32, u32)) -> Result<Self, RenderTargetError> {
         Self::new(
             bytemuck::cast_slice_mut(pixels),
-            PixelLayout::tightly_packed(size, PixelFormat::Argb32)?,
+            PixmapLayout::tightly_packed(size, PixmapFormat::Argb32)?,
         )
     }
 
-    pub fn layout(&self) -> PixelLayout {
+    pub fn layout(&self) -> PixmapLayout {
         self.layout
     }
     pub fn pixels(&self) -> &[u8] {
@@ -123,12 +124,12 @@ impl<'target> From<&'target mut PixmapMut<'_>> for PixmapMut<'target> {
 /// A pixel buffer with owned, resizable storage.
 pub struct Pixmap {
     pixels: Vec<u8>,
-    layout: PixelLayout,
+    layout: PixmapLayout,
 }
 
 impl Pixmap {
-    pub fn new(size: (u32, u32), format: PixelFormat) -> Result<Self, RenderTargetError> {
-        let layout = PixelLayout::tightly_packed(size, format)?;
+    pub fn new(size: (u32, u32), format: PixmapFormat) -> Result<Self, RenderTargetError> {
+        let layout = PixmapLayout::tightly_packed(size, format)?;
         Ok(Self {
             pixels: vec![0; layout.byte_len()],
             layout,
@@ -136,7 +137,7 @@ impl Pixmap {
     }
 
     /// Takes ownership of the buffer, including any row padding or trailing bytes.
-    pub fn from_vec(pixels: Vec<u8>, layout: PixelLayout) -> Result<Self, RenderTargetError> {
+    pub fn from_vec(pixels: Vec<u8>, layout: PixmapLayout) -> Result<Self, RenderTargetError> {
         layout.validate_storage(pixels.len())?;
         Ok(Self { pixels, layout })
     }
@@ -144,13 +145,13 @@ impl Pixmap {
     /// Resizes the buffer to tightly packed rows, reusing capacity when possible.
     /// Truncates excess bytes or fills new bytes with zero. Does not resample the image.
     pub fn resize(&mut self, size: (u32, u32)) -> Result<(), RenderTargetError> {
-        let layout = PixelLayout::tightly_packed(size, self.layout.format())?;
+        let layout = PixmapLayout::tightly_packed(size, self.layout.format())?;
         self.pixels.resize(layout.byte_len(), 0);
         self.layout = layout;
         Ok(())
     }
 
-    pub fn layout(&self) -> PixelLayout {
+    pub fn layout(&self) -> PixmapLayout {
         self.layout
     }
     pub fn pixels(&self) -> &[u8] {

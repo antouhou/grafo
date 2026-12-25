@@ -7,7 +7,7 @@ use crate::wgpu_backend::gradient::GradientCache;
 use crate::wgpu_backend::retained_output::RetainedOutput;
 use crate::wgpu_backend::WgpuContext;
 use crate::{
-    Color, Gradient, GradientStop, LinearGradientDesc, LinearGradientLine, PixelFormat, Pixmap,
+    Color, Gradient, GradientStop, LinearGradientDesc, LinearGradientLine, Pixmap, PixmapFormat,
     ReadbackError, RenderBackend, Scene, SceneContext, Shape, ShapeDrawOptions,
     SurfaceFormatConfig, TransformInstance, UnsignedPhysicalRect, Viewport, WgpuBackend,
     WgpuBackendError,
@@ -434,7 +434,7 @@ fn oversized_pixmap_readback_preserves_the_scene_and_pixels() {
     let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
     let mut scene = Scene::try_new(context, (8, 8), 1.0, 1).unwrap();
     let original_format = scene.backend().render_format;
-    let mut pixels = Pixmap::new((1, height), PixelFormat::Rgba8).unwrap();
+    let mut pixels = Pixmap::new((1, height), PixmapFormat::Rgba8).unwrap();
     pixels.pixels_mut().fill(42);
 
     assert!(matches!(

@@ -242,11 +242,11 @@ fn rejected_capture_preserves_ordinary_gradient_draw_without_texture_work() {
         Gradient::linear(LinearGradientDesc {
             common: GradientCommonDesc::new([
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(0.0),
+                    GradientStopOffset::linear_radial_normalized(0.0),
                     Color::rgb(255, 0, 0),
                 ),
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(1.0),
+                    GradientStopOffset::linear_radial_normalized(1.0),
                     Color::rgb(0, 0, 255),
                 ),
             ]),

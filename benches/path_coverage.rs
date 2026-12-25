@@ -1,7 +1,7 @@
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use futures::executor::block_on;
 use grafo::{
-    BorderRadii, Color, GeometryId, NodeId, PixelFormat, Pixmap, Scene, SceneContext, Shape,
+    BorderRadii, Color, GeometryId, NodeId, Pixmap, PixmapFormat, Scene, SceneContext, Shape,
     ShapeDrawOptions, ShapeKey, TransformInstance,
 };
 
@@ -137,7 +137,7 @@ fn benchmark_paths(criterion: &mut Criterion) {
                 )
                 .expect("shape tessellation");
         }
-        let mut pixels = Pixmap::new(workload.size, PixelFormat::Bgra8).expect("valid size");
+        let mut pixels = Pixmap::new(workload.size, PixmapFormat::Bgra8).expect("valid size");
         let root = populate(
             &mut scene,
             workload.count,

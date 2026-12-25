@@ -47,13 +47,14 @@ pub use crate::core::*;
 pub use cosmic_text;
 pub use lyon;
 pub use render_backend::render_target::{
-    CompressionCurve, HdrHeadroomConfig, PixelFormat, PixelLayout, Pixmap, PixmapMut,
+    CompressionCurve, HdrHeadroomConfig, Pixmap, PixmapFormat, PixmapLayout, PixmapMut,
     ReferenceWhiteConfig, RenderTarget, RenderTargetError, SurfaceColorSpace,
-    SurfaceColorSpaceConfig, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions, TextureFormat,
+    SurfaceColorSpaceConfig, SurfaceFormat, SurfaceFormatConfig, SurfaceOptions,
+    SurfaceTextureFormat,
 };
 pub use render_backend::texture_manager::{
-    AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
-    TexturePixels, TextureStorageFormat, TextureStreamError,
+    AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
+    TextureStreamError, TextureUploadFormat, TextureUploadLayout,
 };
 pub use render_backend::{PixelBufferError, RenderBackend, RenderContext};
 pub use scene_state::SceneError;

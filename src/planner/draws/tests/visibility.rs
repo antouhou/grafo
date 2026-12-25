@@ -28,11 +28,11 @@ fn create_test_gradient() -> Gradient {
             },
             [
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(0.0),
+                    GradientStopOffset::linear_radial_normalized(0.0),
                     Color::rgb(255, 0, 0),
                 ),
                 GradientStop::at_position(
-                    GradientStopOffset::linear_radial(1.0),
+                    GradientStopOffset::linear_radial_normalized(1.0),
                     Color::rgb(0, 0, 255),
                 ),
             ],

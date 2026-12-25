@@ -4,7 +4,7 @@ use super::{readback, WgpuBackend, WgpuBackendError};
 use crate::commands::{RenderCommand, ShapeDrawId};
 use crate::core::shape::ShapeInstance;
 use crate::core::{EffectId, EffectPass, TextureId, Viewport};
-use crate::render_backend::render_target::PixelFormat;
+use crate::render_backend::render_target::PixmapFormat;
 use crate::render_backend::{MaskEffectOutputCacheKey, RenderBackend};
 use crate::UnsignedPhysicalRect;
 use wgpu::TextureFormat;
@@ -149,8 +149,8 @@ impl RenderBackend for WgpuBackend {
                 let layout = pixels.layout();
                 readback::validate_readback_size(layout, &self.device.limits())?;
                 let format = match layout.format() {
-                    PixelFormat::Bgra8 | PixelFormat::Argb32 => TextureFormat::Bgra8UnormSrgb,
-                    PixelFormat::Rgba8 => TextureFormat::Rgba8UnormSrgb,
+                    PixmapFormat::Bgra8 | PixmapFormat::Argb32 => TextureFormat::Bgra8UnormSrgb,
+                    PixmapFormat::Rgba8 => TextureFormat::Rgba8UnormSrgb,
                 };
                 self.set_render_format(format);
             }
@@ -175,7 +175,7 @@ impl RenderBackend for WgpuBackend {
                 Ok(())
             }
             WgpuRenderTarget::Pixmap(mut pixels) => {
-                if pixels.layout().format() == PixelFormat::Argb32 {
+                if pixels.layout().format() == PixmapFormat::Argb32 {
                     self.render_argb_pixels(root_scissor, commands, &mut pixels)
                 } else {
                     self.render_byte_pixels(root_scissor, commands, &mut pixels)

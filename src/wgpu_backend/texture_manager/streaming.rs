@@ -4,7 +4,7 @@ use super::upload::{TextureUpload, TextureUploadBatch};
 use super::{TextureManagerError, WgpuTextureManager};
 use crate::core::TextureId;
 use crate::render_backend::texture_manager::{
-    TextureMipmaps, TexturePixelLayout, TexturePixels, TextureStorageFormat, TextureStreamError,
+    TextureMipmaps, TexturePixels, TextureStorageFormat, TextureStreamError, TextureUploadLayout,
 };
 use crate::wgpu_backend::WgpuBackendError;
 use futures_core::Stream;
@@ -95,7 +95,7 @@ impl WgpuTextureManager {
         operation: &TextureUploadOperation,
         texture: &Texture,
         storage_format: TextureStorageFormat,
-        layout: TexturePixelLayout,
+        layout: TextureUploadLayout,
         source: Source,
     ) -> Result<(), TextureStreamError<WgpuBackendError, SourceError>>
     where

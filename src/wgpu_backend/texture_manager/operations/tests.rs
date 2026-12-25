@@ -1,8 +1,8 @@
 use super::{TextureTransferError, TextureUploadOperations, WgpuTextureManager};
 use crate::core::{TextureId, TextureMipmapMode, TextureSampling};
 use crate::render_backend::texture_manager::{
-    AlphaMode, TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels,
-    TextureStorageFormat, TextureStreamError, TextureUpdatePublisher,
+    AlphaMode, TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
+    TextureStreamError, TextureUpdatePublisher, TextureUploadLayout,
 };
 use crate::wgpu_backend::pipeline;
 use crate::wgpu_backend::texture_manager::{TextureManagerError, TextureSource};
@@ -228,7 +228,7 @@ fn cancelled_streams_do_not_publish_changes_or_release_reused_ids() {
         manager
             .allocate_texture(TextureId(42), (2, 2), TextureMipmaps::Generate)
             .unwrap();
-        let layout = TexturePixelLayout::rgba8_srgb((1, 1), AlphaMode::Opaque);
+        let layout = TextureUploadLayout::rgba8_srgb((1, 1), AlphaMode::Opaque);
         let (resume, resumed) = oneshot::channel();
         let source = stream::once(async {
             resumed.await.unwrap();
@@ -408,7 +408,7 @@ fn streamed_mipmapped_replacement_preserves_old_texture_until_complete() {
     let original = internal_texture(&manager, TextureId(42));
     let mut changes = manager.updates.subscribe();
     let mut changed_ids = Vec::new();
-    let layout = TexturePixelLayout::rgba8_srgb((512, 513), AlphaMode::Opaque);
+    let layout = TextureUploadLayout::rgba8_srgb((512, 513), AlphaMode::Opaque);
     let bytes = vec![255_u8; 512 * 512 * 4];
     let source = stream::iter([Ok(bytes.as_slice()), Err(())]);
     assert!(matches!(
@@ -425,7 +425,7 @@ fn streamed_mipmapped_replacement_preserves_old_texture_until_complete() {
     changes.drain_into(&mut changed_ids);
     assert!(changed_ids.is_empty());
 
-    let layout = TexturePixelLayout::rgba8_srgb((9, 1), AlphaMode::Opaque);
+    let layout = TextureUploadLayout::rgba8_srgb((9, 1), AlphaMode::Opaque);
     let bytes = [255_u8; 36];
     let source = stream::iter(bytes.chunks(3).map(Ok::<_, ()>)).chain(stream::pending());
     block_on(manager.allocate_texture_with_stream(

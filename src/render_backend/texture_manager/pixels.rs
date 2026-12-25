@@ -1,12 +1,12 @@
 use crate::render_backend::{pixel_buffer, PixelBufferError};
 
-/// Channel order and sample type in an interleaved pixel buffer.
+/// Channel order and sample type of interleaved pixels supplied for a texture upload.
 /// Multibyte samples use native byte order. Integer channels are unsigned and
 /// normalized to [0, 1]. Floating-point channels use IEEE binary16 or binary32.
 /// Floating-point RGB may be negative or greater than one. Supply finite channels
 /// and alpha in [0, 1].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TexturePixelFormat {
+pub enum TextureUploadFormat {
     Rgb8,
     Rgba8,
     Bgra8,
@@ -20,7 +20,7 @@ pub enum TexturePixelFormat {
     Rgba32Float,
 }
 
-impl TexturePixelFormat {
+impl TextureUploadFormat {
     /// Number of bytes occupied by one pixel.
     pub const fn bytes_per_pixel(self) -> usize {
         match self {
@@ -54,14 +54,14 @@ pub enum AlphaMode {
     PremultipliedInEncodedSpace,
 }
 
-/// Layout of decoded pixel rows, starting at the top-left pixel.
+/// Layout of decoded rows for a texture upload, starting at the top-left pixel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TexturePixelLayout {
+pub struct TextureUploadLayout {
     /// Width and height in pixels.
     pub size: (u32, u32),
     /// Distance between the starts of consecutive rows in bytes.
     pub bytes_per_row: usize,
-    pub format: TexturePixelFormat,
+    pub format: TextureUploadFormat,
     pub encoding: RgbEncoding,
     pub alpha: AlphaMode,
 }
@@ -71,17 +71,17 @@ pub struct TexturePixelLayout {
 #[derive(Clone, Copy, Debug)]
 pub struct TexturePixels<'a> {
     pub bytes: &'a [u8],
-    pub layout: TexturePixelLayout,
+    pub layout: TextureUploadLayout,
 }
 
-impl TexturePixelLayout {
+impl TextureUploadLayout {
     /// Describes tightly packed RGBA8 pixels with sRGB-encoded color channels.
     pub const fn rgba8_srgb(size: (u32, u32), alpha: AlphaMode) -> Self {
         Self {
             size,
             bytes_per_row: (size.0 as usize)
-                .saturating_mul(TexturePixelFormat::Rgba8.bytes_per_pixel()),
-            format: TexturePixelFormat::Rgba8,
+                .saturating_mul(TextureUploadFormat::Rgba8.bytes_per_pixel()),
+            format: TextureUploadFormat::Rgba8,
             encoding: RgbEncoding::Srgb,
             alpha,
         }
@@ -109,7 +109,7 @@ impl TexturePixelLayout {
 impl<'a> TexturePixels<'a> {
     /// Describes tightly packed RGBA8 pixels with sRGB-encoded color channels.
     pub const fn rgba8_srgb(bytes: &'a [u8], size: (u32, u32), alpha: AlphaMode) -> Self {
-        TexturePixelLayout::rgba8_srgb(size, alpha).pixels(bytes)
+        TextureUploadLayout::rgba8_srgb(size, alpha).pixels(bytes)
     }
 
     /// Checks dimensions, stride, and buffer length. Returns the bytes through the final pixel.
