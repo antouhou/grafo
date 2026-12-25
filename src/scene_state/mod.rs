@@ -197,6 +197,9 @@ impl SceneState {
         scale_factor: f64,
         maximum_texture_dimension: u32,
     ) -> Result<(), SceneError> {
+        if !geometry::is_valid_scale_factor(scale_factor) {
+            return Err(SceneError::InvalidScaleFactor(scale_factor));
+        }
         if let Err(error) = self.refresh_shape_mask_effect_bounds(scale_factor) {
             self.refresh_shape_mask_effect_bounds(self.viewport.scale_factor)
                 .expect(

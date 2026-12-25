@@ -5,6 +5,7 @@ use super::surface_format::{
 use super::texture_manager::WgpuTextureManager;
 use super::vertex::InstanceMetadata;
 use super::{SurfaceError, WgpuBackend, WgpuBackendError, WgpuContext, WgpuSurfaceState};
+use crate::core::geometry;
 use crate::core::gradient::types::RAMP_RESOLUTION;
 use crate::render_backend::render_target::{Surface, SurfaceFormatConfig, SurfaceOptions};
 use crate::render_backend::texture_manager::{TextureManager, TextureUpdatePublisher};
@@ -453,7 +454,9 @@ impl WgpuBackend {
         scale_factor: f64,
         msaa_samples: u32,
     ) -> Result<Self, BackendCreationError> {
-        validate_scale_factor(scale_factor)?;
+        if !geometry::is_valid_scale_factor(scale_factor) {
+            return Err(BackendCreationError::InvalidScaleFactor(scale_factor));
+        }
         Ok(Self::initialize(
             context,
             TextureFormat::Bgra8UnormSrgb,
@@ -462,11 +465,4 @@ impl WgpuBackend {
             Self::normalize_msaa_sample_count(msaa_samples),
         ))
     }
-}
-
-fn validate_scale_factor(scale_factor: f64) -> Result<(), BackendCreationError> {
-    if !scale_factor.is_finite() || scale_factor <= 0.0 {
-        return Err(BackendCreationError::InvalidScaleFactor(scale_factor));
-    }
-    Ok(())
 }

@@ -1419,8 +1419,19 @@ fn registered_textures_and_layer_views_update_retained_shapes_and_effects() {
     assert_eq!(sample(), [blue, [255; 4], blue, [0; 4]]);
 }
 
+fn assert_original_size_after_scale_changes(scene: &mut Scene, pixels: &mut Vec<u8>) {
+    for (scale_factor, origin) in [(2.0, 16), (0.75, 6), (1.0, 8)] {
+        scene.change_scale_factor(scale_factor).unwrap();
+        render_bgra(scene, pixels).unwrap();
+        let pixel = |x: u32, y: u32| read_pixel_rgba(pixels, 96, origin + x, origin + y);
+        assert_eq!(pixel(7, 15), [255, 0, 0, 255]);
+        assert_eq!(pixel(8, 15), [255; 4]);
+        assert_eq!(pixel(7, 16), [255; 4]);
+    }
+}
+
 #[test]
-fn retained_texture_fits_follow_allocation_dimensions() {
+fn retained_texture_fits_follow_allocation_dimensions_and_scene_scale() {
     let Some(mut scene) = create_headless_scene_with_size_and_scale((96, 96), 1.0) else {
         return;
     };
@@ -1514,6 +1525,9 @@ fn retained_texture_fits_follow_allocation_dimensions() {
                     .unwrap();
                 render_bgra(&mut scene, &mut pixels).unwrap();
                 assert_fitted_texture_pixels(&pixels, fit_mode, (8, 16));
+                if fit_mode == ShapeTextureFitMode::OriginalSize {
+                    assert_original_size_after_scale_changes(&mut scene, &mut pixels);
+                }
             }
         }
     }

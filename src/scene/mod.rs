@@ -154,11 +154,19 @@ impl<B: RenderBackend> Scene<B> {
         self.state.viewport().scale_factor
     }
 
-    /// Returns an error and preserves settings if attached shape mask effects cannot use the new scale.
+    /// Changes the logical-to-physical scale while preserving the pixel size of original-size textures.
+    /// Leaves the scene unchanged if the scale is non-finite, non-positive, or incompatible
+    /// with an attached shape mask effect.
     pub fn change_scale_factor(&mut self, scale_factor: f64) -> Result<(), SceneError> {
+        let previous_scale_factor = self.scale_factor();
         self.state
             .change_scale_factor(scale_factor, self.backend.maximum_texture_dimension())?;
         self.update_backend_viewport();
+        if scale_factor != previous_scale_factor {
+            for (shape_id, shape) in self.state.shapes_with_original_size_textures() {
+                self.backend.refresh_uv(ShapeDrawId(shape_id), shape);
+            }
+        }
         Ok(())
     }
 

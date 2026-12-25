@@ -6,6 +6,8 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum SceneError {
+    #[error("Invalid scale factor: {0} (must be finite and > 0.0)")]
+    InvalidScaleFactor(f64),
     #[error("Path tessellation failed: {0}")]
     Tessellation(#[from] TessellationError),
     #[error("Invalid stroke geometry: {0}")]
