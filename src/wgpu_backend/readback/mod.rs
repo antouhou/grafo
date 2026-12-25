@@ -76,7 +76,7 @@ fn validate_readback_format(format: TextureFormat) -> Result<(), ReadbackError> 
 
 fn copy_readback_rows(
     data: &[u8],
-    source_stride: usize,
+    source_bytes_per_row: usize,
     source_format: TextureFormat,
     output: &mut PixmapMut<'_>,
 ) -> Result<(), ReadbackError> {
@@ -95,13 +95,15 @@ fn copy_readback_rows(
             PixmapFormat::Argb32 => is_bgra && cfg!(target_endian = "little"),
         };
     let output = output.pixels_mut();
-    if matches_layout && source_stride == row_bytes && layout.stride() == row_bytes {
-        output[..layout.byte_len()].copy_from_slice(&data[..layout.byte_len()]);
+    if matches_layout && source_bytes_per_row == row_bytes && layout.bytes_per_row() == row_bytes {
+        let byte_len = row_bytes * layout.size().1 as usize;
+        output[..byte_len].copy_from_slice(&data[..byte_len]);
         return Ok(());
     }
     for row in 0..layout.size().1 as usize {
-        let source = &data[row * source_stride..row * source_stride + row_bytes];
-        let destination = &mut output[row * layout.stride()..row * layout.stride() + row_bytes];
+        let source = &data[row * source_bytes_per_row..row * source_bytes_per_row + row_bytes];
+        let destination =
+            &mut output[row * layout.bytes_per_row()..row * layout.bytes_per_row() + row_bytes];
         if matches_layout {
             destination.copy_from_slice(source);
             continue;

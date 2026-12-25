@@ -96,8 +96,8 @@ let mut pixels = vec![0_u32; 640 * 480];
 scene.render(PixmapMut::argb32(&mut pixels, size)?)?;
 
 // RGBA rows with 32 bytes of padding.
-let layout = PixmapLayout::new(size, PixmapFormat::Rgba8, 640 * 4 + 32)?;
-let mut storage = vec![0; layout.byte_len()];
+let layout = PixmapLayout::new(size, PixmapFormat::Rgba8, 640 * 4 + 32);
+let mut storage = vec![0; layout.byte_len()?];
 let mut borrowed = PixmapMut::new(&mut storage, layout)?;
 scene.render(&mut borrowed)?;
 ```

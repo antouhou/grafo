@@ -1,7 +1,5 @@
 use super::{TextureUpload, TextureUploadBatch};
-use crate::render_backend::texture_manager::{
-    TextureStorageFormat, TextureStreamError, TextureUploadLayout,
-};
+use crate::render_backend::texture_manager::TextureStreamError;
 use crate::wgpu_backend::texture_manager::operations::TextureUploadOperation;
 use crate::wgpu_backend::WgpuBackendError;
 use futures_core::Stream;
@@ -18,8 +16,7 @@ pub(in super::super) trait TextureBatchWriter {
 
 pub(in super::super) async fn feed_texture_stream<Source, Chunk, SourceError, Writer>(
     operation: &TextureUploadOperation,
-    storage_format: TextureStorageFormat,
-    layout: TextureUploadLayout,
+    mut upload: TextureUpload,
     source: Source,
     writer: &mut Writer,
 ) -> Result<(), TextureStreamError<WgpuBackendError, SourceError>>
@@ -28,7 +25,6 @@ where
     Chunk: AsRef<[u8]>,
     Writer: TextureBatchWriter,
 {
-    let mut upload = TextureUpload::new(storage_format, layout)?;
     let mut source = pin!(source);
     while !upload.is_complete() {
         let chunk = operation

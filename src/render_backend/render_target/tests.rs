@@ -1,20 +1,28 @@
 use super::{Pixmap, PixmapFormat, PixmapLayout, PixmapMut, RenderTargetError};
 
 #[test]
-fn borrowed_storage_validates_stride_size_and_overflow() {
-    assert_eq!(
-        PixmapLayout::tightly_packed((0, 4), PixmapFormat::Bgra8),
-        Err(RenderTargetError::InvalidSize)
-    );
+fn borrowed_storage_validates_bytes_per_row_size_and_overflow() {
+    let empty = PixmapLayout::tightly_packed((0, 4), PixmapFormat::Bgra8);
     assert!(matches!(
-        PixmapLayout::new((3, 2), PixmapFormat::Bgra8, 11),
-        Err(RenderTargetError::InvalidStride { .. })
-    ));
-    assert!(matches!(
-        PixmapLayout::new((1, 3), PixmapFormat::Bgra8, usize::MAX),
+        Pixmap::from_vec(Vec::new(), empty),
         Err(RenderTargetError::InvalidSize)
     ));
-    let layout = PixmapLayout::new((3, 2), PixmapFormat::Bgra8, 16).unwrap();
+    let narrow = PixmapLayout::new((3, 2), PixmapFormat::Bgra8, 11);
+    assert!(matches!(
+        PixmapMut::new(&mut [0; 24], narrow),
+        Err(RenderTargetError::InvalidStride {
+            required: 12,
+            provided: 11
+        })
+    ));
+    let overflow = PixmapLayout::new((1, 3), PixmapFormat::Bgra8, usize::MAX);
+    assert_eq!(overflow.byte_len(), Err(RenderTargetError::InvalidSize));
+    assert!(matches!(
+        PixmapMut::new(&mut [], overflow),
+        Err(RenderTargetError::InvalidSize)
+    ));
+    let layout = PixmapLayout::new((3, 2), PixmapFormat::Bgra8, 16);
+    assert_eq!(layout.byte_len(), Ok(28));
     let mut storage = [71; 27];
     assert!(matches!(
         PixmapMut::new(&mut storage, layout),
@@ -33,7 +41,7 @@ fn owned_surface_reuses_storage_and_borrows_without_copying() {
     let mut pixels = Vec::with_capacity(1024);
     pixels.resize(28, 31);
     let address = pixels.as_ptr();
-    let layout = PixmapLayout::new((3, 2), PixmapFormat::Bgra8, 16).unwrap();
+    let layout = PixmapLayout::new((3, 2), PixmapFormat::Bgra8, 16);
     let mut surface = Pixmap::from_vec(pixels, layout).unwrap();
     surface.resize((8, 8)).unwrap();
     assert_eq!(surface.pixels().as_ptr(), address);
