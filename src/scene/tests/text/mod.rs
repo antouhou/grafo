@@ -2,8 +2,8 @@ use super::{queue_shape, scene, surface, Scene, TestBackend};
 use crate::commands::RenderOperation;
 use crate::core::UnsignedPhysicalRect;
 use crate::core::{
-    BackdropEffectConfig, Color, ContentEffectConfig, EffectId, GlyphContent, MathRect, NodeId,
-    PositionedGlyph, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, TextSource,
+    BackdropEffectConfig, Color, EffectId, GlyphContent, MathRect, NodeId, PositionedGlyph, Shape,
+    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig, TextSource,
     TransformInstance,
 };
 use crate::scene::draw_commands::{DrawCommand, NodeTarget};
@@ -124,7 +124,7 @@ fn combined_text_effects_draw_each_glyph_once() {
                 EffectId(8),
                 &[1, 2, 3, 4],
                 &[],
-                ContentEffectConfig::default(),
+                SubtreeEffectConfig::default(),
             )
             .unwrap();
         scene
@@ -166,7 +166,7 @@ fn combined_text_effects_draw_each_glyph_once() {
 #[test]
 fn text_replacement_removes_explicit_effects_and_inherits_ancestor_effects() {
     for config in [
-        EffectConfig::Content(ContentEffectConfig::default()),
+        EffectConfig::Subtree(SubtreeEffectConfig::default()),
         EffectConfig::Backdrop(BackdropEffectConfig::default()),
         EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
     ] {
@@ -220,7 +220,7 @@ fn text_replacement_removes_explicit_effects_and_inherits_ancestor_effects() {
             scene.render(&mut surface).unwrap();
             assert_eq!(surface.resource().effects, [EffectId(10); 2]);
             match config {
-                EffectConfig::Content(_) => scene.remove_subtree_effect(parent),
+                EffectConfig::Subtree(_) => scene.remove_subtree_effect(parent),
                 EffectConfig::Backdrop(_) => scene.remove_backdrop_effect(parent),
                 EffectConfig::ShapeMask(_) => scene.remove_shape_mask_effect(parent),
             }
@@ -366,7 +366,7 @@ fn ordinary_replacement_removes_only_text_owned_glyphs() {
                 EffectId(8),
                 &[1, 2, 3, 4],
                 &[],
-                ContentEffectConfig::default(),
+                SubtreeEffectConfig::default(),
             )
             .unwrap();
         scene
@@ -406,7 +406,7 @@ fn ordinary_replacement_removes_only_text_owned_glyphs() {
         for &glyph in &glyphs {
             assert!(scene.state.draw_tree.get(glyph.0).is_none());
             assert!(!scene.state.is_text_glyph(glyph.0));
-            assert!(!scene.state.content_groups.contains_key(&glyph.0));
+            assert!(!scene.state.content_captures.contains_key(&glyph.0));
             assert!(!scene.state.shape_mask_effects.contains_key(&glyph.0));
             assert!(!scene.state.backdrop_effects.contains_key(&glyph.0));
             assert!(!scene.backend.registered_shapes.contains(&glyph));
@@ -468,7 +468,7 @@ fn ancestor_text_effects_apply_to_each_glyph_and_survive_empty_replacements() {
             EffectId(8),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene
@@ -514,7 +514,7 @@ fn ancestor_text_effects_apply_to_each_glyph_and_survive_empty_replacements() {
             EffectId(8),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene
@@ -530,7 +530,7 @@ fn ancestor_text_effects_apply_to_each_glyph_and_survive_empty_replacements() {
     scene.remove_backdrop_effect(parent);
     scene.remove_shape_mask_effect(parent);
     for id in glyphs {
-        assert!(!scene.state.content_groups.contains_key(&id.0));
+        assert!(!scene.state.content_captures.contains_key(&id.0));
         assert!(!scene.state.backdrop_effects.contains_key(&id.0));
         assert!(!scene.state.shape_mask_effects.contains_key(&id.0));
     }

@@ -1,7 +1,7 @@
 //! Public scene construction, configuration, and rendering API.
 use crate::commands::ShapeDrawId;
 use crate::core::effect::{
-    BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectBounds, ShapeMaskEffectConfig,
+    BackdropEffectConfig, ShapeMaskEffectBounds, ShapeMaskEffectConfig, SubtreeEffectConfig,
 };
 use crate::core::shape::{Shape, ShapeDrawOptions};
 use crate::core::vertex::InstanceTransform;
@@ -440,7 +440,7 @@ impl<B: RenderBackend> Scene<B> {
         let mut has_removed_nodes = false;
         let viewport = self.state.viewport();
         self.state
-            .remove_subtrees_with(node_ids, |id, node, effect, group_output| {
+            .remove_subtrees_with(node_ids, |id, node, effect, capture_output| {
                 if matches!(node, DrawTreeNode::CachedShape(_)) {
                     mark_dirty(
                         &mut self.dirty_bounds,
@@ -451,7 +451,7 @@ impl<B: RenderBackend> Scene<B> {
                 if let Some(effect) = effect {
                     mark_shape_mask_effect_dirty(&mut self.dirty_bounds, effect.bounds, viewport);
                 }
-                mark_physical_dirty(&mut self.dirty_bounds, group_output);
+                mark_physical_dirty(&mut self.dirty_bounds, capture_output);
                 has_removed_nodes = true;
                 if matches!(node, DrawTreeNode::CachedShape(_)) {
                     self.removed_shape_ids.push(ShapeDrawId(id));
@@ -570,10 +570,10 @@ impl<B: RenderBackend> Scene<B> {
         effect_id: EffectId,
         params: &[u8],
         texture_ids: &[TextureId],
-        config: ContentEffectConfig,
+        config: SubtreeEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         let node_id = node_id.0;
-        self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::Content)?;
+        self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::Subtree)?;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -583,7 +583,7 @@ impl<B: RenderBackend> Scene<B> {
                 effect_id,
                 params,
                 texture_ids,
-                EffectConfig::Content(config),
+                EffectConfig::Subtree(config),
             );
         }
         self.state.shape(node_id)?;
@@ -591,7 +591,7 @@ impl<B: RenderBackend> Scene<B> {
             .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
         let had_capture = self.has_content_capture(node_id);
-        let previous_output = self.state.content_group_output(node_id);
+        let previous_output = self.state.content_capture_output(node_id);
         self.state.set_subtree_effect(
             node_id,
             effect_id,
@@ -604,25 +604,25 @@ impl<B: RenderBackend> Scene<B> {
         mark_physical_dirty(&mut self.dirty_bounds, previous_output);
         mark_physical_dirty(
             &mut self.dirty_bounds,
-            self.state.content_group_output(node_id),
+            self.state.content_capture_output(node_id),
         );
         self.mark_shape_dirty(node_id);
         self.mark_content_capture_transition(node_id, had_capture);
         Ok(())
     }
 
-    /// Removes the node's content effect without changing its blend mode.
+    /// Removes the node's subtree effect without changing its blend mode.
     pub fn remove_subtree_effect(&mut self, node_id: NodeId) {
         let node_id = node_id.0;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
         ) {
-            self.remove_group_effect(node_id, EffectAttachmentKind::Content);
+            self.remove_group_effect(node_id, EffectAttachmentKind::Subtree);
             return;
         }
         let had_capture = self.has_content_capture(node_id);
-        let previous_output = self.state.content_group_output(node_id);
+        let previous_output = self.state.content_capture_output(node_id);
         if self
             .state
             .remove_subtree_effect(node_id, self.backend.maximum_texture_dimension())
@@ -630,7 +630,7 @@ impl<B: RenderBackend> Scene<B> {
             mark_physical_dirty(&mut self.dirty_bounds, previous_output);
             mark_physical_dirty(
                 &mut self.dirty_bounds,
-                self.state.content_group_output(node_id),
+                self.state.content_capture_output(node_id),
             );
             self.mark_shape_dirty(node_id);
             self.mark_content_capture_transition(node_id, had_capture);
@@ -735,7 +735,7 @@ impl<B: RenderBackend> Scene<B> {
             .shape_mask_effects
             .get(&node_id)
             .map(|effect| effect.bounds);
-        let previous_content_output = self.state.content_group_output(node_id);
+        let previous_content_output = self.state.content_capture_output(node_id);
         self.state.set_shape_mask_effect(
             node_id,
             effect_id,
@@ -753,7 +753,7 @@ impl<B: RenderBackend> Scene<B> {
         mark_physical_dirty(&mut self.dirty_bounds, previous_content_output);
         mark_physical_dirty(
             &mut self.dirty_bounds,
-            self.state.content_group_output(node_id),
+            self.state.content_capture_output(node_id),
         );
         Ok(())
     }
@@ -768,7 +768,7 @@ impl<B: RenderBackend> Scene<B> {
             self.remove_group_effect(node_id, EffectAttachmentKind::ShapeMask);
             return;
         }
-        let previous_content_output = self.state.content_group_output(node_id);
+        let previous_content_output = self.state.content_capture_output(node_id);
         let bounds = self
             .state
             .shape_mask_effects
@@ -784,7 +784,7 @@ impl<B: RenderBackend> Scene<B> {
             mark_physical_dirty(&mut self.dirty_bounds, previous_content_output);
             mark_physical_dirty(
                 &mut self.dirty_bounds,
-                self.state.content_group_output(node_id),
+                self.state.content_capture_output(node_id),
             );
         }
     }
@@ -824,8 +824,11 @@ impl<B: RenderBackend> Scene<B> {
                     mark_dirty(dirty_bounds, shape.logical_screen_bounds, viewport);
                 }
                 TextureUpdateTarget::EffectOutput { node_id, kind } => match kind {
-                    EffectAttachmentKind::Content => {
-                        mark_physical_dirty(dirty_bounds, self.state.content_group_output(node_id));
+                    EffectAttachmentKind::Subtree => {
+                        mark_physical_dirty(
+                            dirty_bounds,
+                            self.state.content_capture_output(node_id),
+                        );
                     }
                     EffectAttachmentKind::Backdrop => {
                         mark_physical_dirty(
@@ -923,9 +926,9 @@ impl<B: RenderBackend> Scene<B> {
 
     fn has_content_capture(&self, node_id: usize) -> bool {
         self.state
-            .content_groups
+            .content_captures
             .get(&node_id)
-            .is_some_and(|group| group.output_bounds.is_some())
+            .is_some_and(|capture| capture.output_bounds.is_some())
     }
 
     fn mark_content_capture_transition(&mut self, node_id: usize, had_capture: bool) {
@@ -965,7 +968,7 @@ impl<B: RenderBackend> Scene<B> {
         config: EffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         match config {
-            EffectConfig::Content(config) => {
+            EffectConfig::Subtree(config) => {
                 self.set_subtree_effect(node_id, effect_id, params, texture_ids, config)
             }
             EffectConfig::Backdrop(config) => {
@@ -1039,7 +1042,7 @@ impl<B: RenderBackend> Scene<B> {
                     .push((attachment.node_id, attachment.kind));
                 mark_physical_dirty(&mut self.dirty_bounds, attachment.damage_bounds);
                 match attachment.kind {
-                    EffectAttachmentKind::Content => {}
+                    EffectAttachmentKind::Subtree => {}
                     EffectAttachmentKind::Backdrop => {
                         self.backend
                             .remove_backdrop_effect(ShapeDrawId(attachment.node_id));
@@ -1052,7 +1055,7 @@ impl<B: RenderBackend> Scene<B> {
             },
         );
         for &(node_id, kind) in &self.group_effect_scratch.removed_effects {
-            if matches!(kind, EffectAttachmentKind::Content) {
+            if matches!(kind, EffectAttachmentKind::Subtree) {
                 self.pending_damage
                     .insert_if_unclipped(node_id, &self.state);
             }

@@ -44,7 +44,7 @@ impl SceneState {
         let sources = self.parent_group_effect_sources(node_id);
 
         EffectAttachments {
-            content: self.inherited_effect(sources.content, EffectAttachmentKind::Content),
+            subtree: self.inherited_effect(sources.subtree, EffectAttachmentKind::Subtree),
             backdrop: self.inherited_effect(sources.backdrop, EffectAttachmentKind::Backdrop),
             shape_mask: self.inherited_effect(sources.shape_mask, EffectAttachmentKind::ShapeMask),
         }
@@ -57,8 +57,8 @@ impl SceneState {
         let mut sources = self.parent_group_effect_sources(node_id);
         let stored = match self.draw_tree.get_unchecked_mut(node_id) {
             DrawTreeNode::Group(group) => {
-                if group.effects.content.is_some() {
-                    sources.content = Some(node_id);
+                if group.effects.subtree.is_some() {
+                    sources.subtree = Some(node_id);
                 }
                 if group.effects.backdrop.is_some() {
                     sources.backdrop = Some(node_id);

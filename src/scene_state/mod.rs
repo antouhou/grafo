@@ -13,7 +13,7 @@ use crate::render_backend::texture_manager::{
 use crate::render_backend::MaskEffectOutputCacheKey;
 use ahash::{HashMap, HashMapExt, HashSet, RandomState};
 use bundles::CachedBundleHandle;
-use content_groups::ContentGroup;
+use content_captures::ContentCaptureData;
 use easy_tree::Tree;
 use effect_damage::{EffectDamage, EffectDamageKind};
 use effects::argument_storage::{EffectParameterStorage, EffectTextureIdsStorage};
@@ -29,7 +29,7 @@ pub(crate) use texture_index::TextureUpdateTarget;
 use types::{CachedShapeDrawData, ClipRectDrawData, DrawTreeNode, GroupDrawData};
 
 pub(crate) mod bundles;
-pub(crate) mod content_groups;
+pub(crate) mod content_captures;
 mod effect_damage;
 pub(crate) mod effects;
 mod errors;
@@ -98,7 +98,7 @@ pub(crate) struct SceneState {
     shape_resources: ShapeResources,
     pub(crate) effect_parameters_storage: EffectParameterStorage,
     pub(crate) effect_texture_ids_storage: EffectTextureIdsStorage,
-    pub(crate) content_groups: HashMap<usize, ContentGroup>,
+    pub(crate) content_captures: HashMap<usize, ContentCaptureData>,
     pub(crate) backdrop_effects: HashMap<usize, BackdropEffectInstance>,
     effect_damage: EffectDamage,
     pub(crate) shape_mask_effects: HashMap<usize, ShapeMaskEffectInstance>,
@@ -131,7 +131,7 @@ impl SceneState {
             shape_resources: ShapeResources::new(),
             effect_parameters_storage: EffectParameterStorage::default(),
             effect_texture_ids_storage: EffectTextureIdsStorage::default(),
-            content_groups: HashMap::new(),
+            content_captures: HashMap::new(),
             backdrop_effects: HashMap::new(),
             effect_damage: EffectDamage::default(),
             shape_mask_effects: HashMap::new(),
@@ -172,7 +172,7 @@ impl SceneState {
         self.texture_updates.clear_caches();
         self.updated_texture_ids.clear();
         self.updated_texture_ids.shrink_to_fit();
-        self.content_groups.shrink_to_fit();
+        self.content_captures.shrink_to_fit();
         self.backdrop_effects.shrink_to_fit();
         self.effect_damage.clear_caches();
         self.shape_mask_effects.shrink_to_fit();
@@ -211,7 +211,7 @@ impl SceneState {
         }
         self.viewport.scale_factor = scale_factor;
         self.refresh_backdrop_capture_bounds(maximum_texture_dimension);
-        self.refresh_all_content_group_bounds(maximum_texture_dimension);
+        self.refresh_all_content_capture_bounds(maximum_texture_dimension);
         Ok(())
     }
 
@@ -219,7 +219,7 @@ impl SceneState {
     pub(crate) fn resize(&mut self, physical_size: (u32, u32), maximum_texture_dimension: u32) {
         self.viewport.physical_size = physical_size;
         self.refresh_backdrop_capture_bounds(maximum_texture_dimension);
-        self.refresh_all_content_group_bounds(maximum_texture_dimension);
+        self.refresh_all_content_capture_bounds(maximum_texture_dimension);
     }
 
     pub(crate) fn load_shape(
@@ -345,7 +345,7 @@ impl SceneState {
         );
         let node_id = self.draw_tree.add_child(parent.unwrap_or(SCENE_ROOT), node);
         self.refresh_node_group_effect_sources(node_id);
-        self.refresh_content_group_bounds(node_id, maximum_texture_dimension);
+        self.refresh_content_capture_bounds(node_id, maximum_texture_dimension);
         node_id
     }
 
@@ -436,7 +436,7 @@ impl SceneState {
         if let Some((instance, entry)) = refreshed_backdrop {
             self.replace_backdrop_effect(node_id, instance, entry);
         }
-        self.refresh_content_group_bounds(node_id, maximum_texture_dimension);
+        self.refresh_content_capture_bounds(node_id, maximum_texture_dimension);
         previous
     }
 
@@ -496,15 +496,15 @@ impl SceneState {
                     .release(glyph_key);
             }
             self.texture_index.remove_paint(id);
-            let group_output = effect_removals.remove(EffectDamageKind::Content, id);
+            let capture_output = effect_removals.remove(EffectDamageKind::Content, id);
             if let Some(effect) = self
-                .content_groups
+                .content_captures
                 .remove(&id)
-                .and_then(|group| group.effect)
+                .and_then(|capture| capture.effect)
             {
                 effects::release_effect_arguments(
                     id,
-                    EffectAttachmentKind::Content,
+                    EffectAttachmentKind::Subtree,
                     effect.parameters,
                     effect.textures,
                     &mut self.texture_index,
@@ -538,7 +538,7 @@ impl SceneState {
                 self.detached_mask_effect_keys
                     .extend(effect.texture_cache_key());
             }
-            removed(id, node, shape_mask_effect, group_output);
+            removed(id, node, shape_mask_effect, capture_output);
         });
         drop(effect_removals);
         if self.is_empty() {

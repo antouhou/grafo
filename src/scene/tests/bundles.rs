@@ -2,8 +2,8 @@ use super::{path_with_nan_positions, scene, surface, Scene, TestBackend};
 use crate::commands::RenderOperation;
 use crate::core::{
     BackdropEffectConfig, BlendMode, Bundle, BundleDrawOptions, BundleError, BundleKey,
-    BundleNodeId, CachedShapeHandle, Color, ContentEffectConfig, DrawMode, EffectId, GeometryId,
-    NodeId, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, StrokeGeometryOptions,
+    BundleNodeId, CachedShapeHandle, Color, DrawMode, EffectId, GeometryId, NodeId, Shape,
+    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, StrokeGeometryOptions, SubtreeEffectConfig,
     TransformInstance, UnsignedPhysicalRect,
 };
 use crate::scene::DrawCommandError;
@@ -437,7 +437,7 @@ fn bundle_bounds_preserve_leading_space_and_capture_independent_subroots() {
         target.resource().effects,
         [EffectId(8), EffectId(9), EffectId(7)]
     );
-    let input = scene.state.content_groups[&bundle_root.0]
+    let input = scene.state.content_captures[&bundle_root.0]
         .input_bounds
         .unwrap();
     assert_eq!(
@@ -727,7 +727,7 @@ fn failed_placements_restore_scene_and_registration_state() {
     assert_eq!(scene.state.draw_tree.children(root.0), &[child.0]);
     assert_eq!(scene.backend.registered_shapes, [root, child]);
     assert!(scene.dirty_bounds.is_none());
-    assert_eq!(scene.state.content_groups.len(), 1);
+    assert_eq!(scene.state.content_captures.len(), 1);
     scene.clear_caches();
     scene.render(&mut target).unwrap();
     assert_eq!(target.resource().effects, [EffectId(7)]);
@@ -806,7 +806,7 @@ fn replacement_destroys_all_effect_attachments_on_removed_bundle_nodes() {
             .unwrap_or(old_node);
         for node in [group, old_node, child] {
             for config in [
-                EffectConfig::Content(ContentEffectConfig::default()),
+                EffectConfig::Subtree(SubtreeEffectConfig::default()),
                 EffectConfig::Backdrop(BackdropEffectConfig::default()),
                 EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
             ] {
@@ -829,9 +829,9 @@ fn replacement_destroys_all_effect_attachments_on_removed_bundle_nodes() {
         }
         assert!(scene
             .state
-            .content_groups
+            .content_captures
             .values()
-            .all(|group| group.effect.is_none()));
+            .all(|capture| capture.effect.is_none()));
         assert!(scene.state.backdrop_effects.is_empty());
         assert!(scene.state.shape_mask_effects.is_empty());
         let mut target = surface();

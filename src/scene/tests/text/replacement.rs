@@ -1,9 +1,9 @@
 use super::{glyph_ids, options, scene, surface, Glyphs, Scene, TestBackend};
 use crate::commands::RenderOperation;
 use crate::core::{
-    BackdropEffectConfig, Bundle, BundleDrawOptions, BundleKey, Color, ContentEffectConfig,
-    DrawMode, EffectId, NodeId, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
-    StrokeGeometryOptions, TextureId, TransformInstance, UnsignedPhysicalRect,
+    BackdropEffectConfig, Bundle, BundleDrawOptions, BundleKey, Color, DrawMode, EffectId, NodeId,
+    Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, StrokeGeometryOptions,
+    SubtreeEffectConfig, TextureId, TransformInstance, UnsignedPhysicalRect,
 };
 use crate::scene::tests::path_with_nan_positions;
 use crate::scene::DrawCommandError;
@@ -71,7 +71,7 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
                 EffectId(8),
                 &[1, 2, 3, 4],
                 &[],
-                ContentEffectConfig::default(),
+                SubtreeEffectConfig::default(),
             )
             .unwrap();
         let mut surface = surface();
@@ -82,7 +82,9 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
             .get(stroke.0)
             .unwrap()
             .logical_screen_bounds();
-        let effect_bounds = scene.state.content_groups[&stroke.0].output_bounds.unwrap();
+        let effect_bounds = scene.state.content_captures[&stroke.0]
+            .output_bounds
+            .unwrap();
         if should_fail {
             scene.backend.registration_failure = Some(NodeId(scene.state.next_node_id() + 1));
         }
@@ -107,7 +109,9 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
                 bounds
             );
             assert_eq!(
-                scene.state.content_groups[&stroke.0].output_bounds.unwrap(),
+                scene.state.content_captures[&stroke.0]
+                    .output_bounds
+                    .unwrap(),
                 effect_bounds,
             );
             assert!(scene.dirty_bounds.is_none());
@@ -123,7 +127,7 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
             assert_eq!(surface.resource().draws, glyphs);
             assert!(!scene.backend.registered_shapes.contains(&stroke));
             assert!(scene.state.node_effects(stroke.0).iter().next().is_none());
-            assert!(!scene.state.content_groups.contains_key(&stroke.0));
+            assert!(!scene.state.content_captures.contains_key(&stroke.0));
             assert!(surface.resource().effects.is_empty());
         }
     }
@@ -146,7 +150,7 @@ fn text_to_stroke_replacement_discards_only_generated_children_after_registratio
                 EffectId(8),
                 &[1, 2, 3, 4],
                 &[],
-                ContentEffectConfig::default(),
+                SubtreeEffectConfig::default(),
             )
             .unwrap();
         let glyphs = scene.state.draw_tree.children(text.0).to_vec();
@@ -213,7 +217,7 @@ fn text_to_stroke_replacement_discards_only_generated_children_after_registratio
             scene
                 .state
                 .node_effects(text.0)
-                .content
+                .subtree
                 .unwrap()
                 .instance
                 .effect_id,
@@ -355,7 +359,7 @@ fn clip_replacement_validates_only_surviving_text_glyphs() {
 #[test]
 fn text_replacement_removes_previous_subtrees_and_their_effects() {
     for config in [
-        EffectConfig::Content(ContentEffectConfig::default()),
+        EffectConfig::Subtree(SubtreeEffectConfig::default()),
         EffectConfig::Backdrop(BackdropEffectConfig::default()),
         EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
     ] {
@@ -476,7 +480,7 @@ fn text_replacement_removes_previous_subtrees_and_their_effects() {
                 assert!(scene.state.draw_tree.get(id.0).is_none());
                 assert!(!scene.backend.registered_shapes.contains(&id));
                 assert!(!scene.state.is_text_glyph(id.0));
-                assert!(!scene.state.content_groups.contains_key(&id.0));
+                assert!(!scene.state.content_captures.contains_key(&id.0));
                 assert!(!scene.state.backdrop_effects.contains_key(&id.0));
                 assert!(!scene.state.shape_mask_effects.contains_key(&id.0));
             }

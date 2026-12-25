@@ -1,8 +1,8 @@
 use super::{scene, surface};
 use crate::commands::{RenderOperation, Target};
 use crate::core::{
-    BackdropEffectConfig, Color, ContentEffectConfig, EffectId, GeometryId, NodeId, Shape,
-    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, TextureId, UnsignedPhysicalRect,
+    BackdropEffectConfig, Color, EffectId, GeometryId, NodeId, Shape, ShapeDrawOptions, ShapeKey,
+    ShapeMaskEffectConfig, SubtreeEffectConfig, TextureId, UnsignedPhysicalRect,
 };
 use crate::scene::EffectError;
 use crate::scene_state::effects::EffectConfig;
@@ -12,7 +12,7 @@ use crate::scene_state::SceneError;
 #[test]
 fn group_effect_updates_reuse_argument_ranges_for_the_group_and_its_members() {
     for config in [
-        EffectConfig::Content(ContentEffectConfig::default()),
+        EffectConfig::Subtree(SubtreeEffectConfig::default()),
         EffectConfig::Backdrop(BackdropEffectConfig::default()),
         EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
     ] {
@@ -93,7 +93,7 @@ fn group_effect_updates_reuse_argument_ranges_for_the_group_and_its_members() {
 #[test]
 fn group_effect_changes_preserve_member_overrides() {
     for config in [
-        EffectConfig::Content(ContentEffectConfig::default()),
+        EffectConfig::Subtree(SubtreeEffectConfig::default()),
         EffectConfig::Backdrop(BackdropEffectConfig::default()),
         EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
     ] {
@@ -214,7 +214,7 @@ fn group_effect_changes_preserve_member_overrides() {
                 (ancestor, None),
             ] {
                 match config {
-                    EffectConfig::Content(_) => scene.remove_subtree_effect(removed_group),
+                    EffectConfig::Subtree(_) => scene.remove_subtree_effect(removed_group),
                     EffectConfig::Backdrop(_) => scene.remove_backdrop_effect(removed_group),
                     EffectConfig::ShapeMask(_) => scene.remove_shape_mask_effect(removed_group),
                 }
@@ -288,7 +288,7 @@ fn group_effect_changes_preserve_member_overrides() {
 #[test]
 fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
     for config in [
-        EffectConfig::Content(ContentEffectConfig::default()),
+        EffectConfig::Subtree(SubtreeEffectConfig::default()),
         EffectConfig::Backdrop(BackdropEffectConfig::default()),
         EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
     ] {
@@ -408,7 +408,7 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                 assert_eq!(scene.effect_texture_ids(&effect), texture_ids);
             }
             scene.render(&mut surface).unwrap();
-            if matches!(config, EffectConfig::Content(_)) {
+            if matches!(config, EffectConfig::Subtree(_)) {
                 assert_eq!(
                     surface
                         .resource()
@@ -520,7 +520,7 @@ fn groups_validate_parents_and_effect_configs_without_changing_the_scene() {
             EffectId(1),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::default().downsample(0.0),
+            SubtreeEffectConfig::default().downsample(0.0),
         ),
         scene.set_backdrop_effect(
             group,
@@ -544,7 +544,7 @@ fn groups_validate_parents_and_effect_configs_without_changing_the_scene() {
     }
     assert!(scene.state.draw_tree.children(group.0).is_empty());
     assert!(scene.state.node_effects(group.0).iter().next().is_none());
-    assert!(scene.state.content_groups.is_empty());
+    assert!(scene.state.content_captures.is_empty());
     assert!(scene.state.backdrop_effects.is_empty());
     assert!(scene.state.shape_mask_effects.is_empty());
     assert!(scene.dirty_bounds.is_none());
@@ -555,8 +555,8 @@ fn groups_validate_parents_and_effect_configs_without_changing_the_scene() {
 fn rejected_effect_arguments_preserve_the_group_and_inherited_attachment() {
     for (config, replacement) in [
         (
-            EffectConfig::Content(ContentEffectConfig::default()),
-            EffectConfig::Content(ContentEffectConfig::new().downsample(0.5)),
+            EffectConfig::Subtree(SubtreeEffectConfig::default()),
+            EffectConfig::Subtree(SubtreeEffectConfig::new().downsample(0.5)),
         ),
         (
             EffectConfig::Backdrop(BackdropEffectConfig::default()),
@@ -630,7 +630,7 @@ fn rejected_effect_arguments_preserve_the_group_and_inherited_attachment() {
                 [TextureId(11), TextureId(12)]
             );
             let downsample = match effect.config {
-                EffectConfig::Content(config) => config.downsample,
+                EffectConfig::Subtree(config) => config.downsample,
                 EffectConfig::Backdrop(config) => config.downsample,
                 EffectConfig::ShapeMask(config) => config.downsample,
             };
@@ -661,7 +661,7 @@ fn group_effects_apply_to_existing_and_new_members() {
             EffectId(8),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene
@@ -685,7 +685,7 @@ fn group_effects_apply_to_existing_and_new_members() {
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
     for id in [first, second] {
-        assert!(scene.state.content_groups.contains_key(&id.0));
+        assert!(scene.state.content_captures.contains_key(&id.0));
         assert!(scene.state.shape_mask_effects.contains_key(&id.0));
     }
     assert_eq!(surface.resource().shape_masks, 2);
@@ -694,7 +694,7 @@ fn group_effects_apply_to_existing_and_new_members() {
     scene.render(&mut surface).unwrap();
     assert!(surface.resource().effects.is_empty());
     assert!(scene.state.shape_mask_effects.is_empty());
-    assert!(scene.state.content_groups.is_empty());
+    assert!(scene.state.content_captures.is_empty());
     assert!(scene.state.node_effects(group.0).iter().next().is_none());
 }
 
@@ -709,7 +709,7 @@ fn group_effects_survive_replacement_and_nested_overrides() {
             EffectId(8),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene
@@ -718,7 +718,7 @@ fn group_effects_survive_replacement_and_nested_overrides() {
             EffectId(9),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     let shape = scene
@@ -737,11 +737,11 @@ fn group_effects_survive_replacement_and_nested_overrides() {
             EffectId(10),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     assert_eq!(
-        scene.state.content_groups[&shape.0]
+        scene.state.content_captures[&shape.0]
             .effect
             .unwrap()
             .effect_id,
@@ -749,7 +749,7 @@ fn group_effects_survive_replacement_and_nested_overrides() {
     );
     scene.remove_subtree_effect(nested);
     assert_eq!(
-        scene.state.content_groups[&shape.0]
+        scene.state.content_captures[&shape.0]
             .effect
             .unwrap()
             .effect_id,
@@ -762,12 +762,12 @@ fn group_effects_survive_replacement_and_nested_overrides() {
             EffectId(9),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene.unload_effect(EffectId(9));
     assert_eq!(
-        scene.state.content_groups[&shape.0]
+        scene.state.content_captures[&shape.0]
             .effect
             .unwrap()
             .effect_id,
@@ -783,7 +783,7 @@ fn group_effects_survive_replacement_and_nested_overrides() {
         )
         .unwrap();
     assert_eq!(
-        scene.state.content_groups[&replacement.0]
+        scene.state.content_captures[&replacement.0]
             .effect
             .unwrap()
             .effect_id,
@@ -798,7 +798,7 @@ fn group_effects_survive_replacement_and_nested_overrides() {
         )
         .unwrap();
     assert_eq!(
-        scene.state.content_groups[&root.0]
+        scene.state.content_captures[&root.0]
             .effect
             .unwrap()
             .effect_id,

@@ -1,9 +1,9 @@
 use super::{scene, surface, DrawCommandError};
 use crate::commands::{RenderOperation, ShapeDrawId};
 use crate::core::{
-    BackdropEffectConfig, Bundle, BundleKey, Color, ContentEffectConfig, DrawMode, EffectId,
-    GeometryId, GlyphContent, PositionedGlyph, Shape, ShapeDrawOptions, ShapeKey,
-    ShapeMaskEffectConfig, StrokeGeometryOptions, TextSource, TransformInstance,
+    BackdropEffectConfig, Bundle, BundleKey, Color, DrawMode, EffectId, GeometryId, GlyphContent,
+    PositionedGlyph, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
+    StrokeGeometryOptions, SubtreeEffectConfig, TextSource, TransformInstance,
 };
 use crate::scene_state::SceneError;
 use std::sync::Arc;
@@ -81,7 +81,7 @@ fn cached_fill_and_stroke_draws_share_meshes_and_keep_effects_independent() {
             EffectId(8),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene

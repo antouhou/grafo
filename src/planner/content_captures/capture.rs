@@ -8,12 +8,12 @@ use crate::core::{BlendMode, PhysicalRect, Size, UnsignedPhysicalRect};
 use crate::planner::commands::TraversalCommands;
 use crate::planner::draws::DrawPlanningInput;
 use crate::planner::TextureIdAllocator;
-use crate::scene_state::content_groups::ContentGroup;
-use crate::scene_state::effects::ContentEffectInstance;
+use crate::scene_state::content_captures::ContentCaptureData;
+use crate::scene_state::effects::SubtreeEffectInstance;
 
 #[derive(Clone, Copy)]
 pub(crate) struct ContentCapture {
-    effect: Option<ContentEffectInstance>,
+    effect: Option<SubtreeEffectInstance>,
     texture: IntermediateTextureId,
     render_bounds: PhysicalRect,
     draw_scissor: UnsignedPhysicalRect,
@@ -29,14 +29,14 @@ impl ContentCapture {
     }
 
     pub(crate) fn new(
-        group: ContentGroup,
+        capture_data: ContentCaptureData,
         scale_factor: f64,
         backdrop_region: Option<UnsignedPhysicalRect>,
         texture_ids: &mut TextureIdAllocator,
     ) -> Option<Self> {
-        let output_bounds = group.output_bounds?;
+        let output_bounds = capture_data.output_bounds?;
         let output_size = output_bounds.size().to_u32();
-        let source_rect = group.input_bounds;
+        let source_rect = capture_data.input_bounds;
         let mut render_bounds = output_bounds;
         let mut draw_scissor = source_rect.unwrap_or_else(UnsignedPhysicalRect::zero);
         if let Some(backdrop) = backdrop_region.filter(|backdrop| {
@@ -49,13 +49,13 @@ impl ContentCapture {
         }
         let logical_output_bounds = output_bounds.to_f32() / scale_factor as f32;
         Some(Self {
-            effect: group.effect,
+            effect: capture_data.effect,
             texture: texture_ids.allocate(),
             render_bounds,
             draw_scissor,
             source_rect,
             output_bounds,
-            sampling_size: group.effect.map_or(output_size, |effect| {
+            sampling_size: capture_data.effect.map_or(output_size, |effect| {
                 geometry::compute_downsampled_dimensions(output_size, effect.config.downsample)
             }),
             logical_output_bounds: [

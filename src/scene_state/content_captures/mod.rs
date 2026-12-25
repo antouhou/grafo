@@ -1,13 +1,13 @@
 use super::effect_damage::{EffectDamageEntry, EffectDamageKind};
-use super::effects::{ContentEffectInstance, ShapeMaskEffectInstance};
+use super::effects::{ShapeMaskEffectInstance, SubtreeEffectInstance};
 use super::types::DrawTreeNode;
 use super::SceneState;
-use crate::core::effect::content_effect_output_bounds;
+use crate::core::effect::content_capture_output_bounds;
 use crate::core::{geometry, BlendMode, MathRect, PhysicalRect, UnsignedPhysicalRect, Viewport};
 
-pub(super) fn requires_content_group(
+pub(super) fn requires_content_capture(
     node: &DrawTreeNode,
-    effect: Option<ContentEffectInstance>,
+    effect: Option<SubtreeEffectInstance>,
 ) -> bool {
     effect.is_some()
         || matches!(node, DrawTreeNode::CachedShape(shape) if shape.blend_mode != BlendMode::SourceOver)
@@ -30,20 +30,20 @@ fn content_input_bounds_for_node(
 
 /// A content capture's optional effect and physical input and output bounds.
 #[derive(Clone, Copy)]
-pub(crate) struct ContentGroup {
-    pub(crate) effect: Option<ContentEffectInstance>,
+pub(crate) struct ContentCaptureData {
+    pub(crate) effect: Option<SubtreeEffectInstance>,
     /// Viewport-clipped input pixels, or `None` when the input is offscreen or invalid.
     pub(crate) input_bounds: Option<UnsignedPhysicalRect>,
     pub(crate) output_bounds: Option<PhysicalRect>,
 }
 
-impl ContentGroup {
+impl ContentCaptureData {
     pub(crate) fn needs_backdrop(&self) -> bool {
         self.effect.is_some_and(|effect| effect.needs_backdrop)
     }
 
     pub(crate) fn new(
-        effect: Option<ContentEffectInstance>,
+        effect: Option<SubtreeEffectInstance>,
         node: &DrawTreeNode,
         shape_mask_effect: Option<&ShapeMaskEffectInstance>,
         viewport: Viewport,
@@ -64,7 +64,7 @@ impl ContentGroup {
         Self {
             effect,
             input_bounds,
-            output_bounds: content_effect_output_bounds(
+            output_bounds: content_capture_output_bounds(
                 logical_input_bounds,
                 config,
                 viewport,
@@ -74,39 +74,42 @@ impl ContentGroup {
     }
 }
 
-pub(super) fn resolve_content_group(
+pub(super) fn resolve_content_capture(
     node_id: usize,
     node: &DrawTreeNode,
-    effect: Option<ContentEffectInstance>,
+    effect: Option<SubtreeEffectInstance>,
     shape_mask_effect: Option<&ShapeMaskEffectInstance>,
     viewport: Viewport,
     maximum_texture_dimension: u32,
-) -> (ContentGroup, Option<EffectDamageEntry>) {
-    let group = ContentGroup::new(
+) -> (ContentCaptureData, Option<EffectDamageEntry>) {
+    let capture = ContentCaptureData::new(
         effect,
         node,
         shape_mask_effect,
         viewport,
         maximum_texture_dimension,
     );
-    let entry =
-        EffectDamageEntry::content(node_id, group.output_bounds, viewport.physical_size.into());
-    (group, entry)
+    let entry = EffectDamageEntry::content(
+        node_id,
+        capture.output_bounds,
+        viewport.physical_size.into(),
+    );
+    (capture, entry)
 }
 
 impl SceneState {
-    pub(super) fn replace_content_group(
+    pub(super) fn replace_content_capture(
         &mut self,
         node_id: usize,
-        group: ContentGroup,
+        capture: ContentCaptureData,
         entry: Option<EffectDamageEntry>,
     ) {
         self.effect_damage
             .replace(EffectDamageKind::Content, node_id, entry);
-        self.content_groups.insert(node_id, group);
+        self.content_captures.insert(node_id, capture);
     }
 
-    pub(super) fn refresh_content_group_bounds(
+    pub(super) fn refresh_content_capture_bounds(
         &mut self,
         node_id: usize,
         maximum_texture_dimension: u32,
@@ -115,17 +118,17 @@ impl SceneState {
             return;
         };
         let effect = self
-            .content_groups
+            .content_captures
             .get(&node_id)
-            .and_then(|group| group.effect);
-        if !requires_content_group(node, effect) {
-            if self.content_groups.remove(&node_id).is_some() {
+            .and_then(|capture| capture.effect);
+        if !requires_content_capture(node, effect) {
+            if self.content_captures.remove(&node_id).is_some() {
                 self.effect_damage
                     .remove(EffectDamageKind::Content, node_id);
             }
             return;
         }
-        let (updated, entry) = resolve_content_group(
+        let (updated, entry) = resolve_content_capture(
             node_id,
             node,
             effect,
@@ -133,30 +136,30 @@ impl SceneState {
             self.viewport,
             maximum_texture_dimension,
         );
-        self.replace_content_group(node_id, updated, entry);
+        self.replace_content_capture(node_id, updated, entry);
     }
 
-    pub(super) fn refresh_all_content_group_bounds(&mut self, maximum_texture_dimension: u32) {
-        self.content_groups.retain(|&node_id, group| {
+    pub(super) fn refresh_all_content_capture_bounds(&mut self, maximum_texture_dimension: u32) {
+        self.content_captures.retain(|&node_id, capture| {
             let Some(node) = self.draw_tree.get(node_id) else {
                 self.effect_damage
                     .remove(EffectDamageKind::Content, node_id);
                 return false;
             };
-            if !requires_content_group(node, group.effect) {
+            if !requires_content_capture(node, capture.effect) {
                 self.effect_damage
                     .remove(EffectDamageKind::Content, node_id);
                 return false;
             }
-            let (updated, entry) = resolve_content_group(
+            let (updated, entry) = resolve_content_capture(
                 node_id,
                 node,
-                group.effect,
+                capture.effect,
                 self.shape_mask_effects.get(&node_id),
                 self.viewport,
                 maximum_texture_dimension,
             );
-            *group = updated;
+            *capture = updated;
             self.effect_damage
                 .replace(EffectDamageKind::Content, node_id, entry);
             true

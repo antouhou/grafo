@@ -1,9 +1,9 @@
 use super::{envelope, EffectDamage, EffectDamageEntry, EffectDamageKind};
 use crate::core::effect::backdrops;
-use crate::core::effect::content_effect_output_bounds;
+use crate::core::effect::content_capture_output_bounds;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, MathRect, PhysicalRect, Shape,
-    ShapeDrawOptions, Size, UnsignedPhysicalRect, Viewport,
+    BackdropCaptureArea, BackdropEffectConfig, MathRect, PhysicalRect, Shape, ShapeDrawOptions,
+    Size, SubtreeEffectConfig, UnsignedPhysicalRect, Viewport,
 };
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
 use crate::scene_state::{SceneState, SceneStateContext};
@@ -324,7 +324,7 @@ fn dependency_changes_update_expansion_and_preserve_reusable_storage() {
 }
 
 #[test]
-fn group_and_backdrop_entries_on_the_same_node_expand_in_both_insertion_orders() {
+fn content_and_backdrop_entries_on_the_same_node_expand_in_both_insertion_orders() {
     let size = Size::new(128, 128);
     let first =
         EffectDamageEntry::content(1, Some(rect((10, 10), (50, 50)).to_i32()), size).unwrap();
@@ -371,16 +371,16 @@ fn damage_in_visible_padding_reaches_the_full_resolution_subtree_output() {
         ),
     ] {
         for downsample in [1.0, 0.25] {
-            let output = content_effect_output_bounds(
+            let output = content_capture_output_bounds(
                 input,
-                ContentEffectConfig::new()
+                SubtreeEffectConfig::new()
                     .outset(outset)
                     .downsample(downsample),
                 viewport,
                 4096,
             );
-            let group = EffectDamageEntry::content(1, output, size);
-            damage.replace(EffectDamageKind::Content, 1, group);
+            let content = EffectDamageEntry::content(1, output, size);
+            damage.replace(EffectDamageKind::Content, 1, content);
             let padding = rect((1, 3), (2, 4));
             assert_eq!(damage.expand(size, Some(padding)), Some(expected));
         }

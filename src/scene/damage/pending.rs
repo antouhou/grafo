@@ -58,7 +58,7 @@ impl PendingDamage {
             if let Some(effect) = state.shape_mask_effects.get(&node_id) {
                 mark_shape_mask_effect_dirty(dirty_bounds, effect.bounds, state.viewport());
             }
-            mark_physical_dirty(dirty_bounds, state.content_group_output(node_id));
+            mark_physical_dirty(dirty_bounds, state.content_capture_output(node_id));
             self.stack
                 .extend_from_slice(state.draw_tree.children(node_id));
         }

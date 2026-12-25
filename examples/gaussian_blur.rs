@@ -3,8 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    Color, ContentEffectConfig, EffectId, EffectInput, EffectInputSource, EffectPass, Scene,
-    SceneContext, Shape, ShapeDrawOptions, Surface, SurfaceOptions,
+    Color, EffectId, EffectInput, EffectInputSource, EffectPass, Scene, SceneContext, Shape,
+    ShapeDrawOptions, SubtreeEffectConfig, Surface, SurfaceOptions,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -159,7 +159,7 @@ impl ApplicationHandler for App {
                         BLUR_EFFECT,
                         bytemuck::bytes_of(&blur_params),
                         &[],
-                        ContentEffectConfig::new().outset(blur_params.radius),
+                        SubtreeEffectConfig::new().outset(blur_params.radius),
                     )
                     .expect("Failed to set blur effect");
 

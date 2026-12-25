@@ -1,9 +1,9 @@
-use super::content_groups::{requires_content_group, resolve_content_group};
+use super::content_captures::{requires_content_capture, resolve_content_capture};
 use super::effect_damage::{EffectDamageEntry, EffectDamageKind};
 use super::types::DrawTreeNode;
 use super::{SceneError, SceneState};
 use crate::core::effect::{
-    self, BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectBounds, ShapeMaskEffectConfig,
+    self, BackdropEffectConfig, ShapeMaskEffectBounds, ShapeMaskEffectConfig, SubtreeEffectConfig,
 };
 use crate::core::{geometry, EffectId, NodeId, TextureId, Viewport};
 use crate::render_backend::MaskEffectOutputCacheKey;
@@ -89,13 +89,13 @@ pub(crate) fn validate_shape_mask_effect_config(
     Ok(())
 }
 
-/// A content shader attachment and its filtering configuration.
+/// A subtree shader attachment and its filtering configuration.
 #[derive(Clone, Copy)]
-pub(crate) struct ContentEffectInstance {
+pub(crate) struct SubtreeEffectInstance {
     pub effect_id: EffectId,
     pub parameters: EffectArgumentHandle<u8>,
     pub textures: EffectArgumentHandle<TextureId>,
-    pub config: ContentEffectConfig,
+    pub config: SubtreeEffectConfig,
     pub needs_backdrop: bool,
 }
 
@@ -126,7 +126,7 @@ impl SceneState {
             return;
         }
         for (parameters, textures) in attachments::attachment_arguments_mut(
-            &mut self.content_groups,
+            &mut self.content_captures,
             &mut self.backdrop_effects,
             &mut self.shape_mask_effects,
             &mut self.draw_tree,
@@ -156,37 +156,37 @@ impl SceneState {
         effect_id: EffectId,
         parameters: &[u8],
         texture_ids: &[TextureId],
-        config: ContentEffectConfig,
+        config: SubtreeEffectConfig,
         needs_backdrop: bool,
         maximum_texture_dimension: u32,
     ) -> Result<(), SceneError> {
         self.shape(node_id)?;
         if !config.is_valid() {
             return Err(SceneError::InvalidParams(
-                "content effect outsets must be finite and non-negative, and downsample must be in the range (0.0, 1.0]".to_string(),
+                "subtree effect outsets must be finite and non-negative, and downsample must be in the range (0.0, 1.0]".to_string(),
             ));
         }
         let previous = self
-            .content_groups
+            .content_captures
             .get(&node_id)
-            .and_then(|group| group.effect);
+            .and_then(|capture| capture.effect);
         let parameters = self
             .effect_parameters_storage
             .replace(previous.map(|effect| effect.parameters), parameters);
         let textures = self.update_shape_effect_bindings(
             node_id,
-            EffectAttachmentKind::Content,
+            EffectAttachmentKind::Subtree,
             previous.map(|effect| effect.textures),
             texture_ids,
         );
-        let effect = ContentEffectInstance {
+        let effect = SubtreeEffectInstance {
             effect_id,
             parameters,
             textures,
             config,
             needs_backdrop,
         };
-        let (group, entry) = resolve_content_group(
+        let (capture, entry) = resolve_content_capture(
             node_id,
             self.draw_tree.get_unchecked(node_id),
             Some(effect),
@@ -194,7 +194,7 @@ impl SceneState {
             self.viewport,
             maximum_texture_dimension,
         );
-        self.replace_content_group(node_id, group, entry);
+        self.replace_content_capture(node_id, capture, entry);
         Ok(())
     }
 
@@ -203,19 +203,19 @@ impl SceneState {
         node_id: usize,
         maximum_texture_dimension: u32,
     ) -> bool {
-        let Some(group) = self.content_groups.get_mut(&node_id) else {
+        let Some(capture) = self.content_captures.get_mut(&node_id) else {
             return false;
         };
-        let Some(effect) = group.effect.take() else {
+        let Some(effect) = capture.effect.take() else {
             return false;
         };
         self.remove_shape_effect_bindings(
             node_id,
-            EffectAttachmentKind::Content,
+            EffectAttachmentKind::Subtree,
             effect.parameters,
             effect.textures,
         );
-        self.refresh_content_group_bounds(node_id, maximum_texture_dimension);
+        self.refresh_content_capture_bounds(node_id, maximum_texture_dimension);
         true
     }
 
@@ -351,7 +351,7 @@ impl SceneState {
                     .extend(previous.texture_cache_key());
             }
         }
-        self.refresh_content_group_bounds(node_id, maximum_texture_dimension);
+        self.refresh_content_capture_bounds(node_id, maximum_texture_dimension);
         Ok(())
     }
 
@@ -396,7 +396,7 @@ impl SceneState {
                 effect.parameters,
                 effect.textures,
             );
-            self.refresh_content_group_bounds(node_id, maximum_texture_dimension);
+            self.refresh_content_capture_bounds(node_id, maximum_texture_dimension);
         }
     }
 
@@ -407,20 +407,23 @@ impl SceneState {
         mut removed: impl FnMut(RemovedEffectAttachment),
     ) {
         self.remove_group_effect_attachments(effect_id);
-        self.content_groups.retain(|node_id, group| {
-            let Some(effect) = group.effect.filter(|effect| effect.effect_id == effect_id) else {
+        self.content_captures.retain(|node_id, capture| {
+            let Some(effect) = capture
+                .effect
+                .filter(|effect| effect.effect_id == effect_id)
+            else {
                 return true;
             };
-            group.effect = None;
+            capture.effect = None;
             if let Some(DrawTreeNode::CachedShape(shape)) = self.draw_tree.get_mut(*node_id) {
-                shape.inherited_effect_sources.content = None;
+                shape.inherited_effect_sources.subtree = None;
             }
             let mut damage_bounds = self
                 .effect_damage
                 .output_region(EffectDamageKind::Content, *node_id);
-            let should_keep_group = match self.draw_tree.get(*node_id) {
-                Some(node) if requires_content_group(node, None) => {
-                    let (updated, entry) = resolve_content_group(
+            let should_keep_capture = match self.draw_tree.get(*node_id) {
+                Some(node) if requires_content_capture(node, None) => {
+                    let (updated, entry) = resolve_content_capture(
                         *node_id,
                         node,
                         None,
@@ -428,7 +431,7 @@ impl SceneState {
                         self.viewport,
                         maximum_texture_dimension,
                     );
-                    *group = updated;
+                    *capture = updated;
                     if let Some(output) = entry.and_then(|entry| entry.target_region) {
                         damage_bounds =
                             Some(damage_bounds.map_or(output, |bounds| bounds.union(&output)));
@@ -445,7 +448,7 @@ impl SceneState {
             };
             release_effect_arguments(
                 *node_id,
-                EffectAttachmentKind::Content,
+                EffectAttachmentKind::Subtree,
                 effect.parameters,
                 effect.textures,
                 &mut self.texture_index,
@@ -454,10 +457,10 @@ impl SceneState {
             );
             removed(RemovedEffectAttachment {
                 node_id: *node_id,
-                kind: EffectAttachmentKind::Content,
+                kind: EffectAttachmentKind::Subtree,
                 damage_bounds,
             });
-            should_keep_group
+            should_keep_capture
         });
         self.backdrop_effects.retain(|node_id, instance| {
             if instance.effect.effect_id != effect_id {
@@ -501,8 +504,8 @@ impl SceneState {
                 instance.bounds.logical_screen_bounds,
                 self.viewport,
             );
-            if let (Some(group), Some(node)) = (
-                self.content_groups.get_mut(node_id),
+            if let (Some(capture), Some(node)) = (
+                self.content_captures.get_mut(node_id),
                 self.draw_tree.get(*node_id),
             ) {
                 if let Some(output) = self
@@ -512,15 +515,15 @@ impl SceneState {
                     damage_bounds =
                         Some(damage_bounds.map_or(output, |bounds| bounds.union(&output)));
                 }
-                let (updated, entry) = resolve_content_group(
+                let (updated, entry) = resolve_content_capture(
                     *node_id,
                     node,
-                    group.effect,
+                    capture.effect,
                     None,
                     self.viewport,
                     maximum_texture_dimension,
                 );
-                *group = updated;
+                *capture = updated;
                 if let Some(output) = entry.and_then(|entry| entry.target_region) {
                     damage_bounds =
                         Some(damage_bounds.map_or(output, |bounds| bounds.union(&output)));

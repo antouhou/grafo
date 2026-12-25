@@ -3,8 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    Color, ContentEffectConfig, EffectId, EffectInput, EffectInputSource, EffectPass, Scene,
-    SceneContext, Shape, ShapeDrawOptions, Surface, SurfaceOptions,
+    Color, EffectId, EffectInput, EffectInputSource, EffectPass, Scene, SceneContext, Shape,
+    ShapeDrawOptions, SubtreeEffectConfig, Surface, SurfaceOptions,
 };
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -153,7 +153,7 @@ impl ApplicationHandler for App {
                         OPACITY_EFFECT,
                         bytemuck::bytes_of(&opacity),
                         &[],
-                        ContentEffectConfig::default(),
+                        SubtreeEffectConfig::default(),
                     )
                     .expect("Failed to set effect");
 
@@ -184,7 +184,7 @@ impl ApplicationHandler for App {
                         OPACITY_EFFECT,
                         bytemuck::bytes_of(&opacity2),
                         &[],
-                        ContentEffectConfig::default(),
+                        SubtreeEffectConfig::default(),
                     )
                     .expect("Failed to set effect");
 

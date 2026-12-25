@@ -5,10 +5,10 @@ use super::{
     validate_backdrop_config, validate_shape_mask_effect_config, BackdropEffectInstance,
     ShapeMaskEffectInstance,
 };
-use crate::core::effect::{BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectConfig};
+use crate::core::effect::{BackdropEffectConfig, ShapeMaskEffectConfig, SubtreeEffectConfig};
 use crate::core::{EffectId, TextureId, UnsignedPhysicalRect};
 use crate::render_backend::MaskEffectOutputCacheKey;
-use crate::scene_state::content_groups::ContentGroup;
+use crate::scene_state::content_captures::ContentCaptureData;
 use crate::scene_state::effect_damage::EffectDamageKind;
 use crate::scene_state::texture_index::TextureIndex;
 use crate::scene_state::types::{DrawTreeNode, GroupEffectSources};
@@ -16,7 +16,7 @@ use crate::scene_state::{SceneError, SceneState};
 use ahash::HashMap;
 use easy_tree::Tree;
 
-/// Arguments shared by content and backdrop effect attachments.
+/// Arguments shared by subtree and backdrop effect attachments.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EffectInstance {
     /// The loaded effect's ID.
@@ -27,14 +27,14 @@ pub(crate) struct EffectInstance {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum EffectAttachmentKind {
-    Content,
+    Subtree,
     Backdrop,
     ShapeMask,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum EffectConfig {
-    Content(ContentEffectConfig),
+    Subtree(SubtreeEffectConfig),
     Backdrop(BackdropEffectConfig),
     ShapeMask(ShapeMaskEffectConfig),
 }
@@ -42,7 +42,7 @@ pub(crate) enum EffectConfig {
 impl EffectConfig {
     pub(crate) fn kind(self) -> EffectAttachmentKind {
         match self {
-            Self::Content(_) => EffectAttachmentKind::Content,
+            Self::Subtree(_) => EffectAttachmentKind::Subtree,
             Self::Backdrop(_) => EffectAttachmentKind::Backdrop,
             Self::ShapeMask(_) => EffectAttachmentKind::ShapeMask,
         }
@@ -50,8 +50,8 @@ impl EffectConfig {
 
     pub(crate) fn validate(self) -> Result<(), SceneError> {
         match self {
-            Self::Content(config) if !config.is_valid() => Err(SceneError::InvalidParams(
-                "invalid content effect config".to_string(),
+            Self::Subtree(config) if !config.is_valid() => Err(SceneError::InvalidParams(
+                "invalid subtree effect config".to_string(),
             )),
             Self::Backdrop(config) => validate_backdrop_config(&config),
             Self::ShapeMask(config) => validate_shape_mask_effect_config(&config),
@@ -69,7 +69,7 @@ pub(crate) struct EffectAttachment {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct EffectAttachments {
-    pub content: Option<EffectAttachment>,
+    pub subtree: Option<EffectAttachment>,
     pub backdrop: Option<EffectAttachment>,
     pub shape_mask: Option<EffectAttachment>,
 }
@@ -77,7 +77,7 @@ pub(crate) struct EffectAttachments {
 impl EffectAttachments {
     pub(crate) fn get(&self, kind: EffectAttachmentKind) -> Option<EffectAttachment> {
         match kind {
-            EffectAttachmentKind::Content => self.content,
+            EffectAttachmentKind::Subtree => self.subtree,
             EffectAttachmentKind::Backdrop => self.backdrop,
             EffectAttachmentKind::ShapeMask => self.shape_mask,
         }
@@ -85,28 +85,28 @@ impl EffectAttachments {
 
     pub(crate) fn get_mut(&mut self, kind: EffectAttachmentKind) -> &mut Option<EffectAttachment> {
         match kind {
-            EffectAttachmentKind::Content => &mut self.content,
+            EffectAttachmentKind::Subtree => &mut self.subtree,
             EffectAttachmentKind::Backdrop => &mut self.backdrop,
             EffectAttachmentKind::ShapeMask => &mut self.shape_mask,
         }
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = &EffectAttachment> {
-        self.content
+        self.subtree
             .iter()
             .chain(self.backdrop.iter())
             .chain(self.shape_mask.iter())
     }
 
     pub(super) fn iter_mut(&mut self) -> impl Iterator<Item = &mut EffectAttachment> {
-        self.content
+        self.subtree
             .iter_mut()
             .chain(self.backdrop.iter_mut())
             .chain(self.shape_mask.iter_mut())
     }
 
     pub(crate) fn inherit_from(&mut self, parent: Self) {
-        self.content = self.content.or(parent.content);
+        self.subtree = self.subtree.or(parent.subtree);
         self.backdrop = self.backdrop.or(parent.backdrop);
         self.shape_mask = self.shape_mask.or(parent.shape_mask);
     }
@@ -117,7 +117,7 @@ impl EffectAttachments {
         parameters_storage: &mut EffectParameterStorage,
         texture_ids_storage: &mut EffectTextureIdsStorage,
     ) {
-        for attachment in [&mut self.content, &mut self.backdrop, &mut self.shape_mask] {
+        for attachment in [&mut self.subtree, &mut self.backdrop, &mut self.shape_mask] {
             if let Some(effect) =
                 attachment.take_if(|effect| effect.instance.effect_id == effect_id)
             {
@@ -170,7 +170,7 @@ pub(in crate::scene_state) fn release_effect_arguments(
 }
 
 pub(super) fn attachment_arguments_mut<'scene>(
-    content_groups: &'scene mut HashMap<usize, ContentGroup>,
+    content_captures: &'scene mut HashMap<usize, ContentCaptureData>,
     backdrop_effects: &'scene mut HashMap<usize, BackdropEffectInstance>,
     shape_mask_effects: &'scene mut HashMap<usize, ShapeMaskEffectInstance>,
     draw_tree: &'scene mut Tree<DrawTreeNode>,
@@ -180,9 +180,9 @@ pub(super) fn attachment_arguments_mut<'scene>(
         &'scene mut EffectArgumentHandle<TextureId>,
     ),
 > {
-    content_groups
+    content_captures
         .values_mut()
-        .filter_map(|group| group.effect.as_mut())
+        .filter_map(|capture| capture.effect.as_mut())
         .map(|effect| (&mut effect.parameters, &mut effect.textures))
         .chain(
             backdrop_effects
@@ -232,7 +232,7 @@ impl SceneState {
             &mut self.effect_parameters_storage,
             &mut self.effect_texture_ids_storage,
         );
-        if self.content_groups.remove(&node_id).is_some() {
+        if self.content_captures.remove(&node_id).is_some() {
             self.effect_damage
                 .remove(EffectDamageKind::Content, node_id);
         }
@@ -318,18 +318,18 @@ impl SceneState {
             _ => GroupEffectSources::default(),
         };
         EffectAttachments {
-            content: self
-                .content_groups
+            subtree: self
+                .content_captures
                 .get(&node_id)
-                .and_then(|group| group.effect)
+                .and_then(|capture| capture.effect)
                 .map(|effect| EffectAttachment {
                     instance: EffectInstance {
                         effect_id: effect.effect_id,
                         parameters: effect.parameters,
                         textures: effect.textures,
                     },
-                    config: EffectConfig::Content(effect.config),
-                    source_group_id: sources.content,
+                    config: EffectConfig::Subtree(effect.config),
+                    source_group_id: sources.subtree,
                 }),
             backdrop: self
                 .backdrop_effects

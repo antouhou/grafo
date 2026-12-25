@@ -12,7 +12,7 @@ use std::collections::hash_map;
 use std::iter::FusedIterator;
 
 mod commands;
-pub(super) mod content_effects;
+pub(super) mod content_captures;
 pub(super) mod draws;
 pub(super) mod shape_mask_effects;
 
@@ -77,7 +77,7 @@ impl Planner {
             tree: &state.draw_tree,
             parameters_storage: &state.effect_parameters_storage,
             texture_ids_storage: &state.effect_texture_ids_storage,
-            content_groups: &state.content_groups,
+            content_captures: &state.content_captures,
             backdrop_effects: &state.backdrop_effects,
             shape_mask_effects: &self.shape_composites,
             scale_factor: state.viewport().scale_factor,
@@ -149,7 +149,7 @@ impl<'state> CommandIterator<'state, '_> {
         if !should_prepare_shape_mask_effect(
             node_id,
             effect,
-            &self.state.content_groups,
+            &self.state.content_captures,
             damage,
             self.state.viewport().scale_factor,
         ) {
@@ -181,14 +181,14 @@ impl<'state> Iterator for CommandIterator<'state, '_> {
                             should_prepare_shape_mask_effect(
                                 node_id,
                                 effect,
-                                &self.state.content_groups,
+                                &self.state.content_captures,
                                 damage,
                                 self.state.viewport().scale_factor,
                             )
                         }) {
                             self.append_shape_mask_effect(node_id, effect, &mut commands);
                         } else {
-                            self.has_deferred_shape_masks = !self.state.content_groups.is_empty();
+                            self.has_deferred_shape_masks = !self.state.content_captures.is_empty();
                         }
                     } else {
                         self.phase = PlanningPhase::PlanningMainContent;
@@ -206,7 +206,7 @@ impl<'state> Iterator for CommandIterator<'state, '_> {
                             tree: &self.state.draw_tree,
                             parameters_storage: &self.state.effect_parameters_storage,
                             texture_ids_storage: &self.state.effect_texture_ids_storage,
-                            content_groups: &self.state.content_groups,
+                            content_captures: &self.state.content_captures,
                             backdrop_effects: &self.state.backdrop_effects,
                             shape_mask_effects: &self.planner.shape_composites,
                             scale_factor: self.state.viewport().scale_factor,

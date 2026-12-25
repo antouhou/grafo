@@ -119,9 +119,9 @@ fn paint_and_each_effect_track_shared_inputs_independently() {
             4096,
         )
         .unwrap();
-    let content = TextureUpdateTarget::EffectOutput {
+    let subtree = TextureUpdateTarget::EffectOutput {
         node_id,
-        kind: EffectAttachmentKind::Content,
+        kind: EffectAttachmentKind::Subtree,
     };
     let backdrop = TextureUpdateTarget::EffectOutput {
         node_id,
@@ -132,8 +132,8 @@ fn paint_and_each_effect_track_shared_inputs_independently() {
         kind: EffectAttachmentKind::ShapeMask,
     };
     let paint = TextureUpdateTarget::ShapePaint(node_id);
-    assert_texture_uses(&scene, TextureId(11), &[paint, content, backdrop, mask]);
-    assert_texture_uses(&scene, TextureId(12), &[content, backdrop, mask]);
+    assert_texture_uses(&scene, TextureId(11), &[paint, subtree, backdrop, mask]);
+    assert_texture_uses(&scene, TextureId(12), &[subtree, backdrop, mask]);
 
     scene
         .set_subtree_effect(
@@ -150,19 +150,19 @@ fn paint_and_each_effect_track_shared_inputs_independently() {
     scene.compact_effect_storage();
     assert_texture_uses(&scene, TextureId(11), &[paint, mask]);
     assert_texture_uses(&scene, TextureId(12), &[mask]);
-    assert_texture_uses(&scene, TextureId(13), &[content]);
+    assert_texture_uses(&scene, TextureId(13), &[subtree]);
 
     scene.remove_effect_attachments(EffectId(7), 4096, |_| {});
     scene.compact_effect_storage();
     assert_texture_uses(&scene, TextureId(11), &[paint]);
     assert_texture_uses(&scene, TextureId(12), &[]);
-    assert_texture_uses(&scene, TextureId(13), &[content]);
+    assert_texture_uses(&scene, TextureId(13), &[subtree]);
 }
 
 #[test]
 fn reordered_and_repeated_effect_inputs_track_each_user_once() {
     let mut index = TextureIndex::default();
-    let kind = EffectAttachmentKind::Content;
+    let kind = EffectAttachmentKind::Subtree;
     let target = TextureUpdateTarget::EffectOutput { node_id: 0, kind };
     index.replace_effect(0, kind, &[], &[TextureId(11), TextureId(12), TextureId(11)]);
 

@@ -1,5 +1,5 @@
 use crate::core::effect::{
-    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectConfig,
+    BackdropCaptureArea, BackdropEffectConfig, ShapeMaskEffectConfig, SubtreeEffectConfig,
 };
 use crate::core::{EffectId, Shape, ShapeDrawOptions, TextureId, Viewport};
 use crate::scene_state::effects::{self, backdrops, EffectAttachmentKind, EffectConfig};
@@ -18,7 +18,7 @@ fn scene() -> SceneState {
 
 fn effect_configs() -> [EffectConfig; 3] {
     [
-        EffectConfig::Content(ContentEffectConfig::default()),
+        EffectConfig::Subtree(SubtreeEffectConfig::default()),
         EffectConfig::Backdrop(BackdropEffectConfig::default()),
         EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
     ]
@@ -47,7 +47,7 @@ fn attach_textured_effects(
             scene.set_group_effect(node_id, effect_id, &[1, 2, 3, 4], texture_ids, config);
         } else {
             match config {
-                EffectConfig::Content(config) => scene
+                EffectConfig::Subtree(config) => scene
                     .set_subtree_effect(
                         node_id,
                         effect_id,
@@ -129,7 +129,7 @@ fn surviving_attachments_keep_their_inputs_after_removal_and_compaction() {
                 assert!(scene.remove_group_effect(removed, config.kind()));
             } else {
                 match config.kind() {
-                    EffectAttachmentKind::Content => {
+                    EffectAttachmentKind::Subtree => {
                         assert!(scene.remove_subtree_effect(removed, 4096))
                     }
                     EffectAttachmentKind::Backdrop => {
@@ -177,7 +177,7 @@ fn surviving_attachments_keep_their_inputs_after_removal_and_compaction() {
 fn changing_parameter_length_only_compacts_abandoned_bytes() {
     let mut scene = scene();
     let shape = add_node(&mut scene, None, false);
-    let config = ContentEffectConfig::default();
+    let config = SubtreeEffectConfig::default();
     for (effect_id, parameters, needs_compaction) in [
         (EffectId(1), &[][..], false),
         (EffectId(2), &[1; 4], false),
@@ -201,7 +201,7 @@ fn changing_parameter_length_only_compacts_abandoned_bytes() {
         );
         assert!(!scene.effect_texture_ids_storage.needs_compaction());
         scene.compact_effect_storage();
-        let effect = scene.node_effects(shape).content.unwrap().instance;
+        let effect = scene.node_effects(shape).subtree.unwrap().instance;
         assert_eq!(
             scene.effect_parameters_storage.get(effect.parameters).bytes,
             parameters
@@ -226,7 +226,7 @@ fn removing_effects_only_compacts_discarded_arguments() {
     );
     let shape = add_node(&mut scene, Some(root), false);
     let group = add_node(&mut scene, Some(root), true);
-    let config = ContentEffectConfig::default();
+    let config = SubtreeEffectConfig::default();
     scene
         .set_subtree_effect(shape, EffectId(2), &[1; 4], &[], config, false, 4096)
         .unwrap();
@@ -235,7 +235,7 @@ fn removing_effects_only_compacts_discarded_arguments() {
         EffectId(3),
         &[],
         &[TextureId(13)],
-        EffectConfig::Content(config),
+        EffectConfig::Subtree(config),
     );
 
     assert!(scene.remove_subtree_effect(shape, 4096));
@@ -255,7 +255,7 @@ fn removing_effects_only_compacts_discarded_arguments() {
     assert!(!scene.effect_texture_ids_storage.needs_compaction());
     scene.compact_effect_storage();
 
-    assert!(scene.remove_group_effect(group, EffectAttachmentKind::Content));
+    assert!(scene.remove_group_effect(group, EffectAttachmentKind::Subtree));
     assert!(!scene.effect_parameters_storage.needs_compaction());
     assert!(scene.effect_texture_ids_storage.needs_compaction());
     scene.compact_effect_storage();

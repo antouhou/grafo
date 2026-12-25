@@ -2,7 +2,7 @@ use super::*;
 use crate::commands::TexturePlacement;
 use crate::core::effect::BackdropCaptureArea;
 use crate::core::EffectId;
-use crate::planner::content_effects::ContentCapture;
+use crate::planner::content_captures::ContentCapture;
 
 #[test]
 fn captures_without_effects_composite_full_resolution_content_after_any_crop() {
@@ -11,7 +11,7 @@ fn captures_without_effects_composite_full_resolution_content_after_any_crop() {
         None,
         false,
     ));
-    let group = ContentGroup::new(
+    let capture_data = ContentCaptureData::new(
         None,
         &node,
         None,
@@ -26,7 +26,7 @@ fn captures_without_effects_composite_full_resolution_content_after_any_crop() {
     let scene = Scene::new();
     for backdrop_region in [None, Some(expanded_region)] {
         let mut texture_ids = TextureIdAllocator::default();
-        let capture = ContentCapture::new(group, 2.0, backdrop_region, &mut texture_ids)
+        let capture = ContentCapture::new(capture_data, 2.0, backdrop_region, &mut texture_ids)
             .expect("content capture does not require an effect");
         let mut commands = TraversalCommands::default();
         commands.push(RenderOperation::BeginTarget(Target::Surface));
@@ -115,10 +115,10 @@ fn content_targets_use_the_padded_effect_bounds() {
             false,
         )),
     );
-    scene.attach_content(
+    scene.attach_subtree_effect(
         node,
         EffectId(1),
-        ContentEffectConfig::new().outsets(4.0, 2.0, 6.0, 8.0),
+        SubtreeEffectConfig::new().outsets(4.0, 2.0, 6.0, 8.0),
     );
     let mut output = RecordedCommands::default();
     scene.plan(&mut DrawPlanner::default(), &mut output);
@@ -150,10 +150,10 @@ fn downsampling_keeps_full_resolution_rendering_and_padded_bounds() {
             None,
             false,
         )));
-    scene.attach_content(
+    scene.attach_subtree_effect(
         node,
         EffectId(1),
-        ContentEffectConfig::new().outset(4.0).downsample(0.5),
+        SubtreeEffectConfig::new().outset(4.0).downsample(0.5),
     );
     let mut output = RecordedCommands::default();
     scene.plan(&mut DrawPlanner::default(), &mut output);
@@ -193,10 +193,10 @@ fn fractional_inputs_keep_draw_limits_separate_from_padded_outputs() {
                 None,
                 false,
             )));
-        scene.attach_content(
+        scene.attach_subtree_effect(
             node,
             EffectId(1),
-            ContentEffectConfig::new().outset(0.375).downsample(0.5),
+            SubtreeEffectConfig::new().outset(0.375).downsample(0.5),
         );
         let mut commands = RecordedCommands::default();
         scene.plan(&mut DrawPlanner::default(), &mut commands);
@@ -244,10 +244,10 @@ fn internal_backdrops_expand_rendering_then_crop_to_the_content_input() {
             false,
         )),
     );
-    scene.attach_content(
+    scene.attach_subtree_effect(
         node,
         EffectId(1),
-        ContentEffectConfig::new().outsets(4.0, 2.0, 6.0, 8.0),
+        SubtreeEffectConfig::new().outsets(4.0, 2.0, 6.0, 8.0),
     );
     scene.backdrop(node);
     let mut output = RecordedCommands::default();
@@ -285,8 +285,8 @@ fn internal_backdrops_expand_rendering_then_crop_to_the_content_input() {
 #[test]
 fn fully_offscreen_backdrop_inputs_still_run_the_effect() {
     let mut scene = Scene::new();
-    let group = scene.group(None, EffectId(1));
-    let node = scene.backdrop(group);
+    let node_id = scene.add_with_subtree_effect(None, EffectId(1));
+    let node = scene.backdrop(node_id);
     scene.backdrops.insert(
         node,
         BackdropEffectInstance::new(
@@ -332,11 +332,11 @@ fn nested_backdrop_captures_expand_parent_rendering_before_crop() {
                 false,
             )),
         );
-        scene.attach_content(parent, EffectId(1), ContentEffectConfig::default());
+        scene.attach_subtree_effect(parent, EffectId(1), SubtreeEffectConfig::default());
         if !parent_has_effect {
-            scene.groups.get_mut(&parent).unwrap().effect = None;
+            scene.content_captures.get_mut(&parent).unwrap().effect = None;
         }
-        let child = scene.group(Some(parent), EffectId(2));
+        let child = scene.add_with_subtree_effect(Some(parent), EffectId(2));
         let backdrop = scene.backdrop(child);
         scene.backdrops.insert(
             backdrop,
@@ -419,7 +419,7 @@ fn nested_backdrop_captures_expand_parent_rendering_before_crop() {
                     }
                     _ => None,
                 })
-                .expect("parent content effect consumes its cropped content");
+                .expect("parent subtree effect consumes its cropped content");
             assert_eq!(effect.inputs.content.unwrap(), parent_crop.output);
             effect.output
         } else {

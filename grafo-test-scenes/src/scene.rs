@@ -19,16 +19,16 @@ use grafo::lyon::math::Box2D;
 use grafo::lyon::path::{FillRule, Path, PathEvent, Winding};
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Bundle,
-    BundleDrawOptions, BundleKey, Color, ColorInterpolation, ConicGradientDesc,
-    ContentEffectConfig, CosmicText, DrawMode, EffectId, EffectInput, EffectInputSource,
-    EffectPass, Fill, GeometryId, GlyphBitmap, GlyphBitmapFormat, GlyphContent, Gradient,
-    GradientCommonDesc, GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits,
-    HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine, NodeId,
-    PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene, Shape,
-    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions,
-    SpreadMode, StrokeGeometryOptions, TextSource, TextureId, TextureManager, TextureMipmapMode,
-    TextureMipmaps, TexturePixelFormat, TexturePixelLayout, TexturePixels, TextureSampling,
-    TextureStorageFormat, TextureStreamError, TransformInstance,
+    BundleDrawOptions, BundleKey, Color, ColorInterpolation, ConicGradientDesc, CosmicText,
+    DrawMode, EffectId, EffectInput, EffectInputSource, EffectPass, Fill, GeometryId, GlyphBitmap,
+    GlyphBitmapFormat, GlyphContent, Gradient, GradientCommonDesc, GradientStop,
+    GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod, LineCap,
+    LinearGradientDesc, LinearGradientLine, NodeId, PositionedGlyph, RadialGradientDesc,
+    RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeKey,
+    ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SpreadMode,
+    StrokeGeometryOptions, SubtreeEffectConfig, TextSource, TextureId, TextureManager,
+    TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout, TexturePixels,
+    TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -44,18 +44,18 @@ const ROWS: u32 = 14;
 pub const CANVAS_WIDTH: u32 = TILE_SIZE * COLUMNS;
 pub const CANVAS_HEIGHT: u32 = TILE_SIZE * ROWS;
 
-const CONTENT_BLUR_EFFECT_ID: EffectId = EffectId(1);
-const CONTENT_PASSTHROUGH_EFFECT_ID: EffectId = EffectId(2);
+const SUBTREE_BLUR_EFFECT_ID: EffectId = EffectId(1);
+const SUBTREE_PASSTHROUGH_EFFECT_ID: EffectId = EffectId(2);
 const SHAPE_DROP_EFFECT_ID: EffectId = EffectId(3);
 const DROP_SHADOW_EFFECT_ID: EffectId = EffectId(4);
-const CONTENT_COLOR_CHANNEL_EFFECT_ID: EffectId = EffectId(5);
+const SUBTREE_COLOR_CHANNEL_EFFECT_ID: EffectId = EffectId(5);
 const BACKDROP_WAVE_DISTORTION_EFFECT_ID: EffectId = EffectId(6);
 const BACKDROP_BLUR_EFFECT_ID: EffectId = EffectId(7);
 const BACKDROP_COLOR_CHANNEL_EFFECT_ID: EffectId = EffectId(8);
 const BACKDROP_PASSTHROUGH_EFFECT_ID: EffectId = EffectId(9);
 const MASK_PASSTHROUGH_EFFECT_ID: EffectId = EffectId(10);
-const CONTENT_WAVE_DISTORTION_EFFECT_ID: EffectId = EffectId(11);
-const CONTENT_ALPHA_EFFECT_ID: EffectId = EffectId(12);
+const SUBTREE_WAVE_DISTORTION_EFFECT_ID: EffectId = EffectId(11);
+const SUBTREE_ALPHA_EFFECT_ID: EffectId = EffectId(12);
 const DISSOLVE_EFFECT_ID: EffectId = EffectId(121);
 const REFRACTION_EFFECT_ID: EffectId = EffectId(124);
 const BOKEH_EFFECT_ID: EffectId = EffectId(127);
@@ -232,10 +232,10 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_subtree_effect(
             text,
-            CONTENT_COLOR_CHANNEL_EFFECT_ID,
+            SUBTREE_COLOR_CHANNEL_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::new(),
+            SubtreeEffectConfig::new(),
         )
         .unwrap();
     scene
@@ -286,8 +286,8 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     [
-        (12, 12, [0, 255, 0], "t91_first_glyph_content_effect"),
-        (32, 12, [0, 255, 0], "t91_repeated_glyph_content_effect"),
+        (12, 12, [0, 255, 0], "t91_first_glyph_subtree_effect"),
+        (32, 12, [0, 255, 0], "t91_repeated_glyph_subtree_effect"),
         (
             50,
             12,
@@ -378,19 +378,19 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_subtree_effect(
             panel,
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::new(),
+            SubtreeEffectConfig::new(),
         )
         .unwrap();
     scene
         .set_subtree_effect(
             group,
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::new().outset(4.0).downsample(0.5),
+            SubtreeEffectConfig::new().outset(4.0).downsample(0.5),
         )
         .unwrap();
 
@@ -422,10 +422,10 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
         scene
             .set_subtree_effect(
                 node,
-                CONTENT_PASSTHROUGH_EFFECT_ID,
+                SUBTREE_PASSTHROUGH_EFFECT_ID,
                 &[],
                 &[],
-                ContentEffectConfig::new().outset(2.0).downsample(0.5),
+                SubtreeEffectConfig::new().outset(2.0).downsample(0.5),
             )
             .unwrap();
     }
@@ -679,7 +679,7 @@ fn tile_89_rectangle_coverage_effects(scene: &mut Scene) -> Vec<PixelExpectation
             options.clone().color(Color::BLACK),
         )
         .unwrap();
-    for (left, has_content_effect) in [(5.75, false), (15.75, true)] {
+    for (left, has_subtree_effect) in [(5.75, false), (15.75, true)] {
         let node = scene
             .add_shape(
                 Shape::rect([(left, 5.0), (left + 0.25, 30.0)]),
@@ -697,14 +697,14 @@ fn tile_89_rectangle_coverage_effects(scene: &mut Scene) -> Vec<PixelExpectation
                 ShapeMaskEffectConfig::default(),
             )
             .unwrap();
-        if has_content_effect {
+        if has_subtree_effect {
             scene
                 .set_subtree_effect(
                     node,
-                    CONTENT_PASSTHROUGH_EFFECT_ID,
+                    SUBTREE_PASSTHROUGH_EFFECT_ID,
                     &[],
                     &[],
-                    ContentEffectConfig::default(),
+                    SubtreeEffectConfig::default(),
                 )
                 .unwrap();
         }
@@ -771,7 +771,7 @@ fn tile_89_rectangle_coverage_effects(scene: &mut Scene) -> Vec<PixelExpectation
         .unwrap();
     [
         (5, 16, [137; 3], "t89_rectangle_mask_edge"),
-        (15, 16, [137; 3], "t89_mask_in_content_effect"),
+        (15, 16, [137; 3], "t89_mask_in_subtree_effect"),
         (45, 16, [225, 137, 0], "t89_backdrop_edge"),
         (50, 16, [0, 255, 0], "t89_backdrop_interior"),
         (15, 50, [0, 137, 0], "t89_texture_in_stencil"),
@@ -919,10 +919,10 @@ fn tile_85_replacement_preserves_effects_and_children(scene: &mut Scene) -> Vec<
     scene
         .set_subtree_effect(
             parent,
-            CONTENT_COLOR_CHANNEL_EFFECT_ID,
+            SUBTREE_COLOR_CHANNEL_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene
@@ -1460,7 +1460,7 @@ fn load_shared_resources(scene: &mut Scene) {
             EffectInputSource::Backdrop,
         ),
         (
-            CONTENT_WAVE_DISTORTION_EFFECT_ID,
+            SUBTREE_WAVE_DISTORTION_EFFECT_ID,
             EffectInputSource::Content,
         ),
     ] {
@@ -1478,7 +1478,7 @@ fn load_shared_resources(scene: &mut Scene) {
             .expect("Failed to compile wave distortion effect");
     }
     for (effect_id, input_source) in [
-        (CONTENT_COLOR_CHANNEL_EFFECT_ID, EffectInputSource::Content),
+        (SUBTREE_COLOR_CHANNEL_EFFECT_ID, EffectInputSource::Content),
         (
             BACKDROP_COLOR_CHANNEL_EFFECT_ID,
             EffectInputSource::Backdrop,
@@ -1580,7 +1580,7 @@ fn load_shared_resources(scene: &mut Scene) {
     });
 
     for (effect_id, input_source) in [
-        (CONTENT_BLUR_EFFECT_ID, EffectInputSource::Content),
+        (SUBTREE_BLUR_EFFECT_ID, EffectInputSource::Content),
         (BACKDROP_BLUR_EFFECT_ID, EffectInputSource::Backdrop),
     ] {
         scene
@@ -1607,7 +1607,7 @@ fn load_shared_resources(scene: &mut Scene) {
     }
     for (effect_id, input_source, source) in [
         (
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             EffectInputSource::Content,
             PASSTHROUGH_WGSL,
         ),
@@ -1622,7 +1622,7 @@ fn load_shared_resources(scene: &mut Scene) {
             PASSTHROUGH_WGSL,
         ),
         (
-            CONTENT_ALPHA_EFFECT_ID,
+            SUBTREE_ALPHA_EFFECT_ID,
             EffectInputSource::Content,
             CONTENT_ALPHA_WGSL,
         ),
@@ -3131,7 +3131,7 @@ fn tile_26_textured_parent_child(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-// Content effects
+// Subtree effects
 
 fn tile_27_group_blur_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(27);
@@ -3162,12 +3162,12 @@ fn tile_27_group_blur_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_subtree_effect(
             id,
-            CONTENT_BLUR_EFFECT_ID,
+            SUBTREE_BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
             &[],
-            ContentEffectConfig::new().outset(blur_params.radius),
+            SubtreeEffectConfig::new().outset(blur_params.radius),
         )
-        .expect("Failed to set content effect");
+        .expect("Failed to set subtree effect");
 
     vec![
         // The translucent red blur composites over the green stripe.
@@ -3208,7 +3208,7 @@ fn tile_28_group_blur_with_children(scene: &mut Scene) -> Vec<PixelExpectation> 
         )
         .unwrap(); // yellow stripe
 
-    // The content effect blurs the parent and child together.
+    // The subtree effect blurs the parent and child together.
     let parent = Shape::rect([(ox + 10.0, oy + 5.0), (ox + 70.0, oy + 75.0)]);
     let parent_id = scene
         .add_shape(
@@ -3233,12 +3233,12 @@ fn tile_28_group_blur_with_children(scene: &mut Scene) -> Vec<PixelExpectation> 
     scene
         .set_subtree_effect(
             parent_id,
-            CONTENT_BLUR_EFFECT_ID,
+            SUBTREE_BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
             &[],
-            ContentEffectConfig::new().outset(blur_params.radius),
+            SubtreeEffectConfig::new().outset(blur_params.radius),
         )
-        .expect("Failed to set content effect");
+        .expect("Failed to set subtree effect");
 
     vec![
         PixelExpectation::opaque(
@@ -4309,12 +4309,12 @@ fn tile_45_gradient_group_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_subtree_effect(
             id,
-            CONTENT_BLUR_EFFECT_ID,
+            SUBTREE_BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
             &[],
-            ContentEffectConfig::new().outset(blur_params.radius),
+            SubtreeEffectConfig::new().outset(blur_params.radius),
         )
-        .expect("Failed to set content effect");
+        .expect("Failed to set subtree effect");
 
     vec![
         // Pixels outside the left and top edges require both blur passes to spread coverage.
@@ -5518,7 +5518,7 @@ fn tile_61_cached_shape_mask_effect_path_clipped(scene: &mut Scene) -> Vec<Pixel
 }
 
 /// Group preprocessing must include the node's shape mask effect exactly once.
-fn tile_62_cached_shape_mask_effect_inside_content_effect(
+fn tile_62_cached_shape_mask_effect_inside_subtree_effect(
     scene: &mut Scene,
 ) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(62);
@@ -5546,10 +5546,10 @@ fn tile_62_cached_shape_mask_effect_inside_content_effect(
     scene
         .set_subtree_effect(
             shape_id,
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
 
@@ -5834,12 +5834,12 @@ fn tile_65_grouped_shape_mask_effect_in_backdrop(scene: &mut Scene) -> Vec<Pixel
     scene
         .set_subtree_effect(
             group_root_id,
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
-        .expect("Failed to attach enclosing content effect");
+        .expect("Failed to attach enclosing subtree effect");
 
     vec![
         PixelExpectation::opaque(
@@ -5869,8 +5869,8 @@ fn tile_65_grouped_shape_mask_effect_in_backdrop(scene: &mut Scene) -> Vec<Pixel
     ]
 }
 
-/// Shape, backdrop, and content effects on one node must preserve painter order.
-fn tile_66_same_node_shape_backdrop_and_content_effects(
+/// Shape, backdrop, and subtree effects on one node must preserve painter order.
+fn tile_66_same_node_shape_backdrop_and_subtree_effects(
     scene: &mut Scene,
 ) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(66);
@@ -5920,12 +5920,12 @@ fn tile_66_same_node_shape_backdrop_and_content_effects(
     scene
         .set_subtree_effect(
             panel_id,
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
-        .expect("Failed to attach same-node content effect");
+        .expect("Failed to attach same-node subtree effect");
 
     vec![
         PixelExpectation::opaque(
@@ -6262,7 +6262,7 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
             nested_effect_id,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     let tint = DropShadowParams {
@@ -6277,7 +6277,7 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
             tint_effect_id,
             bytemuck::bytes_of(&tint),
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
 
@@ -6351,10 +6351,10 @@ fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> 
     scene
         .set_subtree_effect(
             group,
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene
@@ -6568,10 +6568,10 @@ fn tile_76_rotated_under_fill_sampling(scene: &mut Scene) -> Vec<PixelExpectatio
     scene
         .set_subtree_effect(
             group,
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     let rotation = TransformInstance::rotation_z_deg(45.0);
@@ -6643,7 +6643,7 @@ fn add_backdrop_checkerboard(scene: &mut Scene, origin: (f32, f32)) {
 fn tile_consecutive_captures_under_inherited_clips(
     scene: &mut Scene,
     tile_number: u32,
-    has_content_effect: bool,
+    has_subtree_effect: bool,
 ) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(tile_number);
     add_backdrop_checkerboard(scene, (origin_x, origin_y));
@@ -6655,14 +6655,14 @@ fn tile_consecutive_captures_under_inherited_clips(
             ShapeDrawOptions::new(),
         )
         .unwrap();
-    if has_content_effect {
+    if has_subtree_effect {
         scene
             .set_subtree_effect(
                 container,
-                CONTENT_PASSTHROUGH_EFFECT_ID,
+                SUBTREE_PASSTHROUGH_EFFECT_ID,
                 &[],
                 &[],
-                ContentEffectConfig::default(),
+                SubtreeEffectConfig::default(),
             )
             .unwrap();
     }
@@ -6927,10 +6927,10 @@ fn tile_79_capture_before_first_group_draw(scene: &mut Scene) -> Vec<PixelExpect
     scene
         .set_subtree_effect(
             group,
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene
@@ -7079,10 +7079,10 @@ fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpe
     scene
         .set_subtree_effect(
             group,
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     let empty_backdrop = scene
@@ -7266,10 +7266,10 @@ fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelEx
     scene
         .set_subtree_effect(
             group,
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     scene
@@ -7381,10 +7381,10 @@ fn tile_82_group_dependencies_in_layered_backdrops(scene: &mut Scene) -> Vec<Pix
     scene
         .set_subtree_effect(
             wavy_card,
-            CONTENT_WAVE_DISTORTION_EFFECT_ID,
+            SUBTREE_WAVE_DISTORTION_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::new().outsets(4.0, 2.0, 4.0, 2.0),
+            SubtreeEffectConfig::new().outsets(4.0, 2.0, 4.0, 2.0),
         )
         .unwrap();
 
@@ -7425,19 +7425,19 @@ fn tile_82_group_dependencies_in_layered_backdrops(scene: &mut Scene) -> Vec<Pix
     scene
         .set_subtree_effect(
             frosted_group,
-            CONTENT_BLUR_EFFECT_ID,
+            SUBTREE_BLUR_EFFECT_ID,
             bytemuck::bytes_of(&BlurParams::new(4.0)),
             &[],
-            ContentEffectConfig::new().outset(4.0),
+            SubtreeEffectConfig::new().outset(4.0),
         )
         .unwrap();
     scene
         .set_subtree_effect(
             outer_group,
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
 
@@ -7513,7 +7513,7 @@ pub fn build_nested_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
         .unwrap();
     scene
         .load_effect(
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
@@ -7525,7 +7525,7 @@ pub fn build_nested_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
         .unwrap();
     scene
         .load_effect(
-            CONTENT_WAVE_DISTORTION_EFFECT_ID,
+            SUBTREE_WAVE_DISTORTION_EFFECT_ID,
             &[EffectPass {
                 source: WAVE_DISTORTION_WGSL,
                 inputs: &[EffectInput {
@@ -7537,7 +7537,7 @@ pub fn build_nested_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
         .unwrap();
     scene
         .load_effect(
-            CONTENT_BLUR_EFFECT_ID,
+            SUBTREE_BLUR_EFFECT_ID,
             &[
                 EffectPass {
                     source: HORIZONTAL_BLUR_WGSL,
@@ -7690,29 +7690,29 @@ fn tile_83_nested_target_restoration(scene: &mut Scene) -> Vec<PixelExpectation>
     scene
         .set_subtree_effect(
             middle,
-            CONTENT_WAVE_DISTORTION_EFFECT_ID,
+            SUBTREE_WAVE_DISTORTION_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::new().outsets(4.0, 2.0, 4.0, 2.0),
+            SubtreeEffectConfig::new().outsets(4.0, 2.0, 4.0, 2.0),
         )
         .unwrap();
     scene
         .set_subtree_effect(
             inner,
-            CONTENT_BLUR_EFFECT_ID,
+            SUBTREE_BLUR_EFFECT_ID,
             bytemuck::bytes_of(&BlurParams::new(4.0)),
             &[],
-            ContentEffectConfig::new().outset(4.0),
+            SubtreeEffectConfig::new().outset(4.0),
         )
         .unwrap();
     for group in [outer, empty] {
         scene
             .set_subtree_effect(
                 group,
-                CONTENT_PASSTHROUGH_EFFECT_ID,
+                SUBTREE_PASSTHROUGH_EFFECT_ID,
                 &[],
                 &[],
-                ContentEffectConfig::default(),
+                SubtreeEffectConfig::default(),
             )
             .unwrap();
     }
@@ -8061,10 +8061,10 @@ fn tile_95_stroke_shadow_and_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_subtree_effect(
             blur,
-            CONTENT_BLUR_EFFECT_ID,
+            SUBTREE_BLUR_EFFECT_ID,
             bytemuck::bytes_of(&blur_params),
             &[],
-            ContentEffectConfig::new().outset(blur_params.radius),
+            SubtreeEffectConfig::new().outset(blur_params.radius),
         )
         .unwrap();
     [
@@ -8779,7 +8779,7 @@ fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y:
             EffectId(90_012),
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     layer
@@ -9606,7 +9606,7 @@ fn dissolve_tiles(scene: &mut Scene, panel: &Shape) {
                         core_width: 0.018,
                     }),
                     &[CITY_TEXTURE_ID, map],
-                    ContentEffectConfig::new(),
+                    SubtreeEffectConfig::new(),
                 )
                 .unwrap();
         }
@@ -9939,10 +9939,10 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_subtree_effect(
             enlarged,
-            CONTENT_PASSTHROUGH_EFFECT_ID,
+            SUBTREE_PASSTHROUGH_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     let mut silhouette = Bundle::new_with_bounds((28.0, 20.0));
@@ -9970,10 +9970,10 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_subtree_effect(
             silhouette,
-            CONTENT_ALPHA_EFFECT_ID,
+            SUBTREE_ALPHA_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::default(),
+            SubtreeEffectConfig::default(),
         )
         .unwrap();
     [
@@ -10590,10 +10590,10 @@ fn tile_133_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_subtree_effect(
             text,
-            CONTENT_COLOR_CHANNEL_EFFECT_ID,
+            SUBTREE_COLOR_CHANNEL_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::new(),
+            SubtreeEffectConfig::new(),
         )
         .unwrap();
     [
@@ -10735,10 +10735,10 @@ fn tile_135_bitmap_text(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_subtree_effect(
             text,
-            CONTENT_COLOR_CHANNEL_EFFECT_ID,
+            SUBTREE_COLOR_CHANNEL_EFFECT_ID,
             &[],
             &[],
-            ContentEffectConfig::new(),
+            SubtreeEffectConfig::new(),
         )
         .unwrap();
     scene
@@ -10854,13 +10854,13 @@ pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations.extend(tile_59_backdrop_node_bounds_offscreen_preserves_size(scene));
     expectations.extend(tile_60_cached_shape_mask_effect_rect(scene));
     expectations.extend(tile_61_cached_shape_mask_effect_path_clipped(scene));
-    expectations.extend(tile_62_cached_shape_mask_effect_inside_content_effect(
+    expectations.extend(tile_62_cached_shape_mask_effect_inside_subtree_effect(
         scene,
     ));
     expectations.extend(tile_63_cached_shape_mask_effect_with_backdrop(scene));
     expectations.extend(tile_64_drop_shadow_with_backdrop_blur(scene));
     expectations.extend(tile_65_grouped_shape_mask_effect_in_backdrop(scene));
-    expectations.extend(tile_66_same_node_shape_backdrop_and_content_effects(scene));
+    expectations.extend(tile_66_same_node_shape_backdrop_and_subtree_effects(scene));
     expectations.extend(tile_67_downsampled_drop_shadow_with_backdrop_blur(scene));
     expectations.extend(tile_68_gradient_transition_hints(scene));
     expectations.extend(tile_69_gradient_automatic_stop_after_decreasing_stop(scene));

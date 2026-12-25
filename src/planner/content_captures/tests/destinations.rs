@@ -1,6 +1,6 @@
 use super::*;
 use crate::core::{EffectId, PhysicalRect};
-use crate::planner::content_effects::ContentCapture;
+use crate::planner::content_captures::ContentCapture;
 
 #[test]
 fn content_composites_leave_destination_sampling_to_execution() {
@@ -14,12 +14,12 @@ fn content_composites_leave_destination_sampling_to_execution() {
         scale_factor: 1.0,
     };
     let mut scene = Scene::new();
-    let effect = ContentEffectInstance {
+    let effect = SubtreeEffectInstance {
         needs_backdrop: false,
         effect_id: EffectId(7),
         parameters: scene.parameters_storage.store(&[1, 2, 3, 4]),
         textures: scene.texture_ids_storage.store(&[]),
-        config: ContentEffectConfig::default(),
+        config: SubtreeEffectConfig::default(),
     };
     for (blend_mode, captures_destination) in [
         (BlendMode::Clear, false),
@@ -64,10 +64,10 @@ fn content_composites_leave_destination_sampling_to_execution() {
                             | BlendMode::DestinationAtop
                             | BlendMode::Plus
                     );
-            let group =
-                ContentGroup::new(has_effect.then_some(effect), &node, None, viewport, 4096);
+            let capture_data =
+                ContentCaptureData::new(has_effect.then_some(effect), &node, None, viewport, 4096);
             let mut texture_ids = TextureIdAllocator::default();
-            let capture = ContentCapture::new(group, 1.0, None, &mut texture_ids).unwrap();
+            let capture = ContentCapture::new(capture_data, 1.0, None, &mut texture_ids).unwrap();
             let mut commands = TraversalCommands::default();
             commands.push(RenderOperation::BeginTarget(Target::Surface));
             capture.append_begin(&mut commands);
@@ -118,18 +118,18 @@ fn content_composites_leave_destination_sampling_to_execution() {
 }
 
 #[test]
-fn padded_content_effects_do_not_capture_the_blend_destination() {
+fn padded_subtree_effects_do_not_capture_the_blend_destination() {
     let viewport = Viewport {
         physical_size: (100, 100),
         scale_factor: 1.0,
     };
     let mut scene = Scene::new();
-    let effect = ContentEffectInstance {
+    let effect = SubtreeEffectInstance {
         needs_backdrop: false,
         effect_id: EffectId(9),
         parameters: scene.parameters_storage.store(&[1, 2, 3, 4]),
         textures: scene.texture_ids_storage.store(&[]),
-        config: ContentEffectConfig::new()
+        config: SubtreeEffectConfig::new()
             .outsets(4.0, 2.0, 6.0, 8.0)
             .downsample(0.5),
     };
@@ -146,11 +146,11 @@ fn padded_content_effects_do_not_capture_the_blend_destination() {
         ),
     ] {
         let node = DrawTreeNode::ClipRect(ClipRectDrawData::new(input_bounds, None, false));
-        let group = ContentGroup::new(Some(effect), &node, None, viewport, 4096);
-        assert_eq!(group.output_bounds, Some(output_bounds));
-        assert_eq!(group.input_bounds, source_rect);
+        let capture_data = ContentCaptureData::new(Some(effect), &node, None, viewport, 4096);
+        assert_eq!(capture_data.output_bounds, Some(output_bounds));
+        assert_eq!(capture_data.input_bounds, source_rect);
         let mut texture_ids = TextureIdAllocator::default();
-        let capture = ContentCapture::new(group, 1.0, None, &mut texture_ids).unwrap();
+        let capture = ContentCapture::new(capture_data, 1.0, None, &mut texture_ids).unwrap();
         let mut commands = TraversalCommands::default();
         commands.push(RenderOperation::BeginTarget(Target::Surface));
         capture.append_begin(&mut commands);

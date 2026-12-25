@@ -1,7 +1,7 @@
 use super::{scene, surface, Scene, TestBackend};
 use crate::core::{
-    BlendMode, Color, ContentEffectConfig, EffectId, EffectPass, NodeId, PhysicalRect, Shape,
-    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, TransformInstance, UnsignedPhysicalRect,
+    BlendMode, Color, EffectId, EffectPass, NodeId, PhysicalRect, Shape, ShapeDrawOptions,
+    ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig, TransformInstance, UnsignedPhysicalRect,
 };
 use crate::scene_state::types::DrawTreeNode;
 
@@ -32,20 +32,20 @@ fn output(min: (i32, i32), max: (i32, i32)) -> Option<PhysicalRect> {
     Some(PhysicalRect::new(min.into(), max.into()))
 }
 
-fn assert_effect_free_group(
+fn assert_effect_free_capture(
     scene: &Scene<TestBackend>,
     node_id: NodeId,
     input_bounds: Option<UnsignedPhysicalRect>,
     output_bounds: Option<PhysicalRect>,
 ) {
-    let group = scene.state.content_groups[&node_id.0];
-    assert!(group.effect.is_none());
-    assert_eq!(group.input_bounds, input_bounds);
-    assert_eq!(group.output_bounds, output_bounds);
+    let capture = scene.state.content_captures[&node_id.0];
+    assert!(capture.effect.is_none());
+    assert_eq!(capture.input_bounds, input_bounds);
+    assert_eq!(capture.output_bounds, output_bounds);
 }
 
 #[test]
-fn blend_only_shape_commands_create_and_replace_content_groups() {
+fn blend_only_shape_commands_create_and_replace_content_captures() {
     let mut scene = scene();
     let mut surface = surface();
     let root = scene.add_group(None, Default::default()).unwrap();
@@ -54,7 +54,7 @@ fn blend_only_shape_commands_create_and_replace_content_groups() {
         .load_shape(Shape::rect(bounds), ShapeKey(1), None)
         .unwrap();
     let direct = add_shape(&mut scene, root, bounds, BlendMode::Multiply);
-    assert_effect_free_group(
+    assert_effect_free_capture(
         &scene,
         direct,
         rect((4, 6), (12, 14)),
@@ -70,7 +70,7 @@ fn blend_only_shape_commands_create_and_replace_content_groups() {
                 .transform(TransformInstance::translation(10.0, 0.0)),
         )
         .unwrap();
-    assert_effect_free_group(
+    assert_effect_free_capture(
         &scene,
         cached,
         rect((14, 6), (22, 14)),
@@ -78,7 +78,7 @@ fn blend_only_shape_commands_create_and_replace_content_groups() {
     );
 
     let replacement = add_shape(&mut scene, root, bounds, BlendMode::SourceOver);
-    assert!(!scene.state.content_groups.contains_key(&replacement.0));
+    assert!(!scene.state.content_captures.contains_key(&replacement.0));
     scene
         .replace_with_cached_shape(
             replacement,
@@ -86,7 +86,7 @@ fn blend_only_shape_commands_create_and_replace_content_groups() {
             ShapeDrawOptions::new().blend_mode(BlendMode::Multiply),
         )
         .unwrap();
-    assert_effect_free_group(
+    assert_effect_free_capture(
         &scene,
         replacement,
         rect((4, 6), (12, 14)),
@@ -100,7 +100,7 @@ fn blend_only_shape_commands_create_and_replace_content_groups() {
             ShapeDrawOptions::new(),
         )
         .unwrap();
-    assert!(!scene.state.content_groups.contains_key(&replacement.0));
+    assert!(!scene.state.content_captures.contains_key(&replacement.0));
 
     scene
         .set_subtree_effect(
@@ -108,7 +108,7 @@ fn blend_only_shape_commands_create_and_replace_content_groups() {
             EffectId(8),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::new().outset(2.0),
+            SubtreeEffectConfig::new().outset(2.0),
         )
         .unwrap();
     scene
@@ -119,14 +119,14 @@ fn blend_only_shape_commands_create_and_replace_content_groups() {
         )
         .unwrap();
     assert_eq!(
-        scene.state.content_groups[&direct.0]
+        scene.state.content_captures[&direct.0]
             .effect
             .unwrap()
             .effect_id,
         EffectId(8)
     );
     assert_eq!(
-        scene.state.content_groups[&direct.0].output_bounds,
+        scene.state.content_captures[&direct.0].output_bounds,
         output((2, 4), (14, 16))
     );
     scene.render(&mut surface).unwrap();
@@ -144,7 +144,7 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
         [(20.0, 20.0), (40.0, 40.0)],
         BlendMode::Multiply,
     );
-    assert_effect_free_group(
+    assert_effect_free_capture(
         &scene,
         node,
         rect((20, 20), (32, 32)),
@@ -159,14 +159,14 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
             ShapeMaskEffectConfig::new().outset(2.0),
         )
         .unwrap();
-    assert_effect_free_group(
+    assert_effect_free_capture(
         &scene,
         node,
         rect((17, 17), (32, 32)),
         output((17, 17), (43, 43)),
     );
     scene.remove_shape_mask_effect(node);
-    assert_effect_free_group(
+    assert_effect_free_capture(
         &scene,
         node,
         rect((20, 20), (32, 32)),
@@ -182,7 +182,7 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
         )
         .unwrap();
     scene.unload_effect(EffectId(7));
-    assert_effect_free_group(
+    assert_effect_free_capture(
         &scene,
         node,
         rect((20, 20), (32, 32)),
@@ -190,25 +190,25 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
     );
 
     scene.change_scale_factor(2.0).unwrap();
-    assert_effect_free_group(&scene, node, None, output((40, 40), (80, 80)));
+    assert_effect_free_capture(&scene, node, None, output((40, 40), (80, 80)));
     scene.resize((16, 16));
-    assert_effect_free_group(&scene, node, None, None);
+    assert_effect_free_capture(&scene, node, None, None);
     scene.resize((64, 64));
-    assert_effect_free_group(
+    assert_effect_free_capture(
         &scene,
         node,
         rect((40, 40), (64, 64)),
         output((40, 40), (80, 80)),
     );
     scene.change_scale_factor(1.0).unwrap();
-    assert_effect_free_group(
+    assert_effect_free_capture(
         &scene,
         node,
         rect((20, 20), (40, 40)),
         output((20, 20), (40, 40)),
     );
     scene.render(&mut surface).unwrap();
-    let before = scene.state.content_groups[&node.0];
+    let before = scene.state.content_captures[&node.0];
     scene
         .load_effect(
             EffectId(7),
@@ -236,13 +236,13 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
             ShapeDrawOptions::new(),
         )
         .is_err());
-    assert_effect_free_group(&scene, node, before.input_bounds, before.output_bounds);
+    assert_effect_free_capture(&scene, node, before.input_bounds, before.output_bounds);
     let DrawTreeNode::CachedShape(shape) = scene.state.draw_tree.get(node.0).unwrap() else {
         panic!("expected a shape node");
     };
     assert_eq!(shape.blend_mode, BlendMode::Multiply);
     let next_node = scene.state.next_node_id();
-    let group_count = scene.state.content_groups.len();
+    let capture_count = scene.state.content_captures.len();
     scene.backend.registration_failure = Some(NodeId(next_node));
     assert!(scene
         .add_shape(
@@ -252,13 +252,13 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
             ShapeDrawOptions::new().blend_mode(BlendMode::Screen),
         )
         .is_err());
-    assert_eq!(scene.state.content_groups.len(), group_count);
-    assert!(!scene.state.content_groups.contains_key(&next_node));
+    assert_eq!(scene.state.content_captures.len(), capture_count);
+    assert!(!scene.state.content_captures.contains_key(&next_node));
     assert!(scene.dirty_bounds.is_none());
 }
 
 #[test]
-fn subtree_removal_clear_and_id_reuse_remove_blend_group_state() {
+fn subtree_removal_clear_and_id_reuse_remove_blend_capture_data() {
     let mut scene = scene();
     let mut surface = surface();
     let root = scene.add_group(None, Default::default()).unwrap();
@@ -280,15 +280,15 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_group_state() {
         [(20.0, 20.0), (28.0, 28.0)],
         BlendMode::SourceOver,
     );
-    assert!(scene.state.content_groups.contains_key(&parent.0));
-    assert!(scene.state.content_groups.contains_key(&child.0));
+    assert!(scene.state.content_captures.contains_key(&parent.0));
+    assert!(scene.state.content_captures.contains_key(&child.0));
     scene
         .set_subtree_effect(
             child,
             EffectId(8),
             &[1, 2, 3, 4],
             &[],
-            ContentEffectConfig::new().outset(1.0),
+            SubtreeEffectConfig::new().outset(1.0),
         )
         .unwrap();
     scene.render(&mut surface).unwrap();
@@ -297,7 +297,7 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_group_state() {
     scene.remove_subtrees([parent], |node_id| removed.push(node_id));
     assert_eq!(removed.len(), 2);
     assert!(removed.contains(&parent) && removed.contains(&child));
-    assert!(scene.state.content_groups.is_empty());
+    assert!(scene.state.content_captures.is_empty());
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((4, 4), (12, 12)));
 
@@ -308,7 +308,7 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_group_state() {
         BlendMode::SourceOver,
     );
     assert!(removed.contains(&reused));
-    assert!(!scene.state.content_groups.contains_key(&reused.0));
+    assert!(!scene.state.content_captures.contains_key(&reused.0));
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((2, 2), (3, 3)));
     scene
@@ -319,9 +319,9 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_group_state() {
             ShapeDrawOptions::new().blend_mode(BlendMode::Multiply),
         )
         .unwrap();
-    assert!(scene.state.content_groups.contains_key(&reused.0));
+    assert!(scene.state.content_captures.contains_key(&reused.0));
     scene.clear();
     assert!(scene.state.is_empty());
-    assert!(scene.state.content_groups.is_empty());
+    assert!(scene.state.content_captures.is_empty());
     assert!(scene.backend.registered_shapes.is_empty());
 }
