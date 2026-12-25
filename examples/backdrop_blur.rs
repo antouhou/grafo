@@ -3,8 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BackdropEffectConfig, BorderRadii, EffectInput, EffectInputSource, EffectPass, Scene, Shape,
-    SurfaceOptions,
+    BackdropEffectConfig, BorderRadii, EffectId, EffectInput, EffectInputSource, EffectPass, Scene,
+    Shape, SurfaceOptions,
 };
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
@@ -17,7 +17,7 @@ use winit::window::{Window, WindowId};
 
 mod window_rendering;
 
-const BLUR_EFFECT: u64 = 1;
+const BLUR_EFFECT: EffectId = EffectId(1);
 
 #[derive(Default)]
 struct App {

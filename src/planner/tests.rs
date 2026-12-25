@@ -4,15 +4,15 @@ use crate::commands::{
     IntermediateTextureId, RenderCommand, RenderOperation, ShapeDrawId,
 };
 use crate::core::{
-    BackdropEffectConfig, Color, ContentEffectConfig, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, UnsignedPhysicalRect, Viewport,
+    BackdropEffectConfig, Color, ContentEffectConfig, EffectId, GeometryId, Shape,
+    ShapeDrawOptions, ShapeMaskEffectConfig, TextureId, UnsignedPhysicalRect, Viewport,
 };
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
 use crate::scene_state::{SceneState, SceneStateContext};
 
-const SHAPE_MASK_EFFECT_ID: u64 = 17;
-const CONTENT_EFFECT_ID: u64 = 18;
-const BACKDROP_EFFECT_ID: u64 = 19;
+const SHAPE_MASK_EFFECT_ID: EffectId = EffectId(17);
+const CONTENT_EFFECT_ID: EffectId = EffectId(18);
+const BACKDROP_EFFECT_ID: EffectId = EffectId(19);
 
 #[derive(Default)]
 pub(super) struct RecordedCommands<'scene> {
@@ -33,12 +33,12 @@ impl<'scene> RecordedCommands<'scene> {
 
 #[derive(Debug, PartialEq, Eq)]
 struct EffectSnapshot {
-    effect_id: u64,
+    effect_id: EffectId,
     inputs: EffectInputTextures,
     output: IntermediateTextureId,
     parameters: Vec<u8>,
     parameter_hash: u64,
-    texture_ids: Vec<u64>,
+    texture_ids: Vec<TextureId>,
     texture_ids_hash: u64,
     clip: DrawClip,
 }
@@ -87,7 +87,10 @@ fn assert_effect_arguments_borrow_scene(
 
 fn add_shape(scene: &mut SceneState, parent: Option<usize>) -> usize {
     let shape = scene
-        .tessellate(&Shape::rect([(0.0, 0.0), (32.0, 32.0)]), Some(1))
+        .tessellate(
+            &Shape::rect([(0.0, 0.0), (32.0, 32.0)]),
+            Some(GeometryId(1)),
+        )
         .unwrap();
     scene.validate_parent(parent).unwrap();
     scene.insert_node(
@@ -142,7 +145,7 @@ fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
             node,
             SHAPE_MASK_EFFECT_ID,
             parameters,
-            &[node as u64, 17, 17],
+            &[TextureId(node as u64), TextureId(17), TextureId(17)],
             ShapeMaskEffectConfig::default(),
             4096,
         )
@@ -152,7 +155,7 @@ fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
             node,
             CONTENT_EFFECT_ID,
             parameters,
-            &[18, node as u64, 18],
+            &[TextureId(18), TextureId(node as u64), TextureId(18)],
             ContentEffectConfig::default(),
             false,
             4096,
@@ -163,7 +166,7 @@ fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
             node,
             BACKDROP_EFFECT_ID,
             parameters,
-            &[u64::MAX, node as u64, 19],
+            &[TextureId(u64::MAX), TextureId(node as u64), TextureId(19)],
             BackdropEffectConfig::default(),
             4096,
         )
@@ -175,7 +178,7 @@ fn mask_texture_hash_tracks_ordered_ids_across_replacements() {
     let mut scene = scene();
     let mut planner = Planner::default();
     let node = add_shape(&mut scene, None);
-    let mut planned_hash = |texture_ids: &[u64]| {
+    let mut planned_hash = |texture_ids: &[TextureId]| {
         scene
             .set_shape_mask_effect(
                 node,
@@ -195,12 +198,21 @@ fn mask_texture_hash_tracks_ordered_ids_across_replacements() {
             })
             .unwrap()
     };
-    let original = planned_hash(&[7, 9, 7]);
-    assert_ne!(original, planned_hash(&[7, 7, 9]));
-    assert_ne!(original, planned_hash(&[7, 9, 8]));
-    assert_ne!(original, planned_hash(&[7, 9]));
+    let original = planned_hash(&[TextureId(7), TextureId(9), TextureId(7)]);
+    assert_ne!(
+        original,
+        planned_hash(&[TextureId(7), TextureId(7), TextureId(9)])
+    );
+    assert_ne!(
+        original,
+        planned_hash(&[TextureId(7), TextureId(9), TextureId(8)])
+    );
+    assert_ne!(original, planned_hash(&[TextureId(7), TextureId(9)]));
     assert_ne!(original, planned_hash(&[]));
-    assert_eq!(original, planned_hash(&[7, 9, 7]));
+    assert_eq!(
+        original,
+        planned_hash(&[TextureId(7), TextureId(9), TextureId(7)])
+    );
 }
 
 #[test]
@@ -221,7 +233,7 @@ fn parameter_compaction_preserves_replanned_effects() {
             root,
             CONTENT_EFFECT_ID,
             &[2; 4],
-            &[22, 21, 22],
+            &[TextureId(22), TextureId(21), TextureId(22)],
             ContentEffectConfig::default(),
             false,
             4096,
@@ -232,7 +244,7 @@ fn parameter_compaction_preserves_replanned_effects() {
             root,
             BACKDROP_EFFECT_ID,
             &[3; 4],
-            &[u64::MAX],
+            &[TextureId(u64::MAX)],
             BackdropEffectConfig::default(),
             4096,
         )
@@ -429,7 +441,14 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
         let node = add_rectangle(&mut scene, None, [(12.0, 12.0), (16.0, 16.0)], true);
         let child = if is_content_effect {
             scene
-                .set_shape_mask_effect(node, 22, &[], &[], ShapeMaskEffectConfig::default(), 4096)
+                .set_shape_mask_effect(
+                    node,
+                    EffectId(22),
+                    &[],
+                    &[],
+                    ShapeMaskEffectConfig::default(),
+                    4096,
+                )
                 .unwrap();
             scene
                 .set_subtree_effect(
@@ -446,7 +465,7 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
             scene
                 .set_shape_mask_effect(
                     child,
-                    23,
+                    EffectId(23),
                     &[],
                     &[],
                     ShapeMaskEffectConfig::new().outset(0.5),
@@ -484,8 +503,8 @@ fn damage_in_effect_padding_retains_mask_and_content_outputs() {
             .into_iter()
             .map(|effect| effect.effect_id)
             .collect();
-        let expected_effect_ids: &[u64] = if is_content_effect {
-            &[22, 23, CONTENT_EFFECT_ID]
+        let expected_effect_ids: &[EffectId] = if is_content_effect {
+            &[EffectId(22), EffectId(23), CONTENT_EFFECT_ID]
         } else {
             &[SHAPE_MASK_EFFECT_ID]
         };

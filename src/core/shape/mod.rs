@@ -6,7 +6,10 @@ use crate::core::cache::{CachedTessellationData, Tessellation};
 use crate::core::gradient::types::Fill;
 use crate::core::shape::boundary::RoundedRectBoundary;
 use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
-use crate::core::{geometry, BlendMode, Color, MathRect, TextureSampling, TextureSamplingError};
+use crate::core::{
+    geometry, BlendMode, Color, GeometryId, MathRect, TextureId, TextureSampling,
+    TextureSamplingError,
+};
 use lyon::algorithms::aabb;
 use lyon::geom::euclid::default::Transform3D;
 use lyon::path::{Builder, Path, PathEvent, Winding};
@@ -52,7 +55,7 @@ pub struct CachedShapeHandle {
     /// Geometry for a nonzero stroke. A coarse level can have no triangles.
     pub stroke_tessellation: Option<Arc<CachedTessellationData>>,
     /// Content key for the fill and stroke geometry.
-    pub geometry_id: Option<u64>,
+    pub geometry_id: Option<GeometryId>,
 }
 
 impl CachedShapeHandle {
@@ -61,7 +64,7 @@ impl CachedShapeHandle {
     pub(crate) fn new(
         shape: &Shape,
         shape_resources: &mut ShapeResources,
-        geometry_id: Option<u64>,
+        geometry_id: Option<GeometryId>,
     ) -> Result<Self, ShapeTessellationError> {
         if let Some(cached_shape) =
             geometry_id.and_then(|id| shape_resources.tessellation_cache.get_shape(&id))
@@ -88,7 +91,7 @@ impl CachedShapeHandle {
     pub(crate) fn from_fill_events(
         events: &[PathEvent],
         shape_resources: &mut ShapeResources,
-        geometry_id: u64,
+        geometry_id: GeometryId,
     ) -> Result<Self, TessellationError> {
         if let Some(cached_shape) = shape_resources.tessellation_cache.get_shape(&geometry_id) {
             return Ok(cached_shape);
@@ -682,7 +685,7 @@ impl ShapeTextureFitMode {
 
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct ShapeTextureOptions {
-    pub texture_id: Option<u64>,
+    pub texture_id: Option<TextureId>,
     pub fit_mode: ShapeTextureFitMode,
     /// Defaults to linear texel filtering without mipmaps.
     pub sampling: TextureSampling,
@@ -706,7 +709,7 @@ impl ShapeTextureOptions {
         }
     }
 
-    pub fn new(texture_id: u64) -> Self {
+    pub fn new(texture_id: TextureId) -> Self {
         Self {
             texture_id: Some(texture_id),
             fit_mode: ShapeTextureFitMode::Stretch,
@@ -816,12 +819,12 @@ impl PaintOptions {
         self
     }
 
-    pub fn background_texture_id(mut self, background_texture_id: u64) -> Self {
+    pub fn background_texture_id(mut self, background_texture_id: TextureId) -> Self {
         self.background_texture.texture_id = Some(background_texture_id);
         self
     }
 
-    pub fn foreground_texture_id(mut self, foreground_texture_id: u64) -> Self {
+    pub fn foreground_texture_id(mut self, foreground_texture_id: TextureId) -> Self {
         self.foreground_texture.texture_id = Some(foreground_texture_id);
         self
     }
@@ -990,12 +993,12 @@ impl ShapeDrawOptions {
         self
     }
 
-    pub fn background_texture_id(mut self, background_texture_id: u64) -> Self {
+    pub fn background_texture_id(mut self, background_texture_id: TextureId) -> Self {
         self.paint = self.paint.background_texture_id(background_texture_id);
         self
     }
 
-    pub fn foreground_texture_id(mut self, foreground_texture_id: u64) -> Self {
+    pub fn foreground_texture_id(mut self, foreground_texture_id: TextureId) -> Self {
         self.paint = self.paint.foreground_texture_id(foreground_texture_id);
         self
     }

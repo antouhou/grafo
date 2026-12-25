@@ -2,6 +2,7 @@ use super::{
     AlphaMode, RgbEncoding, TexturePixelFormat, TexturePixelLayout, TexturePixels,
     TextureUpdatePublisher,
 };
+use crate::core::TextureId;
 use crate::render_backend::PixelBufferError;
 use std::sync::{Arc, Barrier};
 use std::thread;
@@ -63,30 +64,30 @@ fn strided_float_pixels_validate_crop_boundaries_and_reject_invalid_layouts() {
 #[test]
 fn cloned_publishers_coalesce_changes_for_independent_subscriptions() {
     let publisher = TextureUpdatePublisher::default();
-    publisher.publish(99);
+    publisher.publish(TextureId(99));
     let mut first = publisher.subscribe();
     let mut second = publisher.subscribe();
     let cloned_publisher = publisher.clone();
-    publisher.publish(1);
-    cloned_publisher.publish(1);
-    cloned_publisher.publish(2);
+    publisher.publish(TextureId(1));
+    cloned_publisher.publish(TextureId(1));
+    cloned_publisher.publish(TextureId(2));
 
     let mut updates = Vec::new();
     first.drain_into(&mut updates);
     updates.sort_unstable();
-    assert_eq!(updates, [1, 2]);
+    assert_eq!(updates, [TextureId(1), TextureId(2)]);
     first.drain_into(&mut updates);
     assert!(updates.is_empty());
 
     let mut later = publisher.subscribe();
-    publisher.publish(3);
+    publisher.publish(TextureId(3));
     second.drain_into(&mut updates);
     updates.sort_unstable();
-    assert_eq!(updates, [1, 2, 3]);
+    assert_eq!(updates, [TextureId(1), TextureId(2), TextureId(3)]);
     first.drain_into(&mut updates);
-    assert_eq!(updates, [3]);
+    assert_eq!(updates, [TextureId(3)]);
     later.drain_into(&mut updates);
-    assert_eq!(updates, [3]);
+    assert_eq!(updates, [TextureId(3)]);
 }
 
 #[test]
@@ -101,7 +102,7 @@ fn concurrent_publication_and_consumption_preserve_every_change() {
         scope.spawn(move || {
             producer_barrier.wait();
             for texture_id in 0..256 {
-                producer.publish(texture_id);
+                producer.publish(TextureId(texture_id));
             }
         });
         barrier.wait();
@@ -111,7 +112,7 @@ fn concurrent_publication_and_consumption_preserve_every_change() {
     subscription.drain_into(&mut remaining);
     updates.extend(remaining);
     updates.sort_unstable();
-    assert_eq!(updates, (0..256).collect::<Vec<_>>());
+    assert_eq!(updates, (0..256).map(TextureId).collect::<Vec<_>>());
 }
 
 #[test]
@@ -119,9 +120,9 @@ fn dropped_subscriptions_release_pending_changes_and_are_removed() {
     let publisher = TextureUpdatePublisher::default();
     let subscription = publisher.subscribe();
     let pending = Arc::downgrade(&subscription.pending);
-    publisher.publish(1);
+    publisher.publish(TextureId(1));
     drop(subscription);
     assert!(pending.upgrade().is_none());
-    publisher.publish(2);
+    publisher.publish(TextureId(2));
     assert!(publisher.subscriptions.lock().unwrap().is_empty());
 }

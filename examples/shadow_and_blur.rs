@@ -3,8 +3,9 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BackdropEffectConfig, BorderRadii, Color, ContentEffectConfig, EffectInput, EffectInputSource,
-    EffectPass, Scene, SceneContext, Shape, ShapeDrawOptions, Surface, SurfaceOptions,
+    BackdropEffectConfig, BorderRadii, Color, ContentEffectConfig, EffectId, EffectInput,
+    EffectInputSource, EffectPass, Scene, SceneContext, Shape, ShapeDrawOptions, Surface,
+    SurfaceOptions,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -15,8 +16,8 @@ use winit::window::{Window, WindowId};
 
 mod window_rendering;
 
-const BOX_SHADOW_EFFECT: u64 = 1;
-const BLUR_EFFECT: u64 = 2;
+const BOX_SHADOW_EFFECT: EffectId = EffectId(1);
+const BLUR_EFFECT: EffectId = EffectId(2);
 
 // Box shadow params & shader
 #[repr(C)]

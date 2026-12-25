@@ -1,6 +1,9 @@
 use super::*;
-use crate::commands::{ClipDraw, ClipGeometry, ShapeTextureSource, TextureSamplingCoordinates};
+use crate::commands::{
+    ClipDraw, ClipGeometry, PooledTextureId, ShapeTextureSource, TextureSamplingCoordinates,
+};
 use crate::core::effect::BackdropCaptureArea;
+use crate::core::EffectId;
 use crate::planner::tests::RecordedCommands;
 use crate::{
     Fill, Gradient, GradientCommonDesc, GradientStop, GradientStopOffset, LinearGradientDesc,
@@ -118,7 +121,7 @@ fn capture_and_effect_precede_backdrop_draws_and_restore_clips() {
         assert_eq!(capture.output, IntermediateTextureId::Planned(0));
         assert_eq!(effect.inputs.backdrop.unwrap(), capture.output);
         assert_eq!(effect.output, IntermediateTextureId::Planned(1));
-        assert_eq!(effect.effect_id, 42);
+        assert_eq!(effect.effect_id, EffectId(42));
         assert_eq!(effect.parameters.bytes, &[1, 2, 3, 4]);
         let layer = draw.material.under_fill_texture.unwrap();
         assert_eq!(layer.sampling, Default::default());
@@ -207,7 +210,7 @@ fn layered_capture_references_registered_resources() {
     let mut scene = Scene::new();
     let panel = scene.add(None, shape(true));
     scene.attach_backdrop(panel);
-    let base = IntermediateTextureId::Registered(0);
+    let base = IntermediateTextureId::Registered(PooledTextureId(0));
     scene.backdrop_source = CaptureSource::Layered {
         base,
         origin: [12, 24],
@@ -286,7 +289,7 @@ fn commands_borrow_parameters_after_planner_is_dropped() {
     let RenderOperation::ApplyEffect(command) = &output.instructions[2].operation else {
         panic!("effect command")
     };
-    assert_eq!(command.effect_id, 42);
+    assert_eq!(command.effect_id, EffectId(42));
     assert_eq!(command.parameters.bytes, &[1, 2, 3, 4]);
     let RenderOperation::DrawShape(draw) = output.instructions[3].operation else {
         panic!("backdrop draw")
@@ -323,7 +326,7 @@ fn rebuilt_queues_emit_only_current_backdrop_effects() {
                     RenderOperation::ApplyEffect(effect) => Some(effect.effect_id),
                     _ => None,
                 });
-        assert_eq!(effects.next(), has_backdrop.then_some(42));
+        assert_eq!(effects.next(), has_backdrop.then_some(EffectId(42)));
         assert_eq!(effects.next(), None);
     }
     scene.tree.clear();
@@ -345,7 +348,7 @@ fn shape_mask_effect_composite_precedes_its_source_backdrop_capture_under_inheri
     scene.shape_mask_effects.insert(
         source,
         TextureComposite {
-            source: IntermediateTextureId::Registered(100),
+            source: IntermediateTextureId::Registered(PooledTextureId(100)),
             blend_mode: BlendMode::SourceOver,
             placement: TexturePlacement::Local {
                 transform: InstanceTransform::translation(12.0, 18.0),
@@ -368,7 +371,7 @@ fn shape_mask_effect_composite_precedes_its_source_backdrop_capture_under_inheri
     assert_eq!(
         snapshot(&output)[1],
         (
-            Operation::Composite(IntermediateTextureId::Registered(100)),
+            Operation::Composite(IntermediateTextureId::Registered(PooledTextureId(100))),
             1,
             rect((10, 10), (60, 60))
         )

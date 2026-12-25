@@ -1,7 +1,7 @@
 use super::effects::EffectAttachmentKind;
 use super::types::DrawTreeNode;
 use super::SceneState;
-use crate::core::{ShapeInstance, ShapeTextureFitMode};
+use crate::core::{ShapeInstance, ShapeTextureFitMode, TextureId};
 use ahash::{HashMap, HashSet};
 use smallvec::SmallVec;
 use std::collections::hash_map::Entry;
@@ -55,7 +55,7 @@ impl TextureUsers {
     }
 }
 
-fn paint_texture_ids(node: &DrawTreeNode) -> SmallVec<[u64; 2]> {
+fn paint_texture_ids(node: &DrawTreeNode) -> SmallVec<[TextureId; 2]> {
     let mut texture_ids = SmallVec::new();
     if let DrawTreeNode::CachedShape(shape) = node {
         for texture_id in shape
@@ -74,10 +74,9 @@ fn paint_texture_ids(node: &DrawTreeNode) -> SmallVec<[u64; 2]> {
 
 #[derive(Default)]
 pub(super) struct TextureIndex {
-    uses_by_texture: HashMap<u64, TextureUsers>,
-    // Effect attachments already own their ordered texture IDs. A SmallVec since having a fixed
-    // array of Option<u64> seems a bit of a hassle
-    paint_textures_by_shape: HashMap<usize, SmallVec<[u64; 2]>>,
+    uses_by_texture: HashMap<TextureId, TextureUsers>,
+    // Effect attachments already own their ordered texture IDs.
+    paint_textures_by_shape: HashMap<usize, SmallVec<[TextureId; 2]>>,
 }
 
 impl TextureIndex {
@@ -91,7 +90,10 @@ impl TextureIndex {
         self.paint_textures_by_shape.shrink_to_fit();
     }
 
-    pub(super) fn uses(&self, texture_id: u64) -> impl Iterator<Item = TextureUpdateTarget> + '_ {
+    pub(super) fn uses(
+        &self,
+        texture_id: TextureId,
+    ) -> impl Iterator<Item = TextureUpdateTarget> + '_ {
         let (single, shared) = match self.uses_by_texture.get(&texture_id) {
             Some(TextureUsers::Inline(user)) => (user.as_ref(), Default::default()),
             Some(TextureUsers::Shared(users)) => (None, users.iter()),
@@ -100,7 +102,7 @@ impl TextureIndex {
         single.into_iter().chain(shared).copied()
     }
 
-    fn insert(&mut self, usage: TextureUpdateTarget, texture_ids: &[u64]) {
+    fn insert(&mut self, usage: TextureUpdateTarget, texture_ids: &[TextureId]) {
         for &texture_id in texture_ids {
             self.uses_by_texture
                 .entry(texture_id)
@@ -109,7 +111,7 @@ impl TextureIndex {
         }
     }
 
-    fn remove(&mut self, usage: TextureUpdateTarget, texture_ids: &[u64]) {
+    fn remove(&mut self, usage: TextureUpdateTarget, texture_ids: &[TextureId]) {
         for &texture_id in texture_ids {
             if let Entry::Occupied(mut entry) = self.uses_by_texture.entry(texture_id) {
                 let uses = entry.get_mut();
@@ -144,8 +146,8 @@ impl TextureIndex {
         &mut self,
         node_id: usize,
         kind: EffectAttachmentKind,
-        previous: &[u64],
-        current: &[u64],
+        previous: &[TextureId],
+        current: &[TextureId],
     ) -> bool {
         if previous == current {
             return false;
@@ -172,7 +174,7 @@ impl TextureIndex {
         &mut self,
         node_id: usize,
         kind: EffectAttachmentKind,
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
     ) {
         self.remove(
             TextureUpdateTarget::EffectOutput { node_id, kind },

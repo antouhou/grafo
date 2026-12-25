@@ -1,3 +1,4 @@
+use crate::core::{EffectId, TextureId};
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 pub(crate) use bindings::{backdrop_layer_params, create_texture_sample_bind_group};
 pub(crate) use composite::{
@@ -42,9 +43,9 @@ pub(crate) struct EffectCaptureTextures<'a> {
 }
 
 pub(crate) struct EffectPassRunConfig<'a> {
-    pub(crate) effect_id: u64,
+    pub(crate) effect_id: EffectId,
     pub(crate) params: &'a [u8],
-    pub(crate) texture_ids: &'a [u64],
+    pub(crate) texture_ids: &'a [TextureId],
     pub(crate) texture_manager: &'a WgpuTextureManager,
     pub(crate) captures: EffectCaptureTextures<'a>,
     pub(crate) effect_sampler: &'a Sampler,

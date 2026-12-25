@@ -3,7 +3,7 @@ use super::texture_manager::WgpuTextureManager;
 use super::{readback, WgpuBackend, WgpuBackendError};
 use crate::commands::{RenderCommand, ShapeDrawId};
 use crate::core::shape::ShapeInstance;
-use crate::core::{EffectPass, Viewport};
+use crate::core::{EffectId, EffectPass, TextureId, Viewport};
 use crate::render_backend::render_target::PixelFormat;
 use crate::render_backend::{MaskEffectOutputCacheKey, RenderBackend};
 use crate::UnsignedPhysicalRect;
@@ -68,7 +68,7 @@ impl RenderBackend for WgpuBackend {
 
     fn load_effect(
         &mut self,
-        effect_id: u64,
+        effect_id: EffectId,
         passes: &[EffectPass<'_>],
     ) -> Result<bool, Self::Error> {
         self.effect_registry
@@ -78,20 +78,20 @@ impl RenderBackend for WgpuBackend {
 
     fn validate_effect_arguments(
         &self,
-        effect_id: u64,
+        effect_id: EffectId,
         params: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
     ) -> Result<(), Self::Error> {
         self.effect_registry
             .validate_arguments(effect_id, params, texture_ids)
             .map_err(WgpuBackendError::Effect)
     }
 
-    fn unload_effect(&mut self, effect_id: u64) {
+    fn unload_effect(&mut self, effect_id: EffectId) {
         self.effect_registry.unload(effect_id);
     }
 
-    fn invalidate_effect(&mut self, effect_id: u64) {
+    fn invalidate_effect(&mut self, effect_id: EffectId) {
         self.resources
             .textures
             .invalidate_shape_mask_effect(effect_id);

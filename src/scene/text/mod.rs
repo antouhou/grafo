@@ -1,8 +1,8 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
 use crate::core::{
-    geometry, BundleDrawOptions, Color, GroupDrawCommandOptions, MathRect, ShapeDrawOptions,
-    ShapeTextureOptions, Size, TextSource, TransformInstance,
+    geometry, BundleDrawOptions, Color, GroupDrawCommandOptions, MathRect, NodeId,
+    ShapeDrawOptions, ShapeTextureOptions, Size, TextSource, TransformInstance,
 };
 use crate::render_backend::RenderBackend;
 use crate::scene_state::paint::GroupFill;
@@ -23,11 +23,11 @@ impl<B: RenderBackend> Scene<B> {
         let mut bounds = MathRect::from_size(Size::from(viewport.physical_size).to_f32()) / scale;
         let replaced = match *target {
             NodeTarget::Insert { .. } => None,
-            NodeTarget::Replace { node_id } => Some(node_id),
+            NodeTarget::Replace { node_id } => Some(node_id.0),
         };
         let mut ancestor = match *target {
-            NodeTarget::Insert { parent } => parent,
-            NodeTarget::Replace { node_id } => Some(node_id),
+            NodeTarget::Insert { parent } => parent.map(|id| id.0),
+            NodeTarget::Replace { node_id } => Some(node_id.0),
         };
         // TODO: cache that, this is not good
         while let Some(node_id) = ancestor {
@@ -52,7 +52,7 @@ impl<B: RenderBackend> Scene<B> {
 
     fn queue_glyphs(
         &mut self,
-        group_id: usize,
+        group_id: NodeId,
         source: &mut impl TextSource,
         options: ShapeDrawOptions,
     ) -> Result<(), DrawCommandError<B::Error>> {
@@ -102,7 +102,7 @@ impl<B: RenderBackend> Scene<B> {
                 ),
             };
             let glyph_node_id = match result {
-                Ok(glyph_id) => glyph_id,
+                Ok(glyph_id) => glyph_id.0,
                 Err(error) => {
                     self.state.release_glyph(cache_key);
                     return Err(error);
@@ -122,7 +122,7 @@ impl<B: RenderBackend> Scene<B> {
         target: NodeTarget,
         mut source: impl TextSource,
         mut options: ShapeDrawOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.validate_draw_target(&target)?;
         options.paint.background_texture.validate()?;
         options.paint.foreground_texture.validate()?;

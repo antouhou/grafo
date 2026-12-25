@@ -1,11 +1,11 @@
 use super::IntermediateTextureId;
-use crate::core::{PhysicalRect, TextureSampling};
+use crate::core::{PhysicalRect, TextureId, TextureSampling};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ShapeTextureSource {
     #[default]
     None,
-    Managed(u64),
+    Managed(TextureId),
     Intermediate(IntermediateTextureId),
 }
 
@@ -14,7 +14,7 @@ impl ShapeTextureSource {
         !matches!(self, Self::None)
     }
 
-    pub fn managed_texture_id(&self) -> Option<u64> {
+    pub fn managed_texture_id(&self) -> Option<TextureId> {
         match self {
             Self::Managed(texture_id) => Some(*texture_id),
             Self::None | Self::Intermediate(_) => None,

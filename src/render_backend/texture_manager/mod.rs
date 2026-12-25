@@ -1,3 +1,4 @@
+use crate::core::TextureId;
 use ahash::HashSet;
 use futures_core::Stream;
 pub use pixels::{
@@ -40,7 +41,7 @@ pub trait TextureManager {
     /// Allocates a texture of the given size and storage format, replacing the entry at this ID.
     fn allocate_texture_with_format(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         size: (u32, u32),
         storage_format: TextureStorageFormat,
         mipmaps: TextureMipmaps,
@@ -49,7 +50,7 @@ pub trait TextureManager {
     /// Allocates a texture the size of `pixels` and initializes it, replacing the entry at this ID.
     fn allocate_texture_with_pixels(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         storage_format: TextureStorageFormat,
         mipmaps: TextureMipmaps,
         pixels: TexturePixels<'_>,
@@ -61,7 +62,7 @@ pub trait TextureManager {
     /// A source error, early EOF, or cancellation before completion preserves the previous texture.
     fn allocate_texture_with_stream<Source, Chunk, SourceError>(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         storage_format: TextureStorageFormat,
         mipmaps: TextureMipmaps,
         layout: TexturePixelLayout,
@@ -74,7 +75,7 @@ pub trait TextureManager {
     /// Allocates an RGBA8 sRGB texture, replacing the entry at this ID.
     fn allocate_texture(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         size: (u32, u32),
         mipmaps: TextureMipmaps,
     ) -> Result<(), Self::Error> {
@@ -91,7 +92,7 @@ pub trait TextureManager {
     /// input, use [`premultiply_rgba8_srgb_inplace`](crate::core::color::premultiply_rgba8_srgb_inplace).
     fn allocate_texture_with_data(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         size: (u32, u32),
         mipmaps: TextureMipmaps,
         bytes: &[u8],
@@ -110,7 +111,7 @@ pub trait TextureManager {
     /// Regenerates the mipmaps when allocated with [`TextureMipmaps::Generate`].
     fn load_data_into_texture(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         origin: (u32, u32),
         pixels: TexturePixels<'_>,
     ) -> Result<(), Self::Error>;
@@ -123,7 +124,7 @@ pub trait TextureManager {
     /// When allocated with [`TextureMipmaps::Generate`], regenerates the mipmap data.
     fn stream_data_into_texture<Source, Chunk, SourceError>(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         origin: (u32, u32),
         layout: TexturePixelLayout,
         source: Source,
@@ -133,13 +134,13 @@ pub trait TextureManager {
         Chunk: AsRef<[u8]>;
 
     /// Removes the texture identified by `texture_id` and its cached bindings.
-    fn remove_texture(&self, texture_id: u64);
+    fn remove_texture(&self, texture_id: TextureId);
 
     /// Returns whether the ID has an allocated texture, even if no pixels were uploaded.
-    fn is_texture_loaded(&self, texture_id: u64) -> bool;
+    fn is_texture_loaded(&self, texture_id: TextureId) -> bool;
 }
 
-type PendingTextureUpdates = Mutex<HashSet<u64>>;
+type PendingTextureUpdates = Mutex<HashSet<TextureId>>;
 
 /// An independent collection of changed source texture IDs.
 pub(crate) struct TextureUpdateSubscription {
@@ -156,7 +157,7 @@ impl TextureUpdateSubscription {
 
     /// Replaces `texture_ids` with pending changes, consuming them from this subscription.
     /// Repeated changes to an ID are coalesced. ID order is unspecified.
-    pub(crate) fn drain_into(&mut self, texture_ids: &mut Vec<u64>) {
+    pub(crate) fn drain_into(&mut self, texture_ids: &mut Vec<TextureId>) {
         texture_ids.clear();
         texture_ids.extend(
             self.pending
@@ -203,7 +204,7 @@ impl TextureUpdatePublisher {
     }
 
     /// Records a change for every current subscriber
-    pub(crate) fn publish(&self, texture_id: u64) {
+    pub(crate) fn publish(&self, texture_id: TextureId) {
         self.subscriptions
             .lock()
             .expect("texture subscriptions lock poisoned")

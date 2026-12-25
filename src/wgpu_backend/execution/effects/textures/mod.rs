@@ -1,4 +1,5 @@
 use super::bindings::create_texture_sample_bind_group;
+use crate::commands::PooledTextureId;
 use ahash::{HashMap, HashMapExt};
 use bucket::TextureBucket;
 use wgpu::{
@@ -54,7 +55,7 @@ fn prepare_sample_binding<'a>(
 /// A pooled offscreen texture with color, optional depth/stencil, and optional MSAA resolve
 /// resources.
 pub(crate) struct PooledTexture {
-    pub texture_id: u64,
+    pub texture_id: PooledTextureId,
     descriptor: TextureDescriptorKey,
     composite_binding: Option<TextureSampleBinding>,
     pub color_texture: Texture,
@@ -208,7 +209,7 @@ impl OffscreenTexturePool {
         sample_count: u32,
         with_depth: bool,
     ) -> PooledTexture {
-        let texture_id = self.next_texture_id;
+        let texture_id = PooledTextureId(self.next_texture_id);
         self.next_texture_id += 1;
 
         let color_texture = device.create_texture(&TextureDescriptor {

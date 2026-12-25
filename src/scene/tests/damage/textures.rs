@@ -1,8 +1,8 @@
 use super::super::{load_fixture_effects, Scene, TestBackend, TestSurface, TestTextureManager};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, ShapeTextureFitMode, UnsignedPhysicalRect,
+    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectId, NodeId, Shape,
+    ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode, TextureId, UnsignedPhysicalRect,
 };
 use crate::render_backend::render_target::Surface;
 use crate::render_backend::texture_manager::{
@@ -16,7 +16,9 @@ const WHITE_PIXEL: TexturePixels<'static> =
 const TRANSPARENT_PIXEL: TexturePixels<'static> =
     TexturePixels::rgba8_srgb(&[0; 4], (1, 1), AlphaMode::PremultipliedInLinearSpace);
 
-fn scene(texture_manager: TestTextureManager) -> (Scene<TestBackend>, Surface<TestSurface>) {
+fn scene(
+    texture_manager: TestTextureManager,
+) -> (Scene<TestBackend>, Surface<TestSurface>, [NodeId; 3]) {
     let size = (128, 96);
     let context = SceneStateContext::new(texture_manager.updates.clone());
     let mut scene = Scene::from_parts(
@@ -28,26 +30,27 @@ fn scene(texture_manager: TestTextureManager) -> (Scene<TestBackend>, Surface<Te
         context,
     );
     load_fixture_effects(&mut scene);
-    for (bounds, options) in [
+    let nodes = [
         (
             [(8.0, 8.0), (16.0, 16.0)],
-            ShapeDrawOptions::new().background_texture_id(11),
+            ShapeDrawOptions::new().background_texture_id(TextureId(11)),
         ),
         (
             [(40.0, 16.0), (48.0, 24.0)],
-            ShapeDrawOptions::new().foreground_texture_id(11),
+            ShapeDrawOptions::new().foreground_texture_id(TextureId(11)),
         ),
         (
             [(100.0, 64.0), (108.0, 72.0)],
-            ShapeDrawOptions::new().background_texture_id(12),
+            ShapeDrawOptions::new().background_texture_id(TextureId(12)),
         ),
-    ] {
+    ]
+    .map(|(bounds, options)| {
         scene
             .add_shape(Shape::rect(bounds), None, None, options)
-            .unwrap();
-    }
+            .unwrap()
+    });
     let surface = Surface::from_resource(TestSurface::default(), size, true);
-    (scene, surface)
+    (scene, surface, nodes)
 }
 
 fn rect(min: (u32, u32), max: (u32, u32)) -> Option<UnsignedPhysicalRect> {
@@ -57,37 +60,37 @@ fn rect(min: (u32, u32), max: (u32, u32)) -> Option<UnsignedPhysicalRect> {
 #[test]
 fn texture_mutations_damage_current_users_and_survive_failed_rendering() {
     let manager = TestTextureManager::default();
-    let (mut scene, mut surface) = scene(manager.clone());
+    let (mut scene, mut surface, _) = scene(manager.clone());
     manager
-        .allocate_texture_with_data(11, (1, 1), TextureMipmaps::None, &[255; 4])
+        .allocate_texture_with_data(TextureId(11), (1, 1), TextureMipmaps::None, &[255; 4])
         .unwrap();
     manager
-        .allocate_texture(12, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(12), (1, 1), TextureMipmaps::None)
         .unwrap();
     scene.render(&mut surface).unwrap();
 
     manager
-        .allocate_texture_with_data(11, (1, 1), TextureMipmaps::None, &[0; 4])
+        .allocate_texture_with_data(TextureId(11), (1, 1), TextureMipmaps::None, &[0; 4])
         .unwrap();
     manager
-        .allocate_texture_with_data(11, (1, 1), TextureMipmaps::None, &[255; 4])
+        .allocate_texture_with_data(TextureId(11), (1, 1), TextureMipmaps::None, &[255; 4])
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((8, 8), (48, 24)));
     assert!(manager
-        .allocate_texture(12, (1, 0), TextureMipmaps::None)
+        .allocate_texture(TextureId(12), (1, 0), TextureMipmaps::None)
         .is_err());
     assert!(manager
-        .allocate_texture_with_data(11, (1, 1), TextureMipmaps::None, &[0; 3])
+        .allocate_texture_with_data(TextureId(11), (1, 1), TextureMipmaps::None, &[0; 3])
         .is_err());
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, None);
 
     manager
-        .load_data_into_texture(11, (0, 0), TRANSPARENT_PIXEL)
+        .load_data_into_texture(TextureId(11), (0, 0), TRANSPARENT_PIXEL)
         .unwrap();
     manager
-        .load_data_into_texture(12, (0, 0), TRANSPARENT_PIXEL)
+        .load_data_into_texture(TextureId(12), (0, 0), TRANSPARENT_PIXEL)
         .unwrap();
     scene.backend.should_fail = true;
     assert!(scene.render(&mut surface).is_err());
@@ -96,21 +99,21 @@ fn texture_mutations_damage_current_users_and_survive_failed_rendering() {
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((8, 8), (108, 72)));
 
-    manager.remove_texture(11);
+    manager.remove_texture(TextureId(11));
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((8, 8), (48, 24)));
     assert!(manager
-        .load_data_into_texture(11, (0, 0), TRANSPARENT_PIXEL)
+        .load_data_into_texture(TextureId(11), (0, 0), TRANSPARENT_PIXEL)
         .is_err());
-    manager.remove_texture(11);
+    manager.remove_texture(TextureId(11));
     manager
-        .allocate_texture(99, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(99), (1, 1), TextureMipmaps::None)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, None);
 
     manager
-        .allocate_texture(11, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(11), (1, 1), TextureMipmaps::None)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((8, 8), (48, 24)));
@@ -124,23 +127,23 @@ fn texture_mutations_damage_current_users_and_survive_failed_rendering() {
 
 fn attach_mask(
     scene: &mut Scene<TestBackend>,
-    node_id: usize,
-    texture_ids: &[u64],
+    node_id: NodeId,
+    texture_ids: &[TextureId],
 ) -> MaskEffectOutputCacheKey {
     scene
         .set_shape_mask_effect(
             node_id,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             texture_ids,
             ShapeMaskEffectConfig::default(),
         )
         .unwrap();
     MaskEffectOutputCacheKey {
-        effect_id: 7,
+        effect_id: EffectId(7),
         texture_ids_hash: scene
             .state
-            .shape_mask_effect(node_id)
+            .shape_mask_effect(node_id.0)
             .unwrap()
             .textures
             .hash,
@@ -150,11 +153,19 @@ fn attach_mask(
 #[test]
 fn texture_updates_invalidate_matching_mask_inputs_in_one_batch() {
     let manager = TestTextureManager::default();
-    let (mut scene, mut surface) = scene(manager.clone());
-    scene.backend.texture_input_counts = &[(7, 3)];
-    let first = attach_mask(&mut scene, 1, &[42, 9, 42]);
-    let second = attach_mask(&mut scene, 2, &[9, 42, 42]);
-    attach_mask(&mut scene, 3, &[99; 3]);
+    let (mut scene, mut surface, nodes) = scene(manager.clone());
+    scene.backend.texture_input_counts = &[(EffectId(7), 3)];
+    let first = attach_mask(
+        &mut scene,
+        nodes[0],
+        &[TextureId(42), TextureId(9), TextureId(42)],
+    );
+    let second = attach_mask(
+        &mut scene,
+        nodes[1],
+        &[TextureId(9), TextureId(42), TextureId(42)],
+    );
+    attach_mask(&mut scene, nodes[2], &[TextureId(99); 3]);
     let offscreen = scene
         .add_shape(
             Shape::rect([(160.0, 8.0), (176.0, 24.0)]),
@@ -163,11 +174,11 @@ fn texture_updates_invalidate_matching_mask_inputs_in_one_batch() {
             ShapeDrawOptions::new(),
         )
         .unwrap();
-    let offscreen_mask = attach_mask(&mut scene, offscreen, &[42; 3]);
+    let offscreen_mask = attach_mask(&mut scene, offscreen, &[TextureId(42); 3]);
     scene.render(&mut surface).unwrap();
     assert_ne!(first, second);
 
-    for id in [42, 11, 42, 9] {
+    for id in [TextureId(42), TextureId(11), TextureId(42), TextureId(9)] {
         manager
             .allocate_texture(id, (1, 1), TextureMipmaps::None)
             .unwrap();
@@ -182,7 +193,7 @@ fn texture_updates_invalidate_matching_mask_inputs_in_one_batch() {
 
     scene.backend.invalidated_mask_result_keys.clear();
     scene.backend.should_fail = false;
-    scene.backend.texture_upload_during_render = Some(42);
+    scene.backend.texture_upload_during_render = Some(TextureId(42));
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.mask_invalidation_calls, 1);
     scene.render(&mut surface).unwrap();
@@ -195,8 +206,8 @@ fn texture_updates_invalidate_matching_mask_inputs_in_one_batch() {
 #[test]
 fn texture_updates_invalidate_skipped_masks_without_redrawing() {
     let manager = TestTextureManager::default();
-    let (mut scene, mut surface) = scene(manager.clone());
-    scene.backend.texture_input_counts = &[(7, 1)];
+    let (mut scene, mut surface, nodes) = scene(manager.clone());
+    scene.backend.texture_input_counts = &[(EffectId(7), 1)];
     let empty = scene
         .add_shape(
             Shape::builder().build(),
@@ -205,11 +216,14 @@ fn texture_updates_invalidate_skipped_masks_without_redrawing() {
             ShapeDrawOptions::new(),
         )
         .unwrap();
-    for (node_id, texture_id, outset) in [(1, 42, 128.0), (empty, 43, 8.0)] {
+    for (node_id, texture_id, outset) in [
+        (nodes[0], TextureId(42), 128.0),
+        (empty, TextureId(43), 8.0),
+    ] {
         scene
             .set_shape_mask_effect(
                 node_id,
-                7,
+                EffectId(7),
                 &[1, 2, 3, 4],
                 &[texture_id],
                 ShapeMaskEffectConfig::new().outset(outset),
@@ -217,7 +231,7 @@ fn texture_updates_invalidate_skipped_masks_without_redrawing() {
             .unwrap();
         scene.render(&mut surface).unwrap();
         assert_eq!(surface.resource().shape_masks, 0);
-        let mask = scene.state.shape_mask_effect(node_id).unwrap();
+        let mask = scene.state.shape_mask_effect(node_id.0).unwrap();
         let key = mask.texture_cache_key().unwrap();
 
         manager
@@ -233,19 +247,19 @@ fn texture_updates_invalidate_skipped_masks_without_redrawing() {
 #[test]
 fn detached_mask_inputs_are_evicted_only_after_the_last_user_leaves() {
     let manager = TestTextureManager::default();
-    let (mut scene, mut surface) = scene(manager.clone());
-    scene.backend.texture_input_counts = &[(7, 1)];
-    let shared = attach_mask(&mut scene, 1, &[42]);
-    attach_mask(&mut scene, 2, &[42]);
+    let (mut scene, mut surface, nodes) = scene(manager.clone());
+    scene.backend.texture_input_counts = &[(EffectId(7), 1)];
+    let shared = attach_mask(&mut scene, nodes[0], &[TextureId(42)]);
+    attach_mask(&mut scene, nodes[1], &[TextureId(42)]);
     scene.render(&mut surface).unwrap();
 
-    scene.remove_shape_mask_effect(1);
+    scene.remove_shape_mask_effect(nodes[0]);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.mask_invalidation_calls, 0);
 
-    let replacement = attach_mask(&mut scene, 2, &[9]);
+    let replacement = attach_mask(&mut scene, nodes[1], &[TextureId(9)]);
     manager
-        .allocate_texture(9, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(9), (1, 1), TextureMipmaps::None)
         .unwrap();
     scene.render(&mut surface).unwrap();
     let mut expected = [shared, replacement];
@@ -254,7 +268,7 @@ fn detached_mask_inputs_are_evicted_only_after_the_last_user_leaves() {
 
     scene.backend.invalidated_mask_result_keys.clear();
     manager
-        .allocate_texture(42, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(42), (1, 1), TextureMipmaps::None)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.mask_invalidation_calls, 1);
@@ -267,27 +281,33 @@ fn detached_mask_inputs_are_evicted_only_after_the_last_user_leaves() {
 #[test]
 fn shared_paint_and_effect_inputs_refresh_the_shape_once() {
     let manager = TestTextureManager::default();
-    let (mut scene, mut surface) = scene(manager.clone());
-    scene.backend.texture_input_counts = &[(7, 3), (8, 3), (9, 3)];
+    let (mut scene, mut surface, _) = scene(manager.clone());
+    scene.backend.texture_input_counts = &[(EffectId(7), 3), (EffectId(8), 3), (EffectId(9), 3)];
     let node = scene
         .add_shape(
             Shape::rect([(64.0, 24.0), (80.0, 40.0)]),
             None,
             None,
             ShapeDrawOptions::new()
-                .background_texture_id(42)
-                .foreground_texture_id(43),
+                .background_texture_id(TextureId(42))
+                .foreground_texture_id(TextureId(43)),
         )
         .unwrap();
-    let inputs = &[42, 43, 42];
+    let inputs = &[TextureId(42), TextureId(43), TextureId(42)];
     let mask = attach_mask(&mut scene, node, inputs);
     let parameters = &[1, 2, 3, 4];
     let content = ContentEffectConfig::new().outset(2.0);
     scene
-        .set_subtree_effect(node, 8, parameters, inputs, content)
+        .set_subtree_effect(node, EffectId(8), parameters, inputs, content)
         .unwrap();
     scene
-        .set_backdrop_effect(node, 9, parameters, inputs, BackdropEffectConfig::new())
+        .set_backdrop_effect(
+            node,
+            EffectId(9),
+            parameters,
+            inputs,
+            BackdropEffectConfig::new(),
+        )
         .unwrap();
     scene.render(&mut surface).unwrap();
 
@@ -301,23 +321,26 @@ fn shared_paint_and_effect_inputs_refresh_the_shape_once() {
     assert_eq!(scene.backend.invalidated_mask_result_keys, [mask]);
     assert_eq!(scene.backend.root_scissor, rect((61, 21), (83, 43)));
     assert_eq!(surface.resource().shape_masks, 1);
-    assert_eq!(surface.resource().effects, [7, 9, 8]);
+    assert_eq!(
+        surface.resource().effects,
+        [EffectId(7), EffectId(9), EffectId(8)]
+    );
 }
 
 #[test]
 fn shared_texture_updates_are_consumed_independently_by_scenes() {
     let manager = TestTextureManager::default();
     manager
-        .allocate_texture(11, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(11), (1, 1), TextureMipmaps::None)
         .unwrap();
-    let (mut first, mut first_surface) = scene(manager.clone());
-    let (mut second, mut second_surface) = scene(manager.clone());
-    second.remove_subtrees([1], |_| {});
+    let (mut first, mut first_surface, _) = scene(manager.clone());
+    let (mut second, mut second_surface, nodes) = scene(manager.clone());
+    second.remove_subtrees([nodes[0]], |_| {});
     first.render(&mut first_surface).unwrap();
     second.render(&mut second_surface).unwrap();
 
     manager
-        .load_data_into_texture(11, (0, 0), WHITE_PIXEL)
+        .load_data_into_texture(TextureId(11), (0, 0), WHITE_PIXEL)
         .unwrap();
     first.render(&mut first_surface).unwrap();
     assert_eq!(first.backend.root_scissor, rect((8, 8), (48, 24)));
@@ -325,20 +348,20 @@ fn shared_texture_updates_are_consumed_independently_by_scenes() {
     assert_eq!(first.backend.root_scissor, None);
 
     manager
-        .load_data_into_texture(11, (0, 0), TRANSPARENT_PIXEL)
+        .load_data_into_texture(TextureId(11), (0, 0), TRANSPARENT_PIXEL)
         .unwrap();
     drop(first);
-    let (mut replacement, mut replacement_surface) = scene(manager.clone());
+    let (mut replacement, mut replacement_surface, _) = scene(manager.clone());
     replacement.render(&mut replacement_surface).unwrap();
     assert!(replacement.backend.refreshed_uvs.is_empty());
     second.render(&mut second_surface).unwrap();
     assert_eq!(second.backend.root_scissor, rect((40, 16), (48, 24)));
-    assert_eq!(second.backend.refreshed_uvs, [2]);
+    assert_eq!(second.backend.refreshed_uvs, [nodes[1]]);
     second.render(&mut second_surface).unwrap();
     assert_eq!(second.backend.root_scissor, None);
 
     manager
-        .load_data_into_texture(11, (0, 0), WHITE_PIXEL)
+        .load_data_into_texture(TextureId(11), (0, 0), WHITE_PIXEL)
         .unwrap();
     replacement.render(&mut replacement_surface).unwrap();
     assert_eq!(replacement.backend.root_scissor, rect((8, 8), (48, 24)));
@@ -350,26 +373,26 @@ fn shared_texture_updates_are_consumed_independently_by_scenes() {
 fn shared_effect_texture_updates_damage_each_output_and_survive_a_failed_render() {
     let manager = TestTextureManager::default();
     manager
-        .allocate_texture(42, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(42), (1, 1), TextureMipmaps::None)
         .unwrap();
-    let (mut content, mut content_surface) = scene(manager.clone());
-    let (mut mask, mut mask_surface) = scene(manager.clone());
-    content.backend.texture_input_counts = &[(7, 1)];
-    mask.backend.texture_input_counts = &[(7, 1)];
+    let (mut content, mut content_surface, content_nodes) = scene(manager.clone());
+    let (mut mask, mut mask_surface, mask_nodes) = scene(manager.clone());
+    content.backend.texture_input_counts = &[(EffectId(7), 1)];
+    mask.backend.texture_input_counts = &[(EffectId(7), 1)];
     content
         .set_subtree_effect(
-            2,
-            7,
+            content_nodes[1],
+            EffectId(7),
             &[1, 2, 3, 4],
-            &[42],
+            &[TextureId(42)],
             ContentEffectConfig::new().outsets(2.0, 3.0, 4.0, 5.0),
         )
         .unwrap();
     mask.set_shape_mask_effect(
-        3,
-        7,
+        mask_nodes[2],
+        EffectId(7),
         &[1, 2, 3, 4],
-        &[42],
+        &[TextureId(42)],
         ShapeMaskEffectConfig::new()
             .outsets(2.0, 3.0, 4.0, 5.0)
             .downsample(0.5),
@@ -379,14 +402,14 @@ fn shared_effect_texture_updates_damage_each_output_and_survive_a_failed_render(
     mask.render(&mut mask_surface).unwrap();
 
     manager
-        .load_data_into_texture(42, (0, 0), WHITE_PIXEL)
+        .load_data_into_texture(TextureId(42), (0, 0), WHITE_PIXEL)
         .unwrap();
     content.backend.should_fail = true;
     assert!(content.render(&mut content_surface).is_err());
     content.backend.should_fail = false;
     content.render(&mut content_surface).unwrap();
     assert_eq!(content.backend.root_scissor, rect((38, 13), (52, 29)));
-    assert_eq!(content_surface.resource().effects, [7]);
+    assert_eq!(content_surface.resource().effects, [EffectId(7)]);
     content.render(&mut content_surface).unwrap();
     assert_eq!(content.backend.root_scissor, None);
 
@@ -394,11 +417,11 @@ fn shared_effect_texture_updates_damage_each_output_and_survive_a_failed_render(
     let padded_mask = rect((97, 60), (113, 78));
     assert_eq!(mask.backend.root_scissor, padded_mask);
     assert_eq!(mask_surface.resource().shape_masks, 1);
-    manager.remove_texture(42);
+    manager.remove_texture(TextureId(42));
     mask.render(&mut mask_surface).unwrap();
     assert_eq!(mask.backend.root_scissor, padded_mask);
     manager
-        .allocate_texture(42, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(42), (1, 1), TextureMipmaps::None)
         .unwrap();
     mask.render(&mut mask_surface).unwrap();
     assert_eq!(mask.backend.root_scissor, padded_mask);
@@ -411,11 +434,19 @@ fn shared_effect_texture_updates_damage_each_output_and_survive_a_failed_render(
 #[test]
 fn texture_damage_is_expanded_through_chained_backdrop_captures() {
     let manager = TestTextureManager::default();
-    let (mut scene, mut surface) = scene(manager.clone());
-    scene.backend.texture_input_counts = &[(7, 1)];
+    let (mut scene, mut surface, _) = scene(manager.clone());
+    scene.backend.texture_input_counts = &[(EffectId(7), 1)];
     for (output, input, texture_id) in [
-        ([(48.0, 8.0), (56.0, 16.0)], [(0.0, 0.0), (24.0, 24.0)], 42),
-        ([(80.0, 8.0), (88.0, 16.0)], [(48.0, 0.0), (64.0, 32.0)], 43),
+        (
+            [(48.0, 8.0), (56.0, 16.0)],
+            [(0.0, 0.0), (24.0, 24.0)],
+            TextureId(42),
+        ),
+        (
+            [(80.0, 8.0), (88.0, 16.0)],
+            [(48.0, 0.0), (64.0, 32.0)],
+            TextureId(43),
+        ),
     ] {
         let node = scene
             .add_shape(Shape::rect(output), None, None, ShapeDrawOptions::new())
@@ -423,7 +454,7 @@ fn texture_damage_is_expanded_through_chained_backdrop_captures() {
         scene
             .set_backdrop_effect(
                 node,
-                7,
+                EffectId(7),
                 &[1, 2, 3, 4],
                 &[texture_id],
                 BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect(input)),
@@ -432,7 +463,7 @@ fn texture_damage_is_expanded_through_chained_backdrop_captures() {
     }
     scene.render(&mut surface).unwrap();
     manager
-        .allocate_texture_with_data(11, (1, 1), TextureMipmaps::None, &[255; 4])
+        .allocate_texture_with_data(TextureId(11), (1, 1), TextureMipmaps::None, &[255; 4])
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((0, 0), (88, 32)));
@@ -440,37 +471,37 @@ fn texture_damage_is_expanded_through_chained_backdrop_captures() {
     assert_eq!(scene.backend.root_scissor, None);
 
     manager
-        .allocate_texture(42, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(42), (1, 1), TextureMipmaps::None)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((0, 0), (88, 32)));
-    assert_eq!(surface.resource().effects, [7, 7]);
+    assert_eq!(surface.resource().effects, [EffectId(7), EffectId(7)]);
 }
 
 #[test]
 fn texture_damage_uses_current_associations_after_node_slot_reuse() {
     let manager = TestTextureManager::default();
-    let (mut scene, mut surface) = scene(manager.clone());
+    let (mut scene, mut surface, nodes) = scene(manager.clone());
     scene.render(&mut surface).unwrap();
-    scene.remove_subtrees([1, 2], |_| {});
+    scene.remove_subtrees([nodes[0], nodes[1]], |_| {});
     let reused = scene
         .add_shape(
             Shape::rect([(80.0, 80.0), (88.0, 88.0)]),
             None,
             None,
-            ShapeDrawOptions::new().background_texture_id(12),
+            ShapeDrawOptions::new().background_texture_id(TextureId(12)),
         )
         .unwrap();
-    assert!([1, 2].contains(&reused));
+    assert!(nodes[..2].contains(&reused));
     scene.render(&mut surface).unwrap();
 
     manager
-        .allocate_texture(11, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(11), (1, 1), TextureMipmaps::None)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, None);
     manager
-        .allocate_texture(12, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(12), (1, 1), TextureMipmaps::None)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((80, 64), (108, 88)));
@@ -479,12 +510,12 @@ fn texture_damage_uses_current_associations_after_node_slot_reuse() {
 #[test]
 fn updates_during_rendering_remain_pending_for_the_next_render() {
     let manager = TestTextureManager::default();
-    let (mut scene, mut surface) = scene(manager.clone());
+    let (mut scene, mut surface, _) = scene(manager.clone());
     manager
-        .allocate_texture(11, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(11), (1, 1), TextureMipmaps::None)
         .unwrap();
     scene.render(&mut surface).unwrap();
-    scene.backend.texture_upload_during_render = Some(11);
+    scene.backend.texture_upload_during_render = Some(TextureId(11));
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, None);
     scene.render(&mut surface).unwrap();
@@ -495,15 +526,15 @@ fn updates_during_rendering_remain_pending_for_the_next_render() {
 
 #[test]
 fn scale_changes_refresh_only_original_size_shapes_once_per_shape() {
-    let (mut scene, _) = scene(TestTextureManager::default());
+    let (mut scene, _, _) = scene(TestTextureManager::default());
     let shape = scene
         .add_shape(
             Shape::rect([(0.0, 0.0), (32.0, 32.0)]),
             None,
             None,
             ShapeDrawOptions::new()
-                .background_texture_id(11)
-                .foreground_texture_id(12)
+                .background_texture_id(TextureId(11))
+                .foreground_texture_id(TextureId(12))
                 .texture_fit_mode(ShapeTextureFitMode::OriginalSize),
         )
         .unwrap();
@@ -534,14 +565,14 @@ fn texture_damage_respects_transforms_scale_and_viewport_clipping() {
             None,
             None,
             ShapeDrawOptions::new()
-                .background_texture_id(11)
+                .background_texture_id(TextureId(11))
                 .transform(InstanceTransform::translation(24.0, 8.0)),
         )
         .unwrap();
     let mut surface = Surface::from_resource(TestSurface::default(), size, true);
     scene.render(&mut surface).unwrap();
     manager
-        .allocate_texture(11, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(11), (1, 1), TextureMipmaps::None)
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((48, 16), (64, 32)));

@@ -1,6 +1,7 @@
 use super::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig, EffectInstance,
 };
+use crate::core::{EffectId, TextureId};
 use crate::scene_state::types::{DrawTreeNode, GroupEffectSources};
 use crate::scene_state::SceneState;
 use std::mem;
@@ -87,7 +88,7 @@ impl SceneState {
         self.group_effect_source_scratch = pending;
     }
 
-    pub(super) fn remove_group_effect_attachments(&mut self, effect_id: u64) {
+    pub(super) fn remove_group_effect_attachments(&mut self, effect_id: EffectId) {
         let Some(mut pending_groups) = self.group_effect_index.take_groups(effect_id) else {
             return;
         };
@@ -123,9 +124,9 @@ impl SceneState {
     pub(crate) fn set_group_effect(
         &mut self,
         node_id: usize,
-        effect_id: u64,
+        effect_id: EffectId,
         params: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
         config: EffectConfig,
     ) {
         let DrawTreeNode::Group(group) = self.draw_tree.get_unchecked_mut(node_id) else {

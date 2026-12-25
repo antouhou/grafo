@@ -5,7 +5,7 @@ use crate::commands::{
 use crate::core::effect::{ShapeMaskEffectBounds, ShapeMaskEffectConfig};
 use crate::core::shape::{CachedShapeHandle, ShapeResources};
 use crate::core::vertex::InstanceTransform;
-use crate::core::Viewport;
+use crate::core::{EffectId, GeometryId, Viewport};
 use crate::planner::commands::TraversalCommands;
 use crate::planner::tests::RecordedCommands;
 use crate::planner::TextureIdAllocator;
@@ -78,7 +78,7 @@ fn scene_with_effects(
     let handle = CachedShapeHandle::new(
         &Shape::rect([(0.0, 0.0), (20.0, 10.0)]),
         &mut resources,
-        Some(17),
+        Some(GeometryId(17)),
     )
     .unwrap();
     for translation in [5.0, 45.0] {
@@ -91,7 +91,7 @@ fn scene_with_effects(
         effects.insert(
             node,
             ShapeMaskEffectInstance {
-                effect_id: 9,
+                effect_id: EffectId(9),
                 parameters: parameters_storage.store(&[node as u8, 2, 3, 4]),
                 textures: texture_ids_storage.store(&[]),
                 config,
@@ -146,7 +146,7 @@ fn mask_scopes_resolve_geometry_and_borrow_the_parameter_storage() {
         assert_eq!(mask.local_bounds, [(-3.5, -3.5), (23.5, 13.5)]);
         assert_eq!(effect.inputs.mask.unwrap(), target.texture);
         assert_eq!(effect.output, IntermediateTextureId::Planned(index * 2 + 1));
-        assert_eq!(effect.effect_id, 9);
+        assert_eq!(effect.effect_id, EffectId(9));
         let ShapeDrawId(node) = mask.shape;
         assert_eq!(effect.parameters.bytes, [node as u8, 2, 3, 4]);
         let composite = plan.composites[&node];
@@ -233,7 +233,7 @@ fn empty_or_oversized_masks_never_produce_texture_references() {
     effects.insert(
         empty,
         ShapeMaskEffectInstance {
-            effect_id: 9,
+            effect_id: EffectId(9),
             parameters: parameters_storage.store(&[]),
             textures: texture_ids_storage.store(&[]),
             config,

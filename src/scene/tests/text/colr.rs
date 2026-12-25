@@ -2,8 +2,8 @@ use super::paint::{assert_fill, assert_paint_position, gradient, instance};
 use super::{glyph_ids, options, scene, surface, Glyphs};
 use crate::core::colr::{Glyph, Paint, PaintCommand};
 use crate::core::{
-    Color, Fill, GlyphContent, GradientUnits, PositionedGlyph, Shape, ShapeDrawOptions, TextSource,
-    TransformInstance,
+    Color, Fill, GlyphContent, GradientUnits, NodeId, PositionedGlyph, Shape, ShapeDrawOptions,
+    TextSource, TransformInstance,
 };
 use crate::scene::tests::TestBackend;
 use crate::scene::{DrawCommandError, Scene};
@@ -70,8 +70,8 @@ impl TextSource for MixedGlyphs {
     }
 }
 
-fn shape_ids(scene: &Scene<TestBackend>, root: usize) -> Vec<usize> {
-    let mut pending = vec![root];
+fn shape_ids(scene: &Scene<TestBackend>, root: NodeId) -> Vec<NodeId> {
+    let mut pending = vec![root.0];
     let mut shapes = Vec::new();
     while let Some(node_id) = pending.pop() {
         if matches!(
@@ -79,7 +79,7 @@ fn shape_ids(scene: &Scene<TestBackend>, root: usize) -> Vec<usize> {
             Some(DrawTreeNode::CachedShape(_))
         ) && scene.state.bundle_group(node_id).is_none()
         {
-            shapes.push(node_id);
+            shapes.push(NodeId(node_id));
         }
         pending.extend(scene.state.draw_tree.children(node_id).iter().rev());
     }
@@ -229,7 +229,8 @@ fn failed_bundle_expansion_rolls_back_and_releases_glyph_reservations() {
         let registrations = scene.backend.registered_shapes.clone();
         let mut target = surface();
         scene.render(&mut target).unwrap();
-        scene.backend.registration_failure = Some(scene.state.next_node_id() + failed_node_offset);
+        scene.backend.registration_failure =
+            Some(NodeId(scene.state.next_node_id() + failed_node_offset));
         let result = scene.replace_with_text(
             text,
             MixedGlyphs::new(&[GlyphKey::Colr(1), GlyphKey::Colr(2)]),

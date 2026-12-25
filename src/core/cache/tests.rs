@@ -1,5 +1,6 @@
 use super::{Cache, CachedTessellationData, FrameCache, Tessellation};
 use crate::core::shape::{CachedShapeHandle, Shape};
+use crate::core::GeometryId;
 use lyon::tessellation::VertexBuffers;
 use std::sync::{Arc, Mutex};
 
@@ -34,7 +35,7 @@ fn cached_shape() -> CachedShapeHandle {
             }),
         ),
         stroke_tessellation: None,
-        geometry_id: Some(7),
+        geometry_id: Some(GeometryId(7)),
     }
 }
 
@@ -144,7 +145,7 @@ fn cache_returns_shared_arc_without_cloning_vertex_buffers() {
     let shape = cached_shape();
     cache.insert_shape(&shape);
 
-    let cached = cache.get_shape(&7).unwrap();
+    let cached = cache.get_shape(&GeometryId(7)).unwrap();
     assert!(Arc::ptr_eq(
         shape.fill_vertex_buffers(),
         cached.fill_vertex_buffers()
@@ -159,7 +160,7 @@ fn cache_promotes_previous_frame_hits_into_current_frame() {
 
     cache.end_frame();
 
-    let cached = cache.get_shape(&7).unwrap();
+    let cached = cache.get_shape(&GeometryId(7)).unwrap();
     assert!(Arc::ptr_eq(
         &shape.fill_tessellation,
         &cached.fill_tessellation
@@ -167,7 +168,7 @@ fn cache_promotes_previous_frame_hits_into_current_frame() {
 
     cache.end_frame();
 
-    let cached = cache.get_shape(&7).unwrap();
+    let cached = cache.get_shape(&GeometryId(7)).unwrap();
     assert!(Arc::ptr_eq(
         &shape.fill_tessellation,
         &cached.fill_tessellation
@@ -182,7 +183,7 @@ fn cache_drops_entries_not_used_for_a_frame() {
     cache.end_frame();
     cache.end_frame();
 
-    assert!(cache.get_shape(&7).is_none());
+    assert!(cache.get_shape(&GeometryId(7)).is_none());
 }
 
 #[test]
@@ -192,7 +193,7 @@ fn cache_refresh_keeps_rendered_geometry_available_next_frame() {
     cache.refresh_shape(&shape);
     cache.end_frame();
 
-    let cached = cache.get_shape(&7).unwrap();
+    let cached = cache.get_shape(&GeometryId(7)).unwrap();
     assert!(Arc::ptr_eq(
         &shape.fill_tessellation,
         &cached.fill_tessellation

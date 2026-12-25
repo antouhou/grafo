@@ -5,6 +5,7 @@ use super::{
 use crate::commands::IntermediateTextureId;
 use crate::core::cache::Tessellation;
 use crate::core::vertex::CustomVertex;
+use crate::core::EffectId;
 use crate::render_backend::MaskEffectOutputCacheKey;
 use lyon::tessellation::VertexBuffers;
 use std::sync::Arc;
@@ -32,7 +33,7 @@ fn cache_key(tessellation: Arc<Tessellation>, parameters_hash: u64) -> ShapeMask
             texture_format: TextureFormat::Bgra8UnormSrgb,
         },
         effect_key: MaskEffectOutputCacheKey {
-            effect_id: 7,
+            effect_id: EffectId(7),
             texture_ids_hash: 3,
         },
         parameters_hash,
@@ -89,7 +90,7 @@ fn texture_updates_evict_only_dependent_results_across_frames() {
     let mut other_inputs = previous.clone();
     other_inputs.effect_key.texture_ids_hash = 4;
     let mut other_effect = previous.clone();
-    other_effect.effect_key.effect_id = 8;
+    other_effect.effect_key.effect_id = EffectId(8);
     let mask =
         resources
             .pool
@@ -115,7 +116,7 @@ fn texture_updates_evict_only_dependent_results_across_frames() {
     );
     assert!(resources.shape_masks.get_mut(&previous.mask_key).is_some());
 
-    resources.invalidate_shape_mask_effect(7);
+    resources.invalidate_shape_mask_effect(EffectId(7));
     assert_eq!(resources.shape_mask_effect_results.get(&other_inputs), None);
     assert_eq!(
         resources.shape_mask_effect_results.get(&other_effect),

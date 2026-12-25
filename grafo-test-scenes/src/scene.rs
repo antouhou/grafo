@@ -19,15 +19,16 @@ use grafo::lyon::math::Box2D;
 use grafo::lyon::path::{FillRule, Path, PathEvent, Winding};
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Bundle,
-    BundleDrawOptions, Color, ColorInterpolation, ConicGradientDesc, ContentEffectConfig,
-    CosmicText, DrawMode, EffectInput, EffectInputSource, EffectPass, Fill, GlyphBitmap,
-    GlyphBitmapFormat, GlyphContent, Gradient, GradientCommonDesc, GradientStop,
-    GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod, LineCap,
-    LinearGradientDesc, LinearGradientLine, PositionedGlyph, RadialGradientDesc,
-    RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
-    ShapeTextureFitMode, ShapeTextureOptions, SpreadMode, StrokeGeometryOptions, TextSource,
-    TextureManager, TextureMipmapMode, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
-    TexturePixels, TextureSampling, TextureStorageFormat, TextureStreamError, TransformInstance,
+    BundleDrawOptions, BundleKey, Color, ColorInterpolation, ConicGradientDesc,
+    ContentEffectConfig, CosmicText, DrawMode, EffectId, EffectInput, EffectInputSource,
+    EffectPass, Fill, GeometryId, GlyphBitmap, GlyphBitmapFormat, GlyphContent, Gradient,
+    GradientCommonDesc, GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits,
+    HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine, NodeId,
+    PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene, Shape,
+    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions,
+    SpreadMode, StrokeGeometryOptions, TextSource, TextureId, TextureManager, TextureMipmapMode,
+    TextureMipmaps, TexturePixelFormat, TexturePixelLayout, TexturePixels, TextureSampling,
+    TextureStorageFormat, TextureStreamError, TransformInstance,
 };
 use std::convert::Infallible;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -43,37 +44,37 @@ const ROWS: u32 = 14;
 pub const CANVAS_WIDTH: u32 = TILE_SIZE * COLUMNS;
 pub const CANVAS_HEIGHT: u32 = TILE_SIZE * ROWS;
 
-const CONTENT_BLUR_EFFECT_ID: u64 = 1;
-const CONTENT_PASSTHROUGH_EFFECT_ID: u64 = 2;
-const SHAPE_DROP_EFFECT_ID: u64 = 3;
-const DROP_SHADOW_EFFECT_ID: u64 = 4;
-const CONTENT_COLOR_CHANNEL_EFFECT_ID: u64 = 5;
-const BACKDROP_WAVE_DISTORTION_EFFECT_ID: u64 = 6;
-const BACKDROP_BLUR_EFFECT_ID: u64 = 7;
-const BACKDROP_COLOR_CHANNEL_EFFECT_ID: u64 = 8;
-const BACKDROP_PASSTHROUGH_EFFECT_ID: u64 = 9;
-const MASK_PASSTHROUGH_EFFECT_ID: u64 = 10;
-const CONTENT_WAVE_DISTORTION_EFFECT_ID: u64 = 11;
-const CONTENT_ALPHA_EFFECT_ID: u64 = 12;
-const DISSOLVE_EFFECT_ID: u64 = 121;
-const REFRACTION_EFFECT_ID: u64 = 124;
-const BOKEH_EFFECT_ID: u64 = 127;
-const CHECKERBOARD_TEXTURE_ID: u64 = 100;
-const SOLID_GREEN_TEXTURE_ID: u64 = 101;
-const BANDED_20X20_TEXTURE_ID: u64 = 102;
-const SOLID_RED_TEXTURE_ID: u64 = 103;
-const TRANSLUCENT_CHECKERBOARD_TEXTURE_ID: u64 = 104;
-const TRANSLUCENT_RED_TEXTURE_ID: u64 = 105;
-const HALF_GREEN_TEXTURE_ID: u64 = 106;
-const MOUNTAIN_TEXTURE_ID: u64 = 121_000;
-pub const CITY_TEXTURE_ID: u64 = 121_001;
-const BURN_MAP_ID: u64 = 122_000;
-const PIXEL_WIPE_MAP_ID: u64 = 123_000;
-const RIBBONS_TEXTURE_ID: u64 = 124_000;
-pub const FISHEYE_MAP_ID: u64 = 125_000;
-const FLUTED_MAP_ID: u64 = 126_000;
-pub const HEART_APERTURE_ID: u64 = 128_000;
-const STAR_APERTURE_ID: u64 = 129_000;
+const CONTENT_BLUR_EFFECT_ID: EffectId = EffectId(1);
+const CONTENT_PASSTHROUGH_EFFECT_ID: EffectId = EffectId(2);
+const SHAPE_DROP_EFFECT_ID: EffectId = EffectId(3);
+const DROP_SHADOW_EFFECT_ID: EffectId = EffectId(4);
+const CONTENT_COLOR_CHANNEL_EFFECT_ID: EffectId = EffectId(5);
+const BACKDROP_WAVE_DISTORTION_EFFECT_ID: EffectId = EffectId(6);
+const BACKDROP_BLUR_EFFECT_ID: EffectId = EffectId(7);
+const BACKDROP_COLOR_CHANNEL_EFFECT_ID: EffectId = EffectId(8);
+const BACKDROP_PASSTHROUGH_EFFECT_ID: EffectId = EffectId(9);
+const MASK_PASSTHROUGH_EFFECT_ID: EffectId = EffectId(10);
+const CONTENT_WAVE_DISTORTION_EFFECT_ID: EffectId = EffectId(11);
+const CONTENT_ALPHA_EFFECT_ID: EffectId = EffectId(12);
+const DISSOLVE_EFFECT_ID: EffectId = EffectId(121);
+const REFRACTION_EFFECT_ID: EffectId = EffectId(124);
+const BOKEH_EFFECT_ID: EffectId = EffectId(127);
+const CHECKERBOARD_TEXTURE_ID: TextureId = TextureId(100);
+const SOLID_GREEN_TEXTURE_ID: TextureId = TextureId(101);
+const BANDED_20X20_TEXTURE_ID: TextureId = TextureId(102);
+const SOLID_RED_TEXTURE_ID: TextureId = TextureId(103);
+const TRANSLUCENT_CHECKERBOARD_TEXTURE_ID: TextureId = TextureId(104);
+const TRANSLUCENT_RED_TEXTURE_ID: TextureId = TextureId(105);
+const HALF_GREEN_TEXTURE_ID: TextureId = TextureId(106);
+const MOUNTAIN_TEXTURE_ID: TextureId = TextureId(121_000);
+pub const CITY_TEXTURE_ID: TextureId = TextureId(121_001);
+const BURN_MAP_ID: TextureId = TextureId(122_000);
+const PIXEL_WIPE_MAP_ID: TextureId = TextureId(123_000);
+const RIBBONS_TEXTURE_ID: TextureId = TextureId(124_000);
+pub const FISHEYE_MAP_ID: TextureId = TextureId(125_000);
+const FLUTED_MAP_ID: TextureId = TextureId(126_000);
+pub const HEART_APERTURE_ID: TextureId = TextureId(128_000);
+const STAR_APERTURE_ID: TextureId = TextureId(129_000);
 
 /// Returns the top-left pixel of the tile. Tile numbers start at one.
 pub fn tile_origin(tile_number: u32) -> (f32, f32) {
@@ -323,7 +324,7 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
     scene
         .load_effect(
-            90_001,
+            EffectId(90_001),
             &[EffectPass {
                 source: LEFT_CAPTURE_MARGIN_WGSL,
                 inputs: &[EffectInput {
@@ -368,7 +369,7 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_backdrop_effect(
             panel,
-            90_001,
+            EffectId(90_001),
             &[],
             &[],
             BackdropEffectConfig::new().padding(8.0),
@@ -809,8 +810,8 @@ fn tile_84_mixed_command_replacement(scene: &mut Scene) -> Vec<PixelExpectation>
     scene
         .load_shape(
             Shape::rect([(5.0, 5.0), (55.0, 30.0)]),
-            84_001,
-            Some(84_002),
+            ShapeKey(84_001),
+            Some(GeometryId(84_002)),
         )
         .unwrap();
     let replacement = Shape::rounded_rect([(10.0, 45.0), (70.0, 70.0)], BorderRadii::new(4.0));
@@ -833,7 +834,7 @@ fn tile_84_mixed_command_replacement(scene: &mut Scene) -> Vec<PixelExpectation>
     scene
         .replace_with_cached_shape(
             child,
-            84_001,
+            ShapeKey(84_001),
             options
                 .clone()
                 .background_texture_id(SOLID_GREEN_TEXTURE_ID),
@@ -3649,7 +3650,7 @@ fn tile_34_cached_shape(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(34);
     let shape = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 70.0, oy + 70.0)]);
 
-    let cache_key = 9999;
+    let cache_key = ShapeKey(9999);
     scene.load_shape(shape, cache_key, None).unwrap();
     scene
         .add_cached_shape(
@@ -5397,7 +5398,7 @@ fn tile_60_cached_shape_mask_effect_rect(scene: &mut Scene) -> Vec<PixelExpectat
         .add_shape(
             shape,
             None,
-            Some(60_060),
+            Some(GeometryId(60_060)),
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
         .unwrap();
@@ -5474,7 +5475,7 @@ fn tile_61_cached_shape_mask_effect_path_clipped(scene: &mut Scene) -> Vec<Pixel
         .add_shape(
             path,
             Some(clip_parent_id),
-            Some(61_061),
+            Some(GeometryId(61_061)),
             ShapeDrawOptions::new().color(Color::rgb(50, 180, 50)),
         )
         .unwrap();
@@ -5529,7 +5530,7 @@ fn tile_62_cached_shape_mask_effect_inside_content_effect(
         .add_shape(
             shape,
             None,
-            Some(62_062),
+            Some(GeometryId(62_062)),
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
         .unwrap();
@@ -5593,7 +5594,12 @@ fn tile_63_cached_shape_mask_effect_with_backdrop(scene: &mut Scene) -> Vec<Pixe
         (origin_x + 50.0, origin_y + 50.0),
     ]);
     let panel_id = scene
-        .add_shape(panel, None, Some(63_063), ShapeDrawOptions::new())
+        .add_shape(
+            panel,
+            None,
+            Some(GeometryId(63_063)),
+            ShapeDrawOptions::new(),
+        )
         .unwrap();
     scene
         .set_shape_mask_effect(
@@ -5660,7 +5666,7 @@ fn tile_64_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<PixelExpecta
         .add_shape(
             card,
             None,
-            Some(64_064),
+            Some(GeometryId(64_064)),
             ShapeDrawOptions::new().color(Color::rgba(75, 125, 235, 150)),
         )
         .unwrap();
@@ -5803,7 +5809,7 @@ fn tile_65_grouped_shape_mask_effect_in_backdrop(scene: &mut Scene) -> Vec<Pixel
         .add_shape(
             panel,
             Some(group_root_id),
-            Some(65_065),
+            Some(GeometryId(65_065)),
             ShapeDrawOptions::new(),
         )
         .unwrap();
@@ -5886,7 +5892,12 @@ fn tile_66_same_node_shape_backdrop_and_content_effects(
         (origin_x + 50.0, origin_y + 50.0),
     ]);
     let panel_id = scene
-        .add_shape(panel, None, Some(66_066), ShapeDrawOptions::new())
+        .add_shape(
+            panel,
+            None,
+            Some(GeometryId(66_066)),
+            ShapeDrawOptions::new(),
+        )
         .unwrap();
     scene
         .set_shape_mask_effect(
@@ -5972,7 +5983,7 @@ fn tile_67_downsampled_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<
         .add_shape(
             card,
             None,
-            Some(67_067),
+            Some(GeometryId(67_067)),
             ShapeDrawOptions::new().color(Color::rgba(75, 125, 235, 150)),
         )
         .unwrap();
@@ -6089,12 +6100,12 @@ fn tile_67_downsampled_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<
 fn tile_71_shared_geometry_material_batches(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Leave the left viewport edge for the padded backdrop capture.
     let (origin_x, origin_y) = tile_origin(73);
-    let shape_key = 71_001;
+    let shape_key = ShapeKey(71_001);
     scene
         .load_shape(
             Shape::rect([(0.0, 0.0), (18.0, 18.0)]),
             shape_key,
-            Some(shape_key),
+            Some(GeometryId(71_001)),
         )
         .unwrap();
     let gradient = Gradient::linear(LinearGradientDesc {
@@ -6158,8 +6169,8 @@ fn tile_71_shared_geometry_material_batches(scene: &mut Scene) -> Vec<PixelExpec
 /// The outer tint must include each nested group and cached shape texture exactly once.
 fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(72);
-    let tint_effect_id = 72_001;
-    let nested_effect_id = 72_002;
+    let tint_effect_id = EffectId(72_001);
+    let nested_effect_id = EffectId(72_002);
     scene
         .load_effect(
             tint_effect_id,
@@ -6223,7 +6234,7 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
                 (origin_x + 44.0, origin_y + 44.0),
             ]),
             Some(nested),
-            Some(72_003),
+            Some(GeometryId(72_003)),
             ShapeDrawOptions::new().background_texture_id(SOLID_GREEN_TEXTURE_ID),
         )
         .unwrap();
@@ -6304,7 +6315,7 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
 /// Both materials sample a padded, downsampled capture of the scene and transparent group prefix.
 fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(71);
-    let effect_id = 73_001;
+    let effect_id = EffectId(73_001);
     scene
         .load_effect(
             effect_id,
@@ -6698,7 +6709,7 @@ fn tile_consecutive_captures_under_inherited_clips(
             .add_shape(
                 Shape::rect([(0.0, 0.0), (8.0, 8.0)]),
                 Some(inner_scissor),
-                Some(7_701),
+                Some(GeometryId(7_701)),
                 ShapeDrawOptions::new()
                     .color(Color::rgb(20, 35, 55))
                     .transform(TransformInstance::translation(
@@ -7042,7 +7053,7 @@ fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpe
         .add_shape(
             Shape::rect(bounds(20.0, 15.0, 38.0, 35.0)),
             Some(group),
-            Some(80_001),
+            Some(GeometryId(80_001)),
             ShapeDrawOptions::new()
                 .color(Color::rgb(0, 200, 0))
                 .clips_children(false),
@@ -7156,8 +7167,8 @@ fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelEx
     scene
         .load_shape(
             Shape::rounded_rect([(0.0, 0.0), (42.0, 36.0)], BorderRadii::new(4.0)),
-            81_001,
-            Some(81_002),
+            ShapeKey(81_001),
+            Some(GeometryId(81_002)),
         )
         .unwrap();
     let outer = scene
@@ -7220,7 +7231,7 @@ fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelEx
     ] {
         let card = scene
             .add_cached_shape(
-                81_001,
+                ShapeKey(81_001),
                 Some(group),
                 ShapeDrawOptions::new()
                     .color(tint)
@@ -7845,19 +7856,21 @@ fn tile_92_stroke_fill_and_outline(scene: &mut Scene) -> Vec<PixelExpectation> {
         .close()
         .build()
         .with_stroke(StrokeGeometryOptions::new(4.0));
-    scene.load_shape(heart, 92_000, Some(92_000)).unwrap();
+    scene
+        .load_shape(heart, ShapeKey(92_000), Some(GeometryId(92_000)))
+        .unwrap();
     let options =
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
     scene
         .add_cached_shape(
-            92_000,
+            ShapeKey(92_000),
             None,
             options.clone().color(Color::rgb(240, 105, 120)),
         )
         .unwrap();
     scene
         .add_cached_shape(
-            92_000,
+            ShapeKey(92_000),
             None,
             options
                 .draw_mode(DrawMode::Stroke)
@@ -7887,7 +7900,9 @@ fn tile_93_stroke_paints(scene: &mut Scene) -> Vec<PixelExpectation> {
         .end()
         .build()
         .with_stroke(StrokeGeometryOptions::new(8.0).line_cap(LineCap::Round));
-    scene.load_shape(wave, 93_000, Some(93_000)).unwrap();
+    scene
+        .load_shape(wave, ShapeKey(93_000), Some(GeometryId(93_000)))
+        .unwrap();
     let gradient = Gradient::linear(LinearGradientDesc {
         common: two_stop_common((240, 80, 70), (40, 100, 230), SpreadMode::Pad),
         line: LinearGradientLine {
@@ -7913,18 +7928,22 @@ fn tile_93_stroke_paints(scene: &mut Scene) -> Vec<PixelExpectation> {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(93_000, (64, 16), TextureMipmaps::None, &stripes)
-        .unwrap();
-    scene
-        .add_cached_shape(93_000, None, options.clone().fill(Fill::Gradient(gradient)))
+        .allocate_texture_with_data(TextureId(93_000), (64, 16), TextureMipmaps::None, &stripes)
         .unwrap();
     scene
         .add_cached_shape(
-            93_000,
+            ShapeKey(93_000),
+            None,
+            options.clone().fill(Fill::Gradient(gradient)),
+        )
+        .unwrap();
+    scene
+        .add_cached_shape(
+            ShapeKey(93_000),
             None,
             options
                 .transform(TransformInstance::translation(origin_x, origin_y + 36.0))
-                .background_texture_id(93_000)
+                .background_texture_id(TextureId(93_000))
                 .foreground_texture_id(TRANSLUCENT_RED_TEXTURE_ID),
         )
         .unwrap();
@@ -8087,7 +8106,12 @@ fn tile_96_stroke_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(96_000, (16, 16), TextureMipmaps::None, &checkerboard)
+        .allocate_texture_with_data(
+            TextureId(96_000),
+            (16, 16),
+            TextureMipmaps::None,
+            &checkerboard,
+        )
         .unwrap();
     let options =
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
@@ -8096,7 +8120,7 @@ fn tile_96_stroke_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
             Shape::rect([(8.0, 20.0), (72.0, 76.0)]),
             None,
             None,
-            options.clone().background_texture_id(96_000),
+            options.clone().background_texture_id(TextureId(96_000)),
         )
         .unwrap();
     let ring = scene
@@ -8164,14 +8188,16 @@ fn tile_97_stroke_clipping(scene: &mut Scene) -> Vec<PixelExpectation> {
         .end()
         .build()
         .with_stroke(StrokeGeometryOptions::new(3.0).line_cap(LineCap::Round));
-    scene.load_shape(wave, 97_000, Some(97_000)).unwrap();
+    scene
+        .load_shape(wave, ShapeKey(97_000), Some(GeometryId(97_000)))
+        .unwrap();
     let transform = TransformInstance::translation(origin_x, origin_y);
     let stroke_options = ShapeDrawOptions::new()
         .draw_mode(DrawMode::Stroke)
         .transform(TransformInstance::scale(2.0, 2.0).then(&transform));
     scene
         .add_cached_shape(
-            97_000,
+            ShapeKey(97_000),
             None,
             stroke_options.clone().color(Color::rgb(195, 205, 215)),
         )
@@ -8190,7 +8216,7 @@ fn tile_97_stroke_clipping(scene: &mut Scene) -> Vec<PixelExpectation> {
         .unwrap();
     scene
         .add_cached_shape(
-            97_000,
+            ShapeKey(97_000),
             Some(clip),
             stroke_options.color(Color::rgb(245, 140, 40)),
         )
@@ -8456,7 +8482,7 @@ fn tile_99_gradient_stop_normalization(scene: &mut Scene) -> Vec<PixelExpectatio
 /// Solid/gradient pairs share premultiplication across plain, textured, and under-fill draws.
 fn tile_80_color_preparation(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(80);
-    let transparent_texture_id = 100_001;
+    let transparent_texture_id = TextureId(100_001);
     scene
         .texture_manager()
         .allocate_texture_with_data(
@@ -8612,7 +8638,7 @@ fn clipped_gray_tile(
     let (title, label) = if uses_backdrop {
         scene
             .load_effect(
-                90_011,
+                EffectId(90_011),
                 &[EffectPass {
                     source: CONSTANT_GRAY_WGSL,
                     inputs: &[EffectInput {
@@ -8626,7 +8652,12 @@ fn clipped_gray_tile(
     } else {
         scene
             .texture_manager()
-            .allocate_texture_with_data(90_011, (1, 1), TextureMipmaps::None, &[170, 170, 170, 255])
+            .allocate_texture_with_data(
+                TextureId(90_011),
+                (1, 1),
+                TextureMipmaps::None,
+                &[170, 170, 170, 255],
+            )
             .unwrap();
         ("TEXTURE CLIP", "t102_texture_clip_edge")
     };
@@ -8647,7 +8678,7 @@ fn clipped_gray_tile(
     let paint = if uses_backdrop {
         ShapeDrawOptions::new()
     } else {
-        ShapeDrawOptions::new().background_texture_id(90_011)
+        ShapeDrawOptions::new().background_texture_id(TextureId(90_011))
     };
     let child = scene
         .add_shape(
@@ -8662,7 +8693,13 @@ fn clipped_gray_tile(
         .unwrap();
     if uses_backdrop {
         scene
-            .set_backdrop_effect(child, 90_011, &[], &[], BackdropEffectConfig::default())
+            .set_backdrop_effect(
+                child,
+                EffectId(90_011),
+                &[],
+                &[],
+                BackdropEffectConfig::default(),
+            )
             .unwrap();
     }
     add_clip_outline(scene, bounds, 12.0);
@@ -8696,7 +8733,7 @@ fn clipped_gray_tile(
     ]
 }
 
-fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y: f32) -> usize {
+fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y: f32) -> NodeId {
     for row in 0..7 {
         for column in 0..8 {
             let gray = if (row + column) % 2 == 0 { 230 } else { 100 };
@@ -8726,7 +8763,7 @@ fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y:
     // Composite the cleared or translucent image over a visible checkerboard.
     scene
         .load_effect(
-            90_012,
+            EffectId(90_012),
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
@@ -8737,7 +8774,13 @@ fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y:
         )
         .unwrap();
     scene
-        .set_subtree_effect(layer, 90_012, &[], &[], ContentEffectConfig::default())
+        .set_subtree_effect(
+            layer,
+            EffectId(90_012),
+            &[],
+            &[],
+            ContentEffectConfig::default(),
+        )
         .unwrap();
     layer
 }
@@ -8972,8 +9015,8 @@ fn tile_115_texture_filters(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .load_shape(
             Shape::rect([(0.0, 0.0), (30.0, 26.0)]),
-            115_000,
-            Some(115_000),
+            ShapeKey(115_000),
+            Some(GeometryId(115_000)),
         )
         .unwrap();
     let mut expectations = Vec::new();
@@ -9003,7 +9046,9 @@ fn tile_115_texture_filters(scene: &mut Scene) -> Vec<PixelExpectation> {
                         .sampling(sampling),
                 )
             };
-            scene.add_cached_shape(115_000, None, options).unwrap();
+            scene
+                .add_cached_shape(ShapeKey(115_000), None, options)
+                .unwrap();
             let white_weight = if column == 0 { 1.0 } else { 0.746_153_83 };
             let color = if row == 0 {
                 Color::from_linear_rgba(white_weight, white_weight, white_weight, 1.0)
@@ -9041,7 +9086,9 @@ fn mipmap_sampling_tile(
         "ONE LEVEL"
     };
     add_tile_caption(scene, caption, (origin_x + 40.0, origin_y + 4.0));
-    let texture_id = u64::from(tile_number) * 1_000;
+    let tile_key = u64::from(tile_number) * 1_000;
+    let texture_id = TextureId(tile_key);
+    let shape_key = ShapeKey(tile_key);
     let mut pixels = [0_u8; 64 * 64 * 4];
     for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let value = if index % 16 < 4 { 255 } else { 0 };
@@ -9054,8 +9101,8 @@ fn mipmap_sampling_tile(
     scene
         .load_shape(
             Shape::rect([(0.0, 0.0), (30.0, 11.0)]),
-            texture_id,
-            Some(texture_id),
+            shape_key,
+            Some(GeometryId(tile_key)),
         )
         .unwrap();
     let mut expectations = Vec::new();
@@ -9077,7 +9124,7 @@ fn mipmap_sampling_tile(
             let y = origin_y + 14.0 + row as f32 * 20.0;
             scene
                 .add_cached_shape(
-                    texture_id,
+                    shape_key,
                     None,
                     ShapeDrawOptions::new()
                         .transform(TransformInstance::translation(x, y))
@@ -9104,7 +9151,8 @@ fn mipmap_sampling_tile(
     }
 
     // Repeat single-pixel images so the final mip is visible as a continuous strip.
-    let smallest_texture_id = texture_id + 1;
+    let smallest_texture_id = TextureId(tile_key + 1);
+    let smallest_shape_key = ShapeKey(tile_key + 1);
     for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let value = if index % 64 < 32 { 255 } else { 0 };
         *pixel = [value, value, value, 255];
@@ -9116,15 +9164,15 @@ fn mipmap_sampling_tile(
     scene
         .load_shape(
             Shape::rect([(0.0, 0.0), (1.0, 1.0)]),
-            smallest_texture_id,
-            Some(smallest_texture_id),
+            smallest_shape_key,
+            Some(GeometryId(tile_key + 1)),
         )
         .unwrap();
     for row in 0..4 {
         for column in 0..64 {
             scene
                 .add_cached_shape(
-                    smallest_texture_id,
+                    smallest_shape_key,
                     None,
                     ShapeDrawOptions::new()
                         .transform(TransformInstance::translation(
@@ -9169,7 +9217,12 @@ fn tile_117_anisotropic_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(117_000, (256, 256), TextureMipmaps::Generate, &pixels)
+        .allocate_texture_with_data(
+            TextureId(117_000),
+            (256, 256),
+            TextureMipmaps::Generate,
+            &pixels,
+        )
         .unwrap();
     for (row, max_anisotropy) in [1, 8, 16].into_iter().enumerate() {
         let mut perspective = TransformInstance::identity();
@@ -9178,14 +9231,14 @@ fn tile_117_anisotropic_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
             .add_shape(
                 Shape::rect([(0.0, 0.0), (80.0, 14.0)]),
                 None,
-                Some(117_000),
+                Some(GeometryId(117_000)),
                 ShapeDrawOptions::new()
                     .transform(perspective.then(&TransformInstance::translation(
                         origin_x + 9.0,
                         origin_y + 15.0 + row as f32 * 21.0,
                     )))
                     .background_texture(
-                        ShapeTextureOptions::new(117_000)
+                        ShapeTextureOptions::new(TextureId(117_000))
                             .sampling(TextureSampling::Anisotropic { max_anisotropy }),
                     ),
             )
@@ -9285,7 +9338,7 @@ fn tile_100_hdr_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .texture_manager()
         .allocate_texture_with_pixels(
-            100_000,
+            TextureId(100_000),
             TextureStorageFormat::Rgba16Float,
             TextureMipmaps::Generate,
             TexturePixelLayout {
@@ -9318,7 +9371,9 @@ fn tile_100_hdr_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
                 None,
                 ShapeDrawOptions::new()
                     .color(Color::from_linear_rgba(0.0, 0.25, 0.0, 1.0))
-                    .background_texture(ShapeTextureOptions::new(100_000).sampling(sampling)),
+                    .background_texture(
+                        ShapeTextureOptions::new(TextureId(100_000)).sampling(sampling),
+                    ),
             )
             .unwrap();
         let [red, green, blue, alpha] = if row == 0 {
@@ -9465,7 +9520,7 @@ fn hdr_blend_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations
 }
 
-fn load_tile_texture(scene: &Scene, texture_id: u64, png: &[u8]) {
+fn load_tile_texture(scene: &Scene, texture_id: TextureId, png: &[u8]) {
     let image = image::load_from_memory(png).unwrap().into_rgba8();
     scene
         .texture_manager()
@@ -9667,7 +9722,11 @@ fn bokeh_tiles(scene: &mut Scene, panel: &Shape) {
         );
     }
     scene
-        .load_shape(Shape::path(lights.build()), 127_000, Some(127_000))
+        .load_shape(
+            Shape::path(lights.build()),
+            ShapeKey(127_000),
+            Some(GeometryId(127_000)),
+        )
         .unwrap();
     for (tile, caption, aperture) in [
         (127, "MASK", None),
@@ -9686,7 +9745,7 @@ fn bokeh_tiles(scene: &mut Scene, panel: &Shape) {
             )
             .unwrap();
         let node = scene
-            .add_cached_shape(127_000, None, options.color(Color::WHITE))
+            .add_cached_shape(ShapeKey(127_000), None, options.color(Color::WHITE))
             .unwrap();
         if let Some(aperture) = aperture {
             scene
@@ -9751,7 +9810,7 @@ fn tile_120_zoomed_curve(scene: &mut Scene) -> Vec<PixelExpectation> {
         .end()
         .build()
         .with_stroke(StrokeGeometryOptions::new(4.0 / 128.0));
-    scene.load_shape(curve, 120_000, None).unwrap();
+    scene.load_shape(curve, ShapeKey(120_000), None).unwrap();
     let transform = TransformInstance::scale(128.0, 128.0)
         .then(&TransformInstance::translation(x + 8.0, y + 68.0));
     for (mode, color) in [
@@ -9760,7 +9819,7 @@ fn tile_120_zoomed_curve(scene: &mut Scene) -> Vec<PixelExpectation> {
     ] {
         scene
             .add_cached_shape(
-                120_000,
+                ShapeKey(120_000),
                 None,
                 ShapeDrawOptions::new()
                     .draw_mode(mode)
@@ -9802,7 +9861,7 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
         .add_shape(
             Shape::rounded_rect([(0.0, 0.0), (28.0, 16.0)], BorderRadii::new(3.0)),
             card.root(),
-            Some(130_003),
+            Some(GeometryId(130_003)),
             ShapeDrawOptions::new(),
         )
         .unwrap();
@@ -9816,12 +9875,14 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
                 .transform(TransformInstance::translation(5.0, 4.0)),
         )
         .unwrap();
-    scene.load_bundle(&card, 130_000).unwrap();
+    scene.load_bundle(&card, BundleKey(130_000)).unwrap();
     let mut card_with_green_lines = card.clone();
     card_with_green_lines
         .set_color(lines_placement, Color::rgb(0, 255, 0))
         .unwrap();
-    scene.load_bundle(card_with_green_lines, 130_001).unwrap();
+    scene
+        .load_bundle(card_with_green_lines, BundleKey(130_001))
+        .unwrap();
     scene
         .add_shape(
             Shape::rect([(x + 44.0, y + 17.0), (x + 72.0, y + 33.0)]),
@@ -9832,12 +9893,17 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
         .unwrap();
     for (key, left, color, blend_mode) in [
         (
-            130_000,
+            BundleKey(130_000),
             8.0,
             Color::rgb(24, 141, 120),
             BlendMode::SourceOver,
         ),
-        (130_001, 44.0, Color::rgb(255, 0, 255), BlendMode::Multiply),
+        (
+            BundleKey(130_001),
+            44.0,
+            Color::rgb(255, 0, 255),
+            BlendMode::Multiply,
+        ),
     ] {
         scene
             .add_cached_bundle(
@@ -9860,7 +9926,7 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
     .unwrap();
     let enlarged = scene
         .add_cached_bundle(
-            130_000,
+            BundleKey(130_000),
             None,
             BundleDrawOptions::new()
                 .default_fill(gradient.into())
@@ -9893,10 +9959,10 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
             )
             .unwrap();
     }
-    scene.load_bundle(silhouette, 130_002).unwrap();
+    scene.load_bundle(silhouette, BundleKey(130_002)).unwrap();
     let silhouette = scene
         .add_cached_bundle(
-            130_002,
+            BundleKey(130_002),
             None,
             BundleDrawOptions::new().transform(TransformInstance::translation(x + 44.0, y + 48.0)),
         )
@@ -10281,7 +10347,7 @@ fn tile_132_colr_composites(scene: &mut Scene) -> Vec<PixelExpectation> {
         }
         .to_bundle()
         .unwrap();
-        let key = 132_000 + index as u64;
+        let key = BundleKey(132_000 + index as u64);
         scene.load_bundle(bundle, key).unwrap();
         scene
             .add_cached_bundle(

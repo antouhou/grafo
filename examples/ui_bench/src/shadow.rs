@@ -1,7 +1,9 @@
 use crate::BenchmarkError;
-use grafo::{EffectInput, EffectInputSource, EffectPass, Scene, ShapeMaskEffectConfig};
+use grafo::{
+    EffectId, EffectInput, EffectInputSource, EffectPass, NodeId, Scene, ShapeMaskEffectConfig,
+};
 
-const EFFECT: u64 = 1;
+const EFFECT: EffectId = EffectId(1);
 const OFFSET: [f32; 2] = [6.0, 8.0];
 const OPACITY: f32 = 0.4;
 
@@ -17,7 +19,7 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 }
 "#;
 
-pub fn attach(scene: &mut Scene, node: usize, width: f32) -> Result<(), BenchmarkError> {
+pub fn attach(scene: &mut Scene, node: NodeId, width: f32) -> Result<(), BenchmarkError> {
     scene.load_effect(
         EFFECT,
         &[EffectPass {

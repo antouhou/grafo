@@ -1,16 +1,19 @@
 use super::{glyph_ids, options, scene, surface, Glyphs};
 use crate::core::cache::CachedTessellationData;
-use crate::core::{Shape, TransformInstance};
+use crate::core::{GeometryId, NodeId, Shape, ShapeKey, TransformInstance};
 use crate::scene::tests::TestBackend;
 use crate::scene::Scene;
 use crate::scene_state::SceneStateContext;
 use std::sync::{Arc, Weak};
 
-fn geometry(scene: &Scene<TestBackend>, text: usize) -> Vec<(u64, Weak<CachedTessellationData>)> {
+fn geometry(
+    scene: &Scene<TestBackend>,
+    text: NodeId,
+) -> Vec<(GeometryId, Weak<CachedTessellationData>)> {
     glyph_ids(scene, text)
         .into_iter()
         .map(|id| {
-            let shape_handle = &scene.state.shape(id).unwrap().cached_shape;
+            let shape_handle = &scene.state.shape(id.0).unwrap().cached_shape;
             (
                 shape_handle.geometry_id.unwrap(),
                 Arc::downgrade(&shape_handle.fill_tessellation),
@@ -24,7 +27,7 @@ fn discarded_glyphs_unload_at_frame_end_without_unloading_explicit_shapes() {
     let mut scene = scene();
     let mut surface = surface();
     scene
-        .load_shape(Shape::rect([(0.0, 0.0), (8.0, 8.0)]), 1, None)
+        .load_shape(Shape::rect([(0.0, 0.0), (8.0, 8.0)]), ShapeKey(1), None)
         .unwrap();
 
     for batch in 0..3 {
@@ -41,7 +44,9 @@ fn discarded_glyphs_unload_at_frame_end_without_unloading_explicit_shapes() {
         assert!(discarded.iter().all(|(_, glyph)| glyph.upgrade().is_none()));
     }
 
-    scene.add_cached_shape(1, None, options()).unwrap();
+    scene
+        .add_cached_shape(ShapeKey(1), None, options())
+        .unwrap();
 }
 
 #[test]
@@ -134,7 +139,8 @@ fn failed_text_insertion_releases_partial_glyphs() {
     for failed_glyph in 0..2 {
         let mut scene = scene();
         let root = scene.add_group(None, Default::default()).unwrap();
-        scene.backend.registration_failure = Some(scene.state.next_node_id() + 1 + failed_glyph);
+        scene.backend.registration_failure =
+            Some(NodeId(scene.state.next_node_id() + 1 + failed_glyph));
         assert!(scene
             .add_text(Glyphs::new(&[10, 11]), Some(root), options())
             .is_err());
@@ -179,7 +185,8 @@ fn explicit_shapes_and_glyphs_with_the_same_key_have_independent_lifetimes() {
     let mut scene = scene();
     let text = scene.add_text(Glyphs::new(&[10]), None, options()).unwrap();
     let retained = geometry(&scene, text);
-    let cache_key = retained[0].0;
+    let (geometry_id, _) = retained[0];
+    let cache_key = ShapeKey(geometry_id.0);
     let explicit_shape = Shape::rect([(0.0, 0.0), (8.0, 8.0)]);
     scene.load_shape(&explicit_shape, cache_key, None).unwrap();
 
@@ -190,7 +197,7 @@ fn explicit_shapes_and_glyphs_with_the_same_key_have_independent_lifetimes() {
         let mut source = Glyphs::new(&[10]);
         let text = scene.add_text(&mut source, None, options()).unwrap();
         assert!(source.extractions.is_empty());
-        let shape_instance = scene.state.shape(glyph_ids(&scene, text)[0]).unwrap();
+        let shape_instance = scene.state.shape(glyph_ids(&scene, text)[0].0).unwrap();
         assert!(Weak::ptr_eq(
             &retained[0].1,
             &Arc::downgrade(&shape_instance.cached_shape.fill_tessellation)
@@ -205,7 +212,7 @@ fn explicit_shapes_and_glyphs_with_the_same_key_have_independent_lifetimes() {
     assert!(retained[0].1.upgrade().is_none());
     let explicit = scene.add_cached_shape(cache_key, None, options()).unwrap();
     assert_eq!(
-        scene.state.shape(explicit).unwrap().local_bounds(),
+        scene.state.shape(explicit.0).unwrap().local_bounds(),
         [(0.0, 0.0), (8.0, 8.0)]
     );
 }
@@ -224,7 +231,7 @@ fn clearing_shared_caches_preserves_live_glyphs_and_releases_unused_data() {
     let previous_mesh = Arc::downgrade(
         scene
             .state
-            .shape(glyph_ids(&scene, text)[0])
+            .shape(glyph_ids(&scene, text)[0].0)
             .unwrap()
             .tessellation()
             .unwrap(),
@@ -236,7 +243,7 @@ fn clearing_shared_caches_preserves_live_glyphs_and_releases_unused_data() {
     let selected_mesh = Arc::clone(
         scene
             .state
-            .shape(glyph_ids(&scene, text)[0])
+            .shape(glyph_ids(&scene, text)[0].0)
             .unwrap()
             .tessellation()
             .unwrap(),
@@ -254,7 +261,7 @@ fn clearing_shared_caches_preserves_live_glyphs_and_releases_unused_data() {
         &selected_mesh,
         scene
             .state
-            .shape(glyph_ids(&scene, text)[0])
+            .shape(glyph_ids(&scene, text)[0].0)
             .unwrap()
             .tessellation()
             .unwrap()

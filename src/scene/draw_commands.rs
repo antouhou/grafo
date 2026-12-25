@@ -5,6 +5,7 @@ use crate::commands::ShapeDrawId;
 use crate::core::effect::ShapeMaskEffectBounds;
 use crate::core::shape::{CachedShapeHandle, Shape, ShapeDrawOptions};
 use crate::core::vertex::InstanceTransform;
+use crate::core::{GeometryId, NodeId, ShapeKey};
 use crate::render_backend::RenderBackend;
 use crate::scene_state::effects::{EffectAttachments, EffectConfig};
 use crate::scene_state::types::DrawTreeNode;
@@ -14,7 +15,7 @@ use crate::scene_state::{SceneError, SceneState};
 pub(super) enum DrawCommand<'shape> {
     Shape {
         shape: &'shape Shape,
-        geometry_id: Option<u64>,
+        geometry_id: Option<GeometryId>,
         options: ShapeDrawOptions,
     },
     CachedShape {
@@ -29,8 +30,8 @@ pub(super) enum DrawCommand<'shape> {
 }
 
 pub(super) enum NodeTarget {
-    Insert { parent: Option<usize> },
-    Replace { node_id: usize },
+    Insert { parent: Option<NodeId> },
+    Replace { node_id: NodeId },
 }
 
 impl<B: RenderBackend> Scene<B> {
@@ -64,13 +65,13 @@ impl<B: RenderBackend> Scene<B> {
             return Ok(None);
         };
         if matches!(
-            self.state.draw_tree.get_unchecked(*node_id),
+            self.state.draw_tree.get_unchecked(node_id.0),
             DrawTreeNode::CachedShape(_)
         ) {
             return Ok(None);
         }
-        let mut effects = self.state.node_effects(*node_id);
-        effects.inherit_from(self.state.inherited_effects(*node_id));
+        let mut effects = self.state.node_effects(node_id.0);
+        effects.inherit_from(self.state.inherited_effects(node_id.0));
         for effect in effects.iter() {
             self.backend
                 .validate_effect_arguments(
@@ -108,7 +109,7 @@ impl<B: RenderBackend> Scene<B> {
             shape.instance.transform,
             self.state.viewport().scale_factor,
         )
-        .ok_or(SceneError::InvalidShapeMaskEffectBounds(node_id))?;
+        .ok_or(SceneError::InvalidShapeMaskEffectBounds(NodeId(node_id)))?;
         Ok(Some(bounds))
     }
 
@@ -121,12 +122,12 @@ impl<B: RenderBackend> Scene<B> {
             return Ok(None);
         };
         if !matches!(
-            self.state.draw_tree.get_unchecked(*node_id),
+            self.state.draw_tree.get_unchecked(node_id.0),
             DrawTreeNode::CachedShape(_) | DrawTreeNode::Group(_)
         ) {
             return Ok(None);
         }
-        self.prepare_inherited_member_effects(*node_id, self.state.inherited_effects(*node_id))
+        self.prepare_inherited_member_effects(node_id.0, self.state.inherited_effects(node_id.0))
             .map(Some)
     }
 
@@ -176,16 +177,16 @@ impl<B: RenderBackend> Scene<B> {
     pub(super) fn validate_draw_target(&self, target: &NodeTarget) -> Result<usize, SceneError> {
         match *target {
             NodeTarget::Insert { parent } => {
-                self.state.validate_parent(parent)?;
+                self.state.validate_parent(parent.map(|id| id.0))?;
                 Ok(self.state.next_node_id())
             }
             NodeTarget::Replace { node_id } => {
-                SceneState::validate_user_node_id(node_id)?;
+                SceneState::validate_user_node_id(node_id.0)?;
                 self.state
                     .draw_tree
-                    .get(node_id)
+                    .get(node_id.0)
                     .ok_or(SceneError::NodeNotFound(node_id))?;
-                Ok(node_id)
+                Ok(node_id.0)
             }
         }
     }
@@ -193,9 +194,9 @@ impl<B: RenderBackend> Scene<B> {
     pub(super) fn queue_cached_shape(
         &mut self,
         target: NodeTarget,
-        cache_key: u64,
+        cache_key: ShapeKey,
         options: ShapeDrawOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let node_id = self.validate_draw_target(&target)?;
         options.paint.background_texture.validate()?;
         options.paint.foreground_texture.validate()?;
@@ -211,7 +212,7 @@ impl<B: RenderBackend> Scene<B> {
         &mut self,
         target: NodeTarget,
         command: DrawCommand<'_>,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let node_id = self.validate_draw_target(&target)?;
         if let DrawCommand::Shape { options, .. } = &command {
             options.paint.background_texture.validate()?;
@@ -225,7 +226,7 @@ impl<B: RenderBackend> Scene<B> {
         target: NodeTarget,
         node_id: usize,
         command: DrawCommand<'_>,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let previous_dirty = self.dirty_bounds;
         let node = self.prepare_draw_command(command)?;
         if matches!(target, NodeTarget::Replace { .. })
@@ -237,7 +238,7 @@ impl<B: RenderBackend> Scene<B> {
                 .iter()
                 .any(|&id| !self.state.is_generated_child(id))
         {
-            return Err(SceneError::StrokeDrawMustBeLeaf(node_id).into());
+            return Err(SceneError::StrokeDrawMustBeLeaf(NodeId(node_id)).into());
         }
         let replacement_effects = self.prepare_replacement_effects(&target, &node)?;
         let shape_mask_effect_bounds = self.validate_replacement_shape_mask(node_id, &node)?;
@@ -259,9 +260,11 @@ impl<B: RenderBackend> Scene<B> {
                     DrawTreeNode::CachedShape(shape) => Some(shape.logical_screen_bounds),
                     DrawTreeNode::Group(_) | DrawTreeNode::ClipRect(_) => None,
                 };
-                let inserted_id =
-                    self.state
-                        .insert_node(node, parent, self.backend.maximum_texture_dimension());
+                let inserted_id = self.state.insert_node(
+                    node,
+                    parent.map(|id| id.0),
+                    self.backend.maximum_texture_dimension(),
+                );
                 debug_assert_eq!(inserted_id, node_id);
                 if let Some(bounds) = shape_bounds {
                     mark_dirty(&mut self.dirty_bounds, bounds, self.state.viewport());
@@ -275,7 +278,7 @@ impl<B: RenderBackend> Scene<B> {
                     }
                 }
             }
-            NodeTarget::Replace { node_id } => {
+            NodeTarget::Replace { .. } => {
                 self.remove_generated_children(node_id);
                 if matches!(
                     (self.state.draw_tree.get_unchecked(node_id), &node),
@@ -293,6 +296,6 @@ impl<B: RenderBackend> Scene<B> {
                 }
             }
         }
-        Ok(node_id)
+        Ok(NodeId(node_id))
     }
 }

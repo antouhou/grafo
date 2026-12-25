@@ -2,6 +2,7 @@ use super::{
     BindGroupCache, ManagedTexture, TextureManagerError, TextureSource, TextureTransferError,
     WgpuTextureManager,
 };
+use crate::core::TextureId;
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::wgpu_backend::WgpuBackendError;
 use futures_util::future::{self, Either};
@@ -42,7 +43,7 @@ impl TextureUploadCancellation {
     }
 }
 
-type PendingUploads = HashMap<u64, Arc<TextureUploadCancellation>>;
+type PendingUploads = HashMap<TextureId, Arc<TextureUploadCancellation>>;
 
 struct TextureUpdateSubmission<'commit> {
     commands: CommandBuffer,
@@ -62,7 +63,7 @@ pub(super) struct TextureUploadOperations {
 }
 
 pub(super) struct TextureUploadOperation {
-    texture_id: u64,
+    texture_id: TextureId,
     operations: TextureUploadOperations,
     cancellation: Arc<TextureUploadCancellation>,
     is_finished: bool,
@@ -75,7 +76,7 @@ impl TextureUploadOperations {
 
     pub(super) fn begin(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
     ) -> Result<TextureUploadOperation, TextureManagerError> {
         let mut pending = self.pending.lock().expect("pending uploads lock poisoned");
         if pending.contains_key(&texture_id) {
@@ -93,8 +94,8 @@ impl TextureUploadOperations {
 
     pub(super) fn remove(
         &self,
-        texture_id: u64,
-        texture_storage: &RwLock<HashMap<u64, ManagedTexture>>,
+        texture_id: TextureId,
+        texture_storage: &RwLock<HashMap<TextureId, ManagedTexture>>,
         bind_group_cache: &RwLock<BindGroupCache>,
         updates: &TextureUpdatePublisher,
     ) {
@@ -122,7 +123,7 @@ impl TextureUploadOperations {
 
     pub(super) fn clear(
         &self,
-        texture_storage: &RwLock<HashMap<u64, ManagedTexture>>,
+        texture_storage: &RwLock<HashMap<TextureId, ManagedTexture>>,
         bind_group_cache: &RwLock<BindGroupCache>,
         updates: &TextureUpdatePublisher,
     ) {

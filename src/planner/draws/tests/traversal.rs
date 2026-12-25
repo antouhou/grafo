@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::TextureId;
 use crate::{CubicResampler, ShapeTextureOptions, TextureMipmapMode, TextureSampling};
 
 #[test]
@@ -26,8 +27,8 @@ fn texture_sampling_survives_backdrop_and_stencil_planning() {
         DrawTreeNode::CachedShape(CachedShapeDrawData::new(
             handle.clone(),
             ShapeDrawOptions::new()
-                .background_texture(ShapeTextureOptions::new(5).sampling(sampling[0]))
-                .foreground_texture(ShapeTextureOptions::new(9).sampling(sampling[1])),
+                .background_texture(ShapeTextureOptions::new(TextureId(5)).sampling(sampling[0]))
+                .foreground_texture(ShapeTextureOptions::new(TextureId(9)).sampling(sampling[1])),
         ))
     };
     let root = scene.add(None, make_shape(root_sampling));

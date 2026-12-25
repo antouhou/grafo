@@ -5,6 +5,7 @@ use super::target_uniforms::TargetUniformPool;
 use super::targets::ActiveTarget;
 use crate::commands::IntermediateTextureId;
 use crate::core::cache::FrameCache;
+use crate::core::EffectId;
 use crate::render_backend::MaskEffectOutputCacheKey;
 use ahash::{HashMap, HashMapExt};
 pub(crate) use shape_mask_effects::{
@@ -227,7 +228,7 @@ impl IntermediateTextureResources {
             });
     }
 
-    pub(crate) fn invalidate_shape_mask_effect(&mut self, effect_id: u64) {
+    pub(crate) fn invalidate_shape_mask_effect(&mut self, effect_id: EffectId) {
         self.remove_mask_results(|key| key.effect_id == effect_id);
     }
 

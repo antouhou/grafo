@@ -1,5 +1,5 @@
 use super::{TextureTransferError, TextureUploadOperations, WgpuTextureManager};
-use crate::core::{TextureMipmapMode, TextureSampling};
+use crate::core::{TextureId, TextureMipmapMode, TextureSampling};
 use crate::render_backend::texture_manager::{
     AlphaMode, TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels,
     TextureStorageFormat, TextureStreamError, TextureUpdatePublisher,
@@ -53,7 +53,7 @@ fn texture_manager() -> WgpuTextureManager {
     )
 }
 
-fn internal_texture(manager: &WgpuTextureManager, id: u64) -> Texture {
+fn internal_texture(manager: &WgpuTextureManager, id: TextureId) -> Texture {
     let storage = manager.texture_storage.read().unwrap();
     let TextureSource::Internal { texture, .. } = &storage[&id].source else {
         panic!("expected internal texture");
@@ -61,7 +61,7 @@ fn internal_texture(manager: &WgpuTextureManager, id: u64) -> Texture {
     texture.clone()
 }
 
-fn cached_view(manager: &WgpuTextureManager, id: u64) -> Option<TextureView> {
+fn cached_view(manager: &WgpuTextureManager, id: TextureId) -> Option<TextureView> {
     let storage = manager.texture_storage.read().unwrap();
     let TextureSource::Internal { sampling_view, .. } = &storage[&id].source else {
         panic!("expected internal texture");
@@ -90,51 +90,59 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
         TextureStorageFormat::Rgba16Float,
     ] {
         manager
-            .allocate_texture_with_format(43, (1, 1), storage_format, TextureMipmaps::None)
+            .allocate_texture_with_format(
+                TextureId(43),
+                (1, 1),
+                storage_format,
+                TextureMipmaps::None,
+            )
             .unwrap();
         let other_binding = manager
-            .get_or_create_shape_bind_group(&layout, 43, TextureSamplerKey::default())
+            .get_or_create_shape_bind_group(&layout, TextureId(43), TextureSamplerKey::default())
             .unwrap();
         for mipmaps in [TextureMipmaps::None, TextureMipmaps::Generate] {
             manager
-                .allocate_texture_with_format(42, (4, 4), storage_format, mipmaps)
+                .allocate_texture_with_format(TextureId(42), (4, 4), storage_format, mipmaps)
                 .unwrap();
-            assert!(cached_view(&manager, 42).is_none());
+            assert!(cached_view(&manager, TextureId(42)).is_none());
             let bindings: Vec<_> = sampler_keys
                 .iter()
                 .map(|&sampler| {
                     manager
-                        .get_or_create_shape_bind_group(&layout, 42, sampler)
+                        .get_or_create_shape_bind_group(&layout, TextureId(42), sampler)
                         .unwrap()
                 })
                 .collect();
-            let sampling_view = cached_view(&manager, 42).unwrap();
+            let sampling_view = cached_view(&manager, TextureId(42)).unwrap();
             assert_eq!(manager.size(), (2, 22));
             let unique_bindings: HashSet<_> = bindings.iter().map(Arc::as_ptr).collect();
             assert_eq!(unique_bindings.len(), bindings.len());
             assert!(manager
-                .allocate_texture(42, (0, 1), TextureMipmaps::None)
+                .allocate_texture(TextureId(42), (0, 1), TextureMipmaps::None)
                 .is_err());
             manager
                 .load_data_into_texture(
-                    42,
+                    TextureId(42),
                     (1, 1),
                     TexturePixels::rgba8_srgb(&[255; 4], (1, 1), AlphaMode::Opaque),
                 )
                 .unwrap();
-            assert_eq!(cached_view(&manager, 42), Some(sampling_view.clone()));
+            assert_eq!(
+                cached_view(&manager, TextureId(42)),
+                Some(sampling_view.clone())
+            );
             for (&sampler, binding) in sampler_keys.iter().zip(&bindings) {
                 assert!(Arc::ptr_eq(
                     binding,
                     &manager
-                        .get_or_create_shape_bind_group(&layout, 42, sampler)
+                        .get_or_create_shape_bind_group(&layout, TextureId(42), sampler)
                         .unwrap()
                 ));
             }
             let linear_mips = manager
                 .get_or_create_shape_bind_group(
                     &layout,
-                    42,
+                    TextureId(42),
                     TextureSamplerKey::Linear {
                         mipmap: TextureMipmapMode::Linear,
                     },
@@ -145,47 +153,60 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
                 &manager
                     .get_or_create_shape_bind_group(
                         &layout,
-                        42,
+                        TextureId(42),
                         TextureSampling::Anisotropic { max_anisotropy: 1 }.into()
                     )
                     .unwrap()
             ));
 
             manager
-                .allocate_texture_with_format(42, (1, 1), storage_format, TextureMipmaps::None)
+                .allocate_texture_with_format(
+                    TextureId(42),
+                    (1, 1),
+                    storage_format,
+                    TextureMipmaps::None,
+                )
                 .unwrap();
-            assert!(cached_view(&manager, 42).is_none());
+            assert!(cached_view(&manager, TextureId(42)).is_none());
             assert_eq!(manager.size(), (2, 1));
             for (&sampler, previous) in sampler_keys.iter().zip(&bindings) {
                 let replacement = manager
-                    .get_or_create_shape_bind_group(&layout, 42, sampler)
+                    .get_or_create_shape_bind_group(&layout, TextureId(42), sampler)
                     .unwrap();
                 assert!(!Arc::ptr_eq(previous, &replacement));
             }
-            assert_ne!(cached_view(&manager, 42), Some(sampling_view));
-            manager.remove_texture(42);
+            assert_ne!(cached_view(&manager, TextureId(42)), Some(sampling_view));
+            manager.remove_texture(TextureId(42));
             assert_eq!(manager.size(), (1, 1));
             assert!(manager
-                .get_or_create_shape_bind_group(&layout, 42, TextureSamplerKey::default())
+                .get_or_create_shape_bind_group(
+                    &layout,
+                    TextureId(42),
+                    TextureSamplerKey::default()
+                )
                 .is_err());
             assert!(Arc::ptr_eq(
                 &other_binding,
                 &manager
-                    .get_or_create_shape_bind_group(&layout, 43, TextureSamplerKey::default())
+                    .get_or_create_shape_bind_group(
+                        &layout,
+                        TextureId(43),
+                        TextureSamplerKey::default()
+                    )
                     .unwrap()
             ));
         }
     }
-    let texture = internal_texture(&manager, 43);
-    let sampling_view = cached_view(&manager, 43).unwrap();
+    let texture = internal_texture(&manager, TextureId(43));
+    let sampling_view = cached_view(&manager, TextureId(43)).unwrap();
     manager.clear_caches();
     assert_eq!(manager.size(), (1, 0));
-    assert_eq!(internal_texture(&manager, 43), texture);
-    assert!(cached_view(&manager, 43).is_none());
+    assert_eq!(internal_texture(&manager, TextureId(43)), texture);
+    assert!(cached_view(&manager, TextureId(43)).is_none());
     manager
-        .get_or_create_shape_bind_group(&layout, 43, TextureSamplerKey::default())
+        .get_or_create_shape_bind_group(&layout, TextureId(43), TextureSamplerKey::default())
         .unwrap();
-    assert_ne!(cached_view(&manager, 43), Some(sampling_view));
+    assert_ne!(cached_view(&manager, TextureId(43)), Some(sampling_view));
     manager.clear();
     assert_eq!(manager.size(), (0, 0));
 }
@@ -195,7 +216,7 @@ fn cancelled_streams_do_not_publish_changes_or_release_reused_ids() {
     for should_clear in [false, true] {
         let manager = texture_manager();
         manager
-            .allocate_texture(42, (2, 2), TextureMipmaps::Generate)
+            .allocate_texture(TextureId(42), (2, 2), TextureMipmaps::Generate)
             .unwrap();
         let layout = TexturePixelLayout::rgba8_srgb((1, 1), AlphaMode::Opaque);
         let (resume, resumed) = oneshot::channel();
@@ -203,7 +224,8 @@ fn cancelled_streams_do_not_publish_changes_or_release_reused_ids() {
             resumed.await.unwrap();
             Ok::<_, ()>([255_u8; 4])
         });
-        let mut upload = pin!(manager.stream_data_into_texture(42, (0, 0), layout, source));
+        let mut upload =
+            pin!(manager.stream_data_into_texture(TextureId(42), (0, 0), layout, source));
         let (sender, receiver) = mpsc::channel();
         let waker = Waker::from(Arc::new(CancellationWake(sender)));
         assert!(upload
@@ -214,13 +236,13 @@ fn cancelled_streams_do_not_publish_changes_or_release_reused_ids() {
         if should_clear {
             manager.clear();
         } else {
-            manager.remove_texture(42);
+            manager.remove_texture(TextureId(42));
         }
         receiver.recv_timeout(Duration::from_secs(5)).unwrap();
         manager
-            .allocate_texture(42, (1, 1), TextureMipmaps::None)
+            .allocate_texture(TextureId(42), (1, 1), TextureMipmaps::None)
             .unwrap();
-        let replacement_operation = manager.operations.begin(42).unwrap();
+        let replacement_operation = manager.operations.begin(TextureId(42)).unwrap();
         let mut changes = manager.updates.subscribe();
         resume.send(()).unwrap();
         assert!(matches!(
@@ -233,13 +255,13 @@ fn cancelled_streams_do_not_publish_changes_or_release_reused_ids() {
         let mut changed_ids = Vec::new();
         changes.drain_into(&mut changed_ids);
         assert!(changed_ids.is_empty());
-        assert!(manager.is_texture_loaded(42));
+        assert!(manager.is_texture_loaded(TextureId(42)));
         assert!(matches!(
-            manager.operations.begin(42),
-            Err(TextureManagerError::TextureBusy(42))
+            manager.operations.begin(TextureId(42)),
+            Err(TextureManagerError::TextureBusy(TextureId(42)))
         ));
         drop(replacement_operation);
-        assert!(manager.operations.begin(42).is_ok());
+        assert!(manager.operations.begin(TextureId(42)).is_ok());
     }
 }
 
@@ -249,9 +271,9 @@ fn submission_callbacks_can_remove_and_reallocate_the_destination() {
     let worker = thread::spawn(move || {
         let manager = texture_manager();
         manager
-            .allocate_texture(42, (2, 2), TextureMipmaps::Generate)
+            .allocate_texture(TextureId(42), (2, 2), TextureMipmaps::Generate)
             .unwrap();
-        let operation = manager.operations.begin(42).unwrap();
+        let operation = manager.operations.begin(TextureId(42)).unwrap();
         let patch = manager
             .create_texture(
                 (1, 1),
@@ -267,12 +289,12 @@ fn submission_callbacks_can_remove_and_reallocate_the_destination() {
         let callback_is_committing = Arc::clone(&is_committing);
         manager.queue.on_submitted_work_done(move || {
             assert!(callback_is_committing.load(Ordering::Acquire));
-            callback_manager.remove_texture(42);
+            callback_manager.remove_texture(TextureId(42));
             callback_manager
-                .allocate_texture(42, (1, 1), TextureMipmaps::None)
+                .allocate_texture(TextureId(42), (1, 1), TextureMipmaps::None)
                 .unwrap();
             *callback_operation.lock().unwrap() =
-                Some(callback_manager.operations.begin(42).unwrap());
+                Some(callback_manager.operations.begin(TextureId(42)).unwrap());
         });
 
         is_committing.store(true, Ordering::Release);
@@ -285,10 +307,10 @@ fn submission_callbacks_can_remove_and_reallocate_the_destination() {
             ))
         ));
         assert!(matches!(
-            manager.operations.begin(42),
-            Err(TextureManagerError::TextureBusy(42))
+            manager.operations.begin(TextureId(42)),
+            Err(TextureManagerError::TextureBusy(TextureId(42)))
         ));
-        assert!(manager.is_texture_loaded(42));
+        assert!(manager.is_texture_loaded(TextureId(42)));
         finished_sender.send(()).unwrap();
     });
     finished.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -298,7 +320,7 @@ fn submission_callbacks_can_remove_and_reallocate_the_destination() {
 #[test]
 fn failure_notification_wakes_work_waiting_for_input() {
     let operations = TextureUploadOperations::default();
-    let operation = operations.begin(42).unwrap();
+    let operation = operations.begin(TextureId(42)).unwrap();
     let (sender, receiver) = mpsc::channel();
     let waker = Waker::from(Arc::new(CancellationWake(sender)));
     let mut context = Context::from_waker(&waker);
@@ -328,9 +350,9 @@ fn mipmapped_uploads_and_partial_updates_keep_the_allocation_policy() {
     ] {
         for mipmaps in [TextureMipmaps::None, TextureMipmaps::Generate] {
             manager
-                .allocate_texture_with_pixels(42, storage_format, mipmaps, pixels)
+                .allocate_texture_with_pixels(TextureId(42), storage_format, mipmaps, pixels)
                 .unwrap();
-            let texture = internal_texture(&manager, 42);
+            let texture = internal_texture(&manager, TextureId(42));
             assert_eq!(
                 texture.mip_level_count(),
                 if mipmaps == TextureMipmaps::Generate {
@@ -340,22 +362,27 @@ fn mipmapped_uploads_and_partial_updates_keep_the_allocation_policy() {
                 }
             );
             changes.drain_into(&mut changed_ids);
-            assert_eq!(changed_ids, [42]);
+            assert_eq!(changed_ids, [TextureId(42)]);
 
             let patch = TexturePixels::rgba8_srgb(&[0, 255, 0, 128], (1, 1), AlphaMode::Straight);
-            manager.load_data_into_texture(42, (6, 2), patch).unwrap();
-            assert_eq!(internal_texture(&manager, 42), texture);
+            manager
+                .load_data_into_texture(TextureId(42), (6, 2), patch)
+                .unwrap();
+            assert_eq!(internal_texture(&manager, TextureId(42)), texture);
             changes.drain_into(&mut changed_ids);
-            assert_eq!(changed_ids, [42]);
+            assert_eq!(changed_ids, [TextureId(42)]);
 
             let source = stream::iter(patch.bytes.chunks(1).map(Ok::<_, ()>));
-            block_on(manager.stream_data_into_texture(42, (0, 0), patch.layout, source)).unwrap();
-            assert_eq!(internal_texture(&manager, 42), texture);
+            block_on(manager.stream_data_into_texture(TextureId(42), (0, 0), patch.layout, source))
+                .unwrap();
+            assert_eq!(internal_texture(&manager, TextureId(42)), texture);
             changes.drain_into(&mut changed_ids);
-            assert_eq!(changed_ids, [42]);
+            assert_eq!(changed_ids, [TextureId(42)]);
 
-            assert!(manager.load_data_into_texture(42, (7, 2), patch).is_err());
-            assert_eq!(internal_texture(&manager, 42), texture);
+            assert!(manager
+                .load_data_into_texture(TextureId(42), (7, 2), patch)
+                .is_err());
+            assert_eq!(internal_texture(&manager, TextureId(42)), texture);
             changes.drain_into(&mut changed_ids);
             assert!(changed_ids.is_empty());
         }
@@ -366,9 +393,9 @@ fn mipmapped_uploads_and_partial_updates_keep_the_allocation_policy() {
 fn streamed_mipmapped_replacement_preserves_old_texture_until_complete() {
     let manager = texture_manager();
     manager
-        .allocate_texture(42, (4, 4), TextureMipmaps::Generate)
+        .allocate_texture(TextureId(42), (4, 4), TextureMipmaps::Generate)
         .unwrap();
-    let original = internal_texture(&manager, 42);
+    let original = internal_texture(&manager, TextureId(42));
     let mut changes = manager.updates.subscribe();
     let mut changed_ids = Vec::new();
     let layout = TexturePixelLayout::rgba8_srgb((512, 513), AlphaMode::Opaque);
@@ -376,7 +403,7 @@ fn streamed_mipmapped_replacement_preserves_old_texture_until_complete() {
     let source = stream::iter([Ok(bytes.as_slice()), Err(())]);
     assert!(matches!(
         block_on(manager.allocate_texture_with_stream(
-            42,
+            TextureId(42),
             TextureStorageFormat::Rgba16Float,
             TextureMipmaps::Generate,
             layout,
@@ -384,7 +411,7 @@ fn streamed_mipmapped_replacement_preserves_old_texture_until_complete() {
         )),
         Err(TextureStreamError::Source(()))
     ));
-    assert_eq!(internal_texture(&manager, 42), original);
+    assert_eq!(internal_texture(&manager, TextureId(42)), original);
     changes.drain_into(&mut changed_ids);
     assert!(changed_ids.is_empty());
 
@@ -392,35 +419,47 @@ fn streamed_mipmapped_replacement_preserves_old_texture_until_complete() {
     let bytes = [255_u8; 36];
     let source = stream::iter(bytes.chunks(3).map(Ok::<_, ()>)).chain(stream::pending());
     block_on(manager.allocate_texture_with_stream(
-        42,
+        TextureId(42),
         TextureStorageFormat::Rgba16Float,
         TextureMipmaps::Generate,
         layout,
         source,
     ))
     .unwrap();
-    assert_ne!(internal_texture(&manager, 42), original);
-    assert_eq!(internal_texture(&manager, 42).mip_level_count(), 4);
+    assert_ne!(internal_texture(&manager, TextureId(42)), original);
+    assert_eq!(
+        internal_texture(&manager, TextureId(42)).mip_level_count(),
+        4
+    );
     changes.drain_into(&mut changed_ids);
-    assert_eq!(changed_ids, [42]);
+    assert_eq!(changed_ids, [TextureId(42)]);
 
     manager
-        .allocate_texture_with_data(42, (1, 9), TextureMipmaps::None, &bytes)
+        .allocate_texture_with_data(TextureId(42), (1, 9), TextureMipmaps::None, &bytes)
         .unwrap();
-    assert_eq!(internal_texture(&manager, 42).mip_level_count(), 1);
+    assert_eq!(
+        internal_texture(&manager, TextureId(42)).mip_level_count(),
+        1
+    );
     manager
-        .allocate_texture_with_data(42, (1, 9), TextureMipmaps::Generate, &bytes)
+        .allocate_texture_with_data(TextureId(42), (1, 9), TextureMipmaps::Generate, &bytes)
         .unwrap();
-    assert_eq!(internal_texture(&manager, 42).mip_level_count(), 4);
+    assert_eq!(
+        internal_texture(&manager, TextureId(42)).mip_level_count(),
+        4
+    );
     manager
-        .allocate_texture(42, (1, 1), TextureMipmaps::Generate)
+        .allocate_texture(TextureId(42), (1, 1), TextureMipmaps::Generate)
         .unwrap();
     manager
         .load_data_into_texture(
-            42,
+            TextureId(42),
             (0, 0),
             TexturePixels::rgba8_srgb(&bytes[..4], (1, 1), AlphaMode::Opaque),
         )
         .unwrap();
-    assert_eq!(internal_texture(&manager, 42).mip_level_count(), 1);
+    assert_eq!(
+        internal_texture(&manager, TextureId(42)).mip_level_count(),
+        1
+    );
 }

@@ -3,11 +3,13 @@
 //! Commands carry resource IDs, borrowed parameters, and resolved clips.
 
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
-use crate::core::{BlendMode, MathRect, PhysicalRect, Size, UnsignedPhysicalRect};
+use crate::core::{
+    BlendMode, EffectId, MathRect, PhysicalRect, Size, TextureId, UnsignedPhysicalRect,
+};
 pub use material::{
     ShapeDrawMaterial, ShapeTextureLayer, ShapeTextureSource, TextureSamplingCoordinates,
 };
-pub use textures::IntermediateTextureId;
+pub use textures::{IntermediateTextureId, PooledTextureId};
 
 mod material;
 mod textures;
@@ -101,9 +103,9 @@ pub struct EffectInputTextures {
 
 #[derive(Clone, Copy, Debug)]
 pub struct EffectCommandConfig<'scene> {
-    pub effect_id: u64,
+    pub effect_id: EffectId,
     pub parameters: EffectParameters<'scene>,
-    pub texture_ids: &'scene [u64],
+    pub texture_ids: &'scene [TextureId],
     /// Hash of the ordered texture IDs computed at attachment time.
     pub texture_ids_hash: u64,
     pub inputs: EffectInputTextures,

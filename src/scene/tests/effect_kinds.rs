@@ -2,16 +2,17 @@ use super::{scene, TestBackend, TestBackendError};
 use crate::commands::CaptureSource;
 use crate::commands::RenderOperation::{ApplyEffect, Capture, EndTarget};
 use crate::core::{
-    BackdropEffectConfig, BlendMode, ContentEffectConfig, EffectInput, EffectInputSource,
-    EffectPass, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, Size, UnsignedPhysicalRect,
+    BackdropEffectConfig, BlendMode, ContentEffectConfig, EffectId, EffectInput, EffectInputSource,
+    EffectPass, NodeId, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, Size, TextureId,
+    UnsignedPhysicalRect,
 };
 use crate::scene::{EffectError, Scene};
 use crate::scene_state::effects::{EffectAttachmentKind, EffectConfig};
 use crate::scene_state::SceneError;
 
-const EFFECT_ID: u64 = 80;
-const MISSING_EFFECT_ID: u64 = 81;
-const DETAIL_TEXTURE_ID: u64 = 90;
+const EFFECT_ID: EffectId = EffectId(80);
+const MISSING_EFFECT_ID: EffectId = EffectId(81);
+const DETAIL_TEXTURE_ID: TextureId = TextureId(90);
 const FRAGMENT: &str =
     "@fragment fn effect_main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }";
 
@@ -23,7 +24,7 @@ fn attachment_configs() -> [EffectConfig; 3] {
     ]
 }
 
-fn add_shape(scene: &mut Scene<TestBackend>, parent: Option<usize>) -> usize {
+fn add_shape(scene: &mut Scene<TestBackend>, parent: Option<NodeId>) -> NodeId {
     scene
         .add_shape(
             Shape::rect([(2.0, 2.0), (8.0, 8.0)]),
@@ -214,7 +215,7 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
             assert_eq!(
                 scene
                     .state
-                    .node_effects(node)
+                    .node_effects(node.0)
                     .content
                     .unwrap()
                     .instance
@@ -246,7 +247,7 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
         .unwrap();
     scene.unload_effect(EFFECT_ID);
     assert!(!scene.loaded_effects.contains_key(&EFFECT_ID));
-    assert!(scene.state.node_effects(node).content.is_none());
+    assert!(scene.state.node_effects(node.0).content.is_none());
     assert!(matches!(
         scene.set_subtree_effect(
             node,

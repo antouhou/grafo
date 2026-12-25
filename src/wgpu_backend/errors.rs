@@ -1,6 +1,7 @@
 use super::readback::ReadbackError;
 use super::texture_manager::{TextureManagerError, TextureTransferError};
 use super::types::GeometryBufferError;
+use crate::core::EffectId;
 use crate::render_backend::render_target::RenderTargetError;
 use crate::render_backend::texture_manager::TextureStreamError;
 use crate::render_backend::PixelBufferError;
@@ -38,7 +39,7 @@ pub enum EffectResourceError {
     },
     /// The referenced effect_id has not been loaded.
     #[error("Effect {0} has not been loaded")]
-    EffectNotLoaded(u64),
+    EffectNotLoaded(EffectId),
     /// The input textures exceed the device's binding limits.
     #[error("Effect requests {requested} input textures, exceeding the device limit of {maximum}")]
     TooManyInputs { requested: usize, maximum: u32 },
@@ -70,7 +71,7 @@ pub enum EffectResourceError {
     MissingTextureIndex { index: usize },
     #[error("Effect {effect_id} expects {expected} texture IDs, got {provided}")]
     InvalidTextureInputCount {
-        effect_id: u64,
+        effect_id: EffectId,
         expected: usize,
         provided: usize,
     },

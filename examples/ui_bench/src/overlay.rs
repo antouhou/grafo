@@ -5,7 +5,7 @@ use crate::interface::{self, APPS_PER_PAGE, MARGIN};
 use crate::statistics::Statistics;
 use crate::BenchmarkError;
 use grafo::cosmic_text::{Align, Buffer, FontSystem};
-use grafo::{Color, CosmicText, Scene, ShapeDrawOptions};
+use grafo::{Color, CosmicText, NodeId, Scene, ShapeDrawOptions};
 use std::fmt::Write;
 use std::time::Duration;
 
@@ -15,7 +15,7 @@ const TEXT_COUNT: usize = TABLE_TEXTS + 2;
 
 struct OverlayText {
     buffer: Buffer,
-    node: usize,
+    node: NodeId,
     text: String,
     options: ShapeDrawOptions,
     alignment: Option<Align>,

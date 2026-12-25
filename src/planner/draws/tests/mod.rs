@@ -1,12 +1,12 @@
 use super::{DrawPlanner, DrawPlanningInput};
 use crate::commands::{
-    CaptureSource, ClipDraw, ClipGeometry, IntermediateTextureId, RenderCommand, RenderOperation,
-    ShapeDrawId, TextureComposite, TexturePlacement,
+    CaptureSource, ClipDraw, ClipGeometry, IntermediateTextureId, PooledTextureId, RenderCommand,
+    RenderOperation, ShapeDrawId, TextureComposite, TexturePlacement,
 };
 use crate::core::effect::BackdropEffectConfig;
 use crate::core::shape::{CachedShapeHandle, ShapeResources};
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
-use crate::core::Viewport;
+use crate::core::{EffectId, Viewport};
 use crate::planner::commands::TraversalCommands;
 use crate::planner::tests::RecordedCommands;
 use crate::planner::TextureIdAllocator;
@@ -149,7 +149,7 @@ impl Scene {
             node,
             BackdropEffectInstance::new(
                 EffectInstance {
-                    effect_id: 42,
+                    effect_id: EffectId(42),
                     parameters: self.parameters_storage.store(&[1, 2, 3, 4]),
                     textures: self.texture_ids_storage.store(&[]),
                 },
@@ -250,7 +250,7 @@ fn shape_mask_composites_preserve_geometry_and_clips() {
     let scissor = scene.add(Some(root), clip((10.0, 10.0), (60.0, 60.0)));
     let source = scene.add(Some(scissor), shape(true));
     let child = scene.add(Some(source), shape(true));
-    let leaf_texture = IntermediateTextureId::Registered(6);
+    let leaf_texture = IntermediateTextureId::Registered(PooledTextureId(6));
     scene.shape_mask_effects.insert(
         source,
         TextureComposite {

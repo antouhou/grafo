@@ -3,8 +3,8 @@ use crate::commands::RenderOperation;
 use crate::commands::{ClipDraw, ClipGeometry};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropEffectConfig, Color, EffectInput, EffectInputSource, EffectPass, MathRect,
-    PhysicalRect, Shape, ShapeDrawOptions, UnsignedPhysicalRect,
+    BackdropEffectConfig, Color, EffectId, EffectInput, EffectInputSource, EffectPass, MathRect,
+    NodeId, PhysicalRect, Shape, ShapeDrawOptions, ShapeKey, UnsignedPhysicalRect,
 };
 
 #[test]
@@ -121,11 +121,11 @@ fn subtree_replacement_accumulates_bounds_until_a_successful_render() {
         )
         .unwrap();
     scene
-        .load_shape(Shape::rect([(0.0, 0.0), (2.0, 2.0)]), 17, None)
+        .load_shape(Shape::rect([(0.0, 0.0), (2.0, 2.0)]), ShapeKey(17), None)
         .unwrap();
     let first = scene
         .add_cached_shape(
-            17,
+            ShapeKey(17),
             Some(branch),
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
@@ -173,7 +173,7 @@ fn subtree_replacement_accumulates_bounds_until_a_successful_render() {
         scene.backend.root_scissor,
         Some(UnsignedPhysicalRect::new((28, 2).into(), (32, 6).into()))
     );
-    scene.remove_subtrees([usize::MAX], |_| panic!("missing node"));
+    scene.remove_subtrees([NodeId(usize::MAX)], |_| panic!("missing node"));
     scene.set_dirty_region_overlay_enabled(false);
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, None);
@@ -194,11 +194,11 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
         )
         .unwrap();
     scene
-        .load_shape(Shape::rect([(0.0, 0.0), (4.0, 3.0)]), 17, None)
+        .load_shape(Shape::rect([(0.0, 0.0), (4.0, 3.0)]), ShapeKey(17), None)
         .unwrap();
     let cached = scene
         .add_cached_shape(
-            17,
+            ShapeKey(17),
             Some(branch),
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
@@ -207,7 +207,7 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
         .unwrap();
     scene
         .add_cached_shape(
-            17,
+            ShapeKey(17),
             Some(cached),
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
@@ -233,7 +233,7 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
             .unwrap();
     scene
         .load_effect(
-            7,
+            EffectId(7),
             &[EffectPass {
                 source: "backdrop effect",
                 inputs: &[EffectInput {
@@ -246,7 +246,7 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
     scene
         .set_backdrop_effect(
             path,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             BackdropEffectConfig::new().padding(0.5),
@@ -284,7 +284,7 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
             scene
                 .state
                 .draw_tree
-                .get(path)
+                .get(path.0)
                 .unwrap()
                 .logical_screen_bounds(),
             MathRect::new((16.25, 11.0).into(), (21.0, 16.0).into())
@@ -310,7 +310,7 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
                 | RenderOperation::DrawShapeAndIncrementStencil(ClipDraw {
                     geometry: ClipGeometry::Shape(draw),
                     ..
-                }) if draw.id.0 == node_id => Some(command.clip.scissor),
+                }) if draw.id.0 == node_id.0 => Some(command.clip.scissor),
                 _ => None,
             });
             assert_eq!(clip, Some(expected_clip));

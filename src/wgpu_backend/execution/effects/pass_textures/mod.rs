@@ -1,5 +1,5 @@
 use super::{EffectCaptureTextures, PooledTexture};
-use crate::core::EffectInputSource;
+use crate::core::{EffectInputSource, TextureId};
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 use wgpu::TextureView;
 
@@ -20,7 +20,7 @@ impl EffectPassTextures {
         &mut self,
         pass_count: usize,
         texture_manager: &WgpuTextureManager,
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
     ) {
         texture_manager.resolve_texture_inputs(texture_ids, &mut self.texture_inputs);
         self.outputs.resize_with(pass_count, || None);

@@ -3,7 +3,7 @@ use super::{SceneError, SceneState, SceneStateContext};
 use crate::core::bundle::{self, BundleNode, ShapeSource};
 use crate::core::cache::Cache;
 use crate::core::{
-    geometry, Bundle, BundleDrawOptions, CachedShapeHandle, Shape, ShapeDrawOptions,
+    geometry, Bundle, BundleDrawOptions, BundleKey, CachedShapeHandle, Shape, ShapeDrawOptions,
     TransformInstance,
 };
 use ahash::{HashMap, HashSet};
@@ -171,7 +171,10 @@ impl SceneState {
         self.bundle_members.extend(self.draw_tree.children(root));
     }
 
-    pub(crate) fn loaded_bundle(&self, cache_key: u64) -> Result<CachedBundleHandle, SceneError> {
+    pub(crate) fn loaded_bundle(
+        &self,
+        cache_key: BundleKey,
+    ) -> Result<CachedBundleHandle, SceneError> {
         self.context
             .loaded_bundles
             .read()
@@ -214,7 +217,7 @@ impl SceneState {
     pub(crate) fn load_bundle(
         &mut self,
         bundle: &Bundle,
-        cache_key: u64,
+        cache_key: BundleKey,
     ) -> Result<(), SceneError> {
         let loaded = self.prepare_bundle(bundle)?;
         self.context
@@ -225,7 +228,7 @@ impl SceneState {
         Ok(())
     }
 
-    pub(crate) fn remove_bundle(&mut self, cache_key: u64) {
+    pub(crate) fn remove_bundle(&mut self, cache_key: BundleKey) {
         self.context
             .loaded_bundles
             .write()

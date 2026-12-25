@@ -1,10 +1,11 @@
 use super::EffectAttachments;
+use crate::core::EffectId;
 use ahash::{HashMap, HashSet};
 use std::collections::hash_map::Entry;
 
 #[derive(Default)]
 pub(in crate::scene_state) struct GroupEffectIndex {
-    groups_by_effect: HashMap<u64, HashSet<usize>>,
+    groups_by_effect: HashMap<EffectId, HashSet<usize>>,
     group_set_pool: Vec<HashSet<usize>>,
 }
 
@@ -54,7 +55,10 @@ impl GroupEffectIndex {
         }
     }
 
-    pub(in crate::scene_state) fn take_groups(&mut self, effect_id: u64) -> Option<HashSet<usize>> {
+    pub(in crate::scene_state) fn take_groups(
+        &mut self,
+        effect_id: EffectId,
+    ) -> Option<HashSet<usize>> {
         self.groups_by_effect.remove(&effect_id)
     }
 

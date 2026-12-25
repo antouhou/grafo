@@ -1,4 +1,5 @@
 use super::{TextureTransferError, UploadCapacity, MAX_PENDING_UPLOAD_BATCHES};
+use crate::core::TextureId;
 use crate::wgpu_backend::texture_manager::operations::TextureUploadOperations;
 use crate::wgpu_backend::WgpuBackendError;
 #[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
@@ -131,7 +132,7 @@ fn first_failure_wakes_source_and_capacity_waiters_without_releasing_pending_wor
     let capacity = UploadCapacity::new(operations.failure_signal());
     let _first_permit = capacity.acquire().unwrap();
     let _second_permit = capacity.acquire().unwrap();
-    let operation = operations.begin(42).unwrap();
+    let operation = operations.begin(TextureId(42)).unwrap();
     let mut source_wait = pin!(operation.wait(future::pending::<()>()));
     let mut capacity_wait = pin!(capacity.acquire_async());
     let source_counter = Arc::new(WakeCounter::default());

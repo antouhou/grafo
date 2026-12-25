@@ -1,27 +1,39 @@
 use super::{queue_shape, scene, surface, TestBackend};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropEffectConfig, BundleDrawOptions, Color, ContentEffectConfig, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig,
+    BackdropEffectConfig, BundleDrawOptions, BundleKey, Color, ContentEffectConfig, EffectId,
+    GeometryId, NodeId, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
 };
 use crate::scene::{DrawCommandError, EffectError, Scene};
-use crate::scene_state::SceneError;
+use crate::scene_state::{SceneError, SCENE_ROOT};
 
-fn attach_effects(scene: &mut Scene<TestBackend>, node: usize) {
+fn attach_effects(scene: &mut Scene<TestBackend>, node: NodeId) {
     scene
-        .set_subtree_effect(node, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
+        .set_subtree_effect(
+            node,
+            EffectId(8),
+            &[1, 2, 3, 4],
+            &[],
+            ContentEffectConfig::default(),
+        )
         .unwrap();
     scene
         .set_shape_mask_effect(
             node,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             ShapeMaskEffectConfig::default(),
         )
         .unwrap();
     scene
-        .set_backdrop_effect(node, 9, &[1, 2, 3, 4], &[], BackdropEffectConfig::default())
+        .set_backdrop_effect(
+            node,
+            EffectId(9),
+            &[1, 2, 3, 4],
+            &[],
+            BackdropEffectConfig::default(),
+        )
         .unwrap();
 }
 
@@ -33,7 +45,7 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
     let removed = queue_shape(&mut scene, true);
     let descendant = scene
         .add_cached_shape(
-            1,
+            ShapeKey(1),
             Some(removed),
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -41,7 +53,7 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
     attach_effects(&mut scene, descendant);
     let second_descendant = scene
         .add_cached_shape(
-            1,
+            ShapeKey(1),
             Some(removed),
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -57,7 +69,7 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
         .unwrap();
     let clipped_descendant = scene
         .add_cached_shape(
-            1,
+            ShapeKey(1),
             Some(removed_clip),
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -74,7 +86,7 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
         removed_clip,
         descendant,
         clipped_descendant,
-        usize::MAX,
+        NodeId(usize::MAX),
         removed,
     ];
     scene.remove_subtrees(removed_roots.iter().copied(), |id| removed_ids.push(id));
@@ -89,40 +101,42 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
     assert_eq!(removed_ids, expected_removed_ids);
     assert_eq!(scene.backend.registered_shapes, [root, survivor]);
     for node in expected_removed_ids {
-        assert!(scene.state.draw_tree.get(node).is_none());
-        assert!(!scene.state.content_groups.contains_key(&node));
-        assert!(!scene.state.backdrop_effects.contains_key(&node));
-        assert!(!scene.state.shape_mask_effects.contains_key(&node));
+        assert!(scene.state.draw_tree.get(node.0).is_none());
+        assert!(!scene.state.content_groups.contains_key(&node.0));
+        assert!(!scene.state.backdrop_effects.contains_key(&node.0));
+        assert!(!scene.state.shape_mask_effects.contains_key(&node.0));
     }
-    assert_eq!(scene.state.draw_tree.children(0), [root, survivor]);
+    assert_eq!(scene.state.draw_tree.children(0), [root.0, survivor.0]);
     assert!(matches!(
-        scene.add_cached_shape(1, Some(removed), ShapeDrawOptions::new()),
-        Err(DrawCommandError::Scene(SceneError::InvalidShapeId(id))) if id == removed
+        scene.add_cached_shape(ShapeKey(1), Some(removed), ShapeDrawOptions::new()),
+        Err(DrawCommandError::Scene(SceneError::InvalidNodeId(id))) if id == removed
     ));
     scene.remove_subtrees([removed], |_| panic!("removed ID triggered a callback"));
-    scene.remove_subtrees([usize::MAX], |_| panic!("missing ID triggered a callback"));
+    scene.remove_subtrees([NodeId(usize::MAX)], |_| {
+        panic!("missing ID triggered a callback")
+    });
     scene.remove_subtrees([], |_| panic!("empty batch triggered a callback"));
     scene.render(&mut surface).unwrap();
     assert_eq!(surface.resource().shape_masks, 1);
 
     scene.backend.should_fail = true;
     assert!(matches!(
-        scene.add_cached_shape(1, None, ShapeDrawOptions::new()),
+        scene.add_cached_shape(ShapeKey(1), None, ShapeDrawOptions::new()),
         Err(DrawCommandError::Backend(_))
     ));
     assert_eq!(scene.backend.registered_shapes, [root, survivor]);
     scene.backend.should_fail = false;
     let replacement = queue_shape(&mut scene, false);
     assert!(expected_removed_ids.contains(&replacement));
-    assert!(!scene.state.content_groups.contains_key(&replacement));
-    assert!(!scene.state.backdrop_effects.contains_key(&replacement));
-    assert!(!scene.state.shape_mask_effects.contains_key(&replacement));
+    assert!(!scene.state.content_groups.contains_key(&replacement.0));
+    assert!(!scene.state.backdrop_effects.contains_key(&replacement.0));
+    assert!(!scene.state.shape_mask_effects.contains_key(&replacement.0));
     scene.render(&mut surface).unwrap();
     assert!(surface.resource().draws.contains(&replacement));
     assert_eq!(surface.resource().shape_masks, 1);
 
     scene.remove_subtrees([survivor, replacement], |_| {});
-    assert!(scene.state.draw_tree.children(root).is_empty());
+    assert!(scene.state.draw_tree.children(root.0).is_empty());
     scene.render(&mut surface).unwrap();
     assert_eq!(surface.resource().draws, [root]);
     assert!(surface.resource().effects.is_empty());
@@ -149,23 +163,35 @@ fn removing_clip_subtrees_and_the_root_preserves_loaded_shapes() {
         )
         .unwrap();
     scene
-        .load_shape(Shape::rect([(0.0, 0.0), (16.0, 16.0)]), 1, Some(1))
+        .load_shape(
+            Shape::rect([(0.0, 0.0), (16.0, 16.0)]),
+            ShapeKey(1),
+            Some(GeometryId(1)),
+        )
         .unwrap();
     let child = scene
-        .add_cached_shape(1, Some(clip), ShapeDrawOptions::new().color(Color::WHITE))
+        .add_cached_shape(
+            ShapeKey(1),
+            Some(clip),
+            ShapeDrawOptions::new().color(Color::WHITE),
+        )
         .unwrap();
     let mut removed_ids = Vec::new();
     scene.remove_subtrees([child], |id| removed_ids.push(id));
     assert_eq!(removed_ids, [child]);
-    assert!(scene.state.draw_tree.children(clip).is_empty());
+    assert!(scene.state.draw_tree.children(clip.0).is_empty());
     let replacement_child = scene
-        .add_cached_shape(1, Some(clip), ShapeDrawOptions::new().color(Color::WHITE))
+        .add_cached_shape(
+            ShapeKey(1),
+            Some(clip),
+            ShapeDrawOptions::new().color(Color::WHITE),
+        )
         .unwrap();
     removed_ids.clear();
     scene.remove_subtrees([clip], |id| removed_ids.push(id));
     removed_ids.sort_unstable();
     assert_eq!(removed_ids, [clip, replacement_child]);
-    assert!(scene.state.draw_tree.children(root).is_empty());
+    assert!(scene.state.draw_tree.children(root.0).is_empty());
     assert!(scene.backend.registered_shapes.is_empty());
     let remaining_shape = queue_shape(&mut scene, true);
     removed_ids.clear();
@@ -181,9 +207,13 @@ fn removing_clip_subtrees_and_the_root_preserves_loaded_shapes() {
     assert!(scene.backend.registered_shapes.is_empty());
     scene.remove_subtrees([root], |_| panic!("empty queue triggered a callback"));
     let rebuilt = scene
-        .add_cached_shape(1, None, ShapeDrawOptions::new().color(Color::WHITE))
+        .add_cached_shape(
+            ShapeKey(1),
+            None,
+            ShapeDrawOptions::new().color(Color::WHITE),
+        )
         .unwrap();
-    assert_ne!(rebuilt, 0);
+    assert_ne!(rebuilt, NodeId(SCENE_ROOT));
     scene.render(&mut surface).unwrap();
     assert_eq!(surface.resource().draws, [rebuilt]);
 }
@@ -207,13 +237,13 @@ fn removed_parents_are_rejected_before_resource_and_clip_preparation() {
             None,
             ShapeDrawOptions::new(),
         ),
-        scene.add_cached_shape(999, Some(removed), ShapeDrawOptions::new()),
-        scene.add_cached_bundle(999, Some(removed), BundleDrawOptions::new()),
+        scene.add_cached_shape(ShapeKey(999), Some(removed), ShapeDrawOptions::new()),
+        scene.add_cached_bundle(BundleKey(999), Some(removed), BundleDrawOptions::new()),
         scene.add_clipping_rect(bounds, Some(removed), Some(transform), true),
     ] {
         assert!(matches!(
             result,
-            Err(DrawCommandError::Scene(SceneError::InvalidShapeId(id))) if id == removed
+            Err(DrawCommandError::Scene(SceneError::InvalidNodeId(id))) if id == removed
         ));
     }
 
@@ -227,15 +257,19 @@ fn removed_parents_are_rejected_before_resource_and_clip_preparation() {
         Err(DrawCommandError::Backend(_))
     ));
     assert!(matches!(
-        scene.add_cached_shape(999, Some(root), ShapeDrawOptions::new()),
-        Err(DrawCommandError::Scene(SceneError::ShapeNotLoaded(999)))
+        scene.add_cached_shape(ShapeKey(999), Some(root), ShapeDrawOptions::new()),
+        Err(DrawCommandError::Scene(SceneError::ShapeNotLoaded(
+            ShapeKey(999)
+        )))
     ));
     assert!(matches!(
-        scene.add_cached_bundle(999, Some(root), BundleDrawOptions::new()),
-        Err(DrawCommandError::Scene(SceneError::BundleNotLoaded(999)))
+        scene.add_cached_bundle(BundleKey(999), Some(root), BundleDrawOptions::new()),
+        Err(DrawCommandError::Scene(SceneError::BundleNotLoaded(
+            BundleKey(999)
+        )))
     ));
     assert!(matches!(
-        scene.replace_with_cached_bundle(removed, 999, BundleDrawOptions::new()),
+        scene.replace_with_cached_bundle(removed, BundleKey(999), BundleDrawOptions::new()),
         Err(DrawCommandError::Scene(SceneError::NodeNotFound(id))) if id == removed
     ));
     assert!(matches!(
@@ -245,8 +279,8 @@ fn removed_parents_are_rejected_before_resource_and_clip_preparation() {
         ))
     ));
     assert_eq!(scene.state.next_node_id(), next_node);
-    assert!(scene.state.draw_tree.get(removed).is_none());
-    assert!(scene.state.draw_tree.children(root).is_empty());
+    assert!(scene.state.draw_tree.get(removed.0).is_none());
+    assert!(scene.state.draw_tree.children(root.0).is_empty());
     assert_eq!(scene.backend.registered_shapes, [root]);
     assert_eq!(scene.dirty_bounds, dirty);
 }
@@ -264,13 +298,31 @@ fn replacements_and_subtree_removals_preserve_surviving_parameters() {
         let converted = queue_shape(&mut scene, false);
         attach_effects(&mut scene, converted);
         scene
-            .set_subtree_effect(survivor, 8, &[5; 4], &[], ContentEffectConfig::default())
+            .set_subtree_effect(
+                survivor,
+                EffectId(8),
+                &[5; 4],
+                &[],
+                ContentEffectConfig::default(),
+            )
             .unwrap();
         scene
-            .set_backdrop_effect(survivor, 9, &[6; 4], &[], BackdropEffectConfig::default())
+            .set_backdrop_effect(
+                survivor,
+                EffectId(9),
+                &[6; 4],
+                &[],
+                BackdropEffectConfig::default(),
+            )
             .unwrap();
         scene
-            .set_shape_mask_effect(survivor, 7, &[7; 4], &[], ShapeMaskEffectConfig::default())
+            .set_shape_mask_effect(
+                survivor,
+                EffectId(7),
+                &[7; 4],
+                &[],
+                ShapeMaskEffectConfig::default(),
+            )
             .unwrap();
         scene.remove_subtrees([branch], |_| {});
         scene
@@ -283,7 +335,7 @@ fn replacements_and_subtree_removals_preserve_surviving_parameters() {
             .unwrap();
         scene.remove_subtrees([converted], |_| {});
         scene.state.compact_effect_storage();
-        let effects = scene.state.node_effects(survivor);
+        let effects = scene.state.node_effects(survivor.0);
         assert_eq!(scene.effect_parameters(&effects.content.unwrap()), &[5; 4]);
         assert_eq!(scene.effect_parameters(&effects.backdrop.unwrap()), &[6; 4]);
         assert_eq!(
@@ -305,35 +357,65 @@ fn reserved_root_rejects_mutation_and_survives_clear_and_cache_release() {
     let first = queue_shape(&mut scene, true);
     let second = queue_shape(&mut scene, false);
     for result in [
-        scene.add_cached_shape(1, Some(0), ShapeDrawOptions::new()),
-        scene.replace_with_cached_shape(0, 1, ShapeDrawOptions::new()),
-        scene.replace_with_cached_bundle(0, 999, BundleDrawOptions::new()),
+        scene.add_cached_shape(
+            ShapeKey(1),
+            Some(NodeId(SCENE_ROOT)),
+            ShapeDrawOptions::new(),
+        ),
+        scene.replace_with_cached_shape(NodeId(SCENE_ROOT), ShapeKey(1), ShapeDrawOptions::new()),
+        scene.replace_with_cached_bundle(
+            NodeId(SCENE_ROOT),
+            BundleKey(999),
+            BundleDrawOptions::new(),
+        ),
     ] {
         assert!(matches!(
             result,
-            Err(DrawCommandError::Scene(SceneError::InvalidShapeId(0)))
+            Err(DrawCommandError::Scene(SceneError::InvalidNodeId(NodeId(
+                SCENE_ROOT
+            ))))
         ));
     }
     for result in [
-        scene.set_subtree_effect(0, 8, &[1; 4], &[], Default::default()),
-        scene.set_backdrop_effect(0, 9, &[1; 4], &[], Default::default()),
-        scene.set_shape_mask_effect(0, 7, &[1; 4], &[], Default::default()),
+        scene.set_subtree_effect(
+            NodeId(SCENE_ROOT),
+            EffectId(8),
+            &[1; 4],
+            &[],
+            Default::default(),
+        ),
+        scene.set_backdrop_effect(
+            NodeId(SCENE_ROOT),
+            EffectId(9),
+            &[1; 4],
+            &[],
+            Default::default(),
+        ),
+        scene.set_shape_mask_effect(
+            NodeId(SCENE_ROOT),
+            EffectId(7),
+            &[1; 4],
+            &[],
+            Default::default(),
+        ),
     ] {
         assert!(matches!(
             result,
-            Err(EffectError::Scene(SceneError::InvalidShapeId(0)))
+            Err(EffectError::Scene(SceneError::InvalidNodeId(NodeId(
+                SCENE_ROOT
+            ))))
         ));
     }
-    scene.remove_subtree_effect(0);
-    scene.remove_backdrop_effect(0);
-    scene.remove_shape_mask_effect(0);
+    scene.remove_subtree_effect(NodeId(SCENE_ROOT));
+    scene.remove_backdrop_effect(NodeId(SCENE_ROOT));
+    scene.remove_shape_mask_effect(NodeId(SCENE_ROOT));
     let mut removed = Vec::new();
-    scene.remove_subtrees([0, second], |id| removed.push(id));
+    scene.remove_subtrees([NodeId(SCENE_ROOT), second], |id| removed.push(id));
     assert_eq!(removed, [second]);
     let mut target = surface();
     scene.render(&mut target).unwrap();
     assert_eq!(target.resource().draws, [first]);
-    assert_eq!(target.resource().effects, [7, 8]);
+    assert_eq!(target.resource().effects, [EffectId(7), EffectId(8)]);
 
     queue_shape(&mut scene, false);
     scene.clear();
@@ -341,7 +423,7 @@ fn reserved_root_rejects_mutation_and_survives_clear_and_cache_release() {
     assert!(scene.state.is_empty());
     assert!(scene.backend.registered_shapes.is_empty());
     let rebuilt = queue_shape(&mut scene, false);
-    assert_ne!(rebuilt, 0);
+    assert_ne!(rebuilt, NodeId(SCENE_ROOT));
     scene.render(&mut target).unwrap();
     assert_eq!(target.resource().draws, [rebuilt]);
     assert!(target.resource().effects.is_empty());

@@ -3,7 +3,8 @@
 
 use grafo::core::color;
 use grafo::{
-    Color, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TextureManager, TextureMipmaps,
+    Color, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TextureId, TextureManager,
+    TextureMipmaps,
 };
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -18,8 +19,8 @@ struct App {
     window: Option<Arc<Window>>,
     scene: Option<Scene>,
     surface: Option<Surface>,
-    bg_tex_id: u64,
-    fg_tex_id: u64,
+    bg_tex_id: TextureId,
+    fg_tex_id: TextureId,
 }
 
 impl Default for App {
@@ -28,8 +29,8 @@ impl Default for App {
             window: None,
             scene: None,
             surface: None,
-            bg_tex_id: 100,
-            fg_tex_id: 101,
+            bg_tex_id: TextureId(100),
+            fg_tex_id: TextureId(101),
         }
     }
 }

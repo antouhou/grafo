@@ -1,5 +1,5 @@
 use crate::BenchmarkError;
-use grafo::{BorderRadii, DrawMode, Scene, Shape, StrokeGeometryOptions};
+use grafo::{BorderRadii, DrawMode, GeometryId, Scene, Shape, ShapeKey, StrokeGeometryOptions};
 
 pub const APP_NAMES: [&str; 9] = [
     "Cinema", "Music", "Photos", "Explorer", "Messages", "Calendar", "Weather", "Podcasts", "Maps",
@@ -7,15 +7,15 @@ pub const APP_NAMES: [&str; 9] = [
 
 #[derive(Clone, Copy, Default)]
 pub struct Icon {
-    pub key: u64,
+    pub key: ShapeKey,
     pub draw_mode: DrawMode,
 }
 
 pub struct Artwork {
     next_key: u64,
     pub symbols: [Icon; 6],
-    pub circle: u64,
-    pub ribbon: u64,
+    pub circle: ShapeKey,
+    pub ribbon: ShapeKey,
 }
 
 impl Artwork {
@@ -40,8 +40,8 @@ impl Artwork {
         let mut artwork = Self {
             next_key: 1,
             symbols: [Icon::default(); 6],
-            circle: 0,
-            ribbon: 0,
+            circle: ShapeKey(0),
+            ribbon: ShapeKey(0),
         };
         artwork.circle = artwork.rounded(scene, [80.0, 80.0], 40.0)?;
         artwork.ribbon = artwork.load(
@@ -120,11 +120,11 @@ impl Artwork {
         Ok(artwork)
     }
 
-    pub fn load(&mut self, scene: &mut Scene, shape: Shape) -> Result<u64, BenchmarkError> {
+    pub fn load(&mut self, scene: &mut Scene, shape: Shape) -> Result<ShapeKey, BenchmarkError> {
         let key = self.next_key;
         self.next_key += 1;
-        scene.load_shape(shape, key, Some(key))?;
-        Ok(key)
+        scene.load_shape(shape, ShapeKey(key), Some(GeometryId(key)))?;
+        Ok(ShapeKey(key))
     }
 
     pub fn rounded(
@@ -132,7 +132,7 @@ impl Artwork {
         scene: &mut Scene,
         size: [f32; 2],
         radius: f32,
-    ) -> Result<u64, BenchmarkError> {
+    ) -> Result<ShapeKey, BenchmarkError> {
         self.load(
             scene,
             Shape::rounded_rect([(0.0, 0.0), (size[0], size[1])], BorderRadii::new(radius)),

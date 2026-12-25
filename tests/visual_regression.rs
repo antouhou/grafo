@@ -8,12 +8,12 @@ use grafo::wgpu::{
 };
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
-    ColorInterpolation, ContentEffectConfig, DrawCommandError, EffectError, EffectInput,
-    EffectInputSource, EffectPass, EffectResourceError, Fill, Gradient, GradientStop,
+    ColorInterpolation, ContentEffectConfig, DrawCommandError, EffectError, EffectId, EffectInput,
+    EffectInputSource, EffectPass, EffectResourceError, Fill, GeometryId, Gradient, GradientStop,
     GradientStopOffset, LinearGradientDesc, LinearGradientLine, PixelFormat, PixelLayout, Pixmap,
     PixmapMut, Scene, SceneContext, SceneCreationError, SceneError, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, TextureManager,
-    TextureMipmaps, TexturePixels, TransformInstance, WgpuBackendError,
+    ShapeKey, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, TextureId,
+    TextureManager, TextureMipmaps, TexturePixels, TransformInstance, WgpuBackendError,
 };
 use grafo_test_scenes::scene::{tile_origin, CITY_TEXTURE_ID, FISHEYE_MAP_ID, HEART_APERTURE_ID};
 use grafo_test_scenes::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
@@ -306,7 +306,7 @@ fn projected_rect_addition_and_removal_update_retained_pixels() {
     };
     scene
         .load_effect(
-            9_301,
+            EffectId(9_301),
             &[EffectPass {
                 source: CACHED_SHAPE_MASK_EFFECT_RED_MASK,
                 inputs: &[EffectInput {
@@ -362,7 +362,7 @@ fn projected_rect_addition_and_removal_update_retained_pixels() {
                 scene
                     .set_shape_mask_effect(
                         node,
-                        9_301,
+                        EffectId(9_301),
                         &[],
                         &[],
                         ShapeMaskEffectConfig::new().outset(3.0),
@@ -410,7 +410,7 @@ fn rejected_rasterization_changes_preserve_shape_mask_effect_pixels() {
     };
     scene
         .load_effect(
-            9_302,
+            EffectId(9_302),
             &[EffectPass {
                 source: CONSTANT_BLUE_SHAPE_MASK_EFFECT,
                 inputs: &[EffectInput {
@@ -432,7 +432,7 @@ fn rejected_rasterization_changes_preserve_shape_mask_effect_pixels() {
     scene
         .set_shape_mask_effect(
             node,
-            9_302,
+            EffectId(9_302),
             &[],
             &[],
             ShapeMaskEffectConfig::new().outset(128.0),
@@ -473,7 +473,7 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
     scene.set_msaa_samples(4);
     scene
         .load_effect(
-            9_101,
+            EffectId(9_101),
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
                 inputs: &[EffectInput {
@@ -485,7 +485,7 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
         .expect("to load the MSAA shape mask effect");
     scene
         .load_effect(
-            9_102,
+            EffectId(9_102),
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
@@ -508,21 +508,27 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
         .add_shape(
             Shape::rect([(16.0, 16.0), (48.0, 48.0)]),
             None,
-            Some(9_103),
+            Some(GeometryId(9_103)),
             ShapeDrawOptions::new(),
         )
         .unwrap();
     scene
         .set_shape_mask_effect(
             panel_id,
-            9_101,
+            EffectId(9_101),
             &[],
             &[],
             ShapeMaskEffectConfig::new().outset(12.0),
         )
         .expect("to attach the MSAA shape mask effect");
     scene
-        .set_backdrop_effect(panel_id, 9_102, &[], &[], BackdropEffectConfig::default())
+        .set_backdrop_effect(
+            panel_id,
+            EffectId(9_102),
+            &[],
+            &[],
+            BackdropEffectConfig::default(),
+        )
         .expect("to attach the MSAA backdrop effect");
 
     let mut pixel_buffer = Vec::new();
@@ -566,7 +572,7 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
     ] {
         assert!(matches!(
             scene.load_effect(
-                9_201,
+                EffectId(9_201),
                 &[EffectPass {
                     source,
                     inputs: &[EffectInput {
@@ -582,7 +588,7 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
     }
     scene
         .load_effect(
-            9_201,
+            EffectId(9_201),
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
@@ -601,7 +607,13 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
         )
         .unwrap();
     scene
-        .set_subtree_effect(shape_id, 9_201, &[], &[], ContentEffectConfig::default())
+        .set_subtree_effect(
+            shape_id,
+            EffectId(9_201),
+            &[],
+            &[],
+            ContentEffectConfig::default(),
+        )
         .unwrap();
 
     let mut pixel_buffer = Vec::new();
@@ -611,7 +623,7 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
     for _ in 0..2 {
         assert!(matches!(
             scene.load_effect(
-                9_201,
+                EffectId(9_201),
                 &[
                     EffectPass {
                         source: PASSTHROUGH_WGSL,
@@ -647,7 +659,7 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
     };
     scene
         .load_effect(
-            8_101,
+            EffectId(8_101),
             &[EffectPass {
                 source: CACHED_SHAPE_MASK_EFFECT_RED_MASK,
                 inputs: &[EffectInput {
@@ -658,7 +670,11 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
         )
         .unwrap();
     scene
-        .load_shape(Shape::rect([(0.0, 0.0), (24.0, 24.0)]), 8_102, Some(8_103))
+        .load_shape(
+            Shape::rect([(0.0, 0.0), (24.0, 24.0)]),
+            ShapeKey(8_102),
+            Some(GeometryId(8_103)),
+        )
         .unwrap();
     scene
         .load_shape(
@@ -668,17 +684,29 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
                 .line_to((0.0, 24.0))
                 .close()
                 .build(),
-            8_104,
-            Some(8_105),
+            ShapeKey(8_104),
+            Some(GeometryId(8_105)),
         )
         .unwrap();
 
     let mut pixels = Vec::new();
     // Reorder and move distinct shapes with identical mask bounds after each queue clear.
     for placements in [
-        [(8_102, 4), (8_102, 36), (8_104, 68)],
-        [(8_104, 36), (8_102, 68), (8_102, 4)],
-        [(8_102, 36), (8_104, 4), (8_102, 68)],
+        [
+            (ShapeKey(8_102), 4),
+            (ShapeKey(8_102), 36),
+            (ShapeKey(8_104), 68),
+        ],
+        [
+            (ShapeKey(8_104), 36),
+            (ShapeKey(8_102), 68),
+            (ShapeKey(8_102), 4),
+        ],
+        [
+            (ShapeKey(8_102), 36),
+            (ShapeKey(8_104), 4),
+            (ShapeKey(8_102), 68),
+        ],
     ] {
         scene.clear();
         let root_id = scene
@@ -701,7 +729,7 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
             scene
                 .set_shape_mask_effect(
                     node_id,
-                    8_101,
+                    EffectId(8_101),
                     &[],
                     &[],
                     ShapeMaskEffectConfig::new().outset(3.0),
@@ -712,7 +740,7 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
 
         for (shape_key, left) in placements {
             assert_eq!(read_pixel_rgba(&pixels, 96, left + 6, 18), [255, 0, 0, 255]);
-            let corner = if shape_key == 8_102 {
+            let corner = if shape_key == ShapeKey(8_102) {
                 [255, 0, 0, 255]
             } else {
                 [255; 4]
@@ -730,7 +758,7 @@ fn cached_shape_mask_effects_composite_with_solid_shapes() {
     };
     scene
         .load_effect(
-            8_151,
+            EffectId(8_151),
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
@@ -741,7 +769,11 @@ fn cached_shape_mask_effects_composite_with_solid_shapes() {
         )
         .unwrap();
     scene
-        .load_shape(Shape::rect([(0.0, 0.0), (24.0, 24.0)]), 8_152, Some(8_153))
+        .load_shape(
+            Shape::rect([(0.0, 0.0), (24.0, 24.0)]),
+            ShapeKey(8_152),
+            Some(GeometryId(8_153)),
+        )
         .unwrap();
     let root_id = scene
         .add_shape(
@@ -758,7 +790,7 @@ fn cached_shape_mask_effects_composite_with_solid_shapes() {
     ] {
         let node_id = scene
             .add_cached_shape(
-                8_152,
+                ShapeKey(8_152),
                 Some(root_id),
                 ShapeDrawOptions::new()
                     .color(color)
@@ -768,7 +800,7 @@ fn cached_shape_mask_effects_composite_with_solid_shapes() {
         scene
             .set_shape_mask_effect(
                 node_id,
-                8_151,
+                EffectId(8_151),
                 &[],
                 &[],
                 ShapeMaskEffectConfig::new().outset(3.0),
@@ -807,7 +839,7 @@ fn cached_shape_mask_effect_is_invalidated_by_normal_pipeline_recreation() {
     };
     scene
         .load_effect(
-            8_161,
+            EffectId(8_161),
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
                 inputs: &[EffectInput {
@@ -821,14 +853,14 @@ fn cached_shape_mask_effect_is_invalidated_by_normal_pipeline_recreation() {
         .add_shape(
             Shape::rect([(16.0, 16.0), (48.0, 48.0)]),
             None,
-            Some(8_162),
+            Some(GeometryId(8_162)),
             ShapeDrawOptions::new().color(Color::rgb(220, 200, 50)),
         )
         .unwrap();
     scene
         .set_shape_mask_effect(
             shape_id,
-            8_161,
+            EffectId(8_161),
             &[],
             &[],
             ShapeMaskEffectConfig::new().outset(12.0),
@@ -1062,7 +1094,13 @@ fn rebuild_texture_material_scene(
             )
             .unwrap();
         scene
-            .set_backdrop_effect(panel, 9_301, &[], &[], BackdropEffectConfig::default())
+            .set_backdrop_effect(
+                panel,
+                EffectId(9_301),
+                &[],
+                &[],
+                BackdropEffectConfig::default(),
+            )
             .unwrap();
     }
 }
@@ -1074,7 +1112,7 @@ fn texture_materials_follow_scene_changes_across_queue_rebuilds() {
     };
     scene
         .load_effect(
-            9_301,
+            EffectId(9_301),
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
@@ -1358,13 +1396,17 @@ fn registered_textures_and_layer_views_update_retained_shapes_and_effects() {
         producer.render(&output).unwrap();
     };
     draw_source(Color::rgb(255, 0, 0));
-    manager.register_texture(1, &texture).unwrap();
+    manager.register_texture(TextureId(1), &texture).unwrap();
 
     let green = [0, 255, 0, 255];
     let blue = [0, 0, 255, 255];
     let views = mip_layer_views(&context, [green, blue]);
-    manager.register_texture_view(2, &views[0], (4, 4)).unwrap();
-    manager.register_texture_view(3, &views[1], (4, 4)).unwrap();
+    manager
+        .register_texture_view(TextureId(2), &views[0], (4, 4))
+        .unwrap();
+    manager
+        .register_texture_view(TextureId(3), &views[1], (4, 4))
+        .unwrap();
     scene
         .add_shape(
             Shape::rect([(0.0, 0.0), (8.0, 8.0)]),
@@ -1372,15 +1414,16 @@ fn registered_textures_and_layer_views_update_retained_shapes_and_effects() {
             None,
             ShapeDrawOptions::new()
                 .clips_children(false)
-                .background_texture_id(1)
+                .background_texture_id(TextureId(1))
                 .foreground_texture(
-                    ShapeTextureOptions::new(2).fit_mode(ShapeTextureFitMode::OriginalSize),
+                    ShapeTextureOptions::new(TextureId(2))
+                        .fit_mode(ShapeTextureFitMode::OriginalSize),
                 ),
         )
         .unwrap();
     scene
         .load_effect(
-            1,
+            EffectId(1),
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
@@ -1390,7 +1433,7 @@ fn registered_textures_and_layer_views_update_retained_shapes_and_effects() {
             }],
         )
         .unwrap();
-    for (left, id) in [(8.0, 2), (16.0, 3)] {
+    for (left, id) in [(8.0, TextureId(2)), (16.0, TextureId(3))] {
         let shape = scene
             .add_shape(
                 Shape::rect([(left, 0.0), (left + 8.0, 8.0)]),
@@ -1400,7 +1443,7 @@ fn registered_textures_and_layer_views_update_retained_shapes_and_effects() {
             )
             .unwrap();
         scene
-            .set_subtree_effect(shape, 1, &[], &[id], ContentEffectConfig::new())
+            .set_subtree_effect(shape, EffectId(1), &[], &[id], ContentEffectConfig::new())
             .unwrap();
     }
     let mut pixels = Vec::new();
@@ -1410,12 +1453,14 @@ fn registered_textures_and_layer_views_update_retained_shapes_and_effects() {
     };
     assert_eq!(sample(), [green, [255, 0, 0, 255], green, blue]);
     draw_source(Color::WHITE);
-    manager.mark_texture_changed(1).unwrap();
+    manager.mark_texture_changed(TextureId(1)).unwrap();
     assert_eq!(sample(), [green, [255; 4], green, blue]);
-    manager.register_texture_view(2, &views[1], (4, 4)).unwrap();
+    manager
+        .register_texture_view(TextureId(2), &views[1], (4, 4))
+        .unwrap();
     assert_eq!(sample(), [blue, [255; 4], blue, blue]);
     context.clear_caches();
-    manager.remove_texture(3);
+    manager.remove_texture(TextureId(3));
     assert_eq!(sample(), [blue, [255; 4], blue, [0; 4]]);
 }
 
@@ -1435,10 +1480,10 @@ fn retained_texture_fits_follow_allocation_dimensions_and_scene_scale() {
     let Some(mut scene) = create_headless_scene_with_size_and_scale((96, 96), 1.0) else {
         return;
     };
-    let texture_id = 9_410;
+    let texture_id = TextureId(9_410);
     scene
         .load_effect(
-            9_410,
+            EffectId(9_410),
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
@@ -1493,7 +1538,13 @@ fn retained_texture_fits_follow_allocation_dimensions_and_scene_scale() {
                     )
                     .unwrap();
                 scene
-                    .set_shape_mask_effect(shape, 9_410, &[], &[], ShapeMaskEffectConfig::new())
+                    .set_shape_mask_effect(
+                        shape,
+                        EffectId(9_410),
+                        &[],
+                        &[],
+                        ShapeMaskEffectConfig::new(),
+                    )
                     .unwrap();
                 render_bgra(&mut scene, &mut pixels).unwrap();
                 assert_eq!(read_pixel_rgba(&pixels, 96, 10, 10), [255; 4]);
@@ -1538,10 +1589,10 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
     let Some(mut scene) = create_headless_scene_with_size_and_scale((96, 64), 1.0) else {
         return;
     };
-    let texture_id = 9_402;
+    let texture_id = TextureId(9_402);
     scene
         .load_effect(
-            9_402,
+            EffectId(9_402),
             &[EffectPass {
                 source: PASSTHROUGH_WGSL,
                 inputs: &[EffectInput {
@@ -1596,7 +1647,7 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
         scene
             .set_backdrop_effect(
                 backdrop,
-                9_402,
+                EffectId(9_402),
                 &[],
                 &[],
                 BackdropEffectConfig::new()
@@ -1662,7 +1713,7 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
     };
     scene
         .load_effect(
-            9_401,
+            EffectId(9_401),
             &[EffectPass {
                 source: SHAPE_DROP_WGSL,
                 inputs: &[EffectInput {
@@ -1680,7 +1731,7 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
                 .line_to((20.25, 62.75))
                 .close()
                 .build(),
-            9_402,
+            ShapeKey(9_402),
             None,
         )
         .unwrap();
@@ -1709,7 +1760,7 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
         scene
             .set_shape_mask_effect(
                 parent,
-                9_401,
+                EffectId(9_401),
                 &[],
                 &[],
                 ShapeMaskEffectConfig::new().outset(12.0),
@@ -1745,7 +1796,11 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
         assert_incremental_pixels_match_full_redraw(&mut scene, &mut pixels);
 
         scene
-            .replace_with_cached_shape(parent, 9_402, ShapeDrawOptions::new().clips_children(false))
+            .replace_with_cached_shape(
+                parent,
+                ShapeKey(9_402),
+                ShapeDrawOptions::new().clips_children(false),
+            )
             .unwrap();
         render_bgra(&mut scene, &mut pixels).unwrap();
         assert_eq!(read_pixel_rgba(&pixels, 96, 55, 25), background);
@@ -1900,7 +1955,7 @@ fn original_size_texture_fit_uses_physical_pixels_on_hidpi() {
         return;
     };
 
-    let green_texture_id = 9_001u64;
+    let green_texture_id = TextureId(9_001);
     let green_texture_with_transparent_border_20x20 = (0..20u32)
         .flat_map(|y| {
             (0..20u32).flat_map(move |x| {
@@ -1969,7 +2024,7 @@ fn cover_and_contain_texture_fit_preserve_aspect_ratio() {
         return;
     };
 
-    let texture_id = 9_002u64;
+    let texture_id = TextureId(9_002);
     let texture_data = (0..10u32)
         .flat_map(|_| {
             (0..20u32).flat_map(|x| {
@@ -2094,7 +2149,7 @@ fn partially_offscreen_backdrop_capture_clears_reused_texture_space() {
         return;
     };
 
-    const AVERAGE_WITH_RIGHT_NEIGHBOR_EFFECT_ID: u64 = 9_101;
+    const AVERAGE_WITH_RIGHT_NEIGHBOR_EFFECT_ID: EffectId = EffectId(9_101);
     const AVERAGE_WITH_RIGHT_NEIGHBOR_WGSL: &str = r#"
 const LOOKAHEAD_UV: vec2<f32> = vec2<f32>(0.4, 0.0);
 
@@ -2547,8 +2602,8 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
     let Some(mut scene) = create_headless_scene_with_size_and_scale((64, 64), 1.0) else {
         return;
     };
-    let content_effect_id = 9_301;
-    let backdrop_effect_id = 9_302;
+    let content_effect_id = EffectId(9_301);
+    let backdrop_effect_id = EffectId(9_302);
     for (effect_id, input_source) in [
         (content_effect_id, EffectInputSource::Content),
         (backdrop_effect_id, EffectInputSource::Backdrop),

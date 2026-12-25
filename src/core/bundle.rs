@@ -1,5 +1,5 @@
 use super::{
-    BlendMode, CachedShapeHandle, Color, CompositingOptions, DrawMode, Fill, Shape,
+    BlendMode, CachedShapeHandle, Color, CompositingOptions, DrawMode, Fill, GeometryId, Shape,
     ShapeDrawOptions, TransformInstance,
 };
 use easy_tree::Tree;
@@ -80,12 +80,12 @@ pub enum BundleError {
 
 pub(crate) struct ShapeSource {
     pub(crate) shape: Shape,
-    pub(crate) geometry_id: Option<u64>,
+    pub(crate) geometry_id: Option<GeometryId>,
     pub(crate) prepared: Mutex<Option<CachedShapeHandle>>,
 }
 
 impl ShapeSource {
-    pub(crate) fn new(shape: Shape, geometry_id: Option<u64>) -> Self {
+    pub(crate) fn new(shape: Shape, geometry_id: Option<GeometryId>) -> Self {
         Self {
             shape,
             geometry_id,
@@ -221,7 +221,7 @@ impl Bundle {
         &mut self,
         shape: Shape,
         parent: BundleNodeId,
-        geometry_id: Option<u64>,
+        geometry_id: Option<GeometryId>,
         options: ShapeDrawOptions,
     ) -> Result<BundleNodeId, BundleError> {
         let source = Arc::new(ShapeSource::new(shape, geometry_id));

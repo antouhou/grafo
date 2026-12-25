@@ -3,6 +3,7 @@ use crate::core::shape::{
     CachedShapeHandle, DrawMode, Shape, ShapeResources, ShapeTessellationError, StrokeGeometryError,
 };
 use crate::core::vertex::CustomVertex;
+use crate::core::GeometryId;
 use ahash::{HashMap, HashMapExt};
 use lyon::tessellation::{FillOptions, VertexBuffers};
 use std::collections::hash_map::Entry;
@@ -172,7 +173,7 @@ where
 }
 
 pub(crate) struct Cache {
-    entries: FrameCache<u64, CachedShapeHandle>,
+    entries: FrameCache<GeometryId, CachedShapeHandle>,
 }
 
 impl Cache {
@@ -186,7 +187,7 @@ impl Cache {
         self.entries.clear_caches();
     }
 
-    pub(crate) fn get_shape(&mut self, geometry_id: &u64) -> Option<CachedShapeHandle> {
+    pub(crate) fn get_shape(&mut self, geometry_id: &GeometryId) -> Option<CachedShapeHandle> {
         self.entries.get(geometry_id)
     }
 

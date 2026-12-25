@@ -6,7 +6,7 @@ use super::{
     ShapeMaskEffectInstance,
 };
 use crate::core::effect::{BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectConfig};
-use crate::core::UnsignedPhysicalRect;
+use crate::core::{EffectId, TextureId, UnsignedPhysicalRect};
 use crate::render_backend::MaskEffectOutputCacheKey;
 use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::effect_damage::EffectDamageKind;
@@ -20,9 +20,9 @@ use easy_tree::Tree;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EffectInstance {
     /// The loaded effect's ID.
-    pub effect_id: u64,
+    pub effect_id: EffectId,
     pub parameters: EffectArgumentHandle<u8>,
-    pub textures: EffectArgumentHandle<u64>,
+    pub textures: EffectArgumentHandle<TextureId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -113,7 +113,7 @@ impl EffectAttachments {
 
     pub(super) fn remove_effect(
         &mut self,
-        effect_id: u64,
+        effect_id: EffectId,
         parameters_storage: &mut EffectParameterStorage,
         texture_ids_storage: &mut EffectTextureIdsStorage,
     ) {
@@ -159,7 +159,7 @@ pub(in crate::scene_state) fn release_effect_arguments(
     node_id: usize,
     kind: EffectAttachmentKind,
     parameters: EffectArgumentHandle<u8>,
-    textures: EffectArgumentHandle<u64>,
+    textures: EffectArgumentHandle<TextureId>,
     texture_index: &mut TextureIndex,
     parameters_storage: &mut EffectParameterStorage,
     texture_ids_storage: &mut EffectTextureIdsStorage,
@@ -177,7 +177,7 @@ pub(super) fn attachment_arguments_mut<'scene>(
 ) -> impl Iterator<
     Item = (
         &'scene mut EffectArgumentHandle<u8>,
-        &'scene mut EffectArgumentHandle<u64>,
+        &'scene mut EffectArgumentHandle<TextureId>,
     ),
 > {
     content_groups
@@ -250,9 +250,9 @@ impl SceneState {
         &mut self,
         node_id: usize,
         kind: EffectAttachmentKind,
-        previous: Option<EffectArgumentHandle<u64>>,
-        texture_ids: &[u64],
-    ) -> EffectArgumentHandle<u64> {
+        previous: Option<EffectArgumentHandle<TextureId>>,
+        texture_ids: &[TextureId],
+    ) -> EffectArgumentHandle<TextureId> {
         self.set_shape_effect_source(node_id, kind, None);
         let previous_ids = previous
             .map(|textures| self.effect_texture_ids_storage.get(textures))
@@ -274,7 +274,7 @@ impl SceneState {
         node_id: usize,
         kind: EffectAttachmentKind,
         parameters: EffectArgumentHandle<u8>,
-        textures: EffectArgumentHandle<u64>,
+        textures: EffectArgumentHandle<TextureId>,
     ) {
         release_effect_arguments(
             node_id,

@@ -1,8 +1,8 @@
 use futures::executor::block_on;
 use grafo::core::color;
 use grafo::{
-    AlphaMode, BorderRadii, Scene, Shape, SurfaceOptions, TextureManager, TextureMipmaps,
-    TexturePixels,
+    AlphaMode, BorderRadii, Scene, Shape, SurfaceOptions, TextureId, TextureManager,
+    TextureMipmaps, TexturePixels,
 };
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
@@ -191,7 +191,7 @@ impl ApplicationHandler for App {
                     )
                     .unwrap();
 
-                let texture_id = 1;
+                let texture_id = TextureId(1);
                 scene
                     .texture_manager()
                     .allocate_texture(

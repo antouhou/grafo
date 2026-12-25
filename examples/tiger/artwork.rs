@@ -1,6 +1,6 @@
 use super::ExampleError;
 use grafo::{
-    Bundle, Color, DrawMode, FillRule, LineCap, LineJoin, Shape, ShapeDrawOptions,
+    Bundle, Color, DrawMode, FillRule, GeometryId, LineCap, LineJoin, Shape, ShapeDrawOptions,
     StrokeGeometryOptions, TransformInstance,
 };
 use usvg::tiny_skia_path::PathSegment;
@@ -94,7 +94,7 @@ fn load_path(
         return Ok(());
     }
     let shape = import_shape(path)?;
-    let geometry_id = *next_geometry_id;
+    let geometry_id = GeometryId(*next_geometry_id);
     *next_geometry_id += 1;
     let transform = path.abs_transform();
     let document_transform = TransformInstance::affine_2d(

@@ -1,5 +1,6 @@
 use crate::commands::EffectParameters;
 use crate::core::packed_slice_storage::{PackedSliceRange, PackedSliceStorage};
+use crate::core::TextureId;
 use ahash::RandomState;
 use std::hash::Hash;
 use std::marker::PhantomData;
@@ -87,7 +88,7 @@ impl<T: Copy + Hash + PartialEq> EffectArgumentStorage<T> {
 }
 
 pub(crate) type EffectParameterStorage = EffectArgumentStorage<u8>;
-pub(crate) type EffectTextureIdsStorage = EffectArgumentStorage<u64>;
+pub(crate) type EffectTextureIdsStorage = EffectArgumentStorage<TextureId>;
 
 impl EffectParameterStorage {
     pub(crate) fn get(&self, parameters: EffectArgumentHandle<u8>) -> EffectParameters<'_> {
@@ -99,7 +100,7 @@ impl EffectParameterStorage {
 }
 
 impl EffectTextureIdsStorage {
-    pub(crate) fn get(&self, textures: EffectArgumentHandle<u64>) -> &[u64] {
+    pub(crate) fn get(&self, textures: EffectArgumentHandle<TextureId>) -> &[TextureId] {
         self.slices.get(textures.range)
     }
 }

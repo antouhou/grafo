@@ -1,4 +1,5 @@
 use super::{device_descriptor, noop_device, noop_instance_descriptor};
+use crate::core::TextureId;
 use crate::{
     AlphaMode, PixelFormat, Pixmap, RenderTargetError, Scene, SceneContext, SceneCreationError,
     TextureManager, TextureMipmaps, TexturePixelLayout, TextureStreamError, WgpuBackendError,
@@ -94,11 +95,11 @@ fn forwarded_device_loss_reaches_shared_scenes_and_pending_uploads() {
     let mut second = Scene::try_new(context, (8, 8), 1.0, 1).unwrap();
     first
         .texture_manager()
-        .allocate_texture(1, (1, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(1), (1, 1), TextureMipmaps::None)
         .unwrap();
     let textures = second.texture_manager().clone();
     let mut upload = pin!(textures.stream_data_into_texture(
-        1,
+        TextureId(1),
         (0, 0),
         TexturePixelLayout::rgba8_srgb((1, 1), AlphaMode::Opaque),
         stream::pending::<Result<[u8; 4], ()>>(),
@@ -121,7 +122,7 @@ fn forwarded_device_loss_reaches_shared_scenes_and_pending_uploads() {
         ));
     }
     assert!(matches!(
-        textures.allocate_texture(3, (1, 1), TextureMipmaps::None),
+        textures.allocate_texture(TextureId(3), (1, 1), TextureMipmaps::None),
         Err(WgpuBackendError::DeviceLost)
     ));
 }

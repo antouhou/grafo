@@ -1,4 +1,5 @@
 use super::{TextureManagerError, TextureSource, WgpuTextureManager};
+use crate::core::TextureId;
 use crate::wgpu_backend::WgpuBackendError;
 use wgpu::{
     AddressMode, Device, Extent3d, FilterMode, MipmapFilterMode, Origin3d, Queue, Sampler,
@@ -87,7 +88,7 @@ impl WgpuTextureManager {
     /// Grafo only reads the texture. Call [`Self::mark_texture_changed`] after writes.
     pub fn register_texture(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         texture: &Texture,
     ) -> Result<(), WgpuBackendError> {
         self.ensure_available()?;
@@ -111,7 +112,7 @@ impl WgpuTextureManager {
     /// See [`Self::register_texture`] for texture requirements.
     pub fn register_texture_view(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         view: &TextureView,
         size: (u32, u32),
     ) -> Result<(), WgpuBackendError> {
@@ -137,7 +138,7 @@ impl WgpuTextureManager {
     /// Notify scenes that a texture changed.
     ///
     /// After submitting pixel and mipmap updates, call once per affected ID before rendering.
-    pub fn mark_texture_changed(&self, texture_id: u64) -> Result<(), WgpuBackendError> {
+    pub fn mark_texture_changed(&self, texture_id: TextureId) -> Result<(), WgpuBackendError> {
         self.ensure_available()?;
         let storage = self
             .texture_storage
@@ -164,7 +165,7 @@ impl WgpuTextureManager {
     /// Missing IDs share a transparent texture.
     pub(crate) fn resolve_texture_inputs(
         &self,
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
         output: &mut Vec<TextureView>,
     ) {
         output.clear();

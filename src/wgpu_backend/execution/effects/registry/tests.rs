@@ -1,5 +1,5 @@
 use super::EffectRegistry;
-use crate::core::{EffectInput, EffectInputSource, EffectPass};
+use crate::core::{EffectId, EffectInput, EffectInputSource, EffectPass, TextureId};
 use crate::wgpu_backend::errors::EffectResourceError;
 use wgpu::{
     Backend, BackendOptions, Backends, Device, DeviceDescriptor, Instance, InstanceDescriptor,
@@ -43,7 +43,7 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
         registry.load(
             &device,
             TextureFormat::Rgba8Unorm,
-            7,
+            EffectId(7),
             &[
                 EffectPass {
                     source: fragment,
@@ -57,10 +57,10 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
         )
     };
     assert!(load(&mut registry, &inputs).unwrap());
-    assert_eq!(registry.loaded[&7].texture_input_count, 0);
-    registry.validate_arguments(7, &[], &[]).unwrap();
+    assert_eq!(registry.loaded[&EffectId(7)].texture_input_count, 0);
+    registry.validate_arguments(EffectId(7), &[], &[]).unwrap();
     assert!(matches!(
-        registry.validate_arguments(7, &[], &[42]),
+        registry.validate_arguments(EffectId(7), &[], &[TextureId(42)]),
         Err(EffectResourceError::InvalidTextureInputCount {
             expected: 0,
             provided: 1,
@@ -103,7 +103,7 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
     inputs[0].source = EffectInputSource::Texture(0);
     inputs[1].source = EffectInputSource::Texture(1);
     assert!(load(&mut registry, &inputs).unwrap());
-    assert_eq!(registry.loaded[&7].texture_input_count, 2);
+    assert_eq!(registry.loaded[&EffectId(7)].texture_input_count, 2);
     inputs[0].source = EffectInputSource::Texture(1);
     inputs[1].source = EffectInputSource::Texture(0);
     assert!(load(&mut registry, &inputs).unwrap());
@@ -114,20 +114,25 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
         Err(EffectResourceError::MissingTextureIndex { index: 0 })
     ));
     assert!(!load(&mut registry, &valid).unwrap());
-    assert_eq!(registry.loaded[&7].texture_input_count, 2);
-    registry.validate_arguments(7, &[], &[42, 42]).unwrap();
-    for ids in [&[42][..], &[42, 43, 44]] {
+    assert_eq!(registry.loaded[&EffectId(7)].texture_input_count, 2);
+    registry
+        .validate_arguments(EffectId(7), &[], &[TextureId(42), TextureId(42)])
+        .unwrap();
+    for ids in [
+        &[TextureId(42)][..],
+        &[TextureId(42), TextureId(43), TextureId(44)],
+    ] {
         assert!(matches!(
-            registry.validate_arguments(7, &[], ids),
+            registry.validate_arguments(EffectId(7), &[], ids),
             Err(EffectResourceError::InvalidTextureInputCount {
-                effect_id: 7,
+                effect_id: EffectId(7),
                 expected: 2,
                 provided,
             }) if provided == ids.len()
         ));
     }
     assert!(matches!(
-        registry.validate_arguments(7, &[1, 2, 3, 4], &[42, 43]),
+        registry.validate_arguments(EffectId(7), &[1, 2, 3, 4], &[TextureId(42), TextureId(43)]),
         Err(EffectResourceError::InvalidParams(_))
     ));
 }
@@ -185,17 +190,19 @@ fn attachments_require_the_largest_padded_uniform_across_passes() {
         },
     ];
     let load = |registry: &mut EffectRegistry, passes: &[EffectPass<'_>]| {
-        registry.load(&device, TextureFormat::Rgba8Unorm, 7, passes)
+        registry.load(&device, TextureFormat::Rgba8Unorm, EffectId(7), passes)
     };
     assert!(load(&mut registry, &passes).unwrap());
-    let loaded = &registry.loaded[&7].passes;
+    let loaded = &registry.loaded[&EffectId(7)].passes;
     assert!(!loaded[0].has_params);
     assert!(loaded[1].has_params && loaded[2].has_params);
-    registry.validate_arguments(7, &[0; 32], &[]).unwrap();
+    registry
+        .validate_arguments(EffectId(7), &[0; 32], &[])
+        .unwrap();
     for size in [0, 4, 16, 28, 31, 33, 36] {
         assert!(
             matches!(
-                registry.validate_arguments(7, &[0; 36][..size], &[]),
+                registry.validate_arguments(EffectId(7), &[0; 36][..size], &[]),
                 Err(EffectResourceError::InvalidParams(_))
             ),
             "accepted {size} bytes"
@@ -203,8 +210,12 @@ fn attachments_require_the_largest_padded_uniform_across_passes() {
     }
 
     assert!(load(&mut registry, &passes[2..]).unwrap());
-    registry.validate_arguments(7, &[0; 4], &[]).unwrap();
-    assert!(registry.validate_arguments(7, &[0; 32], &[]).is_err());
+    registry
+        .validate_arguments(EffectId(7), &[0; 4], &[])
+        .unwrap();
+    assert!(registry
+        .validate_arguments(EffectId(7), &[0; 32], &[])
+        .is_err());
 }
 
 #[test]
@@ -221,7 +232,7 @@ fn oversized_parameter_uniform_preserves_previous_registration() {
         registry.load(
             &device,
             TextureFormat::Rgba8Unorm,
-            7,
+            EffectId(7),
             &[EffectPass {
                 source: &source,
                 inputs: &[],
@@ -235,6 +246,6 @@ fn oversized_parameter_uniform_preserves_previous_registration() {
     ));
     assert!(!load(&mut registry, maximum / 16).unwrap());
     registry
-        .validate_arguments(7, &vec![0; maximum as usize], &[])
+        .validate_arguments(EffectId(7), &vec![0; maximum as usize], &[])
         .unwrap();
 }

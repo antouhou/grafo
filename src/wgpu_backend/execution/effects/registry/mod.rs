@@ -1,6 +1,6 @@
 use super::bindings::create_effect_input_bind_group_layout;
 use super::shaders::{compile_effect, LoadedEffect};
-use crate::core::EffectPass;
+use crate::core::{EffectId, EffectPass, TextureId};
 use crate::wgpu_backend::errors::EffectResourceError;
 use ahash::{HashMap, HashMapExt};
 use naga::valid::{Capabilities, ValidationFlags, Validator};
@@ -8,7 +8,7 @@ use wgpu::{BindGroupLayout, Device, TextureFormat};
 
 /// Registered shaders and reusable validation storage, owned by execution.
 pub(crate) struct EffectRegistry {
-    pub(super) loaded: HashMap<u64, LoadedEffect>,
+    pub(super) loaded: HashMap<EffectId, LoadedEffect>,
     input_bind_group_layouts: HashMap<u32, BindGroupLayout>,
     maximum_input_count: u32,
     validator: Validator,
@@ -55,7 +55,7 @@ impl EffectRegistry {
         &mut self,
         device: &Device,
         format: TextureFormat,
-        effect_id: u64,
+        effect_id: EffectId,
         passes: &[EffectPass<'_>],
     ) -> Result<bool, EffectResourceError> {
         if self
@@ -83,7 +83,7 @@ impl EffectRegistry {
         Ok(true)
     }
 
-    pub(crate) fn unload(&mut self, effect_id: u64) {
+    pub(crate) fn unload(&mut self, effect_id: EffectId) {
         self.loaded.remove(&effect_id);
     }
 
@@ -97,15 +97,15 @@ impl EffectRegistry {
     }
 
     #[cfg(feature = "render_metrics")]
-    pub(crate) fn pass_count(&self, effect_id: u64) -> usize {
+    pub(crate) fn pass_count(&self, effect_id: EffectId) -> usize {
         self.loaded[&effect_id].passes.len()
     }
 
     pub(crate) fn validate_arguments(
         &self,
-        effect_id: u64,
+        effect_id: EffectId,
         params: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
     ) -> Result<(), EffectResourceError> {
         let effect = self
             .loaded

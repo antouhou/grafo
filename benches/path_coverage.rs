@@ -1,8 +1,8 @@
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use futures::executor::block_on;
 use grafo::{
-    BorderRadii, Color, PixelFormat, Pixmap, Scene, SceneContext, Shape, ShapeDrawOptions,
-    TransformInstance,
+    BorderRadii, Color, GeometryId, NodeId, PixelFormat, Pixmap, Scene, SceneContext, Shape,
+    ShapeDrawOptions, ShapeKey, TransformInstance,
 };
 
 #[derive(Clone, Copy)]
@@ -40,7 +40,7 @@ fn populate(
     count: usize,
     translation_x: f32,
     should_use_distinct_geometry: bool,
-) -> usize {
+) -> NodeId {
     let root = scene
         .add_shape(
             background(scene.size()),
@@ -63,9 +63,9 @@ fn populate(
         scene
             .add_cached_shape(
                 if should_use_distinct_geometry {
-                    index as u64 + 1
+                    ShapeKey(index as u64 + 1)
                 } else {
-                    1
+                    ShapeKey(1)
                 },
                 None,
                 ShapeDrawOptions::new()
@@ -132,8 +132,8 @@ fn benchmark_paths(criterion: &mut Criterion) {
                         [(0.375, 0.625), (workload.side, workload.side)],
                         BorderRadii::new(workload.radius + index as f32 * 0.05),
                     ),
-                    key,
-                    Some(key),
+                    ShapeKey(key),
+                    Some(GeometryId(key)),
                 )
                 .expect("shape tessellation");
         }
@@ -190,7 +190,7 @@ fn benchmark_paths(criterion: &mut Criterion) {
                                                 + translation_x * 0.25,
                                         ),
                                     ),
-                                    index as u64 + 1,
+                                    ShapeKey(index as u64 + 1),
                                     None,
                                 )
                                 .expect("shape tessellation");
