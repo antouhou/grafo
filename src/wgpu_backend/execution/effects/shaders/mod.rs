@@ -6,7 +6,7 @@ use naga::valid::Validator;
 use naga::{AddressSpace, ShaderStage};
 use std::fmt::Write;
 use wgpu::{
-    BindGroupLayout, BlendState, ColorTargetState, ColorWrites, Device, FragmentState,
+    BindGroupLayout, BlendState, BufferSize, ColorTargetState, ColorWrites, Device, FragmentState,
     MultisampleState, PipelineLayout, PipelineLayoutDescriptor, PrimitiveState, PrimitiveTopology,
     RenderPipeline, RenderPipelineDescriptor, ShaderModule, ShaderModuleDescriptor, ShaderSource,
     TextureFormat, VertexState,
@@ -82,15 +82,19 @@ impl LoadedEffectPass {
     }
 }
 
+pub(super) struct EffectParameterLayout {
+    pub size: BufferSize,
+    pub bind_group_layout: BindGroupLayout,
+}
+
 /// Compiled effect passes cached by `effect_id` and shared across nodes.
 pub(crate) struct LoadedEffect {
     /// Compiled passes, executed in declaration order.
     pub passes: Vec<LoadedEffectPass>,
     /// Number of texture IDs required from each attachment.
     pub texture_input_count: usize,
-    /// The user's parameter uniform layout at group 1.
-    /// None if no pass uses user params. Shared across all passes that reference it.
-    pub params_bind_group_layout: Option<BindGroupLayout>,
+    /// Shared by all passes that declare a parameter uniform at group 1.
+    pub(super) parameters: Option<EffectParameterLayout>,
 }
 
 impl LoadedEffect {
@@ -133,12 +137,12 @@ pub(crate) fn build_effect_wgsl(user_fragment_source: &str, inputs: &[EffectInpu
     source
 }
 
-/// Validates the complete effect module and detects its parameter uniform.
+/// Validates the complete effect module and returns its parameter uniform's size in bytes.
 fn validate_effect_shader(
     source: &str,
     inputs: &[EffectInput<'_>],
     validator: &mut Validator,
-) -> Result<bool, EffectShaderError> {
+) -> Result<Option<BufferSize>, EffectShaderError> {
     let module =
         wgsl::parse_str(source).map_err(|error| EffectShaderError::Parse(Box::new(error)))?;
     validator
@@ -150,7 +154,7 @@ fn validate_effect_shader(
         return Err(EffectShaderError::MissingFragmentEntryPoint);
     }
 
-    let mut has_params = false;
+    let mut parameter_size = None;
     for (_, variable) in module.global_variables.iter() {
         let Some(binding) = &variable.binding else {
             continue;
@@ -172,12 +176,13 @@ fn validate_effect_shader(
                 binding: binding.binding,
             });
         }
-        if has_params {
+        if parameter_size.is_some() {
             return Err(EffectShaderError::DuplicateParameterBinding);
         }
-        has_params = true;
+        let size = module.types[variable.ty].inner.size(module.to_ctx());
+        parameter_size = BufferSize::new(u64::from(size));
     }
-    Ok(has_params)
+    Ok(parameter_size)
 }
 
 /// Compiles one or more WGSL passes into an effect.
@@ -199,23 +204,32 @@ pub(crate) fn compile_effect(
         .enumerate()
         .map(|(pass_index, pass)| {
             let source = build_effect_wgsl(pass.source, pass.inputs);
-            let has_params = validate_effect_shader(&source, pass.inputs, validator)
+            let parameter_size = validate_effect_shader(&source, pass.inputs, validator)
                 .map_err(|reason| EffectResourceError::InvalidShader { pass_index, reason })?;
-            Ok((source, has_params))
+            Ok((source, parameter_size))
         })
         .collect::<Result<Vec<_>, EffectResourceError>>()?;
 
-    // Passes using group 1 share the parameter layout.
-    let any_has_params = validated_passes.iter().any(|(_, has_params)| *has_params);
-    let params_bind_group_layout = if any_has_params {
-        Some(create_effect_params_bind_group_layout(device))
+    // All passes read the same bytes, starting at offset zero.
+    let largest_uniform = validated_passes.iter().filter_map(|(_, size)| *size).max();
+    let parameters = if let Some(size) = largest_uniform {
+        let maximum = device.limits().max_uniform_buffer_binding_size;
+        if size.get() > maximum {
+            return Err(EffectResourceError::InvalidParams(format!(
+                "effect parameter uniform requires {size} bytes, exceeding the device limit of {maximum} bytes"
+            )));
+        }
+        Some(EffectParameterLayout {
+            size,
+            bind_group_layout: create_effect_params_bind_group_layout(device, size),
+        })
     } else {
         None
     };
 
     let mut compiled_passes = Vec::with_capacity(passes.len());
 
-    for (pass_index, ((full_wgsl, pass_has_params), outputs_to_release)) in validated_passes
+    for (pass_index, ((full_wgsl, parameter_size), outputs_to_release)) in validated_passes
         .into_iter()
         .zip(input_plan.output_releases)
         .enumerate()
@@ -231,9 +245,9 @@ pub(crate) fn compile_effect(
         let layout_label = format!("effect_pass{pass_index}_layout");
         let bind_group_layouts = [
             Some(input_bind_group_layout),
-            params_bind_group_layout.as_ref(),
+            parameters.as_ref().map(|layout| &layout.bind_group_layout),
         ];
-        let layout_count = if pass_has_params { 2 } else { 1 };
+        let layout_count = if parameter_size.is_some() { 2 } else { 1 };
         let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some(&layout_label),
             bind_group_layouts: &bind_group_layouts[..layout_count],
@@ -257,14 +271,14 @@ pub(crate) fn compile_effect(
             pipeline_layout,
             pipeline,
             input_bind_group_layout: input_bind_group_layout.clone(),
-            has_params: pass_has_params,
+            has_params: parameter_size.is_some(),
         });
     }
 
     Ok(LoadedEffect {
         passes: compiled_passes,
         texture_input_count: input_plan.texture_input_count,
-        params_bind_group_layout,
+        parameters,
     })
 }
 

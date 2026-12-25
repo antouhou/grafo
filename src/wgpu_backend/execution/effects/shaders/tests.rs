@@ -4,6 +4,7 @@ use crate::wgpu_backend::errors::{EffectResourceError, EffectShaderError};
 use naga::front::wgsl;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 use std::fmt::Write;
+use wgpu::BufferSize;
 
 const PASSTHROUGH: &str = r#"
 @fragment
@@ -202,7 +203,7 @@ fn texture_indices_must_start_at_zero_and_have_no_gaps_across_passes() {
     }
 }
 
-fn validate_fragment(source: &str) -> Result<bool, EffectShaderError> {
+fn validate_fragment(source: &str) -> Result<Option<BufferSize>, EffectShaderError> {
     let mut validator = Validator::new(ValidationFlags::all(), Capabilities::default());
     validate_effect_shader(&build_effect_wgsl(source, INPUTS), INPUTS, &mut validator)
 }
@@ -245,7 +246,11 @@ fn generated_bindings_validate_for_different_input_counts_with_and_without_param
                     &mut validator,
                 )
                 .unwrap(),
-                has_params,
+                if has_params {
+                    BufferSize::new(16)
+                } else {
+                    None
+                },
                 "input_count={input_count}, has_params={has_params}",
             );
         }
@@ -255,7 +260,7 @@ fn generated_bindings_validate_for_different_input_counts_with_and_without_param
 #[test]
 fn parameter_detection_ignores_nested_comments() {
     let source = format!("/* outer /* inner */ @group(1) */\n{PASSTHROUGH}");
-    assert!(!validate_fragment(&source).unwrap());
+    assert_eq!(validate_fragment(&source).unwrap(), None);
 }
 
 #[test]
@@ -263,7 +268,7 @@ fn parameter_detection_preserves_bindings_between_line_comments() {
     let source = format!(
         "// /*\n@group(1) @binding(0) var<uniform> params: vec4<f32>;\n// */\n{PASSTHROUGH}"
     );
-    assert!(validate_fragment(&source).unwrap());
+    assert_eq!(validate_fragment(&source).unwrap(), BufferSize::new(16));
 }
 
 #[test]
@@ -273,9 +278,10 @@ fn parameter_detection_accepts_constant_expressions() {
         let source = format!(
             "const PARAMS_GROUP = 1u;\n@group({group}) @binding(0) var<uniform> params: vec4<f32>;\n{PASSTHROUGH}"
         );
-        assert!(
+        assert_eq!(
             validate_effect_shader(&build_effect_wgsl(&source, INPUTS), INPUTS, &mut validator)
                 .unwrap(),
+            BufferSize::new(16),
             "missed group {group}"
         );
     }

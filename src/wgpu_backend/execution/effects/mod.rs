@@ -69,14 +69,11 @@ pub(crate) fn apply_effect_passes(
         .loaded
         .get(&config.effect_id)
         .expect("effect attachments reference registered effects");
-    let parameter_binding = loaded_effect
-        .params_bind_group_layout
-        .as_ref()
-        .map(|layout| {
-            resources
-                .parameters
-                .prepare(device, queue, layout, config.params)
-        });
+    let parameter_binding = loaded_effect.parameters.as_ref().map(|layout| {
+        resources
+            .parameters
+            .prepare(device, queue, &layout.bind_group_layout, config.params)
+    });
 
     let pass_textures = &mut resources.pass_textures;
     pass_textures.begin(

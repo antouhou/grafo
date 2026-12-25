@@ -538,9 +538,8 @@ impl<B: RenderBackend> Scene<B> {
         ));
     }
 
-    /// Loads effect passes in order.
-    /// Changing shader sources or input declarations for an existing ID detaches old instances and
-    /// invalidate cached results.
+    /// Loads effect passes in order. Replacing an effect with different shaders or inputs
+    /// detaches its instances and invalidates cached results. A failed load leaves it unchanged.
     pub fn load_effect(
         &mut self,
         effect_id: u64,

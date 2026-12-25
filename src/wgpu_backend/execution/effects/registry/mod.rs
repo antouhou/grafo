@@ -118,15 +118,13 @@ impl EffectRegistry {
                 provided: texture_ids.len(),
             });
         }
-        let expects_params = effect.params_bind_group_layout.is_some();
-        if expects_params && params.is_empty() {
+        let expected = effect
+            .parameters
+            .as_ref()
+            .map_or(0, |layout| layout.size.get());
+        if params.len() as u64 != expected {
             return Err(EffectResourceError::InvalidParams(format!(
-                "effect {effect_id} expects parameters but none were provided"
-            )));
-        }
-        if !expects_params && !params.is_empty() {
-            return Err(EffectResourceError::InvalidParams(format!(
-                "effect {effect_id} does not accept parameters but {} bytes were provided",
+                "effect {effect_id} expects {expected} parameter bytes, got {}",
                 params.len()
             )));
         }
