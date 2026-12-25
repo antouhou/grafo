@@ -1,7 +1,7 @@
 use super::{feed_texture_stream, TextureBatchWriter};
 use crate::core::TextureId;
 use crate::render_backend::texture_manager::{
-    AlphaMode, TexturePixelFormat, TexturePixelLayout, TextureStorageFormat, TextureStreamError,
+    AlphaMode, TextureStorageFormat, TextureStreamError, TextureUploadFormat, TextureUploadLayout,
 };
 use crate::render_backend::PixelBufferError;
 use crate::wgpu_backend::texture_manager::operations::TextureUploadOperations;
@@ -78,8 +78,8 @@ fn wake_channel() -> (Waker, mpsc::Receiver<()>) {
     (Waker::from(Arc::new(StreamWake(sender))), receiver)
 }
 
-fn rgba_layout(size: (u32, u32)) -> TexturePixelLayout {
-    TexturePixelLayout::rgba8_srgb(size, AlphaMode::PremultipliedInLinearSpace)
+fn rgba_layout(size: (u32, u32)) -> TextureUploadLayout {
+    TextureUploadLayout::rgba8_srgb(size, AlphaMode::PremultipliedInLinearSpace)
 }
 
 #[test]
@@ -104,8 +104,8 @@ fn local_sources_and_writers_preserve_fragmented_conversion_across_batches() {
         batches: Rc::clone(&batches),
         resume: Some(resume_receiver),
     };
-    let layout = TexturePixelLayout {
-        format: TexturePixelFormat::Bgra8,
+    let layout = TextureUploadLayout {
+        format: TextureUploadFormat::Bgra8,
         ..rgba_layout(size)
     };
     let (result, ()) = block_on(future::join(

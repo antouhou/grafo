@@ -1,6 +1,6 @@
 use crate::core::color;
 use crate::render_backend::texture_manager::{
-    AlphaMode, RgbEncoding, TexturePixelFormat, TexturePixelLayout, TextureStorageFormat,
+    AlphaMode, RgbEncoding, TextureStorageFormat, TextureUploadFormat, TextureUploadLayout,
 };
 use crate::render_backend::PixelBufferError;
 use half::f16;
@@ -19,28 +19,28 @@ fn read_channels<const N: usize>(pixel: &[u8], decode: impl Fn([u8; N]) -> f32) 
     rgba
 }
 
-fn decode_pixel(format: TexturePixelFormat, pixel: &[u8]) -> [f32; 4] {
+fn decode_pixel(format: TextureUploadFormat, pixel: &[u8]) -> [f32; 4] {
     let unorm8 = |[byte]: [u8; 1]| f32::from(byte) / 255.0;
     match format {
-        TexturePixelFormat::Rgb8 | TexturePixelFormat::Rgba8 => read_channels(pixel, unorm8),
-        TexturePixelFormat::Bgra8 => {
+        TextureUploadFormat::Rgb8 | TextureUploadFormat::Rgba8 => read_channels(pixel, unorm8),
+        TextureUploadFormat::Bgra8 => {
             let [blue, green, red, alpha] = read_channels(pixel, unorm8);
             [red, green, blue, alpha]
         }
-        TexturePixelFormat::Argb32 => {
+        TextureUploadFormat::Argb32 => {
             let word = u32::from_ne_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
             let [alpha, red, green, blue] = word.to_be_bytes();
             [red, green, blue, alpha].map(|byte| unorm8([byte]))
         }
-        TexturePixelFormat::Rgb16Unorm | TexturePixelFormat::Rgba16Unorm => {
+        TextureUploadFormat::Rgb16Unorm | TextureUploadFormat::Rgba16Unorm => {
             read_channels(pixel, |bytes| {
                 f32::from(u16::from_ne_bytes(bytes)) / 65535.0
             })
         }
-        TexturePixelFormat::Rgb16Float | TexturePixelFormat::Rgba16Float => {
+        TextureUploadFormat::Rgb16Float | TextureUploadFormat::Rgba16Float => {
             read_channels(pixel, |bytes| f16::from_ne_bytes(bytes).to_f32())
         }
-        TexturePixelFormat::Rgb32Float | TexturePixelFormat::Rgba32Float => {
+        TextureUploadFormat::Rgb32Float | TextureUploadFormat::Rgba32Float => {
             read_channels(pixel, f32::from_ne_bytes)
         }
     }
@@ -92,16 +92,19 @@ fn encode_premultiplied_channels(
     [red, green, blue, alpha]
 }
 
-fn can_copy_source_bytes(storage_format: TextureStorageFormat, layout: TexturePixelLayout) -> bool {
+fn can_copy_source_bytes(
+    storage_format: TextureStorageFormat,
+    layout: TextureUploadLayout,
+) -> bool {
     match storage_format {
         TextureStorageFormat::Rgba8Srgb => {
-            layout.format == TexturePixelFormat::Rgba8
+            layout.format == TextureUploadFormat::Rgba8
                 && layout.encoding == RgbEncoding::Srgb
                 && layout.alpha == AlphaMode::PremultipliedInLinearSpace
         }
         TextureStorageFormat::Rgba16Float => {
             cfg!(target_endian = "little")
-                && layout.format == TexturePixelFormat::Rgba16Float
+                && layout.format == TextureUploadFormat::Rgba16Float
                 && layout.encoding == RgbEncoding::LinearSrgb
                 && matches!(
                     layout.alpha,
@@ -134,7 +137,7 @@ pub(super) struct TextureUploadBatch<'a> {
 
 pub(super) struct TextureUpload {
     storage_format: TextureStorageFormat,
-    layout: TexturePixelLayout,
+    layout: TextureUploadLayout,
     can_copy_source_bytes: bool,
     source_row_bytes: usize,
     source_row_remaining: usize,
@@ -153,7 +156,7 @@ pub(super) struct TextureUpload {
 impl TextureUpload {
     pub(super) fn new(
         storage_format: TextureStorageFormat,
-        layout: TexturePixelLayout,
+        layout: TextureUploadLayout,
     ) -> Result<Self, PixelBufferError> {
         let source_bytes_required = layout.required_byte_len()?;
         let (width, height) = layout.size;

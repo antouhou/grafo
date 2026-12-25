@@ -5,8 +5,8 @@ use crate::core::{
     NodeId, PositionedGlyph, Shape, ShapeTextureFitMode, TextSource, TextureId, TransformInstance,
 };
 use crate::render_backend::texture_manager::{
-    AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TexturePixelFormat,
-    TextureStorageFormat,
+    AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TextureStorageFormat,
+    TextureUploadFormat,
 };
 use crate::scene::tests::TestBackend;
 use crate::scene::DrawCommandError;
@@ -345,13 +345,13 @@ fn bitmap_loading_uploads_native_pixels_and_preserves_logical_geometry() {
         (
             71,
             GlyphBitmapFormat::Rgba8,
-            TexturePixelFormat::Rgba8,
+            TextureUploadFormat::Rgba8,
             AlphaMode::PremultipliedInLinearSpace,
         ),
         (
             72,
             GlyphBitmapFormat::Bgra8,
-            TexturePixelFormat::Bgra8,
+            TextureUploadFormat::Bgra8,
             AlphaMode::PremultipliedInEncodedSpace,
         ),
     ] {

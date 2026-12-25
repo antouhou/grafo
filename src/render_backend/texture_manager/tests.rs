@@ -1,6 +1,6 @@
 use super::{
-    AlphaMode, RgbEncoding, TexturePixelFormat, TexturePixelLayout, TexturePixels,
-    TextureUpdatePublisher,
+    AlphaMode, RgbEncoding, TexturePixels, TextureUpdatePublisher, TextureUploadFormat,
+    TextureUploadLayout,
 };
 use crate::core::TextureId;
 use crate::render_backend::PixelBufferError;
@@ -10,10 +10,10 @@ use std::thread;
 #[test]
 fn strided_float_pixels_validate_crop_boundaries_and_reject_invalid_layouts() {
     let bytes = [0; 96];
-    let layout = TexturePixelLayout {
+    let layout = TextureUploadLayout {
         size: (2, 2),
         bytes_per_row: 48,
-        format: TexturePixelFormat::Rgb32Float,
+        format: TextureUploadFormat::Rgb32Float,
         encoding: RgbEncoding::LinearSrgb,
         alpha: AlphaMode::Opaque,
     };
@@ -21,7 +21,7 @@ fn strided_float_pixels_validate_crop_boundaries_and_reject_invalid_layouts() {
     assert_eq!(crop.validated_bytes(), Ok(&bytes[12..84]));
     for size in [(0, 2), (2, 0)] {
         assert_eq!(
-            TexturePixelLayout { size, ..layout }
+            TextureUploadLayout { size, ..layout }
                 .pixels(crop.bytes)
                 .validated_bytes(),
             Err(PixelBufferError::InvalidSize),
@@ -39,7 +39,7 @@ fn strided_float_pixels_validate_crop_boundaries_and_reject_invalid_layouts() {
         }),
     );
     assert_eq!(
-        TexturePixelLayout {
+        TextureUploadLayout {
             bytes_per_row: 23,
             ..layout
         }
@@ -51,7 +51,7 @@ fn strided_float_pixels_validate_crop_boundaries_and_reject_invalid_layouts() {
         }),
     );
     assert_eq!(
-        TexturePixelLayout {
+        TextureUploadLayout {
             bytes_per_row: usize::MAX,
             ..layout
         }

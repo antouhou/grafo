@@ -9,7 +9,7 @@ pub(crate) const DEFAULT_REFERENCE_WHITE_NITS: f32 = 203.0;
 
 /// Channel storage and encoding for a surface texture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum TextureFormat {
+pub enum SurfaceTextureFormat {
     /// Normalized 8-bit channels in blue, green, red, alpha order.
     Bgra8Unorm,
     /// Normalized 8-bit BGRA channels with sRGB-encoded RGB and linear alpha.
@@ -83,7 +83,7 @@ pub enum SurfaceColorSpace {
 /// A selected surface texture format and resolved presentation color space.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SurfaceFormat {
-    pub texture_format: TextureFormat,
+    pub texture_format: SurfaceTextureFormat,
     pub color_space: SurfaceColorSpace,
 }
 
@@ -99,7 +99,7 @@ pub enum SurfaceFormatConfig {
     /// Use the specified texture format and color space.
     /// Returns an error if the pair is unavailable for the surface.
     Exact {
-        texture_format: TextureFormat,
+        texture_format: SurfaceTextureFormat,
         color_space: SurfaceColorSpaceConfig,
     },
 }

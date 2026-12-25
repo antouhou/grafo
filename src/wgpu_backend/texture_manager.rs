@@ -2,8 +2,8 @@ use super::texture_sampling::{TextureSamplerKey, TextureSamplers};
 use super::WgpuBackendError;
 use crate::core::TextureId;
 use crate::render_backend::texture_manager::{
-    TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels, TextureStorageFormat,
-    TextureStreamError, TextureUpdatePublisher,
+    TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat, TextureStreamError,
+    TextureUpdatePublisher, TextureUploadLayout,
 };
 use crate::render_backend::PixelBufferError;
 use futures_core::Stream;
@@ -488,7 +488,7 @@ impl TextureManager for WgpuTextureManager {
         texture_id: TextureId,
         storage_format: TextureStorageFormat,
         mipmaps: TextureMipmaps,
-        layout: TexturePixelLayout,
+        layout: TextureUploadLayout,
         source: Source,
     ) -> Result<(), TextureStreamError<Self::Error, SourceError>>
     where
@@ -518,7 +518,7 @@ impl TextureManager for WgpuTextureManager {
         &self,
         texture_id: TextureId,
         origin: (u32, u32),
-        layout: TexturePixelLayout,
+        layout: TextureUploadLayout,
         source: Source,
     ) -> Result<(), TextureStreamError<Self::Error, SourceError>>
     where

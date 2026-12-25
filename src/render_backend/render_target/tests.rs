@@ -1,20 +1,20 @@
-use super::{PixelFormat, PixelLayout, Pixmap, PixmapMut, RenderTargetError};
+use super::{Pixmap, PixmapFormat, PixmapLayout, PixmapMut, RenderTargetError};
 
 #[test]
 fn borrowed_storage_validates_stride_size_and_overflow() {
     assert_eq!(
-        PixelLayout::tightly_packed((0, 4), PixelFormat::Bgra8),
+        PixmapLayout::tightly_packed((0, 4), PixmapFormat::Bgra8),
         Err(RenderTargetError::InvalidSize)
     );
     assert!(matches!(
-        PixelLayout::new((3, 2), PixelFormat::Bgra8, 11),
+        PixmapLayout::new((3, 2), PixmapFormat::Bgra8, 11),
         Err(RenderTargetError::InvalidStride { .. })
     ));
     assert!(matches!(
-        PixelLayout::new((1, 3), PixelFormat::Bgra8, usize::MAX),
+        PixmapLayout::new((1, 3), PixmapFormat::Bgra8, usize::MAX),
         Err(RenderTargetError::InvalidSize)
     ));
-    let layout = PixelLayout::new((3, 2), PixelFormat::Bgra8, 16).unwrap();
+    let layout = PixmapLayout::new((3, 2), PixmapFormat::Bgra8, 16).unwrap();
     let mut storage = [71; 27];
     assert!(matches!(
         PixmapMut::new(&mut storage, layout),
@@ -33,7 +33,7 @@ fn owned_surface_reuses_storage_and_borrows_without_copying() {
     let mut pixels = Vec::with_capacity(1024);
     pixels.resize(28, 31);
     let address = pixels.as_ptr();
-    let layout = PixelLayout::new((3, 2), PixelFormat::Bgra8, 16).unwrap();
+    let layout = PixmapLayout::new((3, 2), PixmapFormat::Bgra8, 16).unwrap();
     let mut surface = Pixmap::from_vec(pixels, layout).unwrap();
     surface.resize((8, 8)).unwrap();
     assert_eq!(surface.pixels().as_ptr(), address);

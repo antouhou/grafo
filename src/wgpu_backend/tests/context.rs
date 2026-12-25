@@ -1,8 +1,8 @@
 use super::{device_descriptor, noop_device, noop_instance_descriptor};
 use crate::core::TextureId;
 use crate::{
-    AlphaMode, PixelFormat, Pixmap, RenderTargetError, Scene, SceneContext, SceneCreationError,
-    TextureManager, TextureMipmaps, TexturePixelLayout, TextureStreamError, WgpuBackendError,
+    AlphaMode, Pixmap, PixmapFormat, RenderTargetError, Scene, SceneContext, SceneCreationError,
+    TextureManager, TextureMipmaps, TextureStreamError, TextureUploadLayout, WgpuBackendError,
 };
 use futures::{stream, FutureExt};
 use std::pin::pin;
@@ -28,7 +28,7 @@ fn supplied_device_limits_apply_to_the_render_target_size() {
     let (instance, adapter, device, queue) = noop_device(&descriptor);
     let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
     let mut scene = Scene::try_new(context, (2, 1), 1.0, 1).unwrap();
-    let mut pixels = Pixmap::new((2, 1), PixelFormat::Bgra8).unwrap();
+    let mut pixels = Pixmap::new((2, 1), PixmapFormat::Bgra8).unwrap();
     assert!(matches!(
         scene.render(&mut pixels),
         Err(WgpuBackendError::Output(RenderTargetError::SizeLimit {
@@ -101,7 +101,7 @@ fn forwarded_device_loss_reaches_shared_scenes_and_pending_uploads() {
     let mut upload = pin!(textures.stream_data_into_texture(
         TextureId(1),
         (0, 0),
-        TexturePixelLayout::rgba8_srgb((1, 1), AlphaMode::Opaque),
+        TextureUploadLayout::rgba8_srgb((1, 1), AlphaMode::Opaque),
         stream::pending::<Result<[u8; 4], ()>>(),
     ));
     assert!(upload.as_mut().now_or_never().is_none());
@@ -114,7 +114,7 @@ fn forwarded_device_loss_reaches_shared_scenes_and_pending_uploads() {
             WgpuBackendError::DeviceLost
         )))
     ));
-    let mut pixels = Pixmap::new((8, 8), PixelFormat::Rgba8).unwrap();
+    let mut pixels = Pixmap::new((8, 8), PixmapFormat::Rgba8).unwrap();
     for scene in [&mut first, &mut second] {
         assert!(matches!(
             scene.render(&mut pixels),
@@ -137,7 +137,7 @@ fn omitted_native_limits_are_valid_only_when_the_adapter_hides_them() {
     let (device, queue) = pollster::block_on(adapter.request_device(&device_descriptor())).unwrap();
     let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
     let mut scene = Scene::try_new(context, (8, 8), 1.0, 1).unwrap();
-    let mut pixels = Pixmap::new((8, 8), PixelFormat::Rgba8).unwrap();
+    let mut pixels = Pixmap::new((8, 8), PixmapFormat::Rgba8).unwrap();
     scene.render(&mut pixels).unwrap();
 
     // Request the same limits on a native adapter that enforces them.

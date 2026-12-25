@@ -83,12 +83,12 @@ To render without a window, create a context with `SceneContext::try_new()` and 
 `Pixmap` owns the output buffer and `PixmapMut` borrows a slice.
 
 ```rust
-use grafo::{PixelFormat, PixelLayout, Pixmap, PixmapMut, Scene, SceneContext};
+use grafo::{Pixmap, PixmapFormat, PixmapLayout, PixmapMut, Scene, SceneContext};
 
 let size = (640, 480);
 let context = SceneContext::try_new().await?;
 let mut scene = Scene::try_new(context, size, 1.0, 1)?;
-let mut image = Pixmap::new(size, PixelFormat::Bgra8)?;
+let mut image = Pixmap::new(size, PixmapFormat::Bgra8)?;
 scene.render(&mut image)?;
 let bytes = image.pixels();
 
@@ -96,7 +96,7 @@ let mut pixels = vec![0_u32; 640 * 480];
 scene.render(PixmapMut::argb32(&mut pixels, size)?)?;
 
 // RGBA rows with 32 bytes of padding.
-let layout = PixelLayout::new(size, PixelFormat::Rgba8, 640 * 4 + 32)?;
+let layout = PixmapLayout::new(size, PixmapFormat::Rgba8, 640 * 4 + 32)?;
 let mut storage = vec![0; layout.byte_len()];
 let mut borrowed = PixmapMut::new(&mut storage, layout)?;
 scene.render(&mut borrowed)?;

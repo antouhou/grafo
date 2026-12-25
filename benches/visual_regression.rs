@@ -7,7 +7,7 @@
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use futures::executor::block_on;
-use grafo::{PixelFormat, Pixmap, PixmapMut, Scene, SceneContext};
+use grafo::{Pixmap, PixmapFormat, PixmapMut, Scene, SceneContext};
 use grafo_test_scenes::{
     build_main_scene, check_pixels, PixelExpectation, CANVAS_HEIGHT, CANVAS_WIDTH,
 };
@@ -32,7 +32,7 @@ fn validate_scene(pixel_buffer: &[u8], expectations: &[PixelExpectation]) {
 fn benchmark_visual_regression_scene(criterion: &mut Criterion) {
     let mut scene = create_scene();
     let expectations = build_main_scene(&mut scene);
-    let mut pixel_buffer = Pixmap::new(scene.size(), PixelFormat::Bgra8).unwrap();
+    let mut pixel_buffer = Pixmap::new(scene.size(), PixmapFormat::Bgra8).unwrap();
 
     scene.render(&mut pixel_buffer).unwrap();
     validate_scene(pixel_buffer.pixels(), &expectations);

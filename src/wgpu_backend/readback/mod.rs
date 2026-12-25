@@ -1,7 +1,7 @@
 use super::WgpuBackend;
 use crate::commands::RenderCommand;
 use crate::core::color;
-use crate::render_backend::render_target::{PixelFormat, PixelLayout, PixmapMut};
+use crate::render_backend::render_target::{PixmapFormat, PixmapLayout, PixmapMut};
 #[cfg(feature = "render_metrics")]
 use crate::wgpu_backend::metrics::PhaseTimings;
 use crate::wgpu_backend::pipeline::{
@@ -41,16 +41,16 @@ pub enum ReadbackError {
 }
 
 pub(super) fn validate_readback_size(
-    layout: PixelLayout,
+    layout: PixmapLayout,
     limits: &Limits,
 ) -> Result<(), ReadbackError> {
     let (width, height) = layout.size();
     let (_, padded_bytes_per_row) = compute_padded_bytes_per_row(width, 4);
     let required = u64::from(padded_bytes_per_row) * u64::from(height);
     let maximum = match layout.format() {
-        PixelFormat::Bgra8 | PixelFormat::Rgba8 => limits.max_buffer_size,
+        PixmapFormat::Bgra8 | PixmapFormat::Rgba8 => limits.max_buffer_size,
         // ARGB packing binds the entire padded input as a storage buffer.
-        PixelFormat::Argb32 => limits
+        PixmapFormat::Argb32 => limits
             .max_buffer_size
             .min(limits.max_storage_buffer_binding_size),
     };
@@ -90,9 +90,9 @@ fn copy_readback_rows(
     let is_srgb = source_format.is_srgb();
     let matches_layout = is_srgb
         && match layout.format() {
-            PixelFormat::Bgra8 => is_bgra,
-            PixelFormat::Rgba8 => !is_bgra,
-            PixelFormat::Argb32 => is_bgra && cfg!(target_endian = "little"),
+            PixmapFormat::Bgra8 => is_bgra,
+            PixmapFormat::Rgba8 => !is_bgra,
+            PixmapFormat::Argb32 => is_bgra && cfg!(target_endian = "little"),
         };
     let output = output.pixels_mut();
     if matches_layout && source_stride == row_bytes && layout.stride() == row_bytes {
@@ -123,9 +123,9 @@ fn copy_readback_rows(
                 blue = color::linear_to_srgb_u8(blue as f32 / 255.0);
             }
             let pixel = match layout.format() {
-                PixelFormat::Bgra8 => [blue, green, red, alpha],
-                PixelFormat::Rgba8 => [red, green, blue, alpha],
-                PixelFormat::Argb32 => u32::from_be_bytes([alpha, red, green, blue]).to_ne_bytes(),
+                PixmapFormat::Bgra8 => [blue, green, red, alpha],
+                PixmapFormat::Rgba8 => [red, green, blue, alpha],
+                PixmapFormat::Argb32 => u32::from_be_bytes([alpha, red, green, blue]).to_ne_bytes(),
             };
             destination.copy_from_slice(&pixel);
         }

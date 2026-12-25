@@ -1,11 +1,11 @@
 //! Render target contract, platform surfaces and pixel buffers.
 
 use super::PixelBufferError;
-pub use pixels::{PixelFormat, PixelLayout, Pixmap, PixmapMut};
+pub use pixels::{Pixmap, PixmapFormat, PixmapLayout, PixmapMut};
 pub(crate) use surface_format::DEFAULT_REFERENCE_WHITE_NITS;
 pub use surface_format::{
     ReferenceWhiteConfig, SurfaceColorSpace, SurfaceColorSpaceConfig, SurfaceFormat,
-    SurfaceFormatConfig, TextureFormat,
+    SurfaceFormatConfig, SurfaceTextureFormat,
 };
 pub use surface_options::{CompressionCurve, HdrHeadroomConfig, SurfaceOptions};
 use thiserror::Error;

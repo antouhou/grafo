@@ -8,11 +8,11 @@ use crate::core::{
     TextureId, UnsignedPhysicalRect, Viewport,
 };
 use crate::render_backend::render_target::{
-    PixelFormat, PixelLayout, Pixmap, PixmapMut, RenderTarget, RenderTargetError, Surface,
+    Pixmap, PixmapFormat, PixmapLayout, PixmapMut, RenderTarget, RenderTargetError, Surface,
 };
 use crate::render_backend::texture_manager::{
-    AlphaMode, TextureManager, TextureMipmaps, TexturePixelLayout, TexturePixels,
-    TextureStorageFormat, TextureStreamError, TextureUpdatePublisher,
+    AlphaMode, TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
+    TextureStreamError, TextureUpdatePublisher, TextureUploadLayout,
 };
 use crate::render_backend::{MaskEffectOutputCacheKey, RenderContext};
 use crate::scene_state::SceneStateContext;
@@ -98,7 +98,7 @@ impl From<RenderTargetError> for TestBackendError {
 }
 
 async fn consume_texture_stream<Source, Chunk, SourceError>(
-    layout: TexturePixelLayout,
+    layout: TextureUploadLayout,
     source: Source,
 ) -> Result<(), TextureStreamError<TestBackendError, SourceError>>
 where
@@ -125,7 +125,7 @@ struct TestTextureUpload {
     texture_id: TextureId,
     storage_format: TextureStorageFormat,
     mipmaps: TextureMipmaps,
-    layout: TexturePixelLayout,
+    layout: TextureUploadLayout,
     bytes: Vec<u8>,
 }
 
@@ -189,7 +189,7 @@ impl TextureManager for TestTextureManager {
         texture_id: TextureId,
         storage_format: TextureStorageFormat,
         mipmaps: TextureMipmaps,
-        layout: TexturePixelLayout,
+        layout: TextureUploadLayout,
         source: Source,
     ) -> Result<(), TextureStreamError<Self::Error, SourceError>>
     where
@@ -218,7 +218,7 @@ impl TextureManager for TestTextureManager {
         &self,
         texture_id: TextureId,
         _: (u32, u32),
-        layout: TexturePixelLayout,
+        layout: TextureUploadLayout,
         source: Source,
     ) -> Result<(), TextureStreamError<Self::Error, SourceError>>
     where
@@ -663,12 +663,12 @@ fn failed_render_preserves_surface_contents() {
 fn shared_render_target_contract_accepts_owned_and_borrowed_memory_without_wgpu() {
     let mut scene = scene();
     queue_shape(&mut scene, false);
-    let mut owned = Pixmap::new((12, 7), PixelFormat::Bgra8).unwrap();
+    let mut owned = Pixmap::new((12, 7), PixmapFormat::Bgra8).unwrap();
     scene.render(&mut owned).unwrap();
     assert!(owned.pixels().iter().all(|byte| *byte == 71));
     assert_eq!(scene.size(), (12, 7));
     let mut borrowed = [99; 32];
-    let layout = PixelLayout::new((2, 2), PixelFormat::Argb32, 12).unwrap();
+    let layout = PixmapLayout::new((2, 2), PixmapFormat::Argb32, 12).unwrap();
     scene
         .render(PixmapMut::new(&mut borrowed, layout).unwrap())
         .unwrap();

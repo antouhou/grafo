@@ -1,28 +1,28 @@
 use super::BackendCreationError;
 use crate::render_backend::render_target::{
     HdrHeadroomConfig, ReferenceWhiteConfig, SurfaceColorSpace, SurfaceColorSpaceConfig,
-    SurfaceFormat, SurfaceFormatConfig, TextureFormat, DEFAULT_REFERENCE_WHITE_NITS,
+    SurfaceFormat, SurfaceFormatConfig, SurfaceTextureFormat, DEFAULT_REFERENCE_WHITE_NITS,
 };
 use wgpu::{
     Backend, DisplayHdrInfo, SurfaceCapabilities, SurfaceColorSpace as WgpuSurfaceColorSpace,
-    TextureFormat as WgpuTextureFormat,
+    TextureFormat,
 };
 
-const PREFERRED_SDR_TEXTURE_FORMATS: [TextureFormat; 6] = [
-    TextureFormat::Bgra8UnormSrgb,
-    TextureFormat::Rgba8UnormSrgb,
-    TextureFormat::Bgra8Unorm,
-    TextureFormat::Rgba8Unorm,
-    TextureFormat::Rgb10a2Unorm,
-    TextureFormat::Rgba16Float,
+const PREFERRED_SDR_TEXTURE_FORMATS: [SurfaceTextureFormat; 6] = [
+    SurfaceTextureFormat::Bgra8UnormSrgb,
+    SurfaceTextureFormat::Rgba8UnormSrgb,
+    SurfaceTextureFormat::Bgra8Unorm,
+    SurfaceTextureFormat::Rgba8Unorm,
+    SurfaceTextureFormat::Rgb10a2Unorm,
+    SurfaceTextureFormat::Rgba16Float,
 ];
-const PREFERRED_HDR_TEXTURE_FORMATS: [TextureFormat; 6] = [
-    TextureFormat::Rgba16Float,
-    TextureFormat::Rgb10a2Unorm,
-    TextureFormat::Bgra8UnormSrgb,
-    TextureFormat::Rgba8UnormSrgb,
-    TextureFormat::Bgra8Unorm,
-    TextureFormat::Rgba8Unorm,
+const PREFERRED_HDR_TEXTURE_FORMATS: [SurfaceTextureFormat; 6] = [
+    SurfaceTextureFormat::Rgba16Float,
+    SurfaceTextureFormat::Rgb10a2Unorm,
+    SurfaceTextureFormat::Bgra8UnormSrgb,
+    SurfaceTextureFormat::Rgba8UnormSrgb,
+    SurfaceTextureFormat::Bgra8Unorm,
+    SurfaceTextureFormat::Rgba8Unorm,
 ];
 const PREFERRED_SDR_COLOR_SPACES: [SurfaceColorSpaceConfig; 2] = [
     SurfaceColorSpaceConfig::Srgb,
@@ -56,7 +56,7 @@ impl SurfaceOutputLuminance {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct SurfaceFormatSettings {
-    pub texture_format: TextureFormat,
+    pub texture_format: SurfaceTextureFormat,
     pub color_space: SurfaceColorSpaceConfig,
 }
 
@@ -189,33 +189,35 @@ pub(super) fn resolve_surface_display_settings(
     }
 }
 
-pub(super) fn render_format_for_surface(format: SurfaceFormat) -> WgpuTextureFormat {
+pub(super) fn render_format_for_surface(format: SurfaceFormat) -> TextureFormat {
     // P3 colors can lie outside the linear sRGB range of a UNORM intermediate.
     if format.color_space == SurfaceColorSpace::DisplayP3
         || WgpuSurfaceColorSpace::from(format.color_space).is_hdr()
     {
-        return WgpuTextureFormat::Rgba16Float;
+        return TextureFormat::Rgba16Float;
     }
     match format.texture_format {
-        TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb => {
-            WgpuTextureFormat::Bgra8UnormSrgb
+        SurfaceTextureFormat::Bgra8Unorm | SurfaceTextureFormat::Bgra8UnormSrgb => {
+            TextureFormat::Bgra8UnormSrgb
         }
-        TextureFormat::Rgba8Unorm | TextureFormat::Rgba8UnormSrgb => {
-            WgpuTextureFormat::Rgba8UnormSrgb
+        SurfaceTextureFormat::Rgba8Unorm | SurfaceTextureFormat::Rgba8UnormSrgb => {
+            TextureFormat::Rgba8UnormSrgb
         }
-        TextureFormat::Rgb10a2Unorm | TextureFormat::Rgba16Float => WgpuTextureFormat::Rgba16Float,
+        SurfaceTextureFormat::Rgb10a2Unorm | SurfaceTextureFormat::Rgba16Float => {
+            TextureFormat::Rgba16Float
+        }
     }
 }
 
-impl From<TextureFormat> for WgpuTextureFormat {
-    fn from(format: TextureFormat) -> Self {
+impl From<SurfaceTextureFormat> for TextureFormat {
+    fn from(format: SurfaceTextureFormat) -> Self {
         match format {
-            TextureFormat::Bgra8Unorm => Self::Bgra8Unorm,
-            TextureFormat::Bgra8UnormSrgb => Self::Bgra8UnormSrgb,
-            TextureFormat::Rgba8Unorm => Self::Rgba8Unorm,
-            TextureFormat::Rgba8UnormSrgb => Self::Rgba8UnormSrgb,
-            TextureFormat::Rgb10a2Unorm => Self::Rgb10a2Unorm,
-            TextureFormat::Rgba16Float => Self::Rgba16Float,
+            SurfaceTextureFormat::Bgra8Unorm => Self::Bgra8Unorm,
+            SurfaceTextureFormat::Bgra8UnormSrgb => Self::Bgra8UnormSrgb,
+            SurfaceTextureFormat::Rgba8Unorm => Self::Rgba8Unorm,
+            SurfaceTextureFormat::Rgba8UnormSrgb => Self::Rgba8UnormSrgb,
+            SurfaceTextureFormat::Rgb10a2Unorm => Self::Rgb10a2Unorm,
+            SurfaceTextureFormat::Rgba16Float => Self::Rgba16Float,
         }
     }
 }
@@ -264,7 +266,7 @@ fn is_format_available(
 fn preferred_format(
     capabilities: &SurfaceCapabilities,
     color_spaces: &[SurfaceColorSpaceConfig],
-    texture_formats: &[TextureFormat],
+    texture_formats: &[SurfaceTextureFormat],
 ) -> Option<SurfaceFormatSettings> {
     color_spaces
         .iter()

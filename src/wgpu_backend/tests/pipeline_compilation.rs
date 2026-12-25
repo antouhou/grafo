@@ -3,7 +3,7 @@ use crate::commands::TexturePlacement;
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
 use crate::core::{BlendMode, EffectId, EffectInput, EffectInputSource, EffectPass, TextureId};
 use crate::render_backend::render_target::{
-    CompressionCurve, SurfaceColorSpace, SurfaceFormat, TextureFormat as SurfaceTextureFormat,
+    CompressionCurve, SurfaceColorSpace, SurfaceFormat, SurfaceTextureFormat,
 };
 use crate::render_backend::texture_manager::{
     AlphaMode, TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
