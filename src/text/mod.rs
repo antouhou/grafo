@@ -12,6 +12,9 @@ mod outline;
 /// A cursor over an already shaped cosmic-text buffer. Borrowed only during add or replace.
 /// Supports ordinary outlines, COLR color glyphs, and embedded color or alpha bitmaps.
 /// Span colors and decorations are ignored.
+///
+/// Use the same [`FontSystem`] for all buffers drawn with a shared [`SceneContext`](crate::SceneContext).
+/// Separate font databases can assign the same ID to different fonts.
 pub struct CosmicText<'a> {
     runs: LayoutRunIter<'a>,
     glyphs: slice::Iter<'a, LayoutGlyph>,
