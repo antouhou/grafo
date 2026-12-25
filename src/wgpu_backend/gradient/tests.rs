@@ -1,15 +1,24 @@
 use super::{encode_ramp_texel_f16, GpuGradientColorParams, GradientCache, GradientMaterial};
 use crate::core::gradient::types::{
-    ColorInterpolation, ConicGradientDesc, Gradient, GradientRamp, GradientStop,
+    BakedGradientRamp, ColorInterpolation, ConicGradientDesc, Gradient, GradientRamp, GradientStop,
     GradientStopOffset, GradientUnits, HueInterpolationMethod, LinearGradientDesc,
     LinearGradientLine, RadialGradientDesc, RadialGradientSize, SpreadMode,
 };
 use crate::core::Color;
 use half::f16;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::ptr;
 use std::sync::Arc;
 
 impl GradientCache {
+    fn ramp_for(&mut self, gradient: &Gradient) -> BakedGradientRamp {
+        let data = gradient.data();
+        let GradientRamp::Source(source) = &data.ramp else {
+            panic!("expected a ramp source");
+        };
+        self.get_or_create_ramp(&data.ramp_cache_key, source)
+    }
+
     pub(in crate::wgpu_backend) fn assert_no_uploads(&self) {
         assert!(self.materials.is_empty());
         assert!(self.ramp_textures.is_empty());
@@ -108,6 +117,7 @@ fn repeating_endpoint_hints_use_interval_limits_and_distinct_cache_entries() {
     let red = Color::rgb(255, 0, 0);
     let blue = Color::rgb(0, 0, 255);
     let pink = Color::from_srgb_f32(1.5, 0.5, 0.5);
+    let mut cache = GradientCache::new();
     for (interpolation, start, end, hint, expected) in [
         (
             ColorInterpolation::SrgbLinear,
@@ -171,18 +181,14 @@ fn repeating_endpoint_hints_use_interval_limits_and_distinct_cache_entries() {
             )
             .unwrap()
         };
-        let mut cache = GradientCache::new();
-        let pad = cache.get_or_create_ramp(make_gradient(SpreadMode::Pad).data());
-        let repeat = cache.get_or_create_ramp(make_gradient(SpreadMode::Repeat).data());
+        let pad = cache.ramp_for(&make_gradient(SpreadMode::Pad));
+        let repeat = cache.ramp_for(&make_gradient(SpreadMode::Repeat));
         assert_eq!(pad.as_slice()[0], start.to_linear_premultiplied_rgba());
         assert_eq!(pad.as_slice()[1023], end.to_linear_premultiplied_rgba());
         for sample in repeat.as_slice() {
             assert_eq!(*sample, expected);
         }
-        let (GradientRamp::Sampled(pad), GradientRamp::Sampled(repeat)) = (pad, repeat) else {
-            panic!("sampled ramps required");
-        };
-        assert!(!Arc::ptr_eq(&pad, &repeat));
+        assert!(!ptr::eq(pad.as_slice(), repeat.as_slice()));
     }
 }
 
@@ -213,18 +219,15 @@ fn non_padding_ramps_discard_duplicate_outer_stop_colors_before_caching() {
         .unwrap()
     };
     let mut cache = GradientCache::new();
-    let pad = cache.get_or_create_ramp(make_gradient(SpreadMode::Pad).data());
-    let repeat = cache.get_or_create_ramp(make_gradient(SpreadMode::Repeat).data());
+    let pad = cache.ramp_for(&make_gradient(SpreadMode::Pad));
+    let repeat = cache.ramp_for(&make_gradient(SpreadMode::Repeat));
     assert_eq!(pad.as_slice()[0], Color::rgb(255, 0, 0).to_linear_rgba());
     assert_eq!(pad.as_slice()[1023], Color::rgb(0, 0, 255).to_linear_rgba());
     assert!(repeat
         .as_slice()
         .iter()
         .all(|texel| *texel == Color::BLACK.to_linear_rgba()));
-    let (GradientRamp::Sampled(pad), GradientRamp::Sampled(repeat)) = (pad, repeat) else {
-        panic!("sampled ramps required");
-    };
-    assert!(!Arc::ptr_eq(&pad, &repeat));
+    assert!(!ptr::eq(pad.as_slice(), repeat.as_slice()));
 }
 
 #[test]
@@ -245,7 +248,7 @@ fn hsl_ramp_upload_preserves_finite_half_float_values_for_both_signs() {
         }),
     )
     .unwrap();
-    let GradientRamp::Pending(source) = &gradient.data().ramp else {
+    let GradientRamp::Source(source) = &gradient.data().ramp else {
         panic!("expected sampled ramp source");
     };
     let ramp = source.bake();
@@ -307,25 +310,17 @@ fn gradient_ramp_caches_reuse_equal_stops_and_preserve_distinct_stops() {
     let mut cache = GradientCache::new();
     let mut independent_cache = GradientCache::new();
 
-    let GradientRamp::Sampled(first_ramp) = cache.get_or_create_ramp(first.data()) else {
-        panic!("expected sampled ramp");
-    };
-    let GradientRamp::Sampled(second_ramp) = cache.get_or_create_ramp(second.data()) else {
-        panic!("expected sampled ramp");
-    };
-    let GradientRamp::Sampled(independent_ramp) =
-        independent_cache.get_or_create_ramp(independent.data())
-    else {
-        panic!("expected sampled ramp");
-    };
+    let first_ramp = cache.ramp_for(&first);
+    let second_ramp = cache.ramp_for(&second);
+    let independent_ramp = independent_cache.ramp_for(&independent);
 
-    assert!(Arc::ptr_eq(&first_ramp, &second_ramp));
-    assert!(!Arc::ptr_eq(&first_ramp, &independent_ramp));
-    assert_eq!(first_ramp, independent_ramp);
-    let distinct_ramp = cache.get_or_create_ramp(distinct.data());
+    assert!(ptr::eq(first_ramp.as_slice(), second_ramp.as_slice()));
+    assert!(!ptr::eq(first_ramp.as_slice(), independent_ramp.as_slice()));
+    assert_eq!(first_ramp.as_slice(), independent_ramp.as_slice());
+    let distinct_ramp = cache.ramp_for(&distinct);
     assert_eq!(distinct_ramp.as_slice().last(), Some(&[0.0, 1.0, 0.0, 1.0]));
     assert_eq!(
-        cache.get_or_create_ramp(first.data()).as_slice().last(),
+        cache.ramp_for(&first).as_slice().last(),
         Some(&[0.0, 0.0, 1.0, 1.0])
     );
 }
@@ -351,9 +346,7 @@ fn gradient_cache_distinguishes_float_channels_and_interpolation() {
     let base_color = Color::from_srgba_f32(0.5, 0.3, 0.6, 0.75);
     let reference = make_gradient(base_color, ColorInterpolation::Srgb);
     let mut cache = GradientCache::new();
-    let GradientRamp::Sampled(reference_ramp) = cache.get_or_create_ramp(reference.data()) else {
-        panic!("expected sampled ramp");
-    };
+    let reference_ramp = cache.ramp_for(&reference);
 
     for channel_index in 0..4 {
         let mut channels = base_color.to_srgba_f32();
@@ -362,11 +355,12 @@ fn gradient_cache_distinguishes_float_channels_and_interpolation() {
         let distinct_color = Color::from_srgba_f32(red, green, blue, alpha);
         assert_eq!(distinct_color.to_rgba8(), base_color.to_rgba8());
         let distinct = make_gradient(distinct_color, ColorInterpolation::Srgb);
-        let GradientRamp::Sampled(distinct_ramp) = cache.get_or_create_ramp(distinct.data()) else {
-            panic!("expected sampled ramp");
-        };
-        assert!(!Arc::ptr_eq(&reference_ramp, &distinct_ramp));
-        assert_ne!(reference_ramp[0], distinct_ramp[0]);
+        let distinct_ramp = cache.ramp_for(&distinct);
+        assert!(!ptr::eq(
+            reference_ramp.as_slice(),
+            distinct_ramp.as_slice()
+        ));
+        assert_ne!(reference_ramp.as_slice()[0], distinct_ramp.as_slice()[0]);
     }
 
     for (first, second) in [
@@ -390,13 +384,9 @@ fn gradient_cache_distinguishes_float_channels_and_interpolation() {
     ] {
         let first = make_gradient(base_color, first);
         let second = make_gradient(base_color, second);
-        let GradientRamp::Sampled(first_ramp) = cache.get_or_create_ramp(first.data()) else {
-            panic!("expected sampled ramp");
-        };
-        let GradientRamp::Sampled(second_ramp) = cache.get_or_create_ramp(second.data()) else {
-            panic!("expected sampled ramp");
-        };
-        assert!(!Arc::ptr_eq(&first_ramp, &second_ramp));
+        let first_ramp = cache.ramp_for(&first);
+        let second_ramp = cache.ramp_for(&second);
+        assert!(!ptr::eq(first_ramp.as_slice(), second_ramp.as_slice()));
     }
 }
 

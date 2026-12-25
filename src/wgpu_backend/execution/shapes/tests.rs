@@ -1,6 +1,7 @@
 use super::preparation;
 use super::{ShapeBufferLocation, ShapeDrawResources, ShapeExecutionResources};
 use crate::commands::ShapeDrawId;
+use crate::core::gradient::types::GradientRamp;
 use crate::core::shape::{CachedShapeHandle, ShapeResources};
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
 use crate::core::{
@@ -21,7 +22,10 @@ fn hdr_solid_uploads_match_single_stop_gradient_premultiplication() {
         ))
         .unwrap();
         let expected = [sign * f32::from_bits(0x514e_b4df), 0.0, 0.0, 1e-30];
-        assert_eq!(gradient.data().ramp.as_slice(), &[expected]);
+        let GradientRamp::Constant(constant) = gradient.data().ramp else {
+            panic!("expected a constant gradient");
+        };
+        assert_eq!(constant, expected);
         assert_eq!(
             preparation::prepare_solid_fill_color(Some(&Fill::Solid(color))),
             expected

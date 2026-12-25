@@ -1,13 +1,18 @@
 use super::errors::GradientError;
-use super::normalize::NormalizedGradient;
-use super::sampling::bake_gradient_ramp;
 use super::types::{
-    ColorInterpolation, ConicGradientDesc, Fill, Gradient, GradientCommonDesc, GradientKind,
-    GradientRamp, GradientRampSource, GradientStop, GradientStopOffset, LinearGradientDesc,
+    ColorInterpolation, ConicGradientDesc, Fill, Gradient, GradientCommonDesc, GradientRamp,
+    GradientStop, GradientStopOffset, GradientStopPositions, LinearGradientDesc,
     LinearGradientLine, RadialGradientDesc, RadialGradientSize, SpreadMode,
 };
 use crate::core::Color;
 use std::f32::consts::TAU;
+
+fn constant_color(gradient: &Gradient) -> [f32; 4] {
+    let GradientRamp::Constant(color) = gradient.data().ramp else {
+        panic!("expected a constant gradient");
+    };
+    color
+}
 
 fn single_stop_common() -> GradientCommonDesc {
     GradientCommonDesc::new([GradientStop::auto(Color::rgb(255, 0, 0))])
@@ -46,8 +51,8 @@ fn degenerate_repeating_gradients_use_css_average_colors() {
     .unwrap();
     for gradient in [linear, radial] {
         assert_eq!(
-            gradient.data().ramp.as_slice(),
-            &[[0.21404114, 0.21404114, 0.21404114, 1.0]]
+            constant_color(&gradient),
+            [0.21404114, 0.21404114, 0.21404114, 1.0]
         );
     }
     let transparent = Gradient::linear(
@@ -64,7 +69,7 @@ fn degenerate_repeating_gradients_use_css_average_colors() {
         .with_spread(SpreadMode::Repeat),
     )
     .unwrap();
-    assert_eq!(transparent.data().ramp.as_slice(), &[[0.0, 0.0, 0.5, 0.5]]);
+    assert_eq!(constant_color(&transparent), [0.0, 0.0, 0.5, 0.5]);
     let conic = Gradient::conic(
         ConicGradientDesc::new(
             [0.0, 0.0],
@@ -85,8 +90,8 @@ fn degenerate_repeating_gradients_use_css_average_colors() {
     )
     .unwrap();
     assert_eq!(
-        conic.data().ramp.as_slice(),
-        &[[0.52252156, 0.21404114, 0.52252156, 1.0]]
+        constant_color(&conic),
+        [0.52252156, 0.21404114, 0.52252156, 1.0]
     );
 }
 
@@ -114,8 +119,8 @@ fn degenerate_repeat_average_retains_signed_hdr_cancellation() {
 
         // CSS Images 3 gives encoded red 0.25*extreme + 0.5*sign - 0.25*extreme.
         assert_eq!(
-            gradient.data().ramp.as_slice(),
-            &[[0.21404114 * sign, 0.0, 0.0, 1.0]]
+            constant_color(&gradient),
+            [0.21404114 * sign, 0.0, 0.0, 1.0]
         );
     }
 }
@@ -141,7 +146,7 @@ fn degenerate_repeat_average_preserves_interval_ratios_before_division() {
             .with_spread(SpreadMode::Repeat),
         )
         .unwrap();
-        assert_eq!(gradient.data().ramp.as_slice(), &[[0.0, 0.0, 0.0, 1.0]]);
+        assert_eq!(constant_color(&gradient), [0.0, 0.0, 0.0, 1.0]);
     }
 }
 
@@ -184,13 +189,12 @@ fn repeating_conic_gradients_resolve_skia_sweep_cutoff_before_sampling() {
             ((f64::from(end) - f64::from(start)) / f64::from(TAU)) as f32
         );
         if is_constant {
-            assert!(matches!(gradient.data().ramp, GradientRamp::Constant(..)));
             assert_eq!(
-                gradient.data().ramp.as_slice(),
-                &[[0.21404114, 0.0, 0.21404114, 1.0]]
+                constant_color(&gradient),
+                [0.21404114, 0.0, 0.21404114, 1.0]
             );
         } else {
-            let GradientRamp::Pending(source) = &gradient.data().ramp else {
+            let GradientRamp::Source(source) = &gradient.data().ramp else {
                 panic!("a usable conic interval must retain its interpolation source");
             };
             let ramp = source.bake();
@@ -223,7 +227,7 @@ fn conic_ramp_baking_preserves_distinct_authored_angles() {
             .with_interpolation(ColorInterpolation::SrgbLinear),
         )
         .unwrap();
-        let GradientRamp::Pending(source) = &gradient.data().ramp else {
+        let GradientRamp::Source(source) = &gradient.data().ramp else {
             panic!("the conic period exceeds Skia's sweep cutoff");
         };
         let ramp = source.bake();
@@ -244,17 +248,30 @@ fn single_authored_color_stops_preserve_linear_premultiplied_color() {
             color,
         ),
     ] {
-        let common =
-            GradientCommonDesc::new([stop]).with_interpolation(ColorInterpolation::SrgbLinear);
-        let normalized = NormalizedGradient::from_common(&common, GradientKind::Linear);
-        assert_eq!(normalized.degenerate_constant_color(), [0.5, 0.0, 0.0, 0.5]);
+        let is_double = matches!(stop.positions, GradientStopPositions::Double(..));
+        let mut descriptor = LinearGradientDesc::new(
+            LinearGradientLine {
+                start: [0.0, 0.0],
+                end: [0.0, 0.0],
+            },
+            [stop],
+        )
+        .with_interpolation(ColorInterpolation::SrgbLinear);
+        let degenerate = Gradient::linear(descriptor.clone()).unwrap();
+        let expected = [0.5, 0.0, 0.0, 0.5];
+        assert_eq!(constant_color(&degenerate), expected);
 
-        let ramp = bake_gradient_ramp(&GradientRampSource {
-            interpolation: common.interpolation,
-            normalized,
-        });
-        for texel in ramp.as_slice() {
-            assert_eq!(*texel, [0.5, 0.0, 0.0, 0.5]);
+        descriptor.line.end = [1.0, 0.0];
+        let gradient = Gradient::linear(descriptor).unwrap();
+        if is_double {
+            let GradientRamp::Source(source) = &gradient.data().ramp else {
+                panic!("a double-position stop must retain its interpolation interval");
+            };
+            for texel in source.bake().as_slice() {
+                assert_eq!(*texel, expected);
+            }
+        } else {
+            assert_eq!(constant_color(&gradient), expected);
         }
     }
 }
@@ -273,8 +290,8 @@ fn float_color_stops_preserve_the_solid_fill_components() {
     .unwrap();
 
     assert_eq!(
-        gradient.data().ramp.as_slice(),
-        &[[red * alpha, green * alpha, blue * alpha, alpha]]
+        constant_color(&gradient),
+        [red * alpha, green * alpha, blue * alpha, alpha]
     );
 }
 
@@ -342,7 +359,7 @@ fn radial_rejects_negative_ellipse_radius() {
 }
 
 #[test]
-fn nonconstant_gradients_start_with_pending_ramp() {
+fn nonconstant_gradients_retain_their_ramp_source() {
     let gradient = Gradient::linear(
         LinearGradientDesc::new(
             LinearGradientLine {
@@ -364,5 +381,5 @@ fn nonconstant_gradients_start_with_pending_ramp() {
     )
     .unwrap();
 
-    assert!(matches!(gradient.data().ramp, GradientRamp::Pending(_)));
+    assert!(matches!(gradient.data().ramp, GradientRamp::Source(_)));
 }

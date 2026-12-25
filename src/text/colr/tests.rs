@@ -291,7 +291,7 @@ fn descending_concentric_radial_brush_preserves_the_color_line() {
     };
     assert_eq!(center, [20.0, -30.0]);
     assert_eq!(radius, [100.0, 100.0]);
-    let GradientRamp::Pending(source) = &gradient.data().ramp else {
+    let GradientRamp::Source(source) = &gradient.data().ramp else {
         panic!("expected a gradient ramp");
     };
     let ramp = source.bake();
@@ -348,7 +348,7 @@ fn concentric_radial_brush_keeps_stops_before_radius_zero() {
     };
     assert_eq!(gradient.data().period_start, -0.5);
     assert_eq!(gradient.data().period_len, 1.5);
-    let GradientRamp::Pending(source) = &gradient.data().ramp else {
+    let GradientRamp::Source(source) = &gradient.data().ramp else {
         panic!("expected a gradient ramp");
     };
     let ramp = source.bake();
