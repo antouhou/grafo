@@ -1,6 +1,7 @@
 use super::*;
 use crate::commands::TexturePlacement;
 use crate::core::effect::BackdropCaptureArea;
+use crate::core::EffectId;
 use crate::planner::content_effects::ContentCapture;
 
 #[test]
@@ -116,7 +117,7 @@ fn content_targets_use_the_padded_effect_bounds() {
     );
     scene.attach_content(
         node,
-        1,
+        EffectId(1),
         ContentEffectConfig::new().outsets(4.0, 2.0, 6.0, 8.0),
     );
     let mut output = RecordedCommands::default();
@@ -151,7 +152,7 @@ fn downsampling_keeps_full_resolution_rendering_and_padded_bounds() {
         )));
     scene.attach_content(
         node,
-        1,
+        EffectId(1),
         ContentEffectConfig::new().outset(4.0).downsample(0.5),
     );
     let mut output = RecordedCommands::default();
@@ -194,7 +195,7 @@ fn fractional_inputs_keep_draw_limits_separate_from_padded_outputs() {
             )));
         scene.attach_content(
             node,
-            1,
+            EffectId(1),
             ContentEffectConfig::new().outset(0.375).downsample(0.5),
         );
         let mut commands = RecordedCommands::default();
@@ -245,7 +246,7 @@ fn internal_backdrops_expand_rendering_then_crop_to_the_content_input() {
     );
     scene.attach_content(
         node,
-        1,
+        EffectId(1),
         ContentEffectConfig::new().outsets(4.0, 2.0, 6.0, 8.0),
     );
     scene.backdrop(node);
@@ -284,7 +285,7 @@ fn internal_backdrops_expand_rendering_then_crop_to_the_content_input() {
 #[test]
 fn fully_offscreen_backdrop_inputs_still_run_the_effect() {
     let mut scene = Scene::new();
-    let group = scene.group(None, 1);
+    let group = scene.group(None, EffectId(1));
     let node = scene.backdrop(group);
     scene.backdrops.insert(
         node,
@@ -331,11 +332,11 @@ fn nested_backdrop_captures_expand_parent_rendering_before_crop() {
                 false,
             )),
         );
-        scene.attach_content(parent, 1, ContentEffectConfig::default());
+        scene.attach_content(parent, EffectId(1), ContentEffectConfig::default());
         if !parent_has_effect {
             scene.groups.get_mut(&parent).unwrap().effect = None;
         }
-        let child = scene.group(Some(parent), 2);
+        let child = scene.group(Some(parent), EffectId(2));
         let backdrop = scene.backdrop(child);
         scene.backdrops.insert(
             backdrop,
@@ -413,7 +414,9 @@ fn nested_backdrop_captures_expand_parent_rendering_before_crop() {
                 .instructions
                 .iter()
                 .find_map(|command| match command.operation {
-                    RenderOperation::ApplyEffect(effect) if effect.effect_id == 1 => Some(effect),
+                    RenderOperation::ApplyEffect(effect) if effect.effect_id == EffectId(1) => {
+                        Some(effect)
+                    }
                     _ => None,
                 })
                 .expect("parent content effect consumes its cropped content");
@@ -422,7 +425,7 @@ fn nested_backdrop_captures_expand_parent_rendering_before_crop() {
         } else {
             assert!(!output.instructions.iter().any(|command| matches!(
                 command.operation,
-                RenderOperation::ApplyEffect(effect) if effect.effect_id == 1
+                RenderOperation::ApplyEffect(effect) if effect.effect_id == EffectId(1)
             )));
             parent_crop.output
         };

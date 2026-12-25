@@ -1,6 +1,6 @@
 use futures::executor::block_on;
 use grafo::core::color;
-use grafo::{BorderRadii, Scene, Shape, SurfaceOptions, TextureManager, TextureMipmaps};
+use grafo::{BorderRadii, Scene, Shape, SurfaceOptions, TextureId, TextureManager, TextureMipmaps};
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
 use image::ImageReader;
@@ -14,7 +14,7 @@ use winit::window::{Window, WindowId};
 
 mod window_rendering;
 
-const RUST_LOGO_TEXTURE_ID: u64 = 100;
+const RUST_LOGO_TEXTURE_ID: TextureId = TextureId(100);
 
 struct App {
     window: Option<Arc<Window>>,

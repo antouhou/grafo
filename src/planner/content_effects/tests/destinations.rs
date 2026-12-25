@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::PhysicalRect;
+use crate::core::{EffectId, PhysicalRect};
 use crate::planner::content_effects::ContentCapture;
 
 #[test]
@@ -16,7 +16,7 @@ fn content_composites_leave_destination_sampling_to_execution() {
     let mut scene = Scene::new();
     let effect = ContentEffectInstance {
         needs_backdrop: false,
-        effect_id: 7,
+        effect_id: EffectId(7),
         parameters: scene.parameters_storage.store(&[1, 2, 3, 4]),
         textures: scene.texture_ids_storage.store(&[]),
         config: ContentEffectConfig::default(),
@@ -91,7 +91,7 @@ fn content_composites_leave_destination_sampling_to_execution() {
             let next_texture_index = source_index + 1;
             let mut expected = vec![Command::Begin(None), Command::Begin(Some(0)), Command::End];
             if has_effect {
-                expected.push(Command::Effect(7, 0, source_index));
+                expected.push(Command::Effect(EffectId(7), 0, source_index));
             }
             expected.extend([Command::Composite(source_index), Command::End]);
             assert_eq!(snapshot(&output), expected, "{blend_mode:?}, {has_effect}");
@@ -126,7 +126,7 @@ fn padded_content_effects_do_not_capture_the_blend_destination() {
     let mut scene = Scene::new();
     let effect = ContentEffectInstance {
         needs_backdrop: false,
-        effect_id: 9,
+        effect_id: EffectId(9),
         parameters: scene.parameters_storage.store(&[1, 2, 3, 4]),
         textures: scene.texture_ids_storage.store(&[]),
         config: ContentEffectConfig::new()
@@ -176,7 +176,7 @@ fn padded_content_effects_do_not_capture_the_blend_destination() {
                 Command::Begin(Some(0)),
                 Command::Capture(1),
                 Command::End,
-                Command::Effect(9, 1, 2),
+                Command::Effect(EffectId(9), 1, 2),
                 Command::Composite(2),
                 Command::End,
             ]

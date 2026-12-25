@@ -1,8 +1,8 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
 use crate::core::{
-    BundleDrawOptions, Color, CompositingOptions, GroupDrawCommandOptions, ShapeDrawOptions,
-    TransformInstance,
+    BundleDrawOptions, BundleKey, Color, CompositingOptions, GroupDrawCommandOptions, NodeId,
+    ShapeDrawOptions, TransformInstance,
 };
 use crate::render_backend::RenderBackend;
 use crate::scene_state::bundles::{CachedBundleHandle, CachedBundleNode};
@@ -31,23 +31,23 @@ fn group_options(options: BundleDrawOptions) -> GroupDrawCommandOptions {
 struct BundleBranch {
     bundle: CachedBundleHandle,
     bundle_parent: usize,
-    scene_parent: usize,
+    scene_parent: NodeId,
     transform: Option<TransformInstance>,
 }
 
 #[derive(Default)]
 pub(super) struct BundleScratch {
     branches: Vec<BundleBranch>,
-    roots: Vec<usize>,
+    roots: Vec<NodeId>,
 }
 
 impl<B: RenderBackend> Scene<B> {
     fn insert_bundle_root(
         &mut self,
         bundle: &CachedBundleHandle,
-        group: usize,
+        group: NodeId,
         compositing: CompositingOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let CachedBundleNode::Root(shape) = bundle.tree.get_unchecked(0) else {
             unreachable!("a cached bundle root contains its rectangle");
         };
@@ -69,7 +69,7 @@ impl<B: RenderBackend> Scene<B> {
         &mut self,
         branch: BundleBranch,
         pending: &mut Vec<BundleBranch>,
-        bundle_roots: &mut Vec<usize>,
+        bundle_roots: &mut Vec<NodeId>,
     ) -> Result<(), DrawCommandError<B::Error>> {
         let tree = &branch.bundle.tree;
         let parent = Some(branch.scene_parent);
@@ -148,7 +148,7 @@ impl<B: RenderBackend> Scene<B> {
         };
         if result.is_ok() {
             for &bundle_root in &bundle_roots {
-                self.state.register_bundle_members(bundle_root);
+                self.state.register_bundle_members(bundle_root.0);
             }
         }
         if result.is_err() {
@@ -165,10 +165,14 @@ impl<B: RenderBackend> Scene<B> {
         target: NodeTarget,
         bundle: CachedBundleHandle,
         options: BundleDrawOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let target = match target {
             NodeTarget::Replace { node_id } => {
-                let group = self.state.bundle_group(node_id).unwrap_or(node_id);
+                let group = self
+                    .state
+                    .bundle_group(node_id.0)
+                    .map(NodeId)
+                    .unwrap_or(node_id);
                 NodeTarget::Replace { node_id: group }
             }
             _ => target,
@@ -192,7 +196,7 @@ impl<B: RenderBackend> Scene<B> {
         })?;
         let mut bundle_roots = mem::take(&mut self.bundle_scratch.roots);
         for &bundle_root in &bundle_roots {
-            self.state.register_bundle_root(bundle_root);
+            self.state.register_bundle_root(bundle_root.0);
         }
         bundle_roots.clear();
         self.bundle_scratch.roots = bundle_roots;
@@ -202,9 +206,9 @@ impl<B: RenderBackend> Scene<B> {
     pub(super) fn queue_bundle(
         &mut self,
         target: NodeTarget,
-        cache_key: u64,
+        cache_key: BundleKey,
         options: BundleDrawOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.validate_draw_target(&target)?;
         let bundle = self.state.loaded_bundle(cache_key)?;
         self.queue_prepared_bundle(target, bundle, options)

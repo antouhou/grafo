@@ -2,6 +2,7 @@ use super::operations::TextureUploadOperation;
 use super::upload::stream::{feed_texture_stream, TextureBatchWriter};
 use super::upload::{TextureUpload, TextureUploadBatch};
 use super::{TextureManagerError, WgpuTextureManager};
+use crate::core::TextureId;
 use crate::render_backend::texture_manager::{
     TextureMipmaps, TexturePixelLayout, TexturePixels, TextureStorageFormat, TextureStreamError,
 };
@@ -27,7 +28,7 @@ impl TextureBatchWriter for WgpuTextureBatchWriter<'_> {
 impl WgpuTextureManager {
     pub(super) fn update_storage_format(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         origin: (u32, u32),
         size: (u32, u32),
     ) -> Result<TextureStorageFormat, WgpuBackendError> {
@@ -69,7 +70,7 @@ impl WgpuTextureManager {
 
     pub(super) fn update_slice(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         origin: (u32, u32),
         pixels: TexturePixels<'_>,
     ) -> Result<(), WgpuBackendError> {

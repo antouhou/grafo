@@ -7,7 +7,7 @@ use crate::BenchmarkError;
 use grafo::cosmic_text::{Buffer, FontSystem};
 use grafo::{
     Color, CosmicText, Fill, Gradient, GradientCommonDesc, GradientStop, LinearGradientDesc,
-    LinearGradientLine, Scene, Shape, ShapeDrawOptions, TransformInstance,
+    LinearGradientLine, NodeId, Scene, Shape, ShapeDrawOptions, ShapeKey, TransformInstance,
 };
 
 pub const WIDTH: f32 = 1280.0;
@@ -48,13 +48,13 @@ pub fn shape_options([x, y]: [f32; 2], color: Color) -> ShapeDrawOptions {
 }
 
 struct MovingShape {
-    id: usize,
-    key: u64,
+    id: NodeId,
+    key: ShapeKey,
     options: ShapeDrawOptions,
 }
 
 struct MovingLabel {
-    id: usize,
+    id: NodeId,
     buffer: Buffer,
     options: ShapeDrawOptions,
 }
@@ -113,10 +113,10 @@ impl<'a> LayerBuilder<'a> {
 
     pub fn add(
         &mut self,
-        key: u64,
-        parent: Option<usize>,
+        key: ShapeKey,
+        parent: Option<NodeId>,
         options: ShapeDrawOptions,
-    ) -> Result<usize, BenchmarkError> {
+    ) -> Result<NodeId, BenchmarkError> {
         let id = self.scene.add_cached_shape(key, parent, options.clone())?;
         self.layer.shapes.push(MovingShape { id, key, options });
         Ok(id)
@@ -124,18 +124,18 @@ impl<'a> LayerBuilder<'a> {
 
     pub fn shape(
         &mut self,
-        key: u64,
-        parent: Option<usize>,
+        key: ShapeKey,
+        parent: Option<NodeId>,
         position: [f32; 2],
         color: Color,
-    ) -> Result<usize, BenchmarkError> {
+    ) -> Result<NodeId, BenchmarkError> {
         self.add(key, parent, shape_options(position, color))
     }
 
     fn text(
         &mut self,
         buffer: Buffer,
-        parent: Option<usize>,
+        parent: Option<NodeId>,
         position: [f32; 2],
         color: Color,
     ) -> Result<(), BenchmarkError> {
@@ -156,7 +156,7 @@ impl<'a> LayerBuilder<'a> {
     pub fn label(
         &mut self,
         text: &str,
-        parent: Option<usize>,
+        parent: Option<NodeId>,
         position: [f32; 2],
         (size, color): (f32, Color),
     ) -> Result<(), BenchmarkError> {
@@ -167,7 +167,7 @@ impl<'a> LayerBuilder<'a> {
     pub fn centered_label(
         &mut self,
         text: &str,
-        parent: Option<usize>,
+        parent: Option<NodeId>,
         bounds: [(f32, f32); 2],
         (size, color): (f32, Color),
     ) -> Result<(), BenchmarkError> {
@@ -259,7 +259,7 @@ fn build_page(
     artwork: &mut Artwork,
     font: &mut FontSystem,
     page: usize,
-    parent: usize,
+    parent: NodeId,
 ) -> Result<Layer, BenchmarkError> {
     let mut layer = Layer::default();
     let size = 80.0;

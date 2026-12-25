@@ -1,7 +1,7 @@
 //! Contracts shared by the scene coordinator and backend implementations.
 
 use crate::commands::{RenderCommand, ShapeDrawId};
-use crate::core::{EffectPass, ShapeInstance, Viewport};
+use crate::core::{EffectId, EffectPass, ShapeInstance, TextureId, Viewport};
 use crate::UnsignedPhysicalRect;
 pub use pixel_buffer::PixelBufferError;
 use render_target::{RenderTarget, RenderTargetError};
@@ -15,7 +15,7 @@ pub mod texture_manager;
 pub trait RenderContext {
     /// Removes the texture identified by `texture_id` and its cached bindings.
     /// The default does nothing. Contexts that own textures must override this method.
-    fn remove_texture(&self, _texture_id: u64) {}
+    fn remove_texture(&self, _texture_id: TextureId) {}
 
     /// Releases disposable caches and spare capacity while preserving loaded assets.
     fn clear_caches(&self);
@@ -24,7 +24,7 @@ pub trait RenderContext {
 /// Identifies mask results that share an effect and its ordered texture inputs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct MaskEffectOutputCacheKey {
-    pub effect_id: u64,
+    pub effect_id: EffectId,
     pub texture_ids_hash: u64,
 }
 
@@ -65,7 +65,7 @@ pub trait RenderBackend {
     /// Returns true when sources changed and existing attachments must be removed.
     fn load_effect(
         &mut self,
-        effect_id: u64,
+        effect_id: EffectId,
         passes: &[EffectPass<'_>],
     ) -> Result<bool, Self::Error>;
 
@@ -73,14 +73,14 @@ pub trait RenderBackend {
     /// Texture IDs may refer to textures that are not currently loaded.
     fn validate_effect_arguments(
         &self,
-        effect_id: u64,
+        effect_id: EffectId,
         params: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
     ) -> Result<(), Self::Error>;
 
-    fn unload_effect(&mut self, effect_id: u64);
+    fn unload_effect(&mut self, effect_id: EffectId);
 
-    fn invalidate_effect(&mut self, effect_id: u64);
+    fn invalidate_effect(&mut self, effect_id: EffectId);
 
     /// Discards results for all parameter and geometry variants of the supplied keys.
     /// The scene supplies sorted, unique keys. Preserve the underlying coverage masks.

@@ -1,7 +1,7 @@
 use super::{device_descriptor, noop_instance};
 use crate::commands::TexturePlacement;
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
-use crate::core::{BlendMode, EffectInput, EffectInputSource, EffectPass};
+use crate::core::{BlendMode, EffectId, EffectInput, EffectInputSource, EffectPass, TextureId};
 use crate::render_backend::render_target::{
     CompressionCurve, SurfaceColorSpace, SurfaceFormat, TextureFormat as SurfaceTextureFormat,
 };
@@ -320,7 +320,7 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
             .load(
                 device,
                 format,
-                0,
+                EffectId(0),
                 &[EffectPass {
                     source: PASSTHROUGH_FRAGMENT,
                     inputs: &[EffectInput {
@@ -334,7 +334,7 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
             .load(
                 device,
                 format,
-                1,
+                EffectId(1),
                 &[
                     EffectPass {
                         source: PROCEDURAL_FRAGMENT,
@@ -381,7 +381,7 @@ fn validate_effect_pipelines(device: &Device, failures: &mut Vec<String>) {
                 .load(
                     device,
                     format,
-                    2,
+                    EffectId(2),
                     &[EffectPass {
                         source,
                         inputs: &inputs,
@@ -403,7 +403,7 @@ fn validate_mipmap_pipelines(context: &WgpuContext, failures: &mut Vec<String>) 
         context
             .texture_manager
             .allocate_texture_with_pixels(
-                0,
+                TextureId(0),
                 format,
                 TextureMipmaps::Generate,
                 TexturePixels::rgba8_srgb(&[255; 16], (2, 2), AlphaMode::Opaque),

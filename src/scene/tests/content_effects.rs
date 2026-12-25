@@ -1,9 +1,9 @@
 use super::{scene, surface, Scene, TestBackend};
 use crate::commands::{RenderOperation, Target};
 use crate::core::{
-    BlendMode, Color, ContentEffectConfig, EffectInput, EffectInputSource, EffectPass,
-    PhysicalRect, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, TransformInstance,
-    UnsignedPhysicalRect,
+    BlendMode, Color, ContentEffectConfig, EffectId, EffectInput, EffectInputSource, EffectPass,
+    NodeId, PhysicalRect, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
+    TransformInstance, UnsignedPhysicalRect,
 };
 use crate::scene_state::types::DrawTreeNode;
 
@@ -14,13 +14,13 @@ enum EffectRemoval {
     Reload,
 }
 
-fn remove_effect(scene: &mut Scene<TestBackend>, node_id: usize, removal: EffectRemoval) {
+fn remove_effect(scene: &mut Scene<TestBackend>, node_id: NodeId, removal: EffectRemoval) {
     match removal {
         EffectRemoval::Direct => scene.remove_subtree_effect(node_id),
-        EffectRemoval::Unload => scene.unload_effect(8),
+        EffectRemoval::Unload => scene.unload_effect(EffectId(8)),
         EffectRemoval::Reload => scene
             .load_effect(
-                8,
+                EffectId(8),
                 &[EffectPass {
                     source: "replacement",
                     inputs: &[EffectInput {
@@ -35,10 +35,10 @@ fn remove_effect(scene: &mut Scene<TestBackend>, node_id: usize, removal: Effect
 
 fn add_shape(
     scene: &mut Scene<TestBackend>,
-    parent: usize,
+    parent: NodeId,
     bounds: [(f32, f32); 2],
     blend_mode: BlendMode,
-) -> usize {
+) -> NodeId {
     scene
         .add_shape(
             Shape::rect(bounds),
@@ -52,8 +52,8 @@ fn add_shape(
         .unwrap()
 }
 
-fn assert_blend_mode(scene: &Scene<TestBackend>, node_id: usize, expected: BlendMode) {
-    let DrawTreeNode::CachedShape(shape) = scene.state.draw_tree.get(node_id).unwrap() else {
+fn assert_blend_mode(scene: &Scene<TestBackend>, node_id: NodeId, expected: BlendMode) {
+    let DrawTreeNode::CachedShape(shape) = scene.state.draw_tree.get(node_id.0).unwrap() else {
         panic!("expected a shape node");
     };
     assert_eq!(shape.blend_mode, expected);
@@ -111,12 +111,12 @@ fn blend_only_shapes_capture_without_running_an_effect() {
     for node_id in [parent, sibling] {
         assert!(commands.iter().any(|command| matches!(
             command.operation,
-            RenderOperation::DrawShape(draw) if draw.id.0 == node_id
+            RenderOperation::DrawShape(draw) if draw.id.0 == node_id.0
         )));
     }
     assert!(commands.iter().all(|command| !matches!(
         command.operation,
-        RenderOperation::DrawShape(draw) if draw.id.0 == child
+        RenderOperation::DrawShape(draw) if draw.id.0 == child.0
     )));
 
     let overflow_damage: Vec<_> = scene
@@ -136,7 +136,7 @@ fn blend_only_shapes_capture_without_running_an_effect() {
     scene
         .state
         .content_groups
-        .get_mut(&parent)
+        .get_mut(&parent.0)
         .unwrap()
         .output_bounds = None;
     let fallback: Vec<_> = scene
@@ -145,7 +145,7 @@ fn blend_only_shapes_capture_without_running_an_effect() {
         .collect();
     assert!(fallback.iter().any(|command| matches!(
         command.operation,
-        RenderOperation::DrawShape(draw) if draw.id.0 == child
+        RenderOperation::DrawShape(draw) if draw.id.0 == child.0
     )));
     assert!(fallback.iter().all(|command| !matches!(
         command.operation,
@@ -174,7 +174,7 @@ fn content_effect_removal_preserves_blending_and_surviving_parameters() {
             scene
                 .set_subtree_effect(
                     node,
-                    8,
+                    EffectId(8),
                     &[1, 2, 3, 4],
                     &[],
                     ContentEffectConfig::new().outset(3.0),
@@ -183,27 +183,27 @@ fn content_effect_removal_preserves_blending_and_surviving_parameters() {
             scene
                 .set_subtree_effect(
                     survivor,
-                    9,
+                    EffectId(9),
                     &[1, 2, 3, 4],
                     &[],
                     ContentEffectConfig::default(),
                 )
                 .unwrap();
             scene.render(&mut surface).unwrap();
-            let previous_bounds = scene.state.content_groups[&node].output_bounds;
+            let previous_bounds = scene.state.content_groups[&node.0].output_bounds;
 
             for (parameters, config) in [
                 (&[0; 3][..], ContentEffectConfig::default()),
                 (&[0; 4][..], ContentEffectConfig::new().outset(-1.0)),
             ] {
                 assert!(scene
-                    .set_subtree_effect(node, 8, parameters, &[], config)
+                    .set_subtree_effect(node, EffectId(8), parameters, &[], config)
                     .is_err());
                 assert_eq!(
-                    scene.state.content_groups[&node].output_bounds,
+                    scene.state.content_groups[&node.0].output_bounds,
                     previous_bounds
                 );
-                let effect = scene.state.node_effects(node).content.unwrap();
+                let effect = scene.state.node_effects(node.0).content.unwrap();
                 assert_eq!(scene.effect_parameters(&effect), &[1, 2, 3, 4]);
                 assert!(scene.dirty_bounds.is_none());
             }
@@ -211,9 +211,9 @@ fn content_effect_removal_preserves_blending_and_surviving_parameters() {
             remove_effect(&mut scene, node, removal);
 
             if mode == BlendMode::SourceOver {
-                assert!(!scene.state.content_groups.contains_key(&node));
+                assert!(!scene.state.content_groups.contains_key(&node.0));
             } else {
-                let group = scene.state.content_groups[&node];
+                let group = scene.state.content_groups[&node.0];
                 assert!(group.effect.is_none());
                 assert_eq!(group.input_bounds, rect((10, 10), (18, 18)));
                 assert_eq!(
@@ -223,13 +223,13 @@ fn content_effect_removal_preserves_blending_and_surviving_parameters() {
             }
             assert_blend_mode(&scene, node, mode);
             scene.render(&mut surface).unwrap();
-            let survivor_effect = scene.state.node_effects(survivor).content.unwrap();
-            assert_eq!(survivor_effect.instance.effect_id, 9);
+            let survivor_effect = scene.state.node_effects(survivor.0).content.unwrap();
+            assert_eq!(survivor_effect.instance.effect_id, EffectId(9));
             assert_eq!(scene.effect_parameters(&survivor_effect), &[1, 2, 3, 4]);
             scene.remove_subtree_effect(node);
             assert!(scene.dirty_bounds.is_none());
             assert_eq!(
-                scene.state.content_groups.contains_key(&node),
+                scene.state.content_groups.contains_key(&node.0),
                 mode != BlendMode::SourceOver
             );
         }
@@ -242,11 +242,11 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
     let mut surface = surface();
     let root = scene.add_group(None, Default::default()).unwrap();
     scene
-        .load_shape(Shape::rect([(10.0, 10.0), (18.0, 18.0)]), 1, None)
+        .load_shape(Shape::rect([(10.0, 10.0), (18.0, 18.0)]), ShapeKey(1), None)
         .unwrap();
     let node = scene
         .add_cached_shape(
-            1,
+            ShapeKey(1),
             Some(root),
             ShapeDrawOptions::new().blend_mode(BlendMode::Multiply),
         )
@@ -254,7 +254,7 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
     scene
         .set_shape_mask_effect(
             node,
-            8,
+            EffectId(8),
             &[1, 2, 3, 4],
             &[],
             ShapeMaskEffectConfig::new().outset(2.0),
@@ -263,7 +263,7 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
     scene
         .set_subtree_effect(
             node,
-            8,
+            EffectId(8),
             &[1, 2, 3, 4],
             &[],
             ContentEffectConfig::new().outset(2.0),
@@ -271,10 +271,10 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
         .unwrap();
     scene.render(&mut surface).unwrap();
 
-    scene.unload_effect(8);
+    scene.unload_effect(EffectId(8));
 
-    assert!(!scene.state.shape_mask_effects.contains_key(&node));
-    let group = scene.state.content_groups[&node];
+    assert!(!scene.state.shape_mask_effects.contains_key(&node.0));
+    let group = scene.state.content_groups[&node.0];
     assert!(group.effect.is_none());
     assert_eq!(group.input_bounds, rect((10, 10), (18, 18)));
     assert_eq!(
@@ -286,28 +286,37 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
     assert!(surface.resource().effects.is_empty());
 
     scene
-        .replace_with_cached_shape(node, 1, ShapeDrawOptions::new())
+        .replace_with_cached_shape(node, ShapeKey(1), ShapeDrawOptions::new())
         .unwrap();
     assert_blend_mode(&scene, node, BlendMode::SourceOver);
-    assert!(!scene.state.content_groups.contains_key(&node));
+    assert!(!scene.state.content_groups.contains_key(&node.0));
 
     scene
-        .set_subtree_effect(node, 9, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
+        .set_subtree_effect(
+            node,
+            EffectId(9),
+            &[1, 2, 3, 4],
+            &[],
+            ContentEffectConfig::default(),
+        )
         .unwrap();
     scene
         .replace_with_cached_shape(
             node,
-            1,
+            ShapeKey(1),
             ShapeDrawOptions::new().blend_mode(BlendMode::Multiply),
         )
         .unwrap();
     assert_blend_mode(&scene, node, BlendMode::Multiply);
     assert_eq!(
-        scene.state.content_groups[&node].effect.unwrap().effect_id,
-        9
+        scene.state.content_groups[&node.0]
+            .effect
+            .unwrap()
+            .effect_id,
+        EffectId(9)
     );
     scene.remove_subtree_effect(node);
-    assert!(scene.state.content_groups[&node].effect.is_none());
+    assert!(scene.state.content_groups[&node.0].effect.is_none());
     scene
         .replace_with_clipping_rect(
             node,
@@ -316,7 +325,7 @@ fn shared_effect_unload_and_replacement_refresh_retained_groups() {
             false,
         )
         .unwrap();
-    assert!(!scene.state.content_groups.contains_key(&node));
+    assert!(!scene.state.content_groups.contains_key(&node.0));
 }
 
 #[test]
@@ -334,7 +343,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
             scene
                 .set_shape_mask_effect(
                     node,
-                    7,
+                    EffectId(7),
                     &[1, 2, 3, 4],
                     &[],
                     ShapeMaskEffectConfig::new().outset(5.0),
@@ -343,13 +352,13 @@ fn removing_effects_restores_mask_and_overflow_damage() {
             scene
                 .set_subtree_effect(
                     node,
-                    8,
+                    EffectId(8),
                     &[1, 2, 3, 4],
                     &[],
                     ContentEffectConfig::new().outsets(0.0, 0.0, 400.0, 0.0),
                 )
                 .unwrap();
-            assert!(scene.state.content_groups[&node].output_bounds.is_none());
+            assert!(scene.state.content_groups[&node.0].output_bounds.is_none());
             scene.render(&mut surface).unwrap();
 
             remove_effect(&mut scene, node, removal);
@@ -357,9 +366,9 @@ fn removing_effects_restores_mask_and_overflow_damage() {
 
             if mode == BlendMode::Multiply {
                 assert_eq!(scene.backend.root_scissor, rect((0, 0), (14, 14)));
-                assert!(scene.state.content_groups[&node].effect.is_none());
+                assert!(scene.state.content_groups[&node.0].effect.is_none());
             } else {
-                assert!(!scene.state.content_groups.contains_key(&node));
+                assert!(!scene.state.content_groups.contains_key(&node.0));
             }
             let child = add_shape(
                 &mut scene,
@@ -370,7 +379,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
             scene
                 .set_subtree_effect(
                     child,
-                    9,
+                    EffectId(9),
                     &[1, 2, 3, 4],
                     &[],
                     ContentEffectConfig::new().outset(2.0),
@@ -380,7 +389,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
             if matches!(removal, EffectRemoval::Unload) {
                 scene
                     .load_effect(
-                        8,
+                        EffectId(8),
                         &[EffectPass {
                             source: "restored shader",
                             inputs: &[],
@@ -389,7 +398,13 @@ fn removing_effects_restores_mask_and_overflow_damage() {
                     .unwrap();
             }
             scene
-                .set_subtree_effect(node, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
+                .set_subtree_effect(
+                    node,
+                    EffectId(8),
+                    &[1, 2, 3, 4],
+                    &[],
+                    ContentEffectConfig::default(),
+                )
                 .unwrap();
             scene.render(&mut surface).unwrap();
             let expected_damage = if mode == BlendMode::Multiply {
@@ -409,7 +424,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
                 surface.resource().draws.contains(&child),
                 mode == BlendMode::SourceOver
             );
-            assert!(!surface.resource().effects.contains(&8));
+            assert!(!surface.resource().effects.contains(&EffectId(8)));
         }
     }
 }

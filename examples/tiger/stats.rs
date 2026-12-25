@@ -1,11 +1,11 @@
 use super::ExampleError;
-use grafo::{Color, Scene, Shape, ShapeDrawOptions, TransformInstance};
+use grafo::{Color, NodeId, Scene, Shape, ShapeDrawOptions, ShapeKey, TransformInstance};
 use grafo_test_scenes::caption_font;
 use std::fmt::Write;
 use std::time::{Duration, Instant};
 
 const FONT_CACHE_START: u64 = 1 << 32;
-const PANEL_CACHE_KEY: u64 = FONT_CACHE_START - 1;
+const PANEL_CACHE_KEY: ShapeKey = ShapeKey(FONT_CACHE_START - 1);
 
 pub struct FrameStatistics {
     sample_started: Instant,
@@ -60,7 +60,7 @@ impl FrameStatistics {
 /// Keeps the caption geometry loaded independently of scene rebuilds.
 pub struct StatsOverlay {
     text: String,
-    node_id: Option<usize>,
+    node_id: Option<NodeId>,
 }
 
 impl StatsOverlay {
@@ -70,7 +70,7 @@ impl StatsOverlay {
             let text = char::from(character).to_string();
             scene.load_shape(
                 caption_font::shape(&text),
-                FONT_CACHE_START + u64::from(character),
+                ShapeKey(FONT_CACHE_START + u64::from(character)),
                 None,
             )?;
         }
@@ -132,7 +132,7 @@ impl StatsOverlay {
                     continue;
                 }
                 scene.add_cached_shape(
-                    FONT_CACHE_START + u64::from(character),
+                    ShapeKey(FONT_CACHE_START + u64::from(character)),
                     Some(panel),
                     ShapeDrawOptions::new()
                         .color(Color::rgb(235, 240, 245))

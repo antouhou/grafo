@@ -6,7 +6,7 @@ use crate::artwork::{Artwork, Icon};
 use crate::interface::{self, Layer, LayerBuilder, MUTED, TEXT};
 use crate::{font, shadow, BenchmarkError};
 use grafo::cosmic_text::FontSystem;
-use grafo::{BorderRadii, Color, Scene, Shape, ShapeDrawOptions, TransformInstance};
+use grafo::{BorderRadii, Color, NodeId, Scene, Shape, ShapeDrawOptions, TransformInstance};
 
 const X: f32 = 858.0;
 const Y: f32 = 96.0;
@@ -34,7 +34,7 @@ const TRAVEL: f32 = 440.0;
 fn icon(
     builder: &mut LayerBuilder<'_>,
     icon: Icon,
-    parent: usize,
+    parent: NodeId,
     position: [f32; 2],
 ) -> Result<(), BenchmarkError> {
     let scale = ICON_SIZE / 40.0;
@@ -56,7 +56,7 @@ fn icon_chip(
     builder: &mut LayerBuilder<'_>,
     assets: &Assets,
     symbol: Icon,
-    parent: usize,
+    parent: NodeId,
     position: [f32; 2],
     color: Color,
 ) -> Result<(), BenchmarkError> {
@@ -71,11 +71,11 @@ fn icon_chip(
 }
 
 struct MainMenu {
-    root: usize,
+    root: NodeId,
     controls: Layer,
     tiles: Layer,
     scrollbar: Layer,
-    viewport: usize,
+    viewport: NodeId,
     offset: Option<f32>,
 }
 
@@ -84,7 +84,7 @@ impl MainMenu {
         scene: &mut Scene,
         fonts: &mut FontSystem,
         assets: &Assets,
-        parent: usize,
+        parent: NodeId,
     ) -> Result<Self, BenchmarkError> {
         let mut controls = Layer::default();
         let mut builder = LayerBuilder::new(scene, fonts, &mut controls);
@@ -221,7 +221,7 @@ impl MainMenu {
 }
 
 struct PowerMenu {
-    root: usize,
+    root: NodeId,
     layer: Layer,
 }
 
@@ -230,7 +230,7 @@ impl PowerMenu {
         scene: &mut Scene,
         fonts: &mut FontSystem,
         assets: &Assets,
-        parent: usize,
+        parent: NodeId,
     ) -> Result<Self, BenchmarkError> {
         let mut layer = Layer::default();
         let mut builder = LayerBuilder::new(scene, fonts, &mut layer);
@@ -289,8 +289,8 @@ impl PowerMenu {
 
 pub struct Settings {
     assets: Assets,
-    panel: usize,
-    viewport: usize,
+    panel: NodeId,
+    viewport: NodeId,
     main: Option<MainMenu>,
     power: Option<PowerMenu>,
     pose: Option<Pose>,

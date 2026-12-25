@@ -1,7 +1,7 @@
 use super::validate_dependencies;
 use crate::commands::{CaptureSource, RenderOperation, ShapeDrawId, Target};
 use crate::core::{
-    BackdropEffectConfig, BlendMode, Color, ContentEffectConfig, Shape, ShapeDrawOptions,
+    BackdropEffectConfig, BlendMode, Color, ContentEffectConfig, EffectId, Shape, ShapeDrawOptions,
     ShapeMaskEffectConfig, UnsignedPhysicalRect, Viewport,
 };
 use crate::planner::tests::RecordedCommands;
@@ -60,9 +60,10 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
             [(8.0, 8.0), (12.0, 12.0)],
             BlendMode::SourceOver,
         );
-        for (node, effect_id, has_effect) in
-            [(outer, 31, outer_has_effect), (inner, 37, inner_has_effect)]
-        {
+        for (node, effect_id, has_effect) in [
+            (outer, EffectId(31), outer_has_effect),
+            (inner, EffectId(37), inner_has_effect),
+        ] {
             if has_effect {
                 scene
                     .set_subtree_effect(
@@ -80,7 +81,7 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
         scene
             .set_shape_mask_effect(
                 child,
-                17,
+                EffectId(17),
                 &[1, 2, 3, 4],
                 &[],
                 ShapeMaskEffectConfig::default(),
@@ -109,21 +110,24 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
             effects.len(),
             1 + usize::from(outer_has_effect) + usize::from(inner_has_effect)
         );
-        let content_sources: Vec<_> = [(37, inner_has_effect), (31, outer_has_effect)]
-            .into_iter()
-            .zip(capture_targets.iter().rev())
-            .map(|((effect_id, has_effect), &capture_texture)| {
-                let effect = effects.iter().find(|effect| effect.effect_id == effect_id);
-                assert_eq!(effect.is_some(), has_effect);
-                effect.map_or(capture_texture, |effect| {
-                    assert_eq!(effect.inputs.content.unwrap(), capture_texture);
-                    effect.output
-                })
+        let content_sources: Vec<_> = [
+            (EffectId(37), inner_has_effect),
+            (EffectId(31), outer_has_effect),
+        ]
+        .into_iter()
+        .zip(capture_targets.iter().rev())
+        .map(|((effect_id, has_effect), &capture_texture)| {
+            let effect = effects.iter().find(|effect| effect.effect_id == effect_id);
+            assert_eq!(effect.is_some(), has_effect);
+            effect.map_or(capture_texture, |effect| {
+                assert_eq!(effect.inputs.content.unwrap(), capture_texture);
+                effect.output
             })
-            .collect();
+        })
+        .collect();
         let mask_effect = effects
             .iter()
-            .find(|effect| effect.effect_id == 17)
+            .find(|effect| effect.effect_id == EffectId(17))
             .unwrap();
         let composites: Vec<_> = commands
             .iter()
@@ -200,7 +204,15 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
             BlendMode::SourceOver,
         );
         scene
-            .set_subtree_effect(outer, 31, &[], &[], Default::default(), false, 4096)
+            .set_subtree_effect(
+                outer,
+                EffectId(31),
+                &[],
+                &[],
+                Default::default(),
+                false,
+                4096,
+            )
             .unwrap();
         let inner = add_shape(
             &mut scene,
@@ -210,11 +222,26 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
         );
         if inner_has_effect {
             scene
-                .set_subtree_effect(inner, 37, &[], &[], Default::default(), true, 4096)
+                .set_subtree_effect(
+                    inner,
+                    EffectId(37),
+                    &[],
+                    &[],
+                    Default::default(),
+                    true,
+                    4096,
+                )
                 .unwrap();
         }
         scene
-            .set_backdrop_effect(inner, 41, &[], &[], BackdropEffectConfig::default(), 4096)
+            .set_backdrop_effect(
+                inner,
+                EffectId(41),
+                &[],
+                &[],
+                BackdropEffectConfig::default(),
+                4096,
+            )
             .unwrap();
         let mut planner = Planner::default();
         let damage = UnsignedPhysicalRect::from_size((32, 32).into());
@@ -247,7 +274,7 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
             let RenderOperation::Capture(backdrop) = commands[composite_index - 2].operation else {
                 panic!("the subtree reads its backdrop before the effect runs");
             };
-            assert_eq!(effect.effect_id, 37);
+            assert_eq!(effect.effect_id, EffectId(37));
             assert_eq!(effect.inputs.content, Some(capture_targets[1]));
             assert_eq!(effect.inputs.backdrop, Some(backdrop.output));
             assert_eq!(composite.source, effect.output);
@@ -318,7 +345,7 @@ fn captures_without_effects_prepare_child_masks_outside_surface_damage() {
         scene
             .set_shape_mask_effect(
                 child,
-                17,
+                EffectId(17),
                 &[1, 2, 3, 4],
                 &[],
                 ShapeMaskEffectConfig::default(),
@@ -376,7 +403,7 @@ fn captures_without_effects_prepare_child_masks_outside_surface_damage() {
             })
             .collect();
         if let Some(texture) = capture_target {
-            assert_eq!(effects[0].effect_id, 17);
+            assert_eq!(effects[0].effect_id, EffectId(17));
             assert_eq!(effects[0].parameters.bytes, &[1, 2, 3, 4]);
             assert_eq!(composites.len(), 2);
             assert_eq!(composites[0].0.source, effects[0].output);

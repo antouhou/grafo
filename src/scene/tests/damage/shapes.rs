@@ -3,14 +3,14 @@ use crate::commands::RenderOperation;
 use crate::core::effect::{ContentEffectConfig, ShapeMaskEffectBounds};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropEffectConfig, Color, EffectInput, EffectInputSource, EffectPass, MathRect, Shape,
-    ShapeDrawOptions, ShapeMaskEffectConfig, UnsignedPhysicalRect,
+    BackdropEffectConfig, Color, EffectId, EffectInput, EffectInputSource, EffectPass, MathRect,
+    NodeId, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, UnsignedPhysicalRect,
 };
 use crate::scene::Scene;
 use crate::scene_state::effects::ShapeMaskEffectInstance;
 use crate::scene_state::SceneError;
 
-fn add_effects_with_mixed_coordinate_ranges(scene: &mut Scene<TestBackend>) -> [usize; 2] {
+fn add_effects_with_mixed_coordinate_ranges(scene: &mut Scene<TestBackend>) -> [NodeId; 2] {
     let nodes = [0, 1].map(|_| {
         scene
             .add_shape(
@@ -25,7 +25,7 @@ fn add_effects_with_mixed_coordinate_ranges(scene: &mut Scene<TestBackend>) -> [
         scene
             .set_shape_mask_effect(
                 node,
-                7,
+                EffectId(7),
                 &[1, 2, 3, 4],
                 &[],
                 ShapeMaskEffectConfig::new().outset(3.0),
@@ -33,7 +33,7 @@ fn add_effects_with_mixed_coordinate_ranges(scene: &mut Scene<TestBackend>) -> [
             .unwrap();
     }
     // Put the failing attachment last so rejection follows a successful bounds update.
-    let translated = *scene.state.shape_mask_effects.keys().last().unwrap();
+    let translated = NodeId(*scene.state.shape_mask_effects.keys().last().unwrap());
     scene
         .replace_with_shape(
             translated,
@@ -50,11 +50,11 @@ fn add_effects_with_mixed_coordinate_ranges(scene: &mut Scene<TestBackend>) -> [
 
 fn assert_shape_mask_effects_preserved(
     scene: &Scene<TestBackend>,
-    previous: [(usize, ShapeMaskEffectInstance); 2],
+    previous: [(NodeId, ShapeMaskEffectInstance); 2],
 ) {
     assert_eq!(scene.state.shape_mask_effects.len(), previous.len());
     for (node, previous) in previous {
-        let current = scene.state.shape_mask_effect(node).unwrap();
+        let current = scene.state.shape_mask_effect(node.0).unwrap();
         assert_eq!(current.effect_id, previous.effect_id);
         assert_eq!(current.parameters.range, previous.parameters.range);
         assert_eq!(current.parameters.hash, previous.parameters.hash);
@@ -63,10 +63,10 @@ fn assert_shape_mask_effects_preserved(
     }
 }
 
-fn assert_shape_mask_effect_bounds_match_settings(scene: &Scene<TestBackend>, nodes: [usize; 2]) {
+fn assert_shape_mask_effect_bounds_match_settings(scene: &Scene<TestBackend>, nodes: [NodeId; 2]) {
     for node in nodes {
-        let shape = scene.state.shape(node).unwrap();
-        let effect = scene.state.shape_mask_effect(node).unwrap();
+        let shape = scene.state.shape(node.0).unwrap();
+        let effect = scene.state.shape_mask_effect(node.0).unwrap();
         assert_eq!(
             Some(effect.bounds),
             ShapeMaskEffectBounds::new(
@@ -102,7 +102,7 @@ fn rejected_scale_change_preserves_all_effects_and_allows_a_later_valid_change()
     let nodes = add_effects_with_mixed_coordinate_ranges(&mut scene);
     scene.render(&mut surface).unwrap();
     assert_eq!(surface.resource().shape_masks, 2);
-    let previous = nodes.map(|node| (node, *scene.state.shape_mask_effect(node).unwrap()));
+    let previous = nodes.map(|node| (node, *scene.state.shape_mask_effect(node.0).unwrap()));
 
     assert!(matches!(
         scene.change_scale_factor(2.0),
@@ -120,7 +120,7 @@ fn rejected_scale_change_preserves_all_effects_and_allows_a_later_valid_change()
     assert_eq!(scene.backend.size, Some((32, 32)));
     assert_shape_mask_effect_bounds_match_settings(&scene, nodes);
     for (node, previous) in previous {
-        let current = scene.state.shape_mask_effect(node).unwrap();
+        let current = scene.state.shape_mask_effect(node.0).unwrap();
         assert_ne!(current.bounds, previous.bounds);
         assert_eq!(current.config, previous.config);
         assert_eq!(current.parameters.range, previous.parameters.range);
@@ -144,7 +144,7 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
         .unwrap();
     scene
         .load_effect(
-            7,
+            EffectId(7),
             &[EffectPass {
                 source: "shape mask effect",
                 inputs: &[EffectInput {
@@ -157,14 +157,14 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
     scene.render(&mut surface).unwrap();
     let unrepresentable = ShapeMaskEffectConfig::new().outset(f32::MAX);
     assert!(scene
-        .set_shape_mask_effect(node, 7, &[1, 2, 3, 4], &[], unrepresentable)
+        .set_shape_mask_effect(node, EffectId(7), &[1, 2, 3, 4], &[], unrepresentable)
         .is_err());
-    assert!(!scene.state.shape_mask_effects.contains_key(&node));
+    assert!(!scene.state.shape_mask_effects.contains_key(&node.0));
     assert_eq!(scene.dirty_bounds, None);
     scene
         .set_shape_mask_effect(
             node,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             ShapeMaskEffectConfig::new().outset(3.0),
@@ -177,7 +177,7 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
     scene
         .set_shape_mask_effect(
             node,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             ShapeMaskEffectConfig::new().outset(1.0),
@@ -189,7 +189,7 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
     scene
         .set_shape_mask_effect(
             node,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             ShapeMaskEffectConfig::new().outset(1.0),
@@ -198,22 +198,22 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, Some(small));
 
-    let old_effect = *scene.state.shape_mask_effect(node).unwrap();
+    let old_effect = *scene.state.shape_mask_effect(node.0).unwrap();
     assert!(scene
-        .set_shape_mask_effect(node, 7, &[3; 4], &[], unrepresentable)
+        .set_shape_mask_effect(node, EffectId(7), &[3; 4], &[], unrepresentable)
         .is_err());
-    let effect = scene.state.shape_mask_effect(node).unwrap();
+    let effect = scene.state.shape_mask_effect(node.0).unwrap();
     assert_eq!(effect.bounds, old_effect.bounds);
     assert_eq!(effect.config, old_effect.config);
     assert_eq!(effect.parameters.range, old_effect.parameters.range);
     assert_eq!(effect.parameters.hash, old_effect.parameters.hash);
     assert!(scene
-        .set_shape_mask_effect(node, 7, &[3; 3], &[], old_effect.config)
+        .set_shape_mask_effect(node, EffectId(7), &[3; 3], &[], old_effect.config)
         .is_err());
     assert!(scene
         .set_shape_mask_effect(
             node,
-            7,
+            EffectId(7),
             &[3; 4],
             &[],
             ShapeMaskEffectConfig::new().outset(-1.0)
@@ -225,7 +225,7 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
     scene
         .set_shape_mask_effect(
             node,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             ShapeMaskEffectConfig::new().outsets(5.0, 0.0, 0.0, 4.0),
@@ -248,7 +248,7 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
         scene
             .set_shape_mask_effect(
                 node,
-                7,
+                EffectId(7),
                 &[1, 2, 3, 4],
                 &[],
                 ShapeMaskEffectConfig::new().outset(3.0),
@@ -256,11 +256,11 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
             .unwrap();
         scene.render(&mut surface).unwrap();
         if unload {
-            scene.unload_effect(7);
+            scene.unload_effect(EffectId(7));
         } else {
             scene
                 .load_effect(
-                    7,
+                    EffectId(7),
                     &[EffectPass {
                         source: "replacement shader",
                         inputs: &[EffectInput {
@@ -273,7 +273,7 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
         }
         scene.render(&mut surface).unwrap();
         assert_eq!(scene.backend.root_scissor, Some(large));
-        assert!(!scene.state.shape_mask_effects.contains_key(&node));
+        assert!(!scene.state.shape_mask_effects.contains_key(&node.0));
     }
 }
 
@@ -293,9 +293,9 @@ fn cached_effect_bounds_follow_rasterization_and_keep_offscreen_coverage() {
         .unwrap();
     let config = ShapeMaskEffectConfig::new().outsets(1.0, 2.0, 3.0, 4.0);
     scene
-        .set_shape_mask_effect(node, 7, &[1, 2, 3, 4], &[], config)
+        .set_shape_mask_effect(node, EffectId(7), &[1, 2, 3, 4], &[], config)
         .unwrap();
-    let initial = scene.state.shape_mask_effect(node).unwrap().bounds;
+    let initial = scene.state.shape_mask_effect(node.0).unwrap().bounds;
     assert_eq!(initial.local_bounds, [(-2.0, -3.0), (9.0, 9.0)]);
     assert_eq!(
         initial.logical_screen_bounds,
@@ -303,15 +303,24 @@ fn cached_effect_bounds_follow_rasterization_and_keep_offscreen_coverage() {
     );
 
     scene.change_scale_factor(2.0).unwrap();
-    let scaled = scene.state.shape_mask_effect(node).unwrap().bounds;
+    let scaled = scene.state.shape_mask_effect(node.0).unwrap().bounds;
     assert_eq!(scaled.local_bounds, [(-1.5, -2.0), (8.0, 8.0)]);
     surface.resize((64, 64));
     scene.render(&mut surface).unwrap();
-    assert_eq!(scene.state.shape_mask_effect(node).unwrap().bounds, scaled);
+    assert_eq!(
+        scene.state.shape_mask_effect(node.0).unwrap().bounds,
+        scaled
+    );
     scene
-        .set_shape_mask_effect(node, 7, &[1, 2, 3, 4], &[], config.downsample(0.25))
+        .set_shape_mask_effect(
+            node,
+            EffectId(7),
+            &[1, 2, 3, 4],
+            &[],
+            config.downsample(0.25),
+        )
         .unwrap();
-    let downsampled = scene.state.shape_mask_effect(node).unwrap().bounds;
+    let downsampled = scene.state.shape_mask_effect(node.0).unwrap().bounds;
     assert_eq!(
         downsampled.logical_screen_bounds,
         scaled.logical_screen_bounds
@@ -346,11 +355,17 @@ fn cached_effect_bounds_follow_rasterization_and_keep_offscreen_coverage() {
     surface.resize((32, 32));
     scene.render(&mut surface).unwrap();
     assert_eq!(
-        scene.state.shape_mask_effect(node).unwrap().bounds,
+        scene.state.shape_mask_effect(node.0).unwrap().bounds,
         downsampled
     );
     scene
-        .set_shape_mask_effect(node, 7, &[1, 2, 3, 4], &[], config.downsample(0.25))
+        .set_shape_mask_effect(
+            node,
+            EffectId(7),
+            &[1, 2, 3, 4],
+            &[],
+            config.downsample(0.25),
+        )
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(
@@ -358,7 +373,7 @@ fn cached_effect_bounds_follow_rasterization_and_keep_offscreen_coverage() {
         Some(UnsignedPhysicalRect::new((20, 2).into(), (32, 32).into()))
     );
     assert_eq!(
-        scene.state.shape_mask_effect(node).unwrap().bounds,
+        scene.state.shape_mask_effect(node.0).unwrap().bounds,
         downsampled
     );
     scene.clear();
@@ -384,11 +399,23 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
             .unwrap();
         if backdrop {
             scene
-                .set_backdrop_effect(node, 7, &[1, 2, 3, 4], &[], BackdropEffectConfig::default())
+                .set_backdrop_effect(
+                    node,
+                    EffectId(7),
+                    &[1, 2, 3, 4],
+                    &[],
+                    BackdropEffectConfig::default(),
+                )
                 .unwrap();
         } else {
             scene
-                .set_subtree_effect(node, 7, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
+                .set_subtree_effect(
+                    node,
+                    EffectId(7),
+                    &[1, 2, 3, 4],
+                    &[],
+                    ContentEffectConfig::default(),
+                )
                 .unwrap();
         }
         scene.render(&mut surface).unwrap();
@@ -396,7 +423,7 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
         scene
             .set_shape_mask_effect(
                 node,
-                7,
+                EffectId(7),
                 &[1, 2, 3, 4],
                 &[],
                 ShapeMaskEffectConfig::new().outset(3.0),
@@ -407,7 +434,7 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
         scene
             .set_shape_mask_effect(
                 node,
-                7,
+                EffectId(7),
                 &[1, 2, 3, 4],
                 &[],
                 ShapeMaskEffectConfig::new().outset(1.0),
@@ -419,7 +446,7 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
         scene
             .set_shape_mask_effect(
                 node,
-                7,
+                EffectId(7),
                 &[1, 2, 3, 4],
                 &[],
                 ShapeMaskEffectConfig::new().outset(1.0),
@@ -429,7 +456,7 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
         assert_eq!(scene.backend.root_scissor, Some(smaller_bounds));
         scene
             .load_effect(
-                7,
+                EffectId(7),
                 &[EffectPass {
                     source: "replacement shader",
                     inputs: &[EffectInput {
@@ -442,12 +469,18 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
         scene.render(&mut surface).unwrap();
         assert_eq!(scene.backend.root_scissor, Some(smaller_bounds));
         scene
-            .set_subtree_effect(node, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
+            .set_subtree_effect(
+                node,
+                EffectId(8),
+                &[1, 2, 3, 4],
+                &[],
+                ContentEffectConfig::default(),
+            )
             .unwrap();
         scene
             .set_shape_mask_effect(
                 node,
-                7,
+                EffectId(7),
                 &[1, 2, 3, 4],
                 &[],
                 ShapeMaskEffectConfig::new().outset(3.0),
@@ -483,7 +516,7 @@ fn removing_effect_subtrees_clears_shadow_pixels_and_allows_id_reuse() {
     scene
         .set_shape_mask_effect(
             node,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             ShapeMaskEffectConfig::new().outset(3.0),

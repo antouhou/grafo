@@ -4,8 +4,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BorderRadii, Color, EffectInput, EffectInputSource, EffectPass, Scene, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, SurfaceOptions,
+    BorderRadii, Color, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryId, NodeId,
+    Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SurfaceOptions,
 };
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -16,7 +16,7 @@ use winit::window::{Window, WindowId};
 
 mod window_rendering;
 
-const BOX_SHADOW_EFFECT: u64 = 1;
+const BOX_SHADOW_EFFECT: EffectId = EffectId(1);
 
 /// Parameters for the coverage-mask shadow shader.
 #[repr(C)]
@@ -29,7 +29,7 @@ struct BoxShadowParams {
 }
 
 struct CardSpec {
-    geometry_id: u64,
+    geometry_id: GeometryId,
     position: (f32, f32),
     size: (f32, f32),
     corner_radius: f32,
@@ -46,7 +46,7 @@ struct CardSpec {
 /// The configured outsets leave room for the blur and offset beyond the card bounds.
 ///
 /// Returns the card's node ID. Use it as the parent ID when adding children.
-fn draw_card(scene: &mut Scene, card_spec: CardSpec) -> usize {
+fn draw_card(scene: &mut Scene, card_spec: CardSpec) -> NodeId {
     let (x, y) = card_spec.position;
     let (width, height) = card_spec.size;
     let card_shape = Shape::rounded_rect(
@@ -258,7 +258,7 @@ impl ApplicationHandler for App {
                 draw_card(
                     scene,
                     CardSpec {
-                        geometry_id: 1,
+                        geometry_id: GeometryId(1),
                         position: (80.0, 60.0),
                         size: (280.0, 180.0),
                         corner_radius: 16.0,
@@ -273,7 +273,7 @@ impl ApplicationHandler for App {
                 draw_card(
                     scene,
                     CardSpec {
-                        geometry_id: 2,
+                        geometry_id: GeometryId(2),
                         position: (420.0, 60.0),
                         size: (280.0, 180.0),
                         corner_radius: 8.0,
@@ -288,7 +288,7 @@ impl ApplicationHandler for App {
                 draw_card(
                     scene,
                     CardSpec {
-                        geometry_id: 3,
+                        geometry_id: GeometryId(3),
                         position: (80.0, 320.0),
                         size: (280.0, 180.0),
                         corner_radius: 20.0,
@@ -303,7 +303,7 @@ impl ApplicationHandler for App {
                 draw_card(
                     scene,
                     CardSpec {
-                        geometry_id: 4,
+                        geometry_id: GeometryId(4),
                         position: (420.0, 320.0),
                         size: (280.0, 180.0),
                         corner_radius: 12.0,

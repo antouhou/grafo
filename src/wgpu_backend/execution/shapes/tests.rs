@@ -5,7 +5,7 @@ use crate::core::gradient::types::GradientRamp;
 use crate::core::shape::{CachedShapeHandle, ShapeResources};
 use crate::core::vertex::{InstanceTransform, TextureUvTransform};
 use crate::core::{
-    BorderRadii, Color, DrawMode, Fill, Gradient, GradientStop, LinearGradientDesc,
+    BorderRadii, Color, DrawMode, Fill, GeometryId, Gradient, GradientStop, LinearGradientDesc,
     LinearGradientLine, Shape, ShapeDrawOptions, ShapeInstance, StrokeGeometryOptions,
 };
 
@@ -51,7 +51,7 @@ fn transparent_hdr_solids_prepare_finite_black_for_upload() {
 
 fn fill_instance(
     shape: Shape,
-    geometry_id: Option<u64>,
+    geometry_id: Option<GeometryId>,
     shape_resources: &mut ShapeResources,
 ) -> ShapeInstance {
     let cached_shape = CachedShapeHandle::new(&shape, shape_resources, geometry_id).unwrap();
@@ -139,7 +139,7 @@ fn fill_and_stroke_ranges_remain_distinct_through_reuse_and_compaction() {
     let cached_shape = CachedShapeHandle::new(
         &Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0)),
         &mut shape_resources,
-        Some(1),
+        Some(GeometryId(1)),
     )
     .unwrap();
     let fill = ShapeInstance::new(
@@ -162,12 +162,14 @@ fn fill_and_stroke_ranges_remain_distinct_through_reuse_and_compaction() {
         assert_draw_data(&resources, id, shape);
     }
     assert_ne!(
-        resources.geometry_ranges[&(1, DrawMode::Fill)],
-        resources.geometry_ranges[&(1, DrawMode::Stroke)],
+        resources.geometry_ranges[&(GeometryId(1), DrawMode::Fill)],
+        resources.geometry_ranges[&(GeometryId(1), DrawMode::Stroke)],
     );
     resources.remove_draws(&[ShapeDrawId(1), ShapeDrawId(2)]);
     resources.compact_draw_buffers();
-    assert!(!resources.geometry_ranges.contains_key(&(1, DrawMode::Fill)));
+    assert!(!resources
+        .geometry_ranges
+        .contains_key(&(GeometryId(1), DrawMode::Fill)));
     assert_draw_data(&resources, 3, &stroke);
     insert_draw(&mut resources, 4, &fill);
     assert_draw_data(&resources, 3, &stroke);
@@ -216,12 +218,12 @@ fn removal_compacts_buffers_and_keeps_shared_geometry_until_its_last_draw() {
     let mut shape_resources = ShapeResources::new();
     let shared = fill_instance(
         Shape::rect([(1.0, 2.0), (10.0, 12.0)]),
-        Some(1),
+        Some(GeometryId(1)),
         &mut shape_resources,
     );
     let unique = fill_instance(
         Shape::rect([(20.0, 3.0), (27.0, 9.0)]),
-        Some(2),
+        Some(GeometryId(2)),
         &mut shape_resources,
     );
     let uncached = fill_instance(
@@ -243,7 +245,9 @@ fn removal_compacts_buffers_and_keeps_shared_geometry_until_its_last_draw() {
     }
     resources.remove_draws(&[ShapeDrawId(3)]);
     resources.compact_draw_buffers();
-    assert!(!resources.geometry_ranges.contains_key(&(1, DrawMode::Fill)));
+    assert!(!resources
+        .geometry_ranges
+        .contains_key(&(GeometryId(1), DrawMode::Fill)));
     assert_draw_data(&resources, 2, &unique);
     assert_draw_data(&resources, 4, &uncached);
     resources.remove_draws(&[ShapeDrawId(2)]);
@@ -282,12 +286,12 @@ fn batch_removal_keeps_surviving_geometry_and_instances() {
     let mut shape_resources = ShapeResources::new();
     let shared = fill_instance(
         Shape::rect([(1.0, 2.0), (10.0, 12.0)]),
-        Some(1),
+        Some(GeometryId(1)),
         &mut shape_resources,
     );
     let removed_shape = fill_instance(
         Shape::rect([(20.0, 3.0), (27.0, 9.0)]),
-        Some(2),
+        Some(GeometryId(2)),
         &mut shape_resources,
     );
     let uncached = fill_instance(
@@ -341,7 +345,9 @@ fn batch_removal_keeps_surviving_geometry_and_instances() {
             index
         );
     }
-    assert!(!resources.geometry_ranges.contains_key(&(2, DrawMode::Fill)));
+    assert!(!resources
+        .geometry_ranges
+        .contains_key(&(GeometryId(2), DrawMode::Fill)));
     assert_eq!(
         resources.vertices.len(),
         shared.cached_shape.fill_vertex_buffers().vertices.len()
@@ -384,12 +390,12 @@ fn batch_replacement_compacts_overwritten_instances_and_preserves_shared_geometr
     let mut shape_resources = ShapeResources::new();
     let shared = fill_instance(
         Shape::rect([(1.0, 2.0), (10.0, 12.0)]),
-        Some(1),
+        Some(GeometryId(1)),
         &mut shape_resources,
     );
     let replacement = fill_instance(
         Shape::rounded_rect([(20.0, 20.0), (40.0, 40.0)], BorderRadii::new(3.0)),
-        Some(2),
+        Some(GeometryId(2)),
         &mut shape_resources,
     );
     let uncached = fill_instance(
@@ -442,7 +448,9 @@ fn batch_replacement_compacts_overwritten_instances_and_preserves_shared_geometr
     }
     insert_draw(&mut resources, 2, &replacement);
     resources.compact_draw_buffers();
-    assert!(!resources.geometry_ranges.contains_key(&(1, DrawMode::Fill)));
+    assert!(!resources
+        .geometry_ranges
+        .contains_key(&(GeometryId(1), DrawMode::Fill)));
     assert_draw_data(&resources, 2, &replacement);
     assert_draw_data(&resources, 3, &replacement);
 }

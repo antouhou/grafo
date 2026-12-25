@@ -5,7 +5,7 @@ use super::{SceneError, SceneState};
 use crate::core::effect::{
     self, BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectBounds, ShapeMaskEffectConfig,
 };
-use crate::core::{geometry, Viewport};
+use crate::core::{geometry, EffectId, NodeId, TextureId, Viewport};
 use crate::render_backend::MaskEffectOutputCacheKey;
 use argument_storage::EffectArgumentHandle;
 pub(super) use attachments::release_effect_arguments;
@@ -26,9 +26,9 @@ mod groups;
 /// A cached shape mask effect attachment. GPU parameter resources are created only on cache misses.
 #[derive(Clone, Copy)]
 pub(crate) struct ShapeMaskEffectInstance {
-    pub effect_id: u64,
+    pub effect_id: EffectId,
     pub parameters: EffectArgumentHandle<u8>,
-    pub textures: EffectArgumentHandle<u64>,
+    pub textures: EffectArgumentHandle<TextureId>,
     pub config: ShapeMaskEffectConfig,
     pub bounds: ShapeMaskEffectBounds,
 }
@@ -92,9 +92,9 @@ pub(crate) fn validate_shape_mask_effect_config(
 /// A content shader attachment and its filtering configuration.
 #[derive(Clone, Copy)]
 pub(crate) struct ContentEffectInstance {
-    pub effect_id: u64,
+    pub effect_id: EffectId,
     pub parameters: EffectArgumentHandle<u8>,
-    pub textures: EffectArgumentHandle<u64>,
+    pub textures: EffectArgumentHandle<TextureId>,
     pub config: ContentEffectConfig,
     pub needs_backdrop: bool,
 }
@@ -146,16 +146,16 @@ impl SceneState {
     ) -> Result<&ShapeMaskEffectInstance, SceneError> {
         self.shape_mask_effects
             .get(&node_id)
-            .ok_or(SceneError::NodeNotFound(node_id))
+            .ok_or(SceneError::NodeNotFound(NodeId(node_id)))
     }
 
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn set_subtree_effect(
         &mut self,
         node_id: usize,
-        effect_id: u64,
+        effect_id: EffectId,
         parameters: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
         config: ContentEffectConfig,
         needs_backdrop: bool,
         maximum_texture_dimension: u32,
@@ -233,9 +233,9 @@ impl SceneState {
     pub(crate) fn set_backdrop_effect(
         &mut self,
         node_id: usize,
-        effect_id: u64,
+        effect_id: EffectId,
         parameters: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
         config: BackdropEffectConfig,
         maximum_texture_dimension: u32,
     ) -> Result<(), SceneError> {
@@ -312,9 +312,9 @@ impl SceneState {
     pub(crate) fn set_shape_mask_effect(
         &mut self,
         node_id: usize,
-        effect_id: u64,
+        effect_id: EffectId,
         parameters: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
         config: ShapeMaskEffectConfig,
         maximum_texture_dimension: u32,
     ) -> Result<(), SceneError> {
@@ -326,7 +326,7 @@ impl SceneState {
             shape.transform,
             self.viewport.scale_factor,
         )
-        .ok_or(SceneError::InvalidShapeMaskEffectBounds(node_id))?;
+        .ok_or(SceneError::InvalidShapeMaskEffectBounds(NodeId(node_id)))?;
         let previous = self.shape_mask_effects.get(&node_id).copied();
         let parameters = self
             .effect_parameters_storage
@@ -364,9 +364,12 @@ impl SceneState {
             let node = self
                 .draw_tree
                 .get(node_id)
-                .ok_or(SceneError::NodeNotFound(node_id))?;
+                .ok_or(SceneError::NodeNotFound(NodeId(node_id)))?;
             let DrawTreeNode::CachedShape(shape) = node else {
-                return Err(SceneError::UnsupportedNodeOperation(node_id, "effects"));
+                return Err(SceneError::UnsupportedNodeOperation(
+                    NodeId(node_id),
+                    "effects",
+                ));
             };
             effect.bounds = ShapeMaskEffectBounds::new(
                 shape.instance.local_bounds(),
@@ -374,7 +377,7 @@ impl SceneState {
                 shape.instance.transform,
                 scale_factor,
             )
-            .ok_or(SceneError::InvalidShapeMaskEffectBounds(node_id))?;
+            .ok_or(SceneError::InvalidShapeMaskEffectBounds(NodeId(node_id)))?;
         }
         Ok(())
     }
@@ -399,7 +402,7 @@ impl SceneState {
 
     pub(crate) fn remove_effect_attachments(
         &mut self,
-        effect_id: u64,
+        effect_id: EffectId,
         maximum_texture_dimension: u32,
         mut removed: impl FnMut(RemovedEffectAttachment),
     ) {

@@ -3,8 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    Color, ContentEffectConfig, EffectInput, EffectInputSource, EffectPass, Scene, SceneContext,
-    Shape, ShapeDrawOptions, Surface, SurfaceOptions,
+    Color, ContentEffectConfig, EffectId, EffectInput, EffectInputSource, EffectPass, Scene,
+    SceneContext, Shape, ShapeDrawOptions, Surface, SurfaceOptions,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use winit::window::{Window, WindowId};
 
 mod window_rendering;
 
-const BLUR_EFFECT: u64 = 1;
+const BLUR_EFFECT: EffectId = EffectId(1);
 
 #[derive(Default)]
 struct App {

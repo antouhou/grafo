@@ -1,7 +1,8 @@
 use super::bundles::{clear_bundle_higher_lods, CachedBundleHandle};
 use super::{SceneError, SceneState};
 use crate::core::{
-    colr, CachedShapeHandle, GlyphBitmap, GlyphBitmapFormat, GlyphContent, Shape, TextSource,
+    colr, CachedShapeHandle, GeometryId, GlyphBitmap, GlyphBitmapFormat, GlyphContent, Shape,
+    TextSource, TextureId,
 };
 use crate::render_backend::texture_manager::{
     AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TexturePixelFormat, TexturePixelLayout,
@@ -24,7 +25,7 @@ pub(crate) enum GlyphLoadError<BackendError> {
 #[derive(Debug, Clone)]
 pub(crate) struct BitmapGlyphHandle {
     pub(crate) shape: CachedShapeHandle,
-    pub(crate) texture_id: u64,
+    pub(crate) texture_id: TextureId,
 }
 
 #[derive(Clone)]
@@ -54,7 +55,7 @@ pub(super) struct GlyphCache {
 }
 
 impl GlyphCache {
-    fn remove_unused_bitmaps(&mut self) -> impl Iterator<Item = u64> + '_ {
+    fn remove_unused_bitmaps(&mut self) -> impl Iterator<Item = TextureId> + '_ {
         let entries = &mut self.entries;
         let pending_glyph_keys = if self.bitmap_glyphs_to_remove.is_empty() {
             None
@@ -73,7 +74,7 @@ impl GlyphCache {
             })
     }
 
-    fn remove_unused(&mut self) -> impl Iterator<Item = u64> + '_ {
+    fn remove_unused(&mut self) -> impl Iterator<Item = TextureId> + '_ {
         if !self.vector_glyphs_to_remove.is_empty() {
             for glyph_key in self.vector_glyphs_to_remove.drain() {
                 self.entries.remove(&glyph_key);
@@ -82,7 +83,7 @@ impl GlyphCache {
         self.remove_unused_bitmaps()
     }
 
-    pub(super) fn clear_caches(&mut self) -> Vec<u64> {
+    pub(super) fn clear_caches(&mut self) -> Vec<TextureId> {
         let unused_texture_ids = self.remove_unused().collect();
         for entry in self.entries.values() {
             if let GlyphHandle::Outline(shape_handle) = &entry.glyph_handle.handle {
@@ -136,10 +137,13 @@ impl SceneState {
     fn load_outline_glyph(
         &mut self,
         events: &[PathEvent],
-        geometry_id: u64,
+        cache_key: u64,
     ) -> Result<Option<LoadedGlyph>, SceneError> {
-        let shape_handle =
-            CachedShapeHandle::from_fill_events(events, &mut self.shape_resources, geometry_id)?;
+        let shape_handle = CachedShapeHandle::from_fill_events(
+            events,
+            &mut self.shape_resources,
+            GeometryId(cache_key),
+        )?;
         let mut glyph_cache = self
             .context
             .glyph_cache
@@ -147,22 +151,22 @@ impl SceneState {
             .expect("shared glyph cache lock poisoned");
         let entry = glyph_cache
             .entries
-            .entry(geometry_id)
+            .entry(cache_key)
             .or_insert(GlyphCacheEntry {
                 glyph_handle: LoadedGlyph {
-                    cache_key: geometry_id,
+                    cache_key,
                     handle: GlyphHandle::Outline(shape_handle),
                 },
                 placement_count: 0,
             });
         if matches!(&entry.glyph_handle.handle, GlyphHandle::Outline(shape_handle) if !shape_handle.has_outline())
         {
-            glyph_cache.vector_glyphs_to_remove.insert(geometry_id);
+            glyph_cache.vector_glyphs_to_remove.insert(cache_key);
             return Ok(None);
         }
         entry.placement_count += 1;
         let loaded_glyph = entry.glyph_handle.clone();
-        glyph_cache.vector_glyphs_to_remove.remove(&geometry_id);
+        glyph_cache.vector_glyphs_to_remove.remove(&cache_key);
         Ok(Some(loaded_glyph))
     }
 
@@ -235,9 +239,10 @@ impl SceneState {
         }
         .pixels(bitmap.pixels);
         let shape = self.tessellate(&Shape::rect(bitmap.bounds), None)?;
+        let texture_id = TextureId(cache_key);
         texture_manager
             .allocate_texture_with_pixels(
-                cache_key,
+                texture_id,
                 TextureStorageFormat::Rgba8Srgb,
                 TextureMipmaps::None,
                 pixels,
@@ -254,10 +259,7 @@ impl SceneState {
             .or_insert(GlyphCacheEntry {
                 glyph_handle: LoadedGlyph {
                     cache_key,
-                    handle: GlyphHandle::Bitmap(BitmapGlyphHandle {
-                        shape,
-                        texture_id: cache_key,
-                    }),
+                    handle: GlyphHandle::Bitmap(BitmapGlyphHandle { shape, texture_id }),
                 },
                 placement_count: 0,
             });

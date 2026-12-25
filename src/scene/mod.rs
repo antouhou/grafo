@@ -6,8 +6,9 @@ use crate::core::effect::{
 use crate::core::shape::{Shape, ShapeDrawOptions};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    Bundle, BundleDrawOptions, EffectPass, GroupDrawCommandOptions, TextSource,
-    TextureSamplingError, UnsignedPhysicalRect,
+    Bundle, BundleDrawOptions, BundleKey, EffectId, EffectPass, GeometryId,
+    GroupDrawCommandOptions, NodeId, ShapeKey, TextSource, TextureId, TextureSamplingError,
+    UnsignedPhysicalRect,
 };
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
@@ -99,7 +100,7 @@ pub struct Scene<B: RenderBackend> {
     state: SceneState,
     planner: Planner,
     backend: B,
-    loaded_effects: HashMap<u64, LoadedEffect>,
+    loaded_effects: HashMap<EffectId, LoadedEffect>,
     removed_shape_ids: Vec<ShapeDrawId>,
     group_child_ids_to_remove: Vec<usize>,
     bundle_scratch: BundleScratch,
@@ -197,13 +198,13 @@ impl<B: RenderBackend> Scene<B> {
     pub fn load_shape(
         &mut self,
         shape: impl AsRef<Shape>,
-        cache_key: u64,
-        geometry_id: Option<u64>,
+        cache_key: ShapeKey,
+        geometry_id: Option<GeometryId>,
     ) -> Result<(), SceneError> {
         self.state.load_shape(shape, cache_key, geometry_id)
     }
 
-    pub fn remove_shape(&mut self, cache_key: u64) {
+    pub fn remove_shape(&mut self, cache_key: ShapeKey) {
         self.state.remove_shape(cache_key);
     }
 
@@ -213,13 +214,13 @@ impl<B: RenderBackend> Scene<B> {
     pub fn load_bundle(
         &mut self,
         bundle: impl AsRef<Bundle>,
-        cache_key: u64,
+        cache_key: BundleKey,
     ) -> Result<(), SceneError> {
         self.state.load_bundle(bundle.as_ref(), cache_key)
     }
 
     /// Unloads a bundle without changing scene contents or other loaded bundles.
-    pub fn remove_bundle(&mut self, cache_key: u64) {
+    pub fn remove_bundle(&mut self, cache_key: BundleKey) {
         self.state.remove_bundle(cache_key);
     }
 
@@ -228,10 +229,10 @@ impl<B: RenderBackend> Scene<B> {
     /// Errors leave the scene unchanged.
     pub fn add_cached_bundle(
         &mut self,
-        cache_key: u64,
-        parent: Option<usize>,
+        cache_key: BundleKey,
+        parent: Option<NodeId>,
         options: BundleDrawOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_bundle(NodeTarget::Insert { parent }, cache_key, options)
     }
 
@@ -239,10 +240,10 @@ impl<B: RenderBackend> Scene<B> {
     /// Removes the previous contents and their effects. Errors leave the scene unchanged.
     pub fn replace_with_cached_bundle(
         &mut self,
-        node_id: usize,
-        cache_key: u64,
+        node_id: NodeId,
+        cache_key: BundleKey,
         options: BundleDrawOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_bundle(NodeTarget::Replace { node_id }, cache_key, options)
     }
 
@@ -261,27 +262,28 @@ impl<B: RenderBackend> Scene<B> {
     /// applies only to that inherited fill. Invalid local-gradient paint transforms are rejected.
     pub(crate) fn add_group(
         &mut self,
-        parent_node_id: Option<usize>,
+        parent: Option<NodeId>,
         options: GroupDrawCommandOptions,
-    ) -> Result<usize, SceneError> {
-        self.state.validate_parent(parent_node_id)?;
-        self.insert_validated_group(parent_node_id, options)
+    ) -> Result<NodeId, SceneError> {
+        let parent = parent.map(|id| id.0);
+        self.state.validate_parent(parent)?;
+        self.insert_validated_group(parent, options)
     }
 
     fn insert_validated_group(
         &mut self,
-        parent_node_id: Option<usize>,
+        parent: Option<usize>,
         options: GroupDrawCommandOptions,
-    ) -> Result<usize, SceneError> {
+    ) -> Result<NodeId, SceneError> {
         let group = GroupDrawData {
             fill: GroupFill::new(options)?,
             ..Default::default()
         };
-        Ok(self.state.insert_node(
+        Ok(NodeId(self.state.insert_node(
             DrawTreeNode::Group(group),
-            parent_node_id,
+            parent,
             self.backend.maximum_texture_dimension(),
-        ))
+        )))
     }
 
     /// Queues a shape without retaining it in the loaded-shape cache.
@@ -292,14 +294,12 @@ impl<B: RenderBackend> Scene<B> {
     pub fn add_shape(
         &mut self,
         shape: impl AsRef<Shape>,
-        parent_shape_id: Option<usize>,
-        geometry_id: Option<u64>,
+        parent: Option<NodeId>,
+        geometry_id: Option<GeometryId>,
         options: ShapeDrawOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_draw_command(
-            NodeTarget::Insert {
-                parent: parent_shape_id,
-            },
+            NodeTarget::Insert { parent },
             DrawCommand::Shape {
                 shape: shape.as_ref(),
                 geometry_id,
@@ -319,16 +319,10 @@ impl<B: RenderBackend> Scene<B> {
     pub fn add_text(
         &mut self,
         source: impl TextSource,
-        parent_shape_id: Option<usize>,
+        parent: Option<NodeId>,
         options: ShapeDrawOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
-        self.queue_text(
-            NodeTarget::Insert {
-                parent: parent_shape_id,
-            },
-            source,
-            options,
-        )
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+        self.queue_text(NodeTarget::Insert { parent }, source, options)
     }
 
     /// Queues a loaded shape and prepares backend resources for this instance.
@@ -336,31 +330,23 @@ impl<B: RenderBackend> Scene<B> {
     /// be used to attach child nodes to it.
     pub fn add_cached_shape(
         &mut self,
-        cache_key: u64,
-        parent_shape_id: Option<usize>,
+        cache_key: ShapeKey,
+        parent: Option<NodeId>,
         options: ShapeDrawOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
-        self.queue_cached_shape(
-            NodeTarget::Insert {
-                parent: parent_shape_id,
-            },
-            cache_key,
-            options,
-        )
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+        self.queue_cached_shape(NodeTarget::Insert { parent }, cache_key, options)
     }
 
     /// Adds a scissor clip without geometry. Rotation, skew and perspective are rejected.
     pub fn add_clipping_rect(
         &mut self,
         rect_bounds: [(f32, f32); 2],
-        parent_shape_id: Option<usize>,
+        parent: Option<NodeId>,
         transform: Option<impl Into<InstanceTransform>>,
         clips_children: bool,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_draw_command(
-            NodeTarget::Insert {
-                parent: parent_shape_id,
-            },
+            NodeTarget::Insert { parent },
             DrawCommand::ClippingRect {
                 rect_bounds,
                 transform: transform.map(Into::into),
@@ -378,11 +364,11 @@ impl<B: RenderBackend> Scene<B> {
     /// effects and those supplied by nested groups.
     pub fn replace_with_shape(
         &mut self,
-        node_id: usize,
+        node_id: NodeId,
         shape: impl AsRef<Shape>,
-        geometry_id: Option<u64>,
+        geometry_id: Option<GeometryId>,
         options: ShapeDrawOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_draw_command(
             NodeTarget::Replace { node_id },
             DrawCommand::Shape {
@@ -402,10 +388,10 @@ impl<B: RenderBackend> Scene<B> {
     /// up both children and text - create a proper container instead.
     pub fn replace_with_text(
         &mut self,
-        node_id: usize,
+        node_id: NodeId,
         source: impl TextSource,
         options: ShapeDrawOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_text(NodeTarget::Replace { node_id }, source, options)
     }
 
@@ -416,10 +402,10 @@ impl<B: RenderBackend> Scene<B> {
     /// Group effects follow the same rules as [`Scene::replace_with_shape`].
     pub fn replace_with_cached_shape(
         &mut self,
-        node_id: usize,
-        cache_key: u64,
+        node_id: NodeId,
+        cache_key: ShapeKey,
         options: ShapeDrawOptions,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_cached_shape(NodeTarget::Replace { node_id }, cache_key, options)
     }
 
@@ -430,11 +416,11 @@ impl<B: RenderBackend> Scene<B> {
     /// of the same kind inherit effects from parent groups after replacement.
     pub fn replace_with_clipping_rect(
         &mut self,
-        node_id: usize,
+        node_id: NodeId,
         rect_bounds: [(f32, f32); 2],
         transform: Option<impl Into<InstanceTransform>>,
         clips_children: bool,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_draw_command(
             NodeTarget::Replace { node_id },
             DrawCommand::ClippingRect {
@@ -492,11 +478,13 @@ impl<B: RenderBackend> Scene<B> {
     /// Loaded shapes, bundles and textures remain available.
     pub fn remove_subtrees(
         &mut self,
-        node_ids: impl IntoIterator<Item = usize>,
-        removed: impl FnMut(usize),
+        node_ids: impl IntoIterator<Item = NodeId>,
+        mut removed: impl FnMut(NodeId),
     ) {
-        let roots = self.state.bundle_removal_roots(node_ids);
-        self.remove_queued_subtrees(roots.iter().copied(), removed);
+        let roots = self
+            .state
+            .bundle_removal_roots(node_ids.into_iter().map(|id| id.0));
+        self.remove_queued_subtrees(roots.iter().copied(), |id| removed(NodeId(id)));
         self.state.recycle_bundle_removal_roots(roots);
     }
 
@@ -542,7 +530,7 @@ impl<B: RenderBackend> Scene<B> {
     /// detaches its instances and invalidates cached results. A failed load leaves it unchanged.
     pub fn load_effect(
         &mut self,
-        effect_id: u64,
+        effect_id: EffectId,
         passes: &[EffectPass<'_>],
     ) -> Result<(), EffectError<B::Error>> {
         let effect = analyze_effect_passes(passes);
@@ -560,7 +548,7 @@ impl<B: RenderBackend> Scene<B> {
         Ok(())
     }
 
-    pub fn unload_effect(&mut self, effect_id: u64) {
+    pub fn unload_effect(&mut self, effect_id: EffectId) {
         self.remove_effect_attachments(effect_id);
         self.loaded_effects.remove(&effect_id);
         self.backend.unload_effect(effect_id);
@@ -578,12 +566,13 @@ impl<B: RenderBackend> Scene<B> {
     /// shape includes the surrounding scene in the backdrop and is transparent in the content.
     pub fn set_subtree_effect(
         &mut self,
-        node_id: usize,
-        effect_id: u64,
+        node_id: NodeId,
+        effect_id: EffectId,
         params: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
         config: ContentEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
+        let node_id = node_id.0;
         self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::Content)?;
         if matches!(
             self.state.draw_tree.get(node_id),
@@ -623,7 +612,8 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Removes the node's content effect without changing its blend mode.
-    pub fn remove_subtree_effect(&mut self, node_id: usize) {
+    pub fn remove_subtree_effect(&mut self, node_id: NodeId) {
+        let node_id = node_id.0;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -656,12 +646,13 @@ impl<B: RenderBackend> Scene<B> {
     /// of the node's own config
     pub fn set_backdrop_effect(
         &mut self,
-        node_id: usize,
-        effect_id: u64,
+        node_id: NodeId,
+        effect_id: EffectId,
         params: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
         config: BackdropEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
+        let node_id = node_id.0;
         self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::Backdrop)?;
         if matches!(
             self.state.draw_tree.get(node_id),
@@ -693,7 +684,8 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Removes the node's backdrop effect.
-    pub fn remove_backdrop_effect(&mut self, node_id: usize) {
+    pub fn remove_backdrop_effect(&mut self, node_id: NodeId) {
+        let node_id = node_id.0;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -714,12 +706,13 @@ impl<B: RenderBackend> Scene<B> {
     /// textures, and children. The result is drawn behind the shape.
     pub fn set_shape_mask_effect(
         &mut self,
-        node_id: usize,
-        effect_id: u64,
+        node_id: NodeId,
+        effect_id: EffectId,
         params: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
         config: ShapeMaskEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
+        let node_id = node_id.0;
         self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::ShapeMask)?;
         if matches!(
             self.state.draw_tree.get(node_id),
@@ -766,7 +759,8 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Removes the shape's mask effect while keeping its fill and children.
-    pub fn remove_shape_mask_effect(&mut self, node_id: usize) {
+    pub fn remove_shape_mask_effect(&mut self, node_id: NodeId) {
+        let node_id = node_id.0;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -913,7 +907,7 @@ impl<B: RenderBackend> Scene<B> {
     fn validate_effect_target(
         &self,
         node_id: usize,
-        effect_id: u64,
+        effect_id: EffectId,
         attachment: EffectAttachmentKind,
     ) -> Result<(), SceneError> {
         SceneState::validate_user_node_id(node_id)?;
@@ -956,7 +950,7 @@ impl<B: RenderBackend> Scene<B> {
             .bytes
     }
 
-    fn effect_texture_ids(&self, attachment: &EffectAttachment) -> &[u64] {
+    fn effect_texture_ids(&self, attachment: &EffectAttachment) -> &[TextureId] {
         self.state
             .effect_texture_ids_storage
             .get(attachment.instance.textures)
@@ -964,10 +958,10 @@ impl<B: RenderBackend> Scene<B> {
 
     fn set_effect(
         &mut self,
-        node_id: usize,
-        effect_id: u64,
+        node_id: NodeId,
+        effect_id: EffectId,
         params: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
         config: EffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         match config {
@@ -988,14 +982,14 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         attachment: EffectAttachment,
         parameters: &mut Vec<u8>,
-        texture_ids: &mut Vec<u64>,
+        texture_ids: &mut Vec<TextureId>,
     ) -> Result<(), EffectError<B::Error>> {
         parameters.clear();
         parameters.extend_from_slice(self.effect_parameters(&attachment));
         texture_ids.clear();
         texture_ids.extend_from_slice(self.effect_texture_ids(&attachment));
         self.set_effect(
-            node_id,
+            NodeId(node_id),
             attachment.instance.effect_id,
             parameters,
             texture_ids,
@@ -1035,7 +1029,7 @@ impl<B: RenderBackend> Scene<B> {
         })
     }
 
-    fn remove_effect_attachments(&mut self, effect_id: u64) {
+    fn remove_effect_attachments(&mut self, effect_id: EffectId) {
         self.state.remove_effect_attachments(
             effect_id,
             self.backend.maximum_texture_dimension(),

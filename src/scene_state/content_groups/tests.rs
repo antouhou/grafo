@@ -2,7 +2,7 @@ use super::ContentGroup;
 use crate::core::effect::ShapeMaskEffectBounds;
 use crate::core::shape::{CachedShapeHandle, ShapeResources};
 use crate::core::{
-    ContentEffectConfig, PhysicalRect, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    ContentEffectConfig, EffectId, PhysicalRect, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
     UnsignedPhysicalRect, Viewport,
 };
 use crate::scene_state::effects::argument_storage::{
@@ -29,7 +29,7 @@ fn effect_free_groups_keep_full_resolution_mask_bounds_and_clip_only_the_input()
         .outsets(1.0, 2.0, 3.0, 4.0)
         .downsample(0.5);
     let mask = ShapeMaskEffectInstance {
-        effect_id: 7,
+        effect_id: EffectId(7),
         parameters: EffectParameterStorage::default().store(&[]),
         textures: EffectTextureIdsStorage::default().store(&[]),
         config,
@@ -57,7 +57,7 @@ fn effect_padding_can_exceed_output_limits_without_losing_the_input() {
     let node = shape_node([(20.0, 20.0), (40.0, 40.0)]);
     let effect = ContentEffectInstance {
         needs_backdrop: false,
-        effect_id: 8,
+        effect_id: EffectId(8),
         parameters: EffectParameterStorage::default().store(&[]),
         textures: EffectTextureIdsStorage::default().store(&[]),
         config: ContentEffectConfig::new().outset(64.0),

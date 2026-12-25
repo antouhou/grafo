@@ -2,7 +2,7 @@ use super::{
     CachedShapeHandle, LineCap, Shape, ShapeDrawOptions, ShapeGeometry, ShapeInstance,
     ShapeResources, StrokeGeometryOptions,
 };
-use crate::core::{MathRect, TransformInstance};
+use crate::core::{GeometryId, MathRect, TransformInstance};
 use lyon::math::point;
 use lyon::path::{Path, PathEvent};
 use std::sync::Arc;
@@ -60,8 +60,9 @@ fn tessellation_reuse_survives_queue_rebuilds_in_independent_caches() {
         .line_to((0.0, 20.0))
         .close()
         .build();
-    let cached_rect = CachedShapeHandle::new(&rectangle, &mut first, Some(12)).unwrap();
-    let cached_triangle = CachedShapeHandle::new(&triangle, &mut second, Some(12)).unwrap();
+    let cached_rect = CachedShapeHandle::new(&rectangle, &mut first, Some(GeometryId(12))).unwrap();
+    let cached_triangle =
+        CachedShapeHandle::new(&triangle, &mut second, Some(GeometryId(12))).unwrap();
     assert!(!Arc::ptr_eq(
         &cached_rect.fill_tessellation,
         &cached_triangle.fill_tessellation
@@ -72,8 +73,10 @@ fn tessellation_reuse_survives_queue_rebuilds_in_independent_caches() {
     for _ in 0..4 {
         first.tessellation_cache.end_frame();
         second.tessellation_cache.end_frame();
-        let rebuilt_rect = CachedShapeHandle::new(&rectangle, &mut first, Some(12)).unwrap();
-        let rebuilt_triangle = CachedShapeHandle::new(&triangle, &mut second, Some(12)).unwrap();
+        let rebuilt_rect =
+            CachedShapeHandle::new(&rectangle, &mut first, Some(GeometryId(12))).unwrap();
+        let rebuilt_triangle =
+            CachedShapeHandle::new(&triangle, &mut second, Some(GeometryId(12))).unwrap();
         assert!(Arc::ptr_eq(
             &cached_rect.fill_tessellation,
             &rebuilt_rect.fill_tessellation
@@ -115,7 +118,12 @@ fn nonfinite_empty_glyph_contour_returns_an_error() {
             close: true,
         },
     ];
-    assert!(CachedShapeHandle::from_fill_events(&events, &mut ShapeResources::new(), 1).is_err());
+    assert!(CachedShapeHandle::from_fill_events(
+        &events,
+        &mut ShapeResources::new(),
+        GeometryId(1)
+    )
+    .is_err());
 }
 
 #[test]
@@ -126,7 +134,8 @@ fn cached_glyph_retains_the_original_curve() {
     builder.quadratic_bezier_to((5.0, 12.0).into(), (10.0, 0.0).into());
     builder.close();
     let events: Vec<_> = builder.build().iter().collect();
-    let cached = CachedShapeHandle::from_fill_events(&events, &mut resources, 1).unwrap();
+    let cached =
+        CachedShapeHandle::from_fill_events(&events, &mut resources, GeometryId(1)).unwrap();
     let ShapeGeometry::Path(retained) = &cached.fill_tessellation.source.geometry else {
         panic!("expected a glyph path");
     };

@@ -1,7 +1,7 @@
 use super::{glyph_ids, scene, surface, Glyphs};
 use crate::core::{
     Color, Fill, Gradient, GradientStop, GradientUnits, GroupDrawCommandOptions,
-    LinearGradientDesc, LinearGradientLine, Shape, ShapeDrawOptions, ShapeInstance,
+    LinearGradientDesc, LinearGradientLine, NodeId, Shape, ShapeDrawOptions, ShapeInstance,
     TransformInstance,
 };
 use crate::scene::tests::TestBackend;
@@ -29,8 +29,8 @@ pub(super) fn gradient(units: GradientUnits) -> Fill {
     .into()
 }
 
-pub(super) fn instance(scene: &Scene<TestBackend>, id: usize) -> &ShapeInstance {
-    let DrawTreeNode::CachedShape(shape) = scene.state.draw_tree.get(id).unwrap() else {
+pub(super) fn instance(scene: &Scene<TestBackend>, id: NodeId) -> &ShapeInstance {
+    let DrawTreeNode::CachedShape(shape) = scene.state.draw_tree.get(id.0).unwrap() else {
         panic!("expected a shape");
     };
     &shape.instance
@@ -363,7 +363,7 @@ fn invalid_text_paint_transform_preserves_existing_scene() {
         assert_eq!(scene.backend.registered_shapes, registrations);
         assert!(scene.dirty_bounds.is_none());
     }
-    scene.backend.registration_failure = Some(scene.state.next_node_id() + 1);
+    scene.backend.registration_failure = Some(NodeId(scene.state.next_node_id() + 1));
     assert!(scene
         .replace_with_text(
             text,

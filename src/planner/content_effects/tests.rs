@@ -4,7 +4,7 @@ use crate::commands::{
 };
 use crate::core::effect::{BackdropEffectConfig, ContentEffectConfig};
 use crate::core::shape::{CachedShapeHandle, ShapeResources};
-use crate::core::{BlendMode, UnsignedPhysicalRect, Viewport};
+use crate::core::{BlendMode, EffectId, UnsignedPhysicalRect, Viewport};
 use crate::planner::commands::TraversalCommands;
 use crate::planner::draws::{DrawPlanner, DrawPlanningInput};
 use crate::planner::tests::RecordedCommands;
@@ -26,7 +26,7 @@ enum Command {
     Begin(Option<usize>),
     End,
     Capture(usize),
-    Effect(u64, usize, usize),
+    Effect(EffectId, usize, usize),
     Composite(usize),
 }
 
@@ -176,20 +176,20 @@ impl Scene {
         }
     }
 
-    fn group(&mut self, parent: Option<usize>, effect_id: u64) -> usize {
+    fn group(&mut self, parent: Option<usize>, effect_id: EffectId) -> usize {
         let node = self.add(parent);
         self.attach_content(node, effect_id, ContentEffectConfig::default());
         node
     }
 
-    fn attach_content(&mut self, node: usize, effect_id: u64, config: ContentEffectConfig) {
+    fn attach_content(&mut self, node: usize, effect_id: EffectId, config: ContentEffectConfig) {
         self.groups.insert(
             node,
             ContentGroup::new(
                 Some(ContentEffectInstance {
                     needs_backdrop: false,
                     effect_id,
-                    parameters: self.parameters_storage.store(&effect_id.to_le_bytes()),
+                    parameters: self.parameters_storage.store(&effect_id.0.to_le_bytes()),
                     textures: self.texture_ids_storage.store(&[]),
                     config,
                 }),
@@ -219,7 +219,7 @@ impl Scene {
             node,
             BackdropEffectInstance::new(
                 EffectInstance {
-                    effect_id: 99,
+                    effect_id: EffectId(99),
                     parameters: self.parameters_storage.store(&[9; 4]),
                     textures: self.texture_ids_storage.store(&[]),
                 },
@@ -274,9 +274,9 @@ impl Scene {
 fn nested_groups_close_into_their_parent_targets() {
     let mut output = RecordedCommands::default();
     let mut scene = Scene::new();
-    let outer = scene.group(None, 1);
-    let inner = scene.group(Some(outer), 2);
-    scene.group(Some(inner), 3);
+    let outer = scene.group(None, EffectId(1));
+    let inner = scene.group(Some(outer), EffectId(2));
+    scene.group(Some(inner), EffectId(3));
     scene.plan(&mut DrawPlanner::default(), &mut output);
     validate_dependencies(&output);
     let blend_modes: Vec<_> = output
@@ -296,13 +296,13 @@ fn nested_groups_close_into_their_parent_targets() {
             Command::Begin(Some(1)),
             Command::Begin(Some(2)),
             Command::End,
-            Command::Effect(3, 2, 3),
+            Command::Effect(EffectId(3), 2, 3),
             Command::Composite(3),
             Command::End,
-            Command::Effect(2, 1, 4),
+            Command::Effect(EffectId(2), 1, 4),
             Command::Composite(4),
             Command::End,
-            Command::Effect(1, 0, 5),
+            Command::Effect(EffectId(1), 0, 5),
             Command::Composite(5),
             Command::End,
         ]
@@ -319,7 +319,7 @@ fn nested_groups_close_into_their_parent_targets() {
             }
         });
     for effect in effects {
-        assert_eq!(effect.parameters.bytes, effect.effect_id.to_le_bytes());
+        assert_eq!(effect.parameters.bytes, effect.effect_id.0.to_le_bytes());
     }
 }
 
@@ -328,10 +328,10 @@ fn uneven_groups_resume_the_parent_between_siblings() {
     let mut output = RecordedCommands::default();
     let mut scene = Scene::new();
     let root = scene.add(None);
-    let first = scene.group(Some(root), 1);
-    let inner = scene.group(Some(first), 2);
-    scene.group(Some(inner), 3);
-    scene.group(Some(root), 4);
+    let first = scene.group(Some(root), EffectId(1));
+    let inner = scene.group(Some(first), EffectId(2));
+    scene.group(Some(inner), EffectId(3));
+    scene.group(Some(root), EffectId(4));
     scene.plan(&mut DrawPlanner::default(), &mut output);
     validate_dependencies(&output);
     assert_eq!(
@@ -342,17 +342,17 @@ fn uneven_groups_resume_the_parent_between_siblings() {
             Command::Begin(Some(1)),
             Command::Begin(Some(2)),
             Command::End,
-            Command::Effect(3, 2, 3),
+            Command::Effect(EffectId(3), 2, 3),
             Command::Composite(3),
             Command::End,
-            Command::Effect(2, 1, 4),
+            Command::Effect(EffectId(2), 1, 4),
             Command::Composite(4),
             Command::End,
-            Command::Effect(1, 0, 5),
+            Command::Effect(EffectId(1), 0, 5),
             Command::Composite(5),
             Command::Begin(Some(6)),
             Command::End,
-            Command::Effect(4, 6, 7),
+            Command::Effect(EffectId(4), 6, 7),
             Command::Composite(7),
             Command::End,
         ]
@@ -365,9 +365,9 @@ fn layered_backdrop_sources_capture_preceding_parent_content() {
     let mut scene = Scene::new();
     let root = scene.add(None);
     scene.backdrop(root);
-    let outer = scene.group(Some(root), 1);
+    let outer = scene.group(Some(root), EffectId(1));
     scene.backdrop(outer);
-    let inner = scene.group(Some(outer), 2);
+    let inner = scene.group(Some(outer), EffectId(2));
     scene.backdrop(inner);
     scene.backdrop(root);
     scene.plan(&mut DrawPlanner::default(), &mut output);
@@ -378,7 +378,7 @@ fn layered_backdrop_sources_capture_preceding_parent_content() {
         .filter_map(
             |commands| match (&commands[0].operation, &commands[1].operation) {
                 (RenderOperation::Capture(capture), RenderOperation::ApplyEffect(effect))
-                    if effect.effect_id == 99 =>
+                    if effect.effect_id == EffectId(99) =>
                 {
                     Some(capture)
                 }
@@ -429,7 +429,7 @@ fn layered_backdrop_sources_capture_preceding_parent_content() {
 fn queue_rebuilds_reuse_scheduling_storage_and_empty_scenes_clear_the_surface() {
     let mut planner = DrawPlanner::default();
     let mut scene = Scene::new();
-    let group = scene.group(None, 1);
+    let group = scene.group(None, EffectId(1));
     scene.backdrop(group);
     let mut output = RecordedCommands::default();
     scene.plan(&mut planner, &mut output);
@@ -439,7 +439,7 @@ fn queue_rebuilds_reuse_scheduling_storage_and_empty_scenes_clear_the_surface() 
     );
     for _ in 0..3 {
         let mut rebuilt = Scene::new();
-        let group = rebuilt.group(None, 7);
+        let group = rebuilt.group(None, EffectId(7));
         rebuilt.backdrop(group);
         let mut output = RecordedCommands::default();
         rebuilt.plan(&mut planner, &mut output);

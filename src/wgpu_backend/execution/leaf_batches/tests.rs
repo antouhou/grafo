@@ -3,7 +3,9 @@ use crate::commands::{
     DrawClip, ShapeDraw, ShapeDrawId, ShapeDrawMaterial, ShapeTextureLayer, ShapeTextureSource,
     TextureSamplingCoordinates,
 };
-use crate::core::{CubicResampler, TextureMipmapMode, TextureSampling, UnsignedPhysicalRect};
+use crate::core::{
+    CubicResampler, TextureId, TextureMipmapMode, TextureSampling, UnsignedPhysicalRect,
+};
 use crate::wgpu_backend::execution::shapes::ShapeBufferLocation;
 use crate::wgpu_backend::texture_sampling::TextureSamplerKey;
 use crate::wgpu_backend::vertex::GeometryBufferRange;
@@ -13,7 +15,10 @@ fn draw() -> ShapeDraw {
         id: ShapeDrawId(1),
         material: ShapeDrawMaterial {
             has_gradient_fill: false,
-            texture_sources: [ShapeTextureSource::Managed(1), ShapeTextureSource::None],
+            texture_sources: [
+                ShapeTextureSource::Managed(TextureId(1)),
+                ShapeTextureSource::None,
+            ],
             texture_sampling: [TextureSampling::default(); 2],
             under_fill_texture: None,
         },
@@ -69,7 +74,7 @@ fn matching_samplers_preserve_consecutive_instance_batching() {
     for background in sampling_modes {
         for foreground in sampling_modes {
             let mut first = draw();
-            first.material.texture_sources[1] = ShapeTextureSource::Managed(2);
+            first.material.texture_sources[1] = ShapeTextureSource::Managed(TextureId(2));
             first.material.texture_sampling = [background, foreground];
             let mut pending = LeafBatch::new(first, clip(), location(7)).unwrap();
             for instance_index in 8..12 {
@@ -125,7 +130,7 @@ fn cubic_and_hardware_sampling_require_different_batches() {
             },
         ] {
             let mut first = draw();
-            first.material.texture_sources[1] = ShapeTextureSource::Managed(2);
+            first.material.texture_sources[1] = ShapeTextureSource::Managed(TextureId(2));
             first.material.texture_sampling[layer] = hardware;
             let mut next = first;
             next.material.texture_sampling[layer] =
@@ -143,9 +148,9 @@ fn incompatible_draws_leave_the_pending_batch_unchanged() {
     let mut different_geometry = batch(8);
     different_geometry.geometry_range.index_start += 6;
     let mut different_background = batch(8);
-    different_background.texture_bindings[0].source = ShapeTextureSource::Managed(2);
+    different_background.texture_bindings[0].source = ShapeTextureSource::Managed(TextureId(2));
     let mut different_foreground = batch(8);
-    different_foreground.texture_bindings[1].source = ShapeTextureSource::Managed(3);
+    different_foreground.texture_bindings[1].source = ShapeTextureSource::Managed(TextureId(3));
     let mut different_scissor = batch(8);
     different_scissor.clip.scissor = UnsignedPhysicalRect::new((4, 5).into(), (20, 30).into());
     let mut different_stencil = batch(8);
@@ -171,7 +176,7 @@ fn incompatible_draws_leave_the_pending_batch_unchanged() {
 #[test]
 fn changing_either_layer_sampler_splits_a_batch() {
     let mut first = draw();
-    first.material.texture_sources[1] = ShapeTextureSource::Managed(2);
+    first.material.texture_sources[1] = ShapeTextureSource::Managed(TextureId(2));
     for layer in 0..2 {
         for sampling in [
             TextureSampling::Nearest {
@@ -205,7 +210,7 @@ fn gradient_and_under_fill_materials_require_individual_draws() {
     gradient.material.has_gradient_fill = true;
     let mut under_fill = draw();
     under_fill.material.under_fill_texture = Some(ShapeTextureLayer {
-        source: ShapeTextureSource::Managed(4),
+        source: ShapeTextureSource::Managed(TextureId(4)),
         sampling_coordinates: TextureSamplingCoordinates::ShapeUv,
         sampling: TextureSampling::default(),
     });

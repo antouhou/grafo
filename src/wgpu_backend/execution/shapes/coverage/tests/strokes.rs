@@ -1,5 +1,5 @@
 use super::{coverage_at, CoverageTestMesh};
-use crate::core::{LineCap, Shape, StrokeGeometryOptions, Viewport};
+use crate::core::{GeometryId, LineCap, Shape, ShapeKey, StrokeGeometryOptions, Viewport};
 use crate::scene_state::{SceneState, SceneStateContext};
 
 #[test]
@@ -20,11 +20,15 @@ fn cached_stroke_meshes_use_path_coverage() {
         .with_stroke(StrokeGeometryOptions::new(2.0).start_cap(LineCap::Square));
     let rectangle =
         Shape::rect([(8.25, 8.25), (20.25, 20.25)]).with_stroke(StrokeGeometryOptions::new(2.0));
-    scene.load_shape(line, 1, Some(1)).unwrap();
-    scene.load_shape(rectangle, 2, Some(2)).unwrap();
+    scene
+        .load_shape(line, ShapeKey(1), Some(GeometryId(1)))
+        .unwrap();
+    scene
+        .load_shape(rectangle, ShapeKey(2), Some(GeometryId(2)))
+        .unwrap();
 
     let mut mesh = CoverageTestMesh::default();
-    let line = scene.loaded_shape(1).unwrap();
+    let line = scene.loaded_shape(ShapeKey(1)).unwrap();
     assert!(line.fill_vertex_buffers().indices.is_empty());
     mesh.build(
         &line
@@ -39,7 +43,7 @@ fn cached_stroke_meshes_use_path_coverage() {
     assert_eq!(coverage_at(&mesh, 7, 7), 0.375);
     assert_eq!(coverage_at(&mesh, 20, 8), 0.25);
 
-    let rectangle = scene.loaded_shape(2).unwrap();
+    let rectangle = scene.loaded_shape(ShapeKey(2)).unwrap();
     mesh.build(
         &rectangle
             .stroke_tessellation

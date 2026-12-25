@@ -1,8 +1,8 @@
 use super::{scene, surface};
 use crate::commands::{RenderOperation, Target};
 use crate::core::{
-    BackdropEffectConfig, Color, ContentEffectConfig, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, UnsignedPhysicalRect,
+    BackdropEffectConfig, Color, ContentEffectConfig, EffectId, GeometryId, NodeId, Shape,
+    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, TextureId, UnsignedPhysicalRect,
 };
 use crate::scene::EffectError;
 use crate::scene_state::effects::EffectConfig;
@@ -17,7 +17,7 @@ fn group_effect_updates_reuse_argument_ranges_for_the_group_and_its_members() {
         EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
     ] {
         let mut scene = scene();
-        scene.backend.texture_input_counts = &[(7, 2)];
+        scene.backend.texture_input_counts = &[(EffectId(7), 2)];
         let group = scene.add_group(None, Default::default()).unwrap();
         let member = scene
             .add_shape(
@@ -29,19 +29,31 @@ fn group_effect_updates_reuse_argument_ranges_for_the_group_and_its_members() {
             .unwrap();
         let kind = config.kind();
         scene
-            .set_effect(group, 7, &[1, 2, 3, 4], &[11, 12], config)
+            .set_effect(
+                group,
+                EffectId(7),
+                &[1, 2, 3, 4],
+                &[TextureId(11), TextureId(12)],
+                config,
+            )
             .unwrap();
         scene.render(&mut surface()).unwrap();
         let original =
-            [group, member].map(|id| scene.state.node_effects(id).get(kind).unwrap().instance);
+            [group, member].map(|id| scene.state.node_effects(id.0).get(kind).unwrap().instance);
 
         scene
-            .set_effect(group, 7, &[2; 4], &[11, 12], config)
+            .set_effect(
+                group,
+                EffectId(7),
+                &[2; 4],
+                &[TextureId(11), TextureId(12)],
+                config,
+            )
             .unwrap();
         assert!(!scene.state.effect_texture_ids_storage.needs_compaction());
         assert!(!scene.state.effect_parameters_storage.needs_compaction());
         for (id, previous) in [group, member].into_iter().zip(original) {
-            let effect = scene.state.node_effects(id).get(kind).unwrap();
+            let effect = scene.state.node_effects(id.0).get(kind).unwrap();
             assert_eq!(scene.effect_parameters(&effect), [2; 4]);
             assert_eq!(effect.instance.parameters.range, previous.parameters.range);
             assert_ne!(effect.instance.parameters.hash, previous.parameters.hash);
@@ -49,19 +61,32 @@ fn group_effect_updates_reuse_argument_ranges_for_the_group_and_its_members() {
         }
 
         scene
-            .set_effect(group, 7, &[2; 4], &[12, 13], config)
+            .set_effect(
+                group,
+                EffectId(7),
+                &[2; 4],
+                &[TextureId(12), TextureId(13)],
+                config,
+            )
             .unwrap();
         assert!(!scene.state.effect_parameters_storage.needs_compaction());
         assert!(!scene.state.effect_texture_ids_storage.needs_compaction());
         for (id, previous) in [group, member].into_iter().zip(original) {
-            let effect = scene.state.node_effects(id).get(kind).unwrap();
-            assert_eq!(scene.effect_texture_ids(&effect), [12, 13]);
+            let effect = scene.state.node_effects(id.0).get(kind).unwrap();
+            assert_eq!(
+                scene.effect_texture_ids(&effect),
+                [TextureId(12), TextureId(13)]
+            );
             assert_eq!(effect.instance.textures.range, previous.textures.range);
             assert_ne!(effect.instance.textures.hash, previous.textures.hash);
             assert_eq!(effect.instance.parameters.range, previous.parameters.range);
         }
-        scene.state.assert_effect_texture_users(11, kind, &[]);
-        scene.state.assert_effect_texture_users(13, kind, &[member]);
+        scene
+            .state
+            .assert_effect_texture_users(TextureId(11), kind, &[]);
+        scene
+            .state
+            .assert_effect_texture_users(TextureId(13), kind, &[member.0]);
     }
 }
 
@@ -74,7 +99,8 @@ fn group_effect_changes_preserve_member_overrides() {
     ] {
         for should_update_group in [false, true] {
             let mut scene = scene();
-            scene.backend.texture_input_counts = &[(8, 3), (9, 2), (10, 3)];
+            scene.backend.texture_input_counts =
+                &[(EffectId(8), 3), (EffectId(9), 2), (EffectId(10), 3)];
             let ancestor = scene.add_group(None, Default::default()).unwrap();
             let group = scene.add_group(Some(ancestor), Default::default()).unwrap();
             let geometry = Shape::rect([(2.0, 2.0), (8.0, 8.0)]);
@@ -83,13 +109,31 @@ fn group_effect_changes_preserve_member_overrides() {
                 .add_shape(&geometry, Some(group), None, options.clone())
                 .unwrap();
             scene
-                .set_effect(ancestor, 8, &[1, 2, 3, 4], &[8, 80, 8], config)
+                .set_effect(
+                    ancestor,
+                    EffectId(8),
+                    &[1, 2, 3, 4],
+                    &[TextureId(8), TextureId(80), TextureId(8)],
+                    config,
+                )
                 .unwrap();
             scene
-                .set_effect(group, 9, &[1, 2, 3, 4], &[9, 90], config)
+                .set_effect(
+                    group,
+                    EffectId(9),
+                    &[1, 2, 3, 4],
+                    &[TextureId(9), TextureId(90)],
+                    config,
+                )
                 .unwrap();
             scene
-                .set_effect(explicit, 9, &[1, 2, 3, 4], &[17, 17], config)
+                .set_effect(
+                    explicit,
+                    EffectId(9),
+                    &[1, 2, 3, 4],
+                    &[TextureId(17), TextureId(17)],
+                    config,
+                )
                 .unwrap();
             let nested = scene.add_group(Some(group), Default::default()).unwrap();
             let inherited = scene
@@ -99,56 +143,76 @@ fn group_effect_changes_preserve_member_overrides() {
             scene.render(&mut surface).unwrap();
             let effect = scene
                 .state
-                .node_effects(inherited)
+                .node_effects(inherited.0)
                 .get(config.kind())
                 .unwrap();
-            assert_eq!(scene.effect_texture_ids(&effect), [9, 90]);
+            assert_eq!(
+                scene.effect_texture_ids(&effect),
+                [TextureId(9), TextureId(90)]
+            );
             let kind = config.kind();
             scene
                 .state
-                .assert_effect_texture_users(9, kind, &[inherited]);
+                .assert_effect_texture_users(TextureId(9), kind, &[inherited.0]);
             scene
                 .state
-                .assert_effect_texture_users(17, kind, &[explicit]);
-            scene.state.assert_effect_texture_users(8, kind, &[]);
+                .assert_effect_texture_users(TextureId(17), kind, &[explicit.0]);
+            scene
+                .state
+                .assert_effect_texture_users(TextureId(8), kind, &[]);
 
             if should_update_group {
                 scene
-                    .set_effect(group, 10, &[1, 2, 3, 4], &[41, 7, 41], config)
+                    .set_effect(
+                        group,
+                        EffectId(10),
+                        &[1, 2, 3, 4],
+                        &[TextureId(41), TextureId(7), TextureId(41)],
+                        config,
+                    )
                     .unwrap();
                 let effect = scene
                     .state
-                    .node_effects(inherited)
+                    .node_effects(inherited.0)
                     .get(config.kind())
                     .unwrap();
-                assert_eq!(effect.instance.effect_id, 10);
-                assert_eq!(effect.source_group_id, Some(group));
+                assert_eq!(effect.instance.effect_id, EffectId(10));
+                assert_eq!(effect.source_group_id, Some(group.0));
                 for node_id in [group, inherited] {
                     let effect = scene
                         .state
-                        .node_effects(node_id)
+                        .node_effects(node_id.0)
                         .get(config.kind())
                         .unwrap();
-                    assert_eq!(scene.effect_texture_ids(&effect), [41, 7, 41]);
+                    assert_eq!(
+                        scene.effect_texture_ids(&effect),
+                        [TextureId(41), TextureId(7), TextureId(41)]
+                    );
                 }
                 let effect = scene
                     .state
-                    .node_effects(explicit)
+                    .node_effects(explicit.0)
                     .get(config.kind())
                     .unwrap();
-                assert_eq!(effect.instance.effect_id, 9);
+                assert_eq!(effect.instance.effect_id, EffectId(9));
                 assert_eq!(effect.source_group_id, None);
-                assert_eq!(scene.effect_texture_ids(&effect), [17, 17]);
-                scene.state.assert_effect_texture_users(9, kind, &[]);
+                assert_eq!(
+                    scene.effect_texture_ids(&effect),
+                    [TextureId(17), TextureId(17)]
+                );
                 scene
                     .state
-                    .assert_effect_texture_users(41, kind, &[inherited]);
+                    .assert_effect_texture_users(TextureId(9), kind, &[]);
+                scene
+                    .state
+                    .assert_effect_texture_users(TextureId(41), kind, &[inherited.0]);
                 scene.render(&mut surface).unwrap();
             }
 
-            for (removed_group, expected_inherited) in
-                [(group, Some((8, Some(ancestor)))), (ancestor, None)]
-            {
+            for (removed_group, expected_inherited) in [
+                (group, Some((EffectId(8), Some(ancestor)))),
+                (ancestor, None),
+            ] {
                 match config {
                     EffectConfig::Content(_) => scene.remove_subtree_effect(removed_group),
                     EffectConfig::Backdrop(_) => scene.remove_backdrop_effect(removed_group),
@@ -156,51 +220,65 @@ fn group_effect_changes_preserve_member_overrides() {
                 }
                 let effect = scene
                     .state
-                    .node_effects(explicit)
+                    .node_effects(explicit.0)
                     .get(config.kind())
                     .unwrap();
-                assert_eq!(effect.instance.effect_id, 9);
+                assert_eq!(effect.instance.effect_id, EffectId(9));
                 assert_eq!(effect.source_group_id, None);
-                assert_eq!(scene.effect_texture_ids(&effect), [17, 17]);
-                let inherited_effect = scene.state.node_effects(inherited).get(config.kind());
                 assert_eq!(
-                    inherited_effect
-                        .map(|effect| (effect.instance.effect_id, effect.source_group_id)),
+                    scene.effect_texture_ids(&effect),
+                    [TextureId(17), TextureId(17)]
+                );
+                let inherited_effect = scene.state.node_effects(inherited.0).get(config.kind());
+                assert_eq!(
+                    inherited_effect.map(|effect| (
+                        effect.instance.effect_id,
+                        effect.source_group_id.map(NodeId)
+                    )),
                     expected_inherited
                 );
                 if let Some(effect) = inherited_effect {
-                    assert_eq!(scene.effect_texture_ids(&effect), [8, 80, 8]);
+                    assert_eq!(
+                        scene.effect_texture_ids(&effect),
+                        [TextureId(8), TextureId(80), TextureId(8)]
+                    );
                     scene
                         .state
-                        .assert_effect_texture_users(8, kind, &[inherited]);
+                        .assert_effect_texture_users(TextureId(8), kind, &[inherited.0]);
                 } else {
-                    scene.state.assert_effect_texture_users(8, kind, &[]);
+                    scene
+                        .state
+                        .assert_effect_texture_users(TextureId(8), kind, &[]);
                 }
-                scene.state.assert_effect_texture_users(9, kind, &[]);
-                scene.state.assert_effect_texture_users(41, kind, &[]);
                 scene
                     .state
-                    .assert_effect_texture_users(17, kind, &[explicit]);
+                    .assert_effect_texture_users(TextureId(9), kind, &[]);
+                scene
+                    .state
+                    .assert_effect_texture_users(TextureId(41), kind, &[]);
+                scene
+                    .state
+                    .assert_effect_texture_users(TextureId(17), kind, &[explicit.0]);
                 scene.render(&mut surface).unwrap();
             }
 
             scene
-                .set_effect(group, 11, &[1, 2, 3, 4], &[], config)
+                .set_effect(group, EffectId(11), &[1, 2, 3, 4], &[], config)
                 .unwrap();
             let effect = scene
                 .state
-                .node_effects(inherited)
+                .node_effects(inherited.0)
                 .get(config.kind())
                 .unwrap();
-            assert_eq!(effect.instance.effect_id, 11);
-            assert_eq!(effect.source_group_id, Some(group));
+            assert_eq!(effect.instance.effect_id, EffectId(11));
+            assert_eq!(effect.source_group_id, Some(group.0));
             assert!(scene.effect_texture_ids(&effect).is_empty());
             let effect = scene
                 .state
-                .node_effects(explicit)
+                .node_effects(explicit.0)
                 .get(config.kind())
                 .unwrap();
-            assert_eq!(effect.instance.effect_id, 9);
+            assert_eq!(effect.instance.effect_id, EffectId(9));
             assert_eq!(effect.source_group_id, None);
             scene.render(&mut surface).unwrap();
         }
@@ -216,7 +294,7 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
     ] {
         for use_cached_shape in [false, true] {
             let mut scene = scene();
-            scene.backend.texture_input_counts = &[(8, 3), (9, 1)];
+            scene.backend.texture_input_counts = &[(EffectId(8), 3), (EffectId(9), 1)];
             let ancestor = scene.add_group(None, Default::default()).unwrap();
             let group = scene.add_group(Some(ancestor), Default::default()).unwrap();
             let geometry = Shape::rect([(2.0, 2.0), (8.0, 8.0)]);
@@ -226,7 +304,13 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                 .unwrap();
             let effect_owner = if use_cached_shape { ancestor } else { group };
             scene
-                .set_effect(effect_owner, 8, &[1, 2, 3, 4], &[8, 18, 8], config)
+                .set_effect(
+                    effect_owner,
+                    EffectId(8),
+                    &[1, 2, 3, 4],
+                    &[TextureId(8), TextureId(18), TextureId(8)],
+                    config,
+                )
                 .unwrap();
             let nested = scene.add_group(Some(group), Default::default()).unwrap();
             let inherited = scene
@@ -236,11 +320,23 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                 .add_shape(&geometry, Some(group), None, options.clone())
                 .unwrap();
             scene
-                .set_effect(explicit, 8, &[1, 2, 3, 4], &[18, 81, 18], config)
+                .set_effect(
+                    explicit,
+                    EffectId(8),
+                    &[1, 2, 3, 4],
+                    &[TextureId(18), TextureId(81), TextureId(18)],
+                    config,
+                )
                 .unwrap();
             let overridden_group = scene.add_group(Some(group), Default::default()).unwrap();
             scene
-                .set_effect(overridden_group, 9, &[1, 2, 3, 4], &[9], config)
+                .set_effect(
+                    overridden_group,
+                    EffectId(9),
+                    &[1, 2, 3, 4],
+                    &[TextureId(9)],
+                    config,
+                )
                 .unwrap();
             let overridden = scene
                 .add_shape(&geometry, Some(overridden_group), None, options.clone())
@@ -260,12 +356,20 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
             assert!(scene
                 .replace_with_shape(group, &replacement, None, options.clone())
                 .is_err());
-            assert!(scene.state.node_effects(first).get(config.kind()).is_some());
+            assert!(scene
+                .state
+                .node_effects(first.0)
+                .get(config.kind())
+                .is_some());
             assert_eq!(scene.dirty_bounds, previous_dirty);
             scene.backend.registration_failure = None;
             if use_cached_shape {
-                scene.load_shape(replacement, 50, Some(50)).unwrap();
-                scene.replace_with_cached_shape(group, 50, options).unwrap();
+                scene
+                    .load_shape(replacement, ShapeKey(50), Some(GeometryId(50)))
+                    .unwrap();
+                scene
+                    .replace_with_cached_shape(group, ShapeKey(50), options)
+                    .unwrap();
             } else {
                 scene
                     .replace_with_shape(group, replacement, None, options)
@@ -276,20 +380,28 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                 assert!(
                     scene
                         .state
-                        .node_effects(member)
+                        .node_effects(member.0)
                         .get(config.kind())
                         .is_none(),
                     "inherited {config:?} remains on {member}"
                 );
             }
             for (node_id, effect_id, texture_ids) in [
-                (group, 8, &[8, 18, 8][..]),
-                (explicit, 8, &[18, 81, 18][..]),
-                (overridden, 9, &[9][..]),
+                (
+                    group,
+                    EffectId(8),
+                    &[TextureId(8), TextureId(18), TextureId(8)][..],
+                ),
+                (
+                    explicit,
+                    EffectId(8),
+                    &[TextureId(18), TextureId(81), TextureId(18)][..],
+                ),
+                (overridden, EffectId(9), &[TextureId(9)][..]),
             ] {
                 let effect = scene
                     .state
-                    .node_effects(node_id)
+                    .node_effects(node_id.0)
                     .get(config.kind())
                     .unwrap();
                 assert_eq!(effect.instance.effect_id, effect_id);
@@ -302,7 +414,7 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                         .resource()
                         .effects
                         .iter()
-                        .filter(|&&id| id == 8)
+                        .filter(|&&id| id == EffectId(8))
                         .count(),
                     2
                 );
@@ -311,7 +423,7 @@ fn group_replacement_removes_inherited_effects_and_preserves_overrides() {
                         .resource()
                         .effects
                         .iter()
-                        .filter(|&&id| id == 9)
+                        .filter(|&&id| id == EffectId(9))
                         .count(),
                     1
                 );
@@ -380,7 +492,7 @@ fn nested_groups_draw_in_order_and_removal_cleans_up_only_their_descendants() {
             ShapeDrawOptions::new().color(Color::BLACK),
         )
         .unwrap();
-    assert_eq!(scene.state.draw_tree.children(root), &[shapes[2]]);
+    assert_eq!(scene.state.draw_tree.children(root.0), &[shapes[2].0]);
     scene.render(&mut surface).unwrap();
     assert_eq!(
         scene.backend.root_scissor,
@@ -399,27 +511,27 @@ fn groups_validate_parents_and_effect_configs_without_changing_the_scene() {
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
     assert!(matches!(
-        scene.add_group(Some(usize::MAX), Default::default()),
-        Err(SceneError::InvalidShapeId(usize::MAX))
+        scene.add_group(Some(NodeId(usize::MAX)), Default::default()),
+        Err(SceneError::InvalidNodeId(NodeId(usize::MAX)))
     ));
     for result in [
         scene.set_subtree_effect(
             group,
-            1,
+            EffectId(1),
             &[1, 2, 3, 4],
             &[],
             ContentEffectConfig::default().downsample(0.0),
         ),
         scene.set_backdrop_effect(
             group,
-            1,
+            EffectId(1),
             &[1, 2, 3, 4],
             &[],
             BackdropEffectConfig::default().downsample(0.0),
         ),
         scene.set_shape_mask_effect(
             group,
-            1,
+            EffectId(1),
             &[1, 2, 3, 4],
             &[],
             ShapeMaskEffectConfig::default().downsample(0.0),
@@ -430,8 +542,8 @@ fn groups_validate_parents_and_effect_configs_without_changing_the_scene() {
             Err(EffectError::Scene(SceneError::InvalidParams(_)))
         ));
     }
-    assert!(scene.state.draw_tree.children(group).is_empty());
-    assert!(scene.state.node_effects(group).iter().next().is_none());
+    assert!(scene.state.draw_tree.children(group.0).is_empty());
+    assert!(scene.state.node_effects(group.0).iter().next().is_none());
     assert!(scene.state.content_groups.is_empty());
     assert!(scene.state.backdrop_effects.is_empty());
     assert!(scene.state.shape_mask_effects.is_empty());
@@ -456,10 +568,16 @@ fn rejected_effect_arguments_preserve_the_group_and_inherited_attachment() {
         ),
     ] {
         let mut scene = scene();
-        scene.backend.texture_input_counts = &[(7, 2)];
+        scene.backend.texture_input_counts = &[(EffectId(7), 2)];
         let group = scene.add_group(None, Default::default()).unwrap();
         scene
-            .set_effect(group, 7, &[1, 2, 3, 4], &[11, 12], config)
+            .set_effect(
+                group,
+                EffectId(7),
+                &[1, 2, 3, 4],
+                &[TextureId(11), TextureId(12)],
+                config,
+            )
             .unwrap();
         let member = scene
             .add_shape(
@@ -473,23 +591,44 @@ fn rejected_effect_arguments_preserve_the_group_and_inherited_attachment() {
         scene.render(&mut surface).unwrap();
         for node in [group, member] {
             assert!(matches!(
-                scene.set_effect(node, 8, &[5, 6, 7, 8], &[99, 100], replacement),
+                scene.set_effect(
+                    node,
+                    EffectId(8),
+                    &[5, 6, 7, 8],
+                    &[TextureId(99), TextureId(100)],
+                    replacement
+                ),
                 Err(EffectError::Backend(_))
             ));
             assert!(matches!(
-                scene.set_effect(node, 7, &[5, 6, 7, 8], &[99], replacement),
+                scene.set_effect(
+                    node,
+                    EffectId(7),
+                    &[5, 6, 7, 8],
+                    &[TextureId(99)],
+                    replacement
+                ),
                 Err(EffectError::Backend(_))
             ));
             assert!(matches!(
-                scene.set_effect(node, 7, &[], &[99, 100], replacement),
+                scene.set_effect(
+                    node,
+                    EffectId(7),
+                    &[],
+                    &[TextureId(99), TextureId(100)],
+                    replacement
+                ),
                 Err(EffectError::Backend(_))
             ));
         }
         for node in [group, member] {
-            let effect = scene.state.node_effects(node).get(config.kind()).unwrap();
-            assert_eq!(effect.instance.effect_id, 7);
+            let effect = scene.state.node_effects(node.0).get(config.kind()).unwrap();
+            assert_eq!(effect.instance.effect_id, EffectId(7));
             assert_eq!(scene.effect_parameters(&effect), [1, 2, 3, 4]);
-            assert_eq!(scene.effect_texture_ids(&effect), [11, 12]);
+            assert_eq!(
+                scene.effect_texture_ids(&effect),
+                [TextureId(11), TextureId(12)]
+            );
             let downsample = match effect.config {
                 EffectConfig::Content(config) => config.downsample,
                 EffectConfig::Backdrop(config) => config.downsample,
@@ -517,12 +656,18 @@ fn group_effects_apply_to_existing_and_new_members() {
         )
         .unwrap();
     scene
-        .set_subtree_effect(group, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
+        .set_subtree_effect(
+            group,
+            EffectId(8),
+            &[1, 2, 3, 4],
+            &[],
+            ContentEffectConfig::default(),
+        )
         .unwrap();
     scene
         .set_shape_mask_effect(
             group,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             ShapeMaskEffectConfig::default(),
@@ -540,17 +685,17 @@ fn group_effects_apply_to_existing_and_new_members() {
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
     for id in [first, second] {
-        assert!(scene.state.content_groups.contains_key(&id));
-        assert!(scene.state.shape_mask_effects.contains_key(&id));
+        assert!(scene.state.content_groups.contains_key(&id.0));
+        assert!(scene.state.shape_mask_effects.contains_key(&id.0));
     }
     assert_eq!(surface.resource().shape_masks, 2);
     scene.remove_shape_mask_effect(group);
-    scene.unload_effect(8);
+    scene.unload_effect(EffectId(8));
     scene.render(&mut surface).unwrap();
     assert!(surface.resource().effects.is_empty());
     assert!(scene.state.shape_mask_effects.is_empty());
     assert!(scene.state.content_groups.is_empty());
-    assert!(scene.state.node_effects(group).iter().next().is_none());
+    assert!(scene.state.node_effects(group.0).iter().next().is_none());
 }
 
 #[test]
@@ -559,12 +704,18 @@ fn group_effects_survive_replacement_and_nested_overrides() {
     let root = scene.add_group(None, Default::default()).unwrap();
     let nested = scene.add_group(Some(root), Default::default()).unwrap();
     scene
-        .set_subtree_effect(root, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
+        .set_subtree_effect(
+            root,
+            EffectId(8),
+            &[1, 2, 3, 4],
+            &[],
+            ContentEffectConfig::default(),
+        )
         .unwrap();
     scene
         .set_subtree_effect(
             nested,
-            9,
+            EffectId(9),
             &[1, 2, 3, 4],
             &[],
             ContentEffectConfig::default(),
@@ -581,31 +732,46 @@ fn group_effects_survive_replacement_and_nested_overrides() {
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
     scene
-        .set_subtree_effect(root, 10, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
-        .unwrap();
-    assert_eq!(
-        scene.state.content_groups[&shape].effect.unwrap().effect_id,
-        9
-    );
-    scene.remove_subtree_effect(nested);
-    assert_eq!(
-        scene.state.content_groups[&shape].effect.unwrap().effect_id,
-        10
-    );
-    scene.render(&mut surface).unwrap();
-    scene
         .set_subtree_effect(
-            nested,
-            9,
+            root,
+            EffectId(10),
             &[1, 2, 3, 4],
             &[],
             ContentEffectConfig::default(),
         )
         .unwrap();
-    scene.unload_effect(9);
     assert_eq!(
-        scene.state.content_groups[&shape].effect.unwrap().effect_id,
-        10
+        scene.state.content_groups[&shape.0]
+            .effect
+            .unwrap()
+            .effect_id,
+        EffectId(9)
+    );
+    scene.remove_subtree_effect(nested);
+    assert_eq!(
+        scene.state.content_groups[&shape.0]
+            .effect
+            .unwrap()
+            .effect_id,
+        EffectId(10)
+    );
+    scene.render(&mut surface).unwrap();
+    scene
+        .set_subtree_effect(
+            nested,
+            EffectId(9),
+            &[1, 2, 3, 4],
+            &[],
+            ContentEffectConfig::default(),
+        )
+        .unwrap();
+    scene.unload_effect(EffectId(9));
+    assert_eq!(
+        scene.state.content_groups[&shape.0]
+            .effect
+            .unwrap()
+            .effect_id,
+        EffectId(10)
     );
     let replacement = scene.add_group(Some(root), Default::default()).unwrap();
     scene
@@ -617,11 +783,11 @@ fn group_effects_survive_replacement_and_nested_overrides() {
         )
         .unwrap();
     assert_eq!(
-        scene.state.content_groups[&replacement]
+        scene.state.content_groups[&replacement.0]
             .effect
             .unwrap()
             .effect_id,
-        10
+        EffectId(10)
     );
     scene
         .replace_with_shape(
@@ -632,11 +798,14 @@ fn group_effects_survive_replacement_and_nested_overrides() {
         )
         .unwrap();
     assert_eq!(
-        scene.state.content_groups[&root].effect.unwrap().effect_id,
-        10
+        scene.state.content_groups[&root.0]
+            .effect
+            .unwrap()
+            .effect_id,
+        EffectId(10)
     );
     scene.render(&mut surface).unwrap();
-    scene.unload_effect(10);
+    scene.unload_effect(EffectId(10));
     scene.render(&mut surface).unwrap();
     assert!(surface.resource().effects.is_empty());
 }
@@ -648,7 +817,7 @@ fn inherited_mask_failure_preserves_the_group_and_existing_shapes() {
     scene
         .set_shape_mask_effect(
             group,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             ShapeMaskEffectConfig::default(),
@@ -665,7 +834,7 @@ fn inherited_mask_failure_preserves_the_group_and_existing_shapes() {
             options.clone(),
         )
         .is_err());
-    assert!(scene.state.draw_tree.children(group).is_empty());
+    assert!(scene.state.draw_tree.children(group.0).is_empty());
     assert!(scene.dirty_bounds.is_none());
     assert!(scene.backend.registered_shapes.is_empty());
     assert!(scene
@@ -677,7 +846,7 @@ fn inherited_mask_failure_preserves_the_group_and_existing_shapes() {
         )
         .is_err());
     assert!(matches!(
-        scene.state.draw_tree.get(group),
+        scene.state.draw_tree.get(group.0),
         Some(DrawTreeNode::Group(_))
     ));
 }

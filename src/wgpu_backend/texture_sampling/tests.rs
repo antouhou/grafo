@@ -3,7 +3,7 @@ use super::{
     TextureSamplingMode,
 };
 use crate::commands::{IntermediateTextureId, ShapeDrawMaterial, ShapeTextureSource};
-use crate::core::{CubicResampler, TextureMipmapMode, TextureSampling};
+use crate::core::{CubicResampler, TextureId, TextureMipmapMode, TextureSampling};
 use std::{collections::HashSet, ptr};
 use wgpu::{FilterMode, MipmapFilterMode};
 
@@ -65,7 +65,7 @@ fn hardware_sampling_has_distinct_cache_slots_and_matching_descriptors() {
 
 #[test]
 fn texture_binding_includes_sampler_and_ignores_unused_sampling() {
-    let source = ShapeTextureSource::Managed(42);
+    let source = ShapeTextureSource::Managed(TextureId(42));
     let linear = ShapeTextureBinding::new(source, TextureSampling::default());
     let nearest = ShapeTextureBinding::new(
         source,
@@ -90,7 +90,7 @@ fn sampling_modes_respect_layer_sampling_and_intermediate_ownership() {
         has_gradient_fill: true,
         texture_sources: [
             ShapeTextureSource::Intermediate(IntermediateTextureId::Planned(1)),
-            ShapeTextureSource::Managed(2),
+            ShapeTextureSource::Managed(TextureId(2)),
         ],
         texture_sampling: [cubic; 2],
         under_fill_texture: None,

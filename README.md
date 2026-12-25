@@ -137,6 +137,12 @@ let second_scene = Scene::try_new(context, second_size, second_scale_factor, 1)?
 Create a scene when you open a window and drop it when you close the window.
 Draw calls added to one scene never appear in another scene's draw queue.
 
+### Resource identifiers
+
+Choose a `u64` value and wrap it in the type for the resource. For example,
+`ShapeKey(42)` and `BundleKey(42)` can coexist in the same context. Use `GeometryId`
+for tessellation reuse, `TextureId` for managed textures, and `EffectId` for effect definitions.
+
 `load_shape` stores a shape under `cache_key` in the shared `SceneContext`. Any scene
 using that context can queue the shape with `add_cached_shape`. A successful load with
 the same `cache_key` replaces the entry, and `remove_shape` removes it from the context.
@@ -155,18 +161,19 @@ to draw, and the same color, gradient, texture, and effect APIs apply to either 
 Queue the cached shape twice to draw both its interior and its stroke:
 
 ```rust
-use grafo::{Color, DrawMode, Shape, ShapeDrawOptions, StrokeGeometryOptions};
+use grafo::{Color, DrawMode, Shape, ShapeDrawOptions, ShapeKey, StrokeGeometryOptions};
 
 let shape = Shape::rect([(10.0, 10.0), (110.0, 70.0)])
     .with_stroke(StrokeGeometryOptions::new(4.0));
-scene.load_shape(shape, 42, None).unwrap();
+let key = ShapeKey(42);
+scene.load_shape(shape, key, None).unwrap();
 let fill = scene.add_cached_shape(
-    42,
+    key,
     None,
     ShapeDrawOptions::new().color(Color::WHITE).clips_children(false),
 ).unwrap();
 let stroke = scene.add_cached_shape(
-    42,
+    key,
     Some(fill),
     ShapeDrawOptions::new()
         .draw_mode(DrawMode::Stroke)
@@ -182,8 +189,9 @@ its generated members. Replacement returns the same error if any children would 
 ### Shape hierarchy and overflow
 
 Pass `None` as the parent to add an independent top-level node. Top-level
-nodes draw in insertion order. To add a child, pass `Some(id)` using the ID
-returned when you added its parent. Node ID zero is reserved.
+nodes draw in insertion order. To add a child, pass `Some(parent)` using the
+`NodeId` returned when you added its parent. Use each ID only in the scene
+that returned it. Removing a node or clearing the scene frees its ID for reuse.
 
 By default, parents clip their children:
 
@@ -274,9 +282,11 @@ Composition from bottom to top:
 API:
 
 ```rust
-use grafo::{Color, Scene, Shape, ShapeDrawOptions};
+use grafo::{Color, Shape, ShapeDrawOptions, TextureId};
 
-// After allocating textures via scene.texture_manager()
+// Use the same IDs passed to the texture manager when allocating the textures.
+let background = TextureId(1);
+let foreground = TextureId(2);
 scene
     .add_shape(
         Shape::rect([(0.0, 0.0), (300.0, 200.0)]),
@@ -284,8 +294,8 @@ scene
         None,
         ShapeDrawOptions::new()
             .color(Color::rgb(40, 40, 40))
-            .background_texture_id(bg_tex_id)
-            .foreground_texture_id(fg_tex_id),
+            .background_texture_id(background)
+            .foreground_texture_id(foreground),
     )
     .unwrap();
 
@@ -297,7 +307,7 @@ scene
         None,
         ShapeDrawOptions::new()
             .color(Color::WHITE)
-            .background_texture_id(bg_tex_id),
+            .background_texture_id(background),
     )
     .unwrap();
 ```

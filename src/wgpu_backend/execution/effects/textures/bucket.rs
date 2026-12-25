@@ -1,9 +1,10 @@
+use crate::commands::PooledTextureId;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::mem;
 
 struct TextureEntry<T> {
-    texture_id: u64,
+    texture_id: PooledTextureId,
     texture: T,
 }
 
@@ -47,7 +48,7 @@ impl<T> TextureBucket<T> {
         self.available.pop().map(|entry| entry.texture)
     }
 
-    pub(super) fn recycle(&mut self, texture_id: u64, texture: T) {
+    pub(super) fn recycle(&mut self, texture_id: PooledTextureId, texture: T) {
         self.available.push(TextureEntry {
             texture_id,
             texture,

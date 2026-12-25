@@ -4,6 +4,7 @@ use crate::core::cache::Tessellation;
 use crate::core::gradient::types::{Fill, Gradient};
 use crate::core::shape::DrawMode;
 use crate::core::vertex::{CustomVertex, InstanceTransform};
+use crate::core::GeometryId;
 use crate::wgpu_backend::gradient::{GradientCache, GradientMaterial};
 use crate::wgpu_backend::vertex::{GeometryBufferRange, InstanceColor, InstanceMetadata};
 use ahash::{HashMap, HashMapExt};
@@ -73,7 +74,7 @@ pub(crate) struct ShapeExecutionResources {
     pub(crate) gradient_cache: GradientCache,
     pub(crate) vertices: Vec<CustomVertex>,
     pub(crate) indices: Vec<u32>,
-    pub(crate) geometry_ranges: HashMap<(u64, DrawMode), GeometryBufferRange>,
+    pub(crate) geometry_ranges: HashMap<(GeometryId, DrawMode), GeometryBufferRange>,
     pub(crate) instance_transforms: Vec<InstanceTransform>,
     pub(crate) instance_colors: Vec<InstanceColor>,
     pub(crate) instance_metadata: Vec<InstanceMetadata>,

@@ -76,10 +76,10 @@ pub struct EffectInput<'a> {
 ///
 /// ```
 /// use grafo::{
-///     ContentEffectConfig, EffectError, EffectInput, EffectInputSource, EffectPass,
-///     Scene, TextureManager, TextureMipmaps,
+///     ContentEffectConfig, EffectError, EffectId, EffectInput, EffectInputSource, EffectPass,
+///     NodeId, Scene, TextureId, TextureManager, TextureMipmaps,
 /// };
-/// # fn example(scene: &mut Scene, left: usize, right: usize) -> Result<(), EffectError> {
+/// # fn example(scene: &mut Scene, left: NodeId, right: NodeId) -> Result<(), EffectError> {
 ///
 /// let passes = [
 ///     EffectPass {
@@ -110,21 +110,23 @@ pub struct EffectInput<'a> {
 ///         ],
 ///     },
 /// ];
-/// let effect_id = 7;
+/// let effect_id = EffectId(7);
 /// scene.load_effect(effect_id, &passes)?;
 ///
 /// let texture_manager = scene.texture_manager();
+/// let left_mask = TextureId(42);
+/// let right_mask = TextureId(43);
 /// let black_to_white = [0, 0, 0, 255, 255, 255, 255, 255];
 /// let white_to_black = [255, 255, 255, 255, 0, 0, 0, 255];
 /// texture_manager
-///     .allocate_texture_with_data(42, (2, 1), TextureMipmaps::None, &black_to_white)
+///     .allocate_texture_with_data(left_mask, (2, 1), TextureMipmaps::None, &black_to_white)
 ///     .map_err(EffectError::Backend)?;
 /// texture_manager
-///     .allocate_texture_with_data(43, (2, 1), TextureMipmaps::None, &white_to_black)
+///     .allocate_texture_with_data(right_mask, (2, 1), TextureMipmaps::None, &white_to_black)
 ///     .map_err(EffectError::Backend)?;
 ///
-/// scene.set_subtree_effect(left, effect_id, &[], &[42], ContentEffectConfig::new())?;
-/// scene.set_subtree_effect(right, effect_id, &[], &[43], ContentEffectConfig::new())?;
+/// scene.set_subtree_effect(left, effect_id, &[], &[left_mask], ContentEffectConfig::new())?;
+/// scene.set_subtree_effect(right, effect_id, &[], &[right_mask], ContentEffectConfig::new())?;
 /// # Ok(())
 /// # }
 /// ```

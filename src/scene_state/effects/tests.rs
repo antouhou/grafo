@@ -1,7 +1,7 @@
 use crate::core::effect::{
     BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, ShapeMaskEffectConfig,
 };
-use crate::core::{Shape, ShapeDrawOptions, Viewport};
+use crate::core::{EffectId, Shape, ShapeDrawOptions, TextureId, Viewport};
 use crate::scene_state::effects::{self, backdrops, EffectAttachmentKind, EffectConfig};
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode, GroupDrawData};
 use crate::scene_state::{SceneState, SceneStateContext};
@@ -39,8 +39,8 @@ fn add_node(scene: &mut SceneState, parent: Option<usize>, is_group: bool) -> us
 fn attach_textured_effects(
     scene: &mut SceneState,
     node_id: usize,
-    effect_id: u64,
-    texture_ids: &[u64],
+    effect_id: EffectId,
+    texture_ids: &[TextureId],
 ) {
     for config in effect_configs() {
         if matches!(scene.draw_tree.get(node_id), Some(DrawTreeNode::Group(_))) {
@@ -83,7 +83,7 @@ fn attach_textured_effects(
     }
 }
 
-fn assert_texture_ids(scene: &SceneState, node_id: usize, texture_ids: &[u64]) {
+fn assert_texture_ids(scene: &SceneState, node_id: usize, texture_ids: &[TextureId]) {
     let attachments = scene.node_effects(node_id);
     assert_eq!(attachments.iter().count(), 3);
     for attachment in attachments.iter() {
@@ -111,8 +111,18 @@ fn surviving_attachments_keep_their_inputs_after_removal_and_compaction() {
             let root = add_node(&mut scene, None, true);
             let removed = add_node(&mut scene, Some(root), is_group);
             let survivor = add_node(&mut scene, Some(root), is_group);
-            attach_textured_effects(&mut scene, removed, 7, &[11, 22, 11]);
-            attach_textured_effects(&mut scene, survivor, 8, &[u64::MAX, 3]);
+            attach_textured_effects(
+                &mut scene,
+                removed,
+                EffectId(7),
+                &[TextureId(11), TextureId(22), TextureId(11)],
+            );
+            attach_textured_effects(
+                &mut scene,
+                survivor,
+                EffectId(8),
+                &[TextureId(u64::MAX), TextureId(3)],
+            );
             scene.compact_effect_storage();
 
             if is_group {
@@ -139,26 +149,26 @@ fn surviving_attachments_keep_their_inputs_after_removal_and_compaction() {
                     scene
                         .effect_texture_ids_storage
                         .get(attachment.instance.textures),
-                    [11, 22, 11]
+                    [TextureId(11), TextureId(22), TextureId(11)]
                 );
             }
-            assert_texture_ids(&scene, survivor, &[u64::MAX, 3]);
+            assert_texture_ids(&scene, survivor, &[TextureId(u64::MAX), TextureId(3)]);
 
-            scene.remove_effect_attachments(7, 4096, |_| {});
+            scene.remove_effect_attachments(EffectId(7), 4096, |_| {});
             scene.compact_effect_storage();
             assert!(scene.node_effects(removed).iter().next().is_none());
-            assert_texture_ids(&scene, survivor, &[u64::MAX, 3]);
+            assert_texture_ids(&scene, survivor, &[TextureId(u64::MAX), TextureId(3)]);
             scene.compact_effect_storage();
-            assert_texture_ids(&scene, survivor, &[u64::MAX, 3]);
+            assert_texture_ids(&scene, survivor, &[TextureId(u64::MAX), TextureId(3)]);
 
             scene.effect_parameters_storage.request_compaction();
             scene.compact_effect_storage();
             assert!(!scene.effect_parameters_storage.needs_compaction());
-            assert_texture_ids(&scene, survivor, &[u64::MAX, 3]);
+            assert_texture_ids(&scene, survivor, &[TextureId(u64::MAX), TextureId(3)]);
             scene.effect_texture_ids_storage.request_compaction();
             scene.compact_effect_storage();
             assert!(!scene.effect_texture_ids_storage.needs_compaction());
-            assert_texture_ids(&scene, survivor, &[u64::MAX, 3]);
+            assert_texture_ids(&scene, survivor, &[TextureId(u64::MAX), TextureId(3)]);
         }
     }
 }
@@ -169,13 +179,21 @@ fn changing_parameter_length_only_compacts_abandoned_bytes() {
     let shape = add_node(&mut scene, None, false);
     let config = ContentEffectConfig::default();
     for (effect_id, parameters, needs_compaction) in [
-        (1, &[][..], false),
-        (2, &[1; 4], false),
-        (3, &[2; 8], true),
-        (1, &[], true),
+        (EffectId(1), &[][..], false),
+        (EffectId(2), &[1; 4], false),
+        (EffectId(3), &[2; 8], true),
+        (EffectId(1), &[], true),
     ] {
         scene
-            .set_subtree_effect(shape, effect_id, parameters, &[11, 12], config, false, 4096)
+            .set_subtree_effect(
+                shape,
+                effect_id,
+                parameters,
+                &[TextureId(11), TextureId(12)],
+                config,
+                false,
+                4096,
+            )
             .unwrap();
         assert_eq!(
             scene.effect_parameters_storage.needs_compaction(),
@@ -190,7 +208,7 @@ fn changing_parameter_length_only_compacts_abandoned_bytes() {
         );
         assert_eq!(
             scene.effect_texture_ids_storage.get(effect.textures),
-            [11, 12]
+            [TextureId(11), TextureId(12)]
         );
     }
 }
@@ -200,14 +218,25 @@ fn removing_effects_only_compacts_discarded_arguments() {
     let mut scene = scene();
     let root = add_node(&mut scene, None, true);
     let survivor = add_node(&mut scene, Some(root), false);
-    attach_textured_effects(&mut scene, survivor, 1, &[11, 12]);
+    attach_textured_effects(
+        &mut scene,
+        survivor,
+        EffectId(1),
+        &[TextureId(11), TextureId(12)],
+    );
     let shape = add_node(&mut scene, Some(root), false);
     let group = add_node(&mut scene, Some(root), true);
     let config = ContentEffectConfig::default();
     scene
-        .set_subtree_effect(shape, 2, &[1; 4], &[], config, false, 4096)
+        .set_subtree_effect(shape, EffectId(2), &[1; 4], &[], config, false, 4096)
         .unwrap();
-    scene.set_group_effect(group, 3, &[], &[13], EffectConfig::Content(config));
+    scene.set_group_effect(
+        group,
+        EffectId(3),
+        &[],
+        &[TextureId(13)],
+        EffectConfig::Content(config),
+    );
 
     assert!(scene.remove_subtree_effect(shape, 4096));
     assert!(scene.effect_parameters_storage.needs_compaction());
@@ -216,12 +245,12 @@ fn removing_effects_only_compacts_discarded_arguments() {
 
     scene.set_group_effect(
         group,
-        2,
+        EffectId(2),
         &[2; 4],
         &[],
         EffectConfig::Backdrop(BackdropEffectConfig::default()),
     );
-    scene.remove_effect_attachments(2, 4096, |_| {});
+    scene.remove_effect_attachments(EffectId(2), 4096, |_| {});
     assert!(scene.effect_parameters_storage.needs_compaction());
     assert!(!scene.effect_texture_ids_storage.needs_compaction());
     scene.compact_effect_storage();
@@ -230,7 +259,7 @@ fn removing_effects_only_compacts_discarded_arguments() {
     assert!(!scene.effect_parameters_storage.needs_compaction());
     assert!(scene.effect_texture_ids_storage.needs_compaction());
     scene.compact_effect_storage();
-    assert_texture_ids(&scene, survivor, &[11, 12]);
+    assert_texture_ids(&scene, survivor, &[TextureId(11), TextureId(12)]);
 
     scene.remove_subtrees_with([group], |_, _, _, _| {});
     assert!(!scene.effect_parameters_storage.needs_compaction());
@@ -241,7 +270,12 @@ fn removing_effects_only_compacts_discarded_arguments() {
 fn replacing_a_group_keeps_retained_arguments_in_place() {
     let mut scene = scene();
     let node = add_node(&mut scene, None, false);
-    attach_textured_effects(&mut scene, node, 1, &[11, 12]);
+    attach_textured_effects(
+        &mut scene,
+        node,
+        EffectId(1),
+        &[TextureId(11), TextureId(12)],
+    );
     for _ in 0..2 {
         let replacement = GroupDrawData {
             effects: scene.node_effects(node),
@@ -250,7 +284,7 @@ fn replacing_a_group_keeps_retained_arguments_in_place() {
         scene.replace_node(node, DrawTreeNode::Group(replacement), None, 4096);
         assert!(!scene.effect_parameters_storage.needs_compaction());
         assert!(!scene.effect_texture_ids_storage.needs_compaction());
-        assert_texture_ids(&scene, node, &[11, 12]);
+        assert_texture_ids(&scene, node, &[TextureId(11), TextureId(12)]);
     }
 }
 
@@ -261,23 +295,46 @@ fn replacement_removal_and_cache_clearing_preserve_live_texture_ids() {
         let root = add_node(&mut scene, None, true);
         let replaced = add_node(&mut scene, Some(root), is_group);
         let survivor = add_node(&mut scene, Some(root), is_group);
-        attach_textured_effects(&mut scene, replaced, 7, &[90, 91, 92]);
-        attach_textured_effects(&mut scene, survivor, 8, &[3, 3, 7]);
+        attach_textured_effects(
+            &mut scene,
+            replaced,
+            EffectId(7),
+            &[TextureId(90), TextureId(91), TextureId(92)],
+        );
+        attach_textured_effects(
+            &mut scene,
+            survivor,
+            EffectId(8),
+            &[TextureId(3), TextureId(3), TextureId(7)],
+        );
         scene.compact_effect_storage();
 
-        attach_textured_effects(&mut scene, replaced, 9, &[42, 11]);
+        attach_textured_effects(
+            &mut scene,
+            replaced,
+            EffectId(9),
+            &[TextureId(42), TextureId(11)],
+        );
         assert!(!scene.effect_parameters_storage.needs_compaction());
         assert!(scene.effect_texture_ids_storage.needs_compaction());
         scene.compact_effect_storage();
-        assert_texture_ids(&scene, replaced, &[42, 11]);
-        assert_texture_ids(&scene, survivor, &[3, 3, 7]);
+        assert_texture_ids(&scene, replaced, &[TextureId(42), TextureId(11)]);
+        assert_texture_ids(
+            &scene,
+            survivor,
+            &[TextureId(3), TextureId(3), TextureId(7)],
+        );
 
         let clip =
             SceneState::prepare_clipping_rect([(0.0, 0.0), (16.0, 16.0)], None, true).unwrap();
         scene.replace_node(replaced, clip, None, 4096);
         scene.compact_effect_storage();
         assert!(scene.node_effects(replaced).iter().next().is_none());
-        assert_texture_ids(&scene, survivor, &[3, 3, 7]);
+        assert_texture_ids(
+            &scene,
+            survivor,
+            &[TextureId(3), TextureId(3), TextureId(7)],
+        );
 
         scene.remove_subtrees_with([survivor], |_, _, _, _| {});
         scene.compact_effect_storage();
@@ -285,16 +342,21 @@ fn replacement_removal_and_cache_clearing_preserve_live_texture_ids() {
         let reused = add_node(&mut scene, Some(root), is_group);
         assert_eq!(reused, survivor);
         assert!(scene.node_effects(reused).iter().next().is_none());
-        attach_textured_effects(&mut scene, reused, 10, &[6, 5]);
-        attach_textured_effects(&mut scene, reused, 11, &[4]);
+        attach_textured_effects(
+            &mut scene,
+            reused,
+            EffectId(10),
+            &[TextureId(6), TextureId(5)],
+        );
+        attach_textured_effects(&mut scene, reused, EffectId(11), &[TextureId(4)]);
         scene.clear_caches();
-        assert_texture_ids(&scene, reused, &[4]);
+        assert_texture_ids(&scene, reused, &[TextureId(4)]);
 
         scene.remove_subtrees_with([root], |_, _, _, _| {});
         let root = add_node(&mut scene, None, is_group);
-        attach_textured_effects(&mut scene, root, 12, &[u64::MAX]);
+        attach_textured_effects(&mut scene, root, EffectId(12), &[TextureId(u64::MAX)]);
         scene.compact_effect_storage();
-        assert_texture_ids(&scene, root, &[u64::MAX]);
+        assert_texture_ids(&scene, root, &[TextureId(u64::MAX)]);
     }
 }
 

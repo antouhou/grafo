@@ -7,6 +7,7 @@ use crate::core::gradient::types::{
     LinearGradientLine,
 };
 use crate::core::shape::ShapeResources;
+use crate::core::{EffectId, TextureId};
 use crate::planner::draws::{shape_material, should_skip_visible_draw};
 use crate::scene_state::content_groups::ContentGroup;
 use crate::scene_state::effects::argument_storage::{
@@ -75,7 +76,7 @@ fn skip_visible_draw_rejects_content_effect_nodes() {
         ContentGroup::new(
             Some(ContentEffectInstance {
                 needs_backdrop: false,
-                effect_id: 1,
+                effect_id: EffectId(1),
                 parameters: EffectParameterStorage::default().store(&[]),
                 textures: EffectTextureIdsStorage::default().store(&[]),
                 config: ContentEffectConfig::default(),
@@ -109,8 +110,9 @@ fn skip_visible_draw_respects_solid_fill_opacity_and_textures() {
         assert_eq!(should_skip(1, &draw_tree_node, &HashMap::new()), alpha == 0);
     }
 
-    let textured_draw_tree_node =
-        rect_draw_tree_node_with_options(ShapeDrawOptions::new().background_texture_id(9));
+    let textured_draw_tree_node = rect_draw_tree_node_with_options(
+        ShapeDrawOptions::new().background_texture_id(TextureId(9)),
+    );
 
     assert!(!should_skip(2, &textured_draw_tree_node, &HashMap::new(),));
 }

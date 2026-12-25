@@ -4,7 +4,9 @@ use crate::core::shape::{
     CachedShapeHandle, Shape, ShapeDrawOptions, ShapeInstance, ShapeResources,
 };
 use crate::core::vertex::InstanceTransform;
-use crate::core::{geometry, UnsignedPhysicalRect, Viewport};
+use crate::core::{
+    geometry, BundleKey, GeometryId, NodeId, ShapeKey, TextureId, UnsignedPhysicalRect, Viewport,
+};
 use crate::render_backend::texture_manager::{
     TextureManager, TextureUpdatePublisher, TextureUpdateSubscription,
 };
@@ -41,8 +43,8 @@ pub(crate) mod types;
 /// Loaded CPU geometry shared by scenes. Keys identify shape content.
 #[derive(Clone, Default)]
 pub(crate) struct SceneStateContext {
-    loaded_shapes: Arc<RwLock<HashMap<u64, CachedShapeHandle>>>,
-    loaded_bundles: Arc<RwLock<HashMap<u64, CachedBundleHandle>>>,
+    loaded_shapes: Arc<RwLock<HashMap<ShapeKey, CachedShapeHandle>>>,
+    loaded_bundles: Arc<RwLock<HashMap<BundleKey, CachedBundleHandle>>>,
     glyph_cache: Arc<RwLock<GlyphCache>>,
     glyph_hasher: RandomState,
     texture_updates: TextureUpdatePublisher,
@@ -56,7 +58,7 @@ impl SceneStateContext {
         }
     }
 
-    pub(crate) fn clear_caches(&self) -> Vec<u64> {
+    pub(crate) fn clear_caches(&self) -> Vec<TextureId> {
         let unused_texture_ids = self
             .glyph_cache
             .write()
@@ -90,7 +92,7 @@ pub(crate) struct SceneState {
     pub(crate) draw_tree: Tree<DrawTreeNode>,
     texture_index: TextureIndex,
     texture_updates: TextureUpdateSubscription,
-    updated_texture_ids: Vec<u64>,
+    updated_texture_ids: Vec<TextureId>,
     context: SceneStateContext,
     viewport: Viewport,
     shape_resources: ShapeResources,
@@ -223,8 +225,8 @@ impl SceneState {
     pub(crate) fn load_shape(
         &mut self,
         shape: impl AsRef<Shape>,
-        cache_key: u64,
-        geometry_id: Option<u64>,
+        cache_key: ShapeKey,
+        geometry_id: Option<GeometryId>,
     ) -> Result<(), SceneError> {
         let shape = self.tessellate(shape.as_ref(), geometry_id)?;
         self.context
@@ -235,7 +237,7 @@ impl SceneState {
         Ok(())
     }
 
-    pub(crate) fn remove_shape(&mut self, cache_key: u64) {
+    pub(crate) fn remove_shape(&mut self, cache_key: ShapeKey) {
         self.context
             .loaded_shapes
             .write()
@@ -246,7 +248,7 @@ impl SceneState {
     pub(crate) fn tessellate(
         &mut self,
         shape: &Shape,
-        geometry_id: Option<u64>,
+        geometry_id: Option<GeometryId>,
     ) -> Result<CachedShapeHandle, SceneError> {
         Ok(CachedShapeHandle::new(
             shape,
@@ -268,7 +270,10 @@ impl SceneState {
         )?))
     }
 
-    pub(crate) fn loaded_shape(&self, cache_key: u64) -> Result<CachedShapeHandle, SceneError> {
+    pub(crate) fn loaded_shape(
+        &self,
+        cache_key: ShapeKey,
+    ) -> Result<CachedShapeHandle, SceneError> {
         self.context
             .loaded_shapes
             .read()
@@ -284,7 +289,7 @@ impl SceneState {
 
     pub(crate) fn validate_user_node_id(node_id: usize) -> Result<(), SceneError> {
         if node_id == SCENE_ROOT {
-            return Err(SceneError::InvalidShapeId(node_id));
+            return Err(SceneError::InvalidNodeId(NodeId(node_id)));
         }
         Ok(())
     }
@@ -295,9 +300,9 @@ impl SceneState {
             let node = self
                 .draw_tree
                 .get(parent)
-                .ok_or(SceneError::InvalidShapeId(parent))?;
+                .ok_or(SceneError::InvalidNodeId(NodeId(parent)))?;
             if node.is_stroke_draw() {
-                return Err(SceneError::StrokeDrawMustBeLeaf(parent));
+                return Err(SceneError::StrokeDrawMustBeLeaf(NodeId(parent)));
             }
         }
         Ok(())
@@ -447,12 +452,12 @@ impl SceneState {
         match self
             .draw_tree
             .get(node_id)
-            .ok_or(SceneError::NodeNotFound(node_id))?
+            .ok_or(SceneError::NodeNotFound(NodeId(node_id)))?
         {
             DrawTreeNode::CachedShape(shape) => Ok(&shape.instance),
-            DrawTreeNode::Group(_) | DrawTreeNode::ClipRect(_) => {
-                Err(SceneError::UnsupportedNodeOperation(node_id, "effects"))
-            }
+            DrawTreeNode::Group(_) | DrawTreeNode::ClipRect(_) => Err(
+                SceneError::UnsupportedNodeOperation(NodeId(node_id), "effects"),
+            ),
         }
     }
 

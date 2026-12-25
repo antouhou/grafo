@@ -2,6 +2,7 @@ use super::draw_commands::NodeTarget;
 use super::{DrawCommandError, EffectError, Scene};
 use crate::commands::ShapeDrawId;
 use crate::core::effect::ShapeMaskEffectBounds;
+use crate::core::{EffectId, NodeId, TextureId};
 use crate::render_backend::RenderBackend;
 use crate::scene_state::effects::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig,
@@ -20,7 +21,7 @@ pub(super) struct GroupEffectScratch {
     members: Vec<usize>,
     pending_member_effects: Vec<PendingMemberEffectAttachment>,
     pub(super) parameters: Vec<u8>,
-    pub(super) texture_ids: Vec<u64>,
+    pub(super) texture_ids: Vec<TextureId>,
     pub(super) removed_effects: Vec<(usize, EffectAttachmentKind)>,
 }
 
@@ -51,25 +52,25 @@ impl<B: RenderBackend> Scene<B> {
         &mut self,
         target: NodeTarget,
         group: GroupDrawData,
-        populate: impl FnOnce(&mut Self, usize) -> Result<(), DrawCommandError<B::Error>>,
-    ) -> Result<usize, DrawCommandError<B::Error>> {
+        populate: impl FnOnce(&mut Self, NodeId) -> Result<(), DrawCommandError<B::Error>>,
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let previous_dirty = self.dirty_bounds;
         let (root, previous) = match target {
             NodeTarget::Insert { parent } => (
                 self.state.insert_node(
                     DrawTreeNode::Group(group),
-                    parent,
+                    parent.map(|id| id.0),
                     self.backend.maximum_texture_dimension(),
                 ),
                 None,
             ),
             NodeTarget::Replace { node_id } => (
-                node_id,
-                Some(self.state.stage_generated_group(node_id, group)),
+                node_id.0,
+                Some(self.state.stage_generated_group(node_id.0, group)),
             ),
         };
         let previous_child_count = self.state.draw_tree.children(root).len();
-        let result = populate(self, root);
+        let result = populate(self, NodeId(root));
         if let Some(previous) = previous {
             let staged = self
                 .state
@@ -97,7 +98,7 @@ impl<B: RenderBackend> Scene<B> {
             self.dirty_bounds = previous_dirty;
             return Err(error);
         }
-        Ok(root)
+        Ok(NodeId(root))
     }
 
     fn collect_member_effect_attachments(
@@ -135,7 +136,7 @@ impl<B: RenderBackend> Scene<B> {
                         shape.transform,
                         self.state.viewport().scale_factor,
                     )
-                    .ok_or(SceneError::InvalidShapeMaskEffectBounds(member_id))?;
+                    .ok_or(SceneError::InvalidShapeMaskEffectBounds(NodeId(member_id)))?;
                 }
                 pending.push(PendingMemberEffectAttachment {
                     node_id: member_id,
@@ -190,9 +191,9 @@ impl<B: RenderBackend> Scene<B> {
         &mut self,
         group_id: usize,
         members: &[usize],
-        effect_id: u64,
+        effect_id: EffectId,
         params: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
         config: EffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         if let EffectConfig::ShapeMask(config) = config {
@@ -204,11 +205,11 @@ impl<B: RenderBackend> Scene<B> {
                     shape.transform,
                     self.state.viewport().scale_factor,
                 )
-                .ok_or(SceneError::InvalidShapeMaskEffectBounds(member_id))?;
+                .ok_or(SceneError::InvalidShapeMaskEffectBounds(NodeId(member_id)))?;
             }
         }
         for &member_id in members {
-            self.set_effect(member_id, effect_id, params, texture_ids, config)?;
+            self.set_effect(NodeId(member_id), effect_id, params, texture_ids, config)?;
             self.state
                 .set_shape_effect_source(member_id, config.kind(), Some(group_id));
         }
@@ -218,9 +219,9 @@ impl<B: RenderBackend> Scene<B> {
     pub(super) fn set_group_effect(
         &mut self,
         node_id: usize,
-        effect_id: u64,
+        effect_id: EffectId,
         params: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
         config: EffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         self.backend
@@ -258,7 +259,7 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         kind: EffectAttachmentKind,
         parameters: &mut Vec<u8>,
-        texture_ids: &mut Vec<u64>,
+        texture_ids: &mut Vec<TextureId>,
     ) {
         if let Some(effect) = self.state.inherited_effects(node_id).get(kind) {
             if self
@@ -267,7 +268,7 @@ impl<B: RenderBackend> Scene<B> {
             {
                 tracing::warn!(
                     node_id,
-                    effect_id = effect.instance.effect_id,
+                    effect_id = effect.instance.effect_id.0,
                     "Could not restore inherited group effect"
                 );
             }
@@ -289,9 +290,9 @@ impl<B: RenderBackend> Scene<B> {
         });
         for &member_id in &scratch.members {
             match kind {
-                EffectAttachmentKind::Content => self.remove_subtree_effect(member_id),
-                EffectAttachmentKind::Backdrop => self.remove_backdrop_effect(member_id),
-                EffectAttachmentKind::ShapeMask => self.remove_shape_mask_effect(member_id),
+                EffectAttachmentKind::Content => self.remove_subtree_effect(NodeId(member_id)),
+                EffectAttachmentKind::Backdrop => self.remove_backdrop_effect(NodeId(member_id)),
+                EffectAttachmentKind::ShapeMask => self.remove_shape_mask_effect(NodeId(member_id)),
             }
             self.restore_group_effect(
                 member_id,
@@ -339,9 +340,15 @@ impl<B: RenderBackend> Scene<B> {
                     .is_some_and(|effect| effect.source_group_id.is_some());
                 if is_inherited {
                     match kind {
-                        EffectAttachmentKind::Content => self.remove_subtree_effect(member_id),
-                        EffectAttachmentKind::Backdrop => self.remove_backdrop_effect(member_id),
-                        EffectAttachmentKind::ShapeMask => self.remove_shape_mask_effect(member_id),
+                        EffectAttachmentKind::Content => {
+                            self.remove_subtree_effect(NodeId(member_id))
+                        }
+                        EffectAttachmentKind::Backdrop => {
+                            self.remove_backdrop_effect(NodeId(member_id))
+                        }
+                        EffectAttachmentKind::ShapeMask => {
+                            self.remove_shape_mask_effect(NodeId(member_id))
+                        }
                     }
                 }
             }

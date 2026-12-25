@@ -3,8 +3,9 @@ use crate::commands::{
     ClipDraw, ClipGeometry, RenderCommand, RenderOperation, ShapeDrawId, Target,
 };
 use crate::core::{
-    Color, ContentEffectConfig, EffectInput, EffectInputSource, EffectPass, Shape,
-    ShapeDrawOptions, ShapeInstance, ShapeMaskEffectConfig, UnsignedPhysicalRect, Viewport,
+    Color, ContentEffectConfig, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryId,
+    NodeId, Shape, ShapeDrawOptions, ShapeInstance, ShapeKey, ShapeMaskEffectConfig, TextureId,
+    UnsignedPhysicalRect, Viewport,
 };
 use crate::render_backend::render_target::{
     PixelFormat, PixelLayout, Pixmap, PixmapMut, RenderTarget, RenderTargetError, Surface,
@@ -37,13 +38,21 @@ mod strokes;
 mod text;
 mod texture_streams;
 
-const FIXTURE_EFFECT_IDS: [u64; 7] = [1, 7, 8, 9, 10, 11, 12];
+const FIXTURE_EFFECT_IDS: [EffectId; 7] = [
+    EffectId(1),
+    EffectId(7),
+    EffectId(8),
+    EffectId(9),
+    EffectId(10),
+    EffectId(11),
+    EffectId(12),
+];
 
 #[derive(Default)]
 struct TestSurface {
-    draws: Vec<usize>,
+    draws: Vec<NodeId>,
     shape_masks: usize,
-    effects: Vec<u64>,
+    effects: Vec<EffectId>,
 }
 
 enum TestTarget<'target> {
@@ -113,7 +122,7 @@ where
 }
 
 struct TestTextureUpload {
-    texture_id: u64,
+    texture_id: TextureId,
     storage_format: TextureStorageFormat,
     mipmaps: TextureMipmaps,
     layout: TexturePixelLayout,
@@ -122,10 +131,10 @@ struct TestTextureUpload {
 
 #[derive(Clone, Default)]
 pub(crate) struct TestTextureManager {
-    textures: Arc<Mutex<HashSet<u64>>>,
+    textures: Arc<Mutex<HashSet<TextureId>>>,
     updates: TextureUpdatePublisher,
     last_upload: Arc<Mutex<Option<TestTextureUpload>>>,
-    failed_upload: Option<u64>,
+    failed_upload: Option<TextureId>,
 }
 
 impl TextureManager for TestTextureManager {
@@ -140,7 +149,7 @@ impl TextureManager for TestTextureManager {
 
     fn allocate_texture_with_format(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         size: (u32, u32),
         _: TextureStorageFormat,
         _: TextureMipmaps,
@@ -155,7 +164,7 @@ impl TextureManager for TestTextureManager {
 
     fn allocate_texture_with_pixels(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         storage_format: TextureStorageFormat,
         mipmaps: TextureMipmaps,
         pixels: TexturePixels<'_>,
@@ -177,7 +186,7 @@ impl TextureManager for TestTextureManager {
 
     async fn allocate_texture_with_stream<Source, Chunk, SourceError>(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         storage_format: TextureStorageFormat,
         mipmaps: TextureMipmaps,
         layout: TexturePixelLayout,
@@ -194,7 +203,7 @@ impl TextureManager for TestTextureManager {
 
     fn load_data_into_texture(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         _: (u32, u32),
         _: TexturePixels<'_>,
     ) -> Result<(), Self::Error> {
@@ -207,7 +216,7 @@ impl TextureManager for TestTextureManager {
 
     async fn stream_data_into_texture<Source, Chunk, SourceError>(
         &self,
-        texture_id: u64,
+        texture_id: TextureId,
         _: (u32, u32),
         layout: TexturePixelLayout,
         source: Source,
@@ -224,19 +233,19 @@ impl TextureManager for TestTextureManager {
         Ok(())
     }
 
-    fn remove_texture(&self, texture_id: u64) {
+    fn remove_texture(&self, texture_id: TextureId) {
         if self.textures.lock().unwrap().remove(&texture_id) {
             self.updates.publish(texture_id);
         }
     }
 
-    fn is_texture_loaded(&self, texture_id: u64) -> bool {
+    fn is_texture_loaded(&self, texture_id: TextureId) -> bool {
         self.textures.lock().unwrap().contains(&texture_id)
     }
 }
 
 impl RenderContext for TestTextureManager {
-    fn remove_texture(&self, texture_id: u64) {
+    fn remove_texture(&self, texture_id: TextureId) {
         TextureManager::remove_texture(self, texture_id);
     }
 
@@ -248,16 +257,16 @@ struct TestBackend {
     texture_manager: TestTextureManager,
     root_scissor: Option<UnsignedPhysicalRect>,
     is_dirty_region_overlay_enabled: bool,
-    registered_shapes: Vec<usize>,
-    refreshed_uvs: Vec<usize>,
-    refreshed_paints: Vec<usize>,
+    registered_shapes: Vec<NodeId>,
+    refreshed_uvs: Vec<NodeId>,
+    refreshed_paints: Vec<NodeId>,
     mask_invalidation_calls: usize,
     invalidated_mask_result_keys: Vec<MaskEffectOutputCacheKey>,
     should_fail: bool,
-    registration_failure: Option<usize>,
-    texture_input_counts: &'static [(u64, usize)],
+    registration_failure: Option<NodeId>,
+    texture_input_counts: &'static [(EffectId, usize)],
     size: Option<(u32, u32)>,
-    texture_upload_during_render: Option<u64>,
+    texture_upload_during_render: Option<TextureId>,
 }
 
 impl RenderBackend for TestBackend {
@@ -269,35 +278,35 @@ impl RenderBackend for TestBackend {
         id: ShapeDrawId,
         shape: &ShapeInstance,
     ) -> Result<(), TestBackendError> {
-        if self.should_fail || self.registration_failure == Some(id.0) {
+        if self.should_fail || self.registration_failure == Some(NodeId(id.0)) {
             return Err(TestBackendError);
         }
         if let Some(geometry) = shape.vertex_buffers() {
             assert_eq!(geometry.vertices.is_empty(), geometry.indices.is_empty());
         }
-        if !self.registered_shapes.contains(&id.0) {
-            self.registered_shapes.push(id.0);
+        if !self.registered_shapes.contains(&NodeId(id.0)) {
+            self.registered_shapes.push(NodeId(id.0));
         }
         Ok(())
     }
 
     fn refresh_uv(&mut self, id: ShapeDrawId, shape: &ShapeInstance) {
-        assert!(self.registered_shapes.contains(&id.0));
+        assert!(self.registered_shapes.contains(&NodeId(id.0)));
         assert!(shape
             .textures
             .iter()
             .any(|texture| texture.texture_id.is_some()));
-        self.refreshed_uvs.push(id.0);
+        self.refreshed_uvs.push(NodeId(id.0));
     }
 
     fn refresh_paint(&mut self, id: ShapeDrawId, _: &ShapeInstance) {
-        assert!(self.registered_shapes.contains(&id.0));
-        self.refreshed_paints.push(id.0);
+        assert!(self.registered_shapes.contains(&NodeId(id.0)));
+        self.refreshed_paints.push(NodeId(id.0));
     }
 
     fn unregister_shapes(&mut self, ids: &[ShapeDrawId]) {
         self.registered_shapes
-            .retain(|&registered| !ids.contains(&ShapeDrawId(registered)));
+            .retain(|&registered| !ids.contains(&ShapeDrawId(registered.0)));
     }
 
     fn clear(&mut self) {
@@ -321,15 +330,15 @@ impl RenderBackend for TestBackend {
         }
     }
 
-    fn load_effect(&mut self, _: u64, _: &[EffectPass<'_>]) -> Result<bool, TestBackendError> {
+    fn load_effect(&mut self, _: EffectId, _: &[EffectPass<'_>]) -> Result<bool, TestBackendError> {
         Ok(true)
     }
 
     fn validate_effect_arguments(
         &self,
-        effect_id: u64,
+        effect_id: EffectId,
         params: &[u8],
-        texture_ids: &[u64],
+        texture_ids: &[TextureId],
     ) -> Result<(), TestBackendError> {
         let expected = self
             .texture_input_counts
@@ -343,15 +352,15 @@ impl RenderBackend for TestBackend {
         }
     }
 
-    fn unload_effect(&mut self, _: u64) {}
-    fn invalidate_effect(&mut self, _: u64) {}
+    fn unload_effect(&mut self, _: EffectId) {}
+    fn invalidate_effect(&mut self, _: EffectId) {}
     fn invalidate_mask_results(&mut self, keys: &[MaskEffectOutputCacheKey]) {
         self.mask_invalidation_calls += 1;
         self.invalidated_mask_result_keys.extend_from_slice(keys);
     }
 
     fn set_shape_mask_effect_geometry(&mut self, id: ShapeDrawId, _: &ShapeInstance) {
-        assert!(self.registered_shapes.contains(&id.0));
+        assert!(self.registered_shapes.contains(&NodeId(id.0)));
     }
 
     fn remove_shape_mask_effect(&mut self, _: ShapeDrawId) {}
@@ -412,7 +421,7 @@ impl RenderBackend for TestBackend {
                 }
                 RenderOperation::DrawShapeMask(mask) => {
                     assert!(matches!(targets.last(), Some(Target::Mask(_))));
-                    assert!(self.registered_shapes.contains(&mask.shape.0));
+                    assert!(self.registered_shapes.contains(&NodeId(mask.shape.0)));
                     surface.shape_masks += 1;
                 }
                 RenderOperation::ApplyEffect(effect) => {
@@ -436,8 +445,8 @@ impl RenderBackend for TestBackend {
                         }
                         _ => panic!("unexpected operation"),
                     };
-                    assert!(self.registered_shapes.contains(&shape.0));
-                    surface.draws.push(shape.0);
+                    assert!(self.registered_shapes.contains(&NodeId(shape.0)));
+                    surface.draws.push(NodeId(shape.0));
                 }
             }
         }
@@ -456,13 +465,17 @@ fn path_with_nan_positions() -> Path {
         .transformed(&Transform::translation(f32::NAN, f32::NAN))
 }
 
-fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
+fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> NodeId {
     scene
-        .load_shape(Shape::rect([(0.0, 0.0), (16.0, 16.0)]), 1, Some(1))
+        .load_shape(
+            Shape::rect([(0.0, 0.0), (16.0, 16.0)]),
+            ShapeKey(1),
+            Some(GeometryId(1)),
+        )
         .unwrap();
     let id = scene
         .add_cached_shape(
-            1,
+            ShapeKey(1),
             None,
             ShapeDrawOptions::new().color(Color::rgb(255, 0, 0)),
         )
@@ -470,7 +483,7 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
     if with_effects {
         scene
             .load_effect(
-                7,
+                EffectId(7),
                 &[EffectPass {
                     source: "shape mask effect",
                     inputs: &[EffectInput {
@@ -482,7 +495,7 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
             .unwrap();
         scene
             .load_effect(
-                8,
+                EffectId(8),
                 &[EffectPass {
                     source: "content effect",
                     inputs: &[EffectInput {
@@ -493,10 +506,22 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> usize {
             )
             .unwrap();
         scene
-            .set_subtree_effect(id, 8, &[1, 2, 3, 4], &[], ContentEffectConfig::default())
+            .set_subtree_effect(
+                id,
+                EffectId(8),
+                &[1, 2, 3, 4],
+                &[],
+                ContentEffectConfig::default(),
+            )
             .unwrap();
         scene
-            .set_shape_mask_effect(id, 7, &[1, 2, 3, 4], &[], ShapeMaskEffectConfig::default())
+            .set_shape_mask_effect(
+                id,
+                EffectId(7),
+                &[1, 2, 3, 4],
+                &[],
+                ShapeMaskEffectConfig::default(),
+            )
             .unwrap();
     }
     id
@@ -532,7 +557,7 @@ fn render_submits_planned_shapes_and_effects() {
     scene.render(&mut surface).unwrap();
     assert_eq!(surface.resource().draws, [shape]);
     assert_eq!(surface.resource().shape_masks, 1);
-    assert_eq!(surface.resource().effects, [7, 8]);
+    assert_eq!(surface.resource().effects, [EffectId(7), EffectId(8)]);
 }
 
 #[test]
@@ -599,20 +624,21 @@ fn failed_registration_leaves_scene_unchanged() {
     let mut scene = scene();
     let shape = queue_shape(&mut scene, false);
 
+    let next = scene.state.next_node_id();
     scene.backend.should_fail = true;
     assert!(matches!(
-        scene.add_cached_shape(1, None, ShapeDrawOptions::new()),
+        scene.add_cached_shape(ShapeKey(1), None, ShapeDrawOptions::new()),
         Err(DrawCommandError::Backend(TestBackendError))
     ));
-    assert!(scene.state.shape(shape + 1).is_err());
+    assert!(scene.state.shape(next).is_err());
     assert_eq!(scene.backend.registered_shapes, [shape]);
 
     scene.backend.should_fail = false;
     assert_eq!(
         scene
-            .add_cached_shape(1, None, ShapeDrawOptions::new())
+            .add_cached_shape(ShapeKey(1), None, ShapeDrawOptions::new())
             .unwrap(),
-        shape + 1
+        NodeId(next)
     );
 }
 

@@ -3,7 +3,7 @@ use super::{ShapeBufferLocation, ShapeDrawResources, ShapeExecutionResources};
 use crate::commands::ShapeDrawId;
 use crate::core::shape::{DrawMode, ShapeInstance};
 use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
-use crate::core::{Fill, Viewport};
+use crate::core::{Fill, GeometryId, TextureId, Viewport};
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 use crate::wgpu_backend::texture_sampling;
 use crate::wgpu_backend::types::GeometryBufferError;
@@ -54,7 +54,7 @@ pub(crate) fn append_aggregated_geometry_for_shape(
     cached_shape_data: &ShapeInstance,
     temp_vertices: &mut Vec<CustomVertex>,
     temp_indices: &mut Vec<u32>,
-    geometry_dedup_map: &mut HashMap<(u64, DrawMode), GeometryBufferRange>,
+    geometry_dedup_map: &mut HashMap<(GeometryId, DrawMode), GeometryBufferRange>,
 ) -> Result<Option<GeometryBufferRange>, GeometryBufferError> {
     let Some(vertex_buffers) = cached_shape_data.vertex_buffers() else {
         return Ok(None);
@@ -101,7 +101,7 @@ pub(crate) fn append_instance_data(
 }
 
 fn compute_texture_uv_transform_for_layer(
-    texture_id: Option<u64>,
+    texture_id: Option<TextureId>,
     texture_fit_mode: ShapeTextureFitMode,
     texture_mapping_size: [f32; 2],
     texture_manager: &WgpuTextureManager,

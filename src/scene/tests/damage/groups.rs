@@ -1,8 +1,9 @@
 use super::super::{load_fixture_effects, Scene, TestBackend, TestSurface};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectInput, EffectInputSource,
-    EffectPass, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, UnsignedPhysicalRect,
+    BackdropCaptureArea, BackdropEffectConfig, ContentEffectConfig, EffectId, EffectInput,
+    EffectInputSource, EffectPass, NodeId, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    UnsignedPhysicalRect,
 };
 use crate::render_backend::render_target::Surface;
 use crate::scene_state::SceneStateContext;
@@ -21,7 +22,11 @@ fn scene() -> (Scene<TestBackend>, Surface<TestSurface>) {
     (scene, surface)
 }
 
-fn shape(scene: &mut Scene<TestBackend>, parent: Option<usize>, bounds: [(f32, f32); 2]) -> usize {
+fn shape(
+    scene: &mut Scene<TestBackend>,
+    parent: Option<NodeId>,
+    bounds: [(f32, f32); 2],
+) -> NodeId {
     scene
         .add_shape(
             Shape::rect(bounds),
@@ -32,11 +37,11 @@ fn shape(scene: &mut Scene<TestBackend>, parent: Option<usize>, bounds: [(f32, f
         .unwrap()
 }
 
-fn group(scene: &mut Scene<TestBackend>, node: usize, outset: f32) {
+fn group(scene: &mut Scene<TestBackend>, node: NodeId, outset: f32) {
     scene
         .set_subtree_effect(
             node,
-            8,
+            EffectId(8),
             &[1, 2, 3, 4],
             &[],
             ContentEffectConfig::new().outset(outset),
@@ -58,7 +63,7 @@ fn child_damage_reaches_group_output_backdrop_and_another_group_on_the_same_node
     scene
         .set_backdrop_effect(
             second,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect([
@@ -100,10 +105,10 @@ fn group_updates_clear_old_outputs_and_rejected_updates_preserve_damage() {
         (&[1, 2, 3, 4][..], ContentEffectConfig::new().outset(-1.0)),
     ] {
         assert!(scene
-            .set_subtree_effect(node, 8, params, &[], config)
+            .set_subtree_effect(node, EffectId(8), params, &[], config)
             .is_err());
         assert_eq!(
-            scene.state.content_groups[&node]
+            scene.state.content_groups[&node.0]
                 .effect
                 .unwrap()
                 .config
@@ -131,7 +136,7 @@ fn shape_mask_effect_changes_clear_the_old_padded_group_output() {
         scene
             .set_shape_mask_effect(
                 node,
-                7,
+                EffectId(7),
                 &[1, 2, 3, 4],
                 &[],
                 ShapeMaskEffectConfig::new().outset(4.0),
@@ -142,7 +147,7 @@ fn shape_mask_effect_changes_clear_the_old_padded_group_output() {
         scene
             .set_shape_mask_effect(
                 node,
-                7,
+                EffectId(7),
                 &[1, 2, 3, 4],
                 &[],
                 ShapeMaskEffectConfig::new().outset(1.0),
@@ -151,7 +156,7 @@ fn shape_mask_effect_changes_clear_the_old_padded_group_output() {
         scene.render(&mut surface).unwrap();
         assert_eq!(scene.backend.root_scissor, rect((12, 12), (48, 48)));
         if unload {
-            scene.unload_effect(7);
+            scene.unload_effect(EffectId(7));
         } else {
             scene.remove_shape_mask_effect(node);
         }
@@ -187,7 +192,9 @@ fn content_capture_transitions_damage_overflowing_descendant_outputs() {
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((10, 10), (110, 110)));
     group(&mut scene, parent, 5_000.0);
-    assert!(scene.state.content_groups[&parent].output_bounds.is_none());
+    assert!(scene.state.content_groups[&parent.0]
+        .output_bounds
+        .is_none());
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((10, 10), (110, 110)));
     group(&mut scene, parent, 10.0);
@@ -237,11 +244,11 @@ fn group_shader_removal_damages_the_previous_output() {
         group(&mut scene, node, 10.0);
         scene.render(&mut surface).unwrap();
         if unload {
-            scene.unload_effect(8);
+            scene.unload_effect(EffectId(8));
         } else {
             scene
                 .load_effect(
-                    8,
+                    EffectId(8),
                     &[EffectPass {
                         source: "changed group shader",
                         inputs: &[EffectInput {
@@ -266,7 +273,7 @@ fn redrawing_subtree_padding_restores_a_nested_backdrop_source() {
     scene
         .set_backdrop_effect(
             child,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect([
@@ -290,20 +297,20 @@ fn viewport_changes_refresh_group_input_and_full_resolution_output() {
     scene
         .set_subtree_effect(
             node,
-            8,
+            EffectId(8),
             &[1, 2, 3, 4],
             &[],
             ContentEffectConfig::new().outset(5.0).downsample(0.25),
         )
         .unwrap();
     assert_eq!(
-        scene.state.content_groups[&node].input_bounds,
+        scene.state.content_groups[&node.0].input_bounds,
         rect((20, 20), (40, 40))
     );
     scene.render(&mut surface).unwrap();
     scene.change_scale_factor(1.5).unwrap();
     assert_eq!(
-        scene.state.content_groups[&node].input_bounds,
+        scene.state.content_groups[&node.0].input_bounds,
         rect((30, 30), (60, 60))
     );
     surface.resize((192, 192));
@@ -324,14 +331,14 @@ fn cached_content_inputs_follow_masks_replacements_and_viewport_clipping() {
     scene
         .set_shape_mask_effect(
             node,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             ShapeMaskEffectConfig::new().outset(4.0),
         )
         .unwrap();
     assert_eq!(
-        scene.state.content_groups[&node].input_bounds,
+        scene.state.content_groups[&node.0].input_bounds,
         rect((15, 15), (45, 45))
     );
     scene.render(&mut surface).unwrap();
@@ -344,26 +351,26 @@ fn cached_content_inputs_follow_masks_replacements_and_viewport_clipping() {
         )
         .unwrap();
     assert_eq!(
-        scene.state.content_groups[&node].input_bounds,
+        scene.state.content_groups[&node.0].input_bounds,
         rect((25, 25), (55, 55))
     );
     scene.resize((40, 40));
     assert_eq!(
-        scene.state.content_groups[&node].input_bounds,
+        scene.state.content_groups[&node.0].input_bounds,
         rect((25, 25), (40, 40))
     );
     scene.change_scale_factor(2.0).unwrap();
-    assert!(scene.state.content_groups[&node].input_bounds.is_none());
-    assert!(scene.state.content_groups[&node].output_bounds.is_some());
+    assert!(scene.state.content_groups[&node.0].input_bounds.is_none());
+    assert!(scene.state.content_groups[&node.0].output_bounds.is_some());
     scene.resize((128, 128));
     assert_eq!(
-        scene.state.content_groups[&node].input_bounds,
+        scene.state.content_groups[&node.0].input_bounds,
         rect((51, 51), (109, 109))
     );
     scene.render(&mut surface).unwrap();
     scene.remove_shape_mask_effect(node);
     assert_eq!(
-        scene.state.content_groups[&node].input_bounds,
+        scene.state.content_groups[&node.0].input_bounds,
         rect((60, 60), (100, 100))
     );
     scene.render(&mut surface).unwrap();
@@ -393,7 +400,7 @@ fn shape_mask_effect_changes_refresh_group_damage_when_allocation_is_skipped_or_
     scene
         .set_subtree_effect(
             node,
-            8,
+            EffectId(8),
             &[1, 2, 3, 4],
             &[],
             ContentEffectConfig::new().outsets(0.0, 0.0, 240.0, 0.0),
@@ -403,23 +410,23 @@ fn shape_mask_effect_changes_refresh_group_damage_when_allocation_is_skipped_or_
     scene
         .set_shape_mask_effect(
             node,
-            7,
+            EffectId(7),
             &[1, 2, 3, 4],
             &[],
             ShapeMaskEffectConfig::new().outset(71.0),
         )
         .unwrap();
-    assert!(scene.state.content_groups[&node].output_bounds.is_none());
+    assert!(scene.state.content_groups[&node.0].output_bounds.is_none());
     assert_eq!(
-        scene.state.content_groups[&node].input_bounds,
+        scene.state.content_groups[&node.0].input_bounds,
         rect((0, 0), (112, 112))
     );
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((0, 0), (128, 112)));
-    scene.unload_effect(7);
-    assert!(scene.state.content_groups[&node].output_bounds.is_some());
+    scene.unload_effect(EffectId(7));
+    assert!(scene.state.content_groups[&node.0].output_bounds.is_some());
     assert_eq!(
-        scene.state.content_groups[&node].input_bounds,
+        scene.state.content_groups[&node.0].input_bounds,
         rect((20, 20), (40, 40))
     );
     scene.render(&mut surface).unwrap();

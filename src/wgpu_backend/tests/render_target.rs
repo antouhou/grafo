@@ -1,4 +1,5 @@
 use super::{device_descriptor, noop_device, noop_instance};
+use crate::core::{GeometryId, NodeId, ShapeKey};
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::scene_state::SceneStateContext;
 use crate::wgpu_backend::execution::shapes::coverage::PathCoverage;
@@ -185,8 +186,8 @@ fn unchanged_view_skips_submission_on_the_supplied_queue_until_damage_or_a_view_
     assert!(pollster::block_on(validation.pop()).is_none());
 }
 
-fn path_coverage(scene: &Scene, id: usize) -> &PathCoverage {
-    scene.backend().resources.shape_execution.draws[&id]
+fn path_coverage(scene: &Scene, id: NodeId) -> &PathCoverage {
+    scene.backend().resources.shape_execution.draws[&id.0]
         .path_coverage
         .as_ref()
         .unwrap()
@@ -238,12 +239,12 @@ fn repeated_clears_without_rendering_keep_one_release_per_coverage_key() {
         .create_view(&Default::default());
     scene.render(&view).unwrap();
     scene
-        .load_shape(Shape::rect([(20.0, 1.0), (24.0, 7.0)]), 1, None)
+        .load_shape(Shape::rect([(20.0, 1.0), (24.0, 7.0)]), ShapeKey(1), None)
         .unwrap();
 
     let queue_and_clear = |scene: &mut Scene, x| {
         let options = ShapeDrawOptions::new().transform(TransformInstance::translation(x, 0.0));
-        let id = scene.add_cached_shape(1, None, options).unwrap();
+        let id = scene.add_cached_shape(ShapeKey(1), None, options).unwrap();
         let coverage = path_coverage(scene, id);
         let tessellation = Arc::downgrade(&coverage.tessellation);
         let allocation = Arc::downgrade(&coverage.allocation);
@@ -272,18 +273,18 @@ fn shared_offscreen_coverage_survives_until_the_last_draw_is_removed() {
         .create_texture(&texture_descriptor(TextureFormat::Rgba8Unorm))
         .create_view(&Default::default());
     scene
-        .load_shape(Shape::rect([(20.0, 1.0), (24.0, 7.0)]), 1, None)
+        .load_shape(Shape::rect([(20.0, 1.0), (24.0, 7.0)]), ShapeKey(1), None)
         .unwrap();
     let add_draw = |scene: &mut Scene| {
         scene
-            .add_cached_shape(1, None, ShapeDrawOptions::new())
+            .add_cached_shape(ShapeKey(1), None, ShapeDrawOptions::new())
             .unwrap()
     };
     let first = add_draw(&mut scene);
     scene.clear_caches();
     scene.render(&view).unwrap();
     scene
-        .replace_with_cached_shape(first, 1, ShapeDrawOptions::new())
+        .replace_with_cached_shape(first, ShapeKey(1), ShapeDrawOptions::new())
         .unwrap();
     scene.render(&view).unwrap();
     let second = add_draw(&mut scene);
@@ -326,7 +327,7 @@ fn offscreen_gradient_replacements_upload_only_the_first_visible_material() {
         .create_view(&Default::default());
     let shape = Shape::rect([(20.0, 1.0), (28.0, 7.0)]);
     let id = scene
-        .add_shape(&shape, None, Some(1), ShapeDrawOptions::new())
+        .add_shape(&shape, None, Some(GeometryId(1)), ShapeDrawOptions::new())
         .unwrap();
     scene.render(&view).unwrap();
 
@@ -352,7 +353,7 @@ fn offscreen_gradient_replacements_upload_only_the_first_visible_material() {
             .replace_with_shape(
                 id,
                 &shape,
-                Some(1),
+                Some(GeometryId(1)),
                 ShapeDrawOptions::new().fill(gradient(red).into()),
             )
             .unwrap();

@@ -18,6 +18,7 @@ pub use gradient::types::{
     LinearGradientDesc, LinearGradientLine, RadialGradientDesc, RadialGradientSize, SpreadMode,
 };
 pub(crate) use group::GroupDrawCommandOptions;
+pub use resource_ids::{BundleKey, EffectId, GeometryId, NodeId, ShapeKey, TextureId};
 pub use shape::*;
 pub use text::*;
 pub use texture_sampling::{
@@ -37,6 +38,7 @@ pub mod gradient;
 mod group;
 pub(crate) mod math;
 pub(crate) mod packed_slice_storage;
+mod resource_ids;
 pub(crate) mod shape;
 pub(crate) mod slot_pool;
 mod text;

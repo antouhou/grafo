@@ -11,8 +11,8 @@
 //! ```
 use futures::executor::block_on;
 use grafo::{
-    AlphaMode, Color, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TextureManager,
-    TextureMipmaps, TexturePixels, TransformInstance,
+    AlphaMode, Color, GeometryId, Scene, Shape, ShapeDrawOptions, ShapeKey, SurfaceOptions,
+    TextureId, TextureManager, TextureMipmaps, TexturePixels, TransformInstance,
 };
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -43,12 +43,12 @@ const TEXTURED_ELEMENTS: usize = 25;
 const TEXTURE_SIZE: u32 = 250;
 
 // Cache keys for geometry
-const CACHE_KEY_CONTAINER: u64 = 1;
-const CACHE_KEY_ROW: u64 = 2;
-const CACHE_KEY_CELL: u64 = 3;
-const CACHE_KEY_SIDEBAR: u64 = 4;
-const CACHE_KEY_CIRCLE: u64 = 5;
-const CACHE_KEY_TEXTURED: u64 = 6;
+const CACHE_KEY_CONTAINER: ShapeKey = ShapeKey(1);
+const CACHE_KEY_ROW: ShapeKey = ShapeKey(2);
+const CACHE_KEY_CELL: ShapeKey = ShapeKey(3);
+const CACHE_KEY_SIDEBAR: ShapeKey = ShapeKey(4);
+const CACHE_KEY_CIRCLE: ShapeKey = ShapeKey(5);
+const CACHE_KEY_TEXTURED: ShapeKey = ShapeKey(6);
 
 /// Base texture ID; actual IDs are TEXTURE_ID_BASE..TEXTURE_ID_BASE+TEXTURED_ELEMENTS.
 const TEXTURE_ID_BASE: u64 = 100;
@@ -73,7 +73,7 @@ fn load_textures_and_shapes(scene: &mut Scene) {
 
     // Each texture has its own ID and allocation but uses the same pixels.
     for i in 0..TEXTURED_ELEMENTS {
-        let tex_id = TEXTURE_ID_BASE + i as u64;
+        let tex_id = TextureId(TEXTURE_ID_BASE + i as u64);
         scene
             .texture_manager()
             .allocate_texture(tex_id, (tex_w, tex_h), TextureMipmaps::None)
@@ -91,34 +91,50 @@ fn load_textures_and_shapes(scene: &mut Scene) {
     // A 250x250 textured rectangle.
     let textured_rect = Shape::rect([(0.0, 0.0), (TEXTURE_SIZE as f32, TEXTURE_SIZE as f32)]);
     scene
-        .load_shape(textured_rect, CACHE_KEY_TEXTURED, Some(CACHE_KEY_TEXTURED))
+        .load_shape(
+            textured_rect,
+            CACHE_KEY_TEXTURED,
+            Some(GeometryId(CACHE_KEY_TEXTURED.0)),
+        )
         .expect("load textured rectangle");
 }
 
 fn load_shape_geometries(scene: &mut Scene) {
     let container = Shape::rect([(0.0, 0.0), (240.0, 500.0)]);
     scene
-        .load_shape(container, CACHE_KEY_CONTAINER, Some(CACHE_KEY_CONTAINER))
+        .load_shape(
+            container,
+            CACHE_KEY_CONTAINER,
+            Some(GeometryId(CACHE_KEY_CONTAINER.0)),
+        )
         .expect("load container geometry");
 
     let row = Shape::rect([(0.0, 0.0), (220.0, 110.0)]);
     scene
-        .load_shape(row, CACHE_KEY_ROW, Some(CACHE_KEY_ROW))
+        .load_shape(row, CACHE_KEY_ROW, Some(GeometryId(CACHE_KEY_ROW.0)))
         .expect("load row geometry");
 
     let cell = Shape::rect([(0.0, 0.0), (36.0, 90.0)]);
     scene
-        .load_shape(cell, CACHE_KEY_CELL, Some(CACHE_KEY_CELL))
+        .load_shape(cell, CACHE_KEY_CELL, Some(GeometryId(CACHE_KEY_CELL.0)))
         .expect("load cell geometry");
 
     let sidebar = Shape::rect([(0.0, 0.0), (100.0, 500.0)]);
     scene
-        .load_shape(sidebar, CACHE_KEY_SIDEBAR, Some(CACHE_KEY_SIDEBAR))
+        .load_shape(
+            sidebar,
+            CACHE_KEY_SIDEBAR,
+            Some(GeometryId(CACHE_KEY_SIDEBAR.0)),
+        )
         .expect("load sidebar geometry");
 
     let circle = Shape::rounded_rect([(0.0, 0.0), (40.0, 40.0)], grafo::BorderRadii::new(20.0));
     scene
-        .load_shape(circle, CACHE_KEY_CIRCLE, Some(CACHE_KEY_CIRCLE))
+        .load_shape(
+            circle,
+            CACHE_KEY_CIRCLE,
+            Some(GeometryId(CACHE_KEY_CIRCLE.0)),
+        )
         .expect("tessellate benchmark circle");
 }
 
@@ -217,7 +233,7 @@ fn build_scene(scene: &mut Scene) -> usize {
                 CACHE_KEY_TEXTURED,
                 None,
                 ShapeDrawOptions::new()
-                    .background_texture_id(TEXTURE_ID_BASE + i as u64)
+                    .background_texture_id(TextureId(TEXTURE_ID_BASE + i as u64))
                     .transform(TransformInstance::translation(tx, ty)),
             )
             .unwrap();

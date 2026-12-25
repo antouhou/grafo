@@ -3,8 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    Color, ContentEffectConfig, EffectInput, EffectInputSource, EffectPass, Scene, SceneContext,
-    Shape, ShapeDrawOptions, Surface, SurfaceOptions,
+    Color, ContentEffectConfig, EffectId, EffectInput, EffectInputSource, EffectPass, Scene,
+    SceneContext, Shape, ShapeDrawOptions, Surface, SurfaceOptions,
 };
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -14,7 +14,7 @@ use winit::window::{Window, WindowId};
 
 mod window_rendering;
 
-const OPACITY_EFFECT: u64 = 1;
+const OPACITY_EFFECT: EffectId = EffectId(1);
 
 #[derive(Default)]
 struct App {

@@ -1,4 +1,5 @@
 use super::{feed_texture_stream, TextureBatchWriter};
+use crate::core::TextureId;
 use crate::render_backend::texture_manager::{
     AlphaMode, TexturePixelFormat, TexturePixelLayout, TextureStorageFormat, TextureStreamError,
 };
@@ -84,7 +85,7 @@ fn rgba_layout(size: (u32, u32)) -> TexturePixelLayout {
 #[test]
 fn local_sources_and_writers_preserve_fragmented_conversion_across_batches() {
     let operations = TextureUploadOperations::default();
-    let operation = operations.begin(42).unwrap();
+    let operation = operations.begin(TextureId(42)).unwrap();
     let size = (1024, 769);
     let pixels: Rc<[u8]> = (0..size.0 * size.1)
         .flat_map(|_| [3, 7, 11, 255])
@@ -140,7 +141,7 @@ fn local_sources_and_writers_preserve_fragmented_conversion_across_batches() {
 #[test]
 fn pending_borrowed_source_wakes_and_preserves_fragmented_pixels() {
     let operations = TextureUploadOperations::default();
-    let operation = operations.begin(42).unwrap();
+    let operation = operations.begin(TextureId(42)).unwrap();
     let pixels = [12, 34, 56, 255, 78, 90, 123, 255];
     let (resume_sender, resume_receiver) = oneshot::channel();
     let source = stream::iter([Ok::<_, SourceFailure>(&pixels[..3])]).chain(stream::once(async {
@@ -175,7 +176,7 @@ fn pending_borrowed_source_wakes_and_preserves_fragmented_pixels() {
 #[test]
 fn source_failure_after_a_submitted_band_preserves_the_source_error() {
     let operations = TextureUploadOperations::default();
-    let operation = operations.begin(42).unwrap();
+    let operation = operations.begin(TextureId(42)).unwrap();
     let band = vec![37; TEXTURE_UPLOAD_BATCH_BYTE_LIMIT];
     let failure = Rc::new(());
     let source = stream::iter([Ok(band.as_slice()), Err(Rc::clone(&failure))]);
@@ -201,7 +202,7 @@ fn source_failure_after_a_submitted_band_preserves_the_source_error() {
 #[test]
 fn early_eof_after_a_submitted_band_reports_the_consumed_prefix() {
     let operations = TextureUploadOperations::default();
-    let operation = operations.begin(42).unwrap();
+    let operation = operations.begin(TextureId(42)).unwrap();
     let band = vec![37; TEXTURE_UPLOAD_BATCH_BYTE_LIMIT];
     let source = stream::iter([Ok::<_, SourceFailure>(band.as_slice()), Ok(&[1, 2, 3][..])]);
     let mut writer = RecordingTextureBatchWriter::default();
@@ -229,7 +230,7 @@ fn early_eof_after_a_submitted_band_reports_the_consumed_prefix() {
 #[test]
 fn complete_prefix_ignores_trailing_bytes_and_does_not_wait_for_eof() {
     let operations = TextureUploadOperations::default();
-    let operation = operations.begin(42).unwrap();
+    let operation = operations.begin(TextureId(42)).unwrap();
     let bytes = [12, 34, 56, 255, 99, 88];
     let source = stream::iter([Ok::<_, SourceFailure>(&bytes[..])]).chain(stream::pending());
     let mut writer = RecordingTextureBatchWriter::default();
@@ -257,7 +258,7 @@ fn complete_prefix_ignores_trailing_bytes_and_does_not_wait_for_eof() {
 #[test]
 fn device_loss_wakes_a_driver_waiting_for_source_bytes() {
     let operations = TextureUploadOperations::default();
-    let operation = operations.begin(42).unwrap();
+    let operation = operations.begin(TextureId(42)).unwrap();
     let mut writer = RecordingTextureBatchWriter::default();
     let (waker, wakes) = wake_channel();
     let mut context = Context::from_waker(&waker);
@@ -288,7 +289,7 @@ fn device_loss_wakes_a_driver_waiting_for_source_bytes() {
 #[test]
 fn writer_completion_wakes_the_driver_and_preserves_band_origins() {
     let operations = TextureUploadOperations::default();
-    let operation = operations.begin(42).unwrap();
+    let operation = operations.begin(TextureId(42)).unwrap();
     let bytes = vec![37; TEXTURE_UPLOAD_BATCH_BYTE_LIMIT + 4096];
     let (resume_sender, resume_receiver) = oneshot::channel();
     let mut writer = RecordingTextureBatchWriter {

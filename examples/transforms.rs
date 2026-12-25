@@ -2,8 +2,8 @@ use euclid::{default::Transform3D, Angle};
 use futures::executor::block_on;
 use grafo::core::color;
 use grafo::{
-    Color, Scene, SceneContext, Shape, ShapeDrawOptions, Surface, SurfaceOptions, TextureManager,
-    TextureMipmaps, TransformInstance,
+    Color, GeometryId, Scene, SceneContext, Shape, ShapeDrawOptions, ShapeKey, Surface,
+    SurfaceOptions, TextureId, TextureManager, TextureMipmaps, TransformInstance,
 };
 use lyon::algorithms::hit_test::hit_test_path;
 use lyon::algorithms::math::point as algo_point;
@@ -65,12 +65,12 @@ fn world_to_local_2d(transform: &Transform3D<f32>, world: (f32, f32)) -> Option<
     }
     Some((local_x / local_w, local_y / local_w))
 }
-const RED_SHAPE_CACHE_KEY: u64 = 1;
-const GREEN_SHAPE_CACHE_KEY: u64 = 2;
-const BLUE_SHAPE_CACHE_KEY: u64 = 3;
-const JELLY_SHAPE_CACHE_KEY: u64 = 4;
-const HEART_SHAPE_CACHE_KEY: u64 = 5;
-const PERSPECTIVE_SHAPE_CACHE_KEY: u64 = 6;
+const RED_SHAPE_CACHE_KEY: ShapeKey = ShapeKey(1);
+const GREEN_SHAPE_CACHE_KEY: ShapeKey = ShapeKey(2);
+const BLUE_SHAPE_CACHE_KEY: ShapeKey = ShapeKey(3);
+const JELLY_SHAPE_CACHE_KEY: ShapeKey = ShapeKey(4);
+const HEART_SHAPE_CACHE_KEY: ShapeKey = ShapeKey(5);
+const PERSPECTIVE_SHAPE_CACHE_KEY: ShapeKey = ShapeKey(6);
 
 fn build_rect_path(w: f32, h: f32) -> Path {
     let mut pb = Path::builder();
@@ -140,7 +140,7 @@ struct App {
     jelly_color: (Color, Color),
     rust_logo_png_dimensions: (u32, u32),
     rust_logo_png_bytes: Vec<u8>,
-    rust_logo_texture_id: u64,
+    rust_logo_texture_id: TextureId,
     perspective_color: (Color, Color),
 }
 
@@ -184,7 +184,7 @@ impl ApplicationHandler for App {
         let mut rust_logo_png_bytes = rust_logo_rgba.to_vec();
         // Premultiply to avoid fringes when minifying near transparent edges
         color::premultiply_rgba8_srgb_inplace(&mut rust_logo_png_bytes);
-        let rust_logo_texture_id = 1u64;
+        let rust_logo_texture_id = TextureId(1);
         scene
             .texture_manager()
             .allocate_texture_with_data(
@@ -206,42 +206,42 @@ impl ApplicationHandler for App {
             .load_shape(
                 Shape::path(self.red_path.clone()),
                 RED_SHAPE_CACHE_KEY,
-                Some(RED_SHAPE_CACHE_KEY),
+                Some(GeometryId(RED_SHAPE_CACHE_KEY.0)),
             )
             .expect("tessellate red path");
         scene
             .load_shape(
                 Shape::path(self.green_path.clone()),
                 GREEN_SHAPE_CACHE_KEY,
-                Some(GREEN_SHAPE_CACHE_KEY),
+                Some(GeometryId(GREEN_SHAPE_CACHE_KEY.0)),
             )
             .expect("tessellate green path");
         scene
             .load_shape(
                 Shape::path(self.blue_path.clone()),
                 BLUE_SHAPE_CACHE_KEY,
-                Some(BLUE_SHAPE_CACHE_KEY),
+                Some(GeometryId(BLUE_SHAPE_CACHE_KEY.0)),
             )
             .expect("tessellate blue path");
         scene
             .load_shape(
                 Shape::path(self.jelly_path.clone()),
                 JELLY_SHAPE_CACHE_KEY,
-                Some(JELLY_SHAPE_CACHE_KEY),
+                Some(GeometryId(JELLY_SHAPE_CACHE_KEY.0)),
             )
             .expect("tessellate jelly path");
         scene
             .load_shape(
                 Shape::path(self.heart_path.clone()),
                 HEART_SHAPE_CACHE_KEY,
-                Some(HEART_SHAPE_CACHE_KEY),
+                Some(GeometryId(HEART_SHAPE_CACHE_KEY.0)),
             )
             .expect("tessellate heart path");
         scene
             .load_shape(
                 Shape::path(self.perspective_path.clone()),
                 PERSPECTIVE_SHAPE_CACHE_KEY,
-                Some(PERSPECTIVE_SHAPE_CACHE_KEY),
+                Some(GeometryId(PERSPECTIVE_SHAPE_CACHE_KEY.0)),
             )
             .expect("tessellate perspective path");
 
@@ -617,7 +617,7 @@ pub fn main() {
         perspective_color: (Color::rgb(255, 180, 0), Color::rgb(255, 220, 120)),
         rust_logo_png_dimensions: (0, 0),
         rust_logo_png_bytes: Vec::new(),
-        rust_logo_texture_id: 0,
+        rust_logo_texture_id: TextureId(0),
     };
     let _ = event_loop.run_app(&mut app);
 }

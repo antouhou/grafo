@@ -2,9 +2,9 @@ use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
 use grafo::{
-    BackdropEffectConfig, BlendMode, BorderRadii, Color, ContentEffectConfig, EffectInput,
-    EffectInputSource, EffectPass, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
-    TextureManager, TextureMipmaps, TransformInstance,
+    BackdropEffectConfig, BlendMode, BorderRadii, Color, ContentEffectConfig, EffectId,
+    EffectInput, EffectInputSource, EffectPass, NodeId, Scene, Shape, ShapeDrawOptions,
+    ShapeMaskEffectConfig, TextureId, TextureManager, TextureMipmaps, TransformInstance,
 };
 use reference::{EXPECTED, MODES, SAMPLES};
 
@@ -13,17 +13,17 @@ mod reference;
 pub const BLEND_CANVAS_WIDTH: u32 = 728;
 pub const BLEND_CANVAS_HEIGHT: u32 = 600;
 
-const CONTENT_PASSTHROUGH_EFFECT: u64 = 98_001;
-const MASK_EFFECT: u64 = 98_002;
-const BACKDROP_PASSTHROUGH_EFFECT: u64 = 98_004;
-const FOREGROUND_TEXTURE: u64 = 98_003;
+const CONTENT_PASSTHROUGH_EFFECT: EffectId = EffectId(98_001);
+const MASK_EFFECT: EffectId = EffectId(98_002);
+const BACKDROP_PASSTHROUGH_EFFECT: EffectId = EffectId(98_004);
+const FOREGROUND_TEXTURE: TextureId = TextureId(98_003);
 const RETAINED_SOURCE_BOUNDS: [(f32, f32); 2] = [(616.0, 428.0), (664.0, 468.0)];
 const RETAINED_DESTINATION_BOUNDS: [(f32, f32); 2] = [(612.0, 408.0), (724.0, 492.0)];
 
 pub struct BlendModesScene {
     pub expectations: Vec<PixelExpectation>,
-    source_node: usize,
-    destination_node: usize,
+    source_node: NodeId,
+    destination_node: NodeId,
 }
 
 impl BlendModesScene {
@@ -56,11 +56,11 @@ fn color([red, green, blue, alpha]: [u8; 4]) -> Color {
 
 fn add_rectangle(
     scene: &mut Scene,
-    parent: Option<usize>,
+    parent: Option<NodeId>,
     bounds: [(f32, f32); 2],
     fill: Color,
     mode: BlendMode,
-) -> usize {
+) -> NodeId {
     scene
         .add_shape(
             Shape::rect(bounds),
@@ -295,7 +295,7 @@ fn add_masked_backdrop_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn add_foreground_binding_tile(scene: &mut Scene) -> (Vec<PixelExpectation>, usize, usize) {
+fn add_foreground_binding_tile(scene: &mut Scene) -> (Vec<PixelExpectation>, NodeId, NodeId) {
     add_caption(scene, "BINDINGS", 612.0, 392.0);
     let destination = add_rectangle(
         scene,

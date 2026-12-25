@@ -1,5 +1,5 @@
 use super::EffectPassTextures;
-use crate::core::EffectInputSource;
+use crate::core::{EffectInputSource, TextureId};
 use crate::render_backend::texture_manager::{
     TextureManager, TextureMipmaps, TextureUpdatePublisher,
 };
@@ -35,9 +35,9 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
         Arc::new(AtomicBool::new(false)),
     );
     manager
-        .allocate_texture(42, (8, 2), TextureMipmaps::None)
+        .allocate_texture(TextureId(42), (8, 2), TextureMipmaps::None)
         .unwrap();
-    let managed_view = manager.texture_view(42).unwrap();
+    let managed_view = manager.texture_view(TextureId(42)).unwrap();
     let mut pool = OffscreenTexturePool::new();
     let content = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 4);
     let backdrop = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
@@ -47,7 +47,7 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
         content: Some(&content),
     };
     let mut textures = EffectPassTextures::default();
-    textures.begin(5, &manager, &[99, 42]);
+    textures.begin(5, &manager, &[TextureId(99), TextureId(42)]);
     let (transparent, _) = manager.transparent_texture_and_sampler();
     assert_eq!(
         textures.input(EffectInputSource::Texture(0), captures),
@@ -57,7 +57,7 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
     assert_eq!(view, &managed_view);
     assert_eq!((view.texture().width(), view.texture().height()), (8, 2));
     manager
-        .allocate_texture(42, (2, 1), TextureMipmaps::None)
+        .allocate_texture(TextureId(42), (2, 1), TextureMipmaps::None)
         .unwrap();
     let first = pool.acquire_color_only(&device, 4, 4, TextureFormat::Rgba8Unorm, 1);
     let first_view = first.color_view.clone();
@@ -111,13 +111,13 @@ fn branching_outputs_stay_live_and_scratch_is_reused_only_within_the_invocation(
         backdrop: None,
         content: None,
     };
-    textures.begin(1, &manager, &[42]);
+    textures.begin(1, &manager, &[TextureId(42)]);
     assert_eq!(
         textures.input(EffectInputSource::Mask, captures),
         &mask.color_view
     );
     let view = textures.input(EffectInputSource::Texture(0), captures);
-    assert_eq!(view, &manager.texture_view(42).unwrap());
+    assert_eq!(view, &manager.texture_view(TextureId(42)).unwrap());
     assert_ne!(view, &managed_view);
     assert!(textures.take_reusable().is_none());
     let next_output = pool.acquire_color_only(&device, 8, 8, TextureFormat::Rgba8Unorm, 1);

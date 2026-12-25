@@ -5,9 +5,9 @@ use artwork::TigerArtwork;
 use camera::Camera;
 use futures::executor::block_on;
 use grafo::{
-    BundleDrawOptions, BundleError, Color, DrawCommandError, Scene, SceneContext,
-    SceneCreationError, SceneError, Shape, ShapeDrawOptions, Surface, SurfaceError, SurfaceOptions,
-    TransformInstance, WgpuBackendError,
+    BundleDrawOptions, BundleError, BundleKey, Color, DrawCommandError, NodeId, Scene,
+    SceneContext, SceneCreationError, SceneError, Shape, ShapeDrawOptions, ShapeKey, Surface,
+    SurfaceError, SurfaceOptions, TransformInstance, WgpuBackendError,
 };
 use stats::{FrameStatistics, StatsOverlay};
 use std::sync::Arc;
@@ -27,8 +27,8 @@ mod artwork;
 mod camera;
 mod stats;
 
-const BACKGROUND_CACHE_KEY: u64 = u64::MAX;
-const TIGER_CACHE_KEY: u64 = 0;
+const BACKGROUND_CACHE_KEY: ShapeKey = ShapeKey(u64::MAX);
+const TIGER_CACHE_KEY: BundleKey = BundleKey(0);
 
 #[derive(Debug, Error)]
 enum ExampleError {
@@ -71,8 +71,8 @@ struct TigerWindow {
     scene: Scene,
     surface: Surface,
     camera: Camera,
-    tiger_id: usize,
-    background_id: usize,
+    tiger_id: NodeId,
+    background_id: NodeId,
     stats: FrameStatistics,
     overlay: StatsOverlay,
     cursor: Option<(f64, f64)>,
