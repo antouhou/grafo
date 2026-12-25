@@ -44,7 +44,8 @@ pub enum GlyphContent<'a> {
 /// responsibility of the caller.
 pub trait TextSource {
     /// Identifies glyph content, including font, size, variations, and palette.
-    /// Placement is excluded. Keys must not alias different content within the source.
+    /// Placement is excluded. Equal keys must identify identical glyph content
+    /// across all text sources sharing a [`SceneContext`](crate::SceneContext).
     type GlyphKey: Eq + Hash;
 
     /// Full text rectangle in logical text coordinates, before the scene transform.
