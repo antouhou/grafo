@@ -137,12 +137,6 @@ let second_scene = Scene::try_new(context, second_size, second_scale_factor, 1)?
 Create a scene when you open a window and drop it when you close the window.
 Draw calls added to one scene never appear in another scene's draw queue.
 
-### Resource identifiers
-
-Choose a `u64` value and wrap it in the type for the resource. For example,
-`ShapeKey(42)` and `BundleKey(42)` can coexist in the same context. Use `GeometryId`
-for tessellation reuse, `TextureId` for managed textures, and `EffectId` for effect definitions.
-
 `load_shape` stores a shape under `cache_key` in the shared `SceneContext`. Any scene
 using that context can queue the shape with `add_cached_shape`. A successful load with
 the same `cache_key` replaces the entry, and `remove_shape` removes it from the context.
