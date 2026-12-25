@@ -1,11 +1,10 @@
 use super::normalize::NormalizedGradient;
 use super::types::{
-    ColorInterpolation, GradientRamp, GradientRampSource, HueInterpolationMethod, SpreadMode,
+    BakedGradientRamp, ColorInterpolation, GradientRampSource, HueInterpolationMethod, SpreadMode,
     RAMP_RESOLUTION,
 };
 use crate::core::color::{CylindricalColorSpace, RectangularColorSpace};
 use crate::core::{color, Color};
-use std::sync::Arc;
 
 #[derive(Clone, Copy)]
 struct SamplePosition {
@@ -82,17 +81,13 @@ fn segment_interpolation_weights(
 fn bake_segments<Interpolator: Fn(f64, f64) -> [f32; 4]>(
     normalized: &NormalizedGradient,
     prepare_colors: impl Fn(&Color, &Color) -> Interpolator,
-) -> GradientRamp {
-    if let Some(color) = normalized.constant_color() {
-        return GradientRamp::Constant(color);
-    }
-
+) -> BakedGradientRamp {
     let first_pos = f64::from(normalized.stops.first().unwrap().position);
     let last_pos = f64::from(normalized.stops.last().unwrap().position);
     let span = last_pos - first_pos;
 
     if span == 0.0 {
-        return GradientRamp::Sampled(Arc::new(bake_degenerate_hard_stop_ramp(normalized)));
+        return BakedGradientRamp::new(bake_degenerate_hard_stop_ramp(normalized));
     }
 
     // CSS Images 4 preserves authored stop and padding colors; conversion affects only intervals.
@@ -170,12 +165,11 @@ fn bake_segments<Interpolator: Fn(f64, f64) -> [f32; 4]>(
             interpolate(start_weight, end_weight)
         };
     }
-    GradientRamp::Sampled(Arc::new(ramp))
+    BakedGradientRamp::new(ramp)
 }
 
 /// Bakes linear premultiplied RGBA texels from the first normalized stop to the last.
-/// Constant gradients use one texel; sampled ramps use RAMP_RESOLUTION texels.
-pub(crate) fn bake_gradient_ramp(ramp_source: &GradientRampSource) -> GradientRamp {
+pub(crate) fn bake_gradient_ramp(ramp_source: &GradientRampSource) -> BakedGradientRamp {
     let normalized = &ramp_source.normalized;
     match ramp_source.interpolation {
         ColorInterpolation::Srgb => bake_segments(normalized, |start, end| {

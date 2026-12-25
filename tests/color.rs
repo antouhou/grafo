@@ -1,4 +1,4 @@
-use grafo::core::gradient::types::GradientRamp;
+use grafo::core::gradient::types::{GradientRamp, RAMP_RESOLUTION};
 use grafo::{
     core::color, Color, ColorInterpolation, Gradient, GradientStop, GradientStopOffset,
     HueInterpolationMethod, LinearGradientDesc, LinearGradientLine,
@@ -11,6 +11,43 @@ impl From<LinearRgba> for Color {
         let [red, green, blue, alpha] = value.0;
         Color::from_linear_rgba(red, green, blue, alpha)
     }
+}
+
+#[test]
+fn linear_gradient_ramp_texels() {
+    let line = LinearGradientLine {
+        start: [0.0, 0.0],
+        end: [100.0, 0.0],
+    };
+    let gradient = Gradient::linear(LinearGradientDesc::new(
+        line,
+        [
+            GradientStop::auto(Color::BLACK),
+            GradientStop::auto(Color::WHITE),
+        ],
+    ))
+    .unwrap();
+    let GradientRamp::Source(source) = &gradient.data().ramp else {
+        panic!("expected a ramp source");
+    };
+    let ramp = source.bake();
+    let texels = ramp.as_slice();
+    assert_eq!(texels.len(), RAMP_RESOLUTION);
+    assert_eq!(texels[0], [0.0, 0.0, 0.0, 1.0]);
+    assert_eq!(texels[RAMP_RESOLUTION - 1], [1.0; 4]);
+    assert!(matches!(gradient.data().ramp, GradientRamp::Source(_)));
+
+    let constant = Gradient::linear(LinearGradientDesc::new(
+        line,
+        [GradientStop::auto(Color::from_srgba_f32(
+            1.0, 0.0, 0.0, 0.5,
+        ))],
+    ))
+    .unwrap();
+    let GradientRamp::Constant(color) = constant.data().ramp else {
+        panic!("expected a constant gradient");
+    };
+    assert_eq!(color, [0.5, 0.0, 0.0, 0.5]);
 }
 
 #[test]
@@ -67,7 +104,7 @@ fn linear_colors_keep_css_encoding_before_hsl_interpolation() {
         }),
     )
     .unwrap();
-    let GradientRamp::Pending(source) = &gradient.data().ramp else {
+    let GradientRamp::Source(source) = &gradient.data().ramp else {
         panic!("expected a sampled gradient source");
     };
     let ramp = source.bake();
@@ -192,7 +229,7 @@ fn sampled_gradients_handle_extreme_rgb_with_zero_or_small_alpha() {
                 .with_interpolation(interpolation),
             )
             .unwrap();
-            let GradientRamp::Pending(source) = &gradient.data().ramp else {
+            let GradientRamp::Source(source) = &gradient.data().ramp else {
                 panic!("expected sampled ramp source");
             };
             let ramp = source.bake();
@@ -238,7 +275,7 @@ fn hwb_hdr_gradients_preserve_a_constant_blue_hue() {
             .with_interpolation(ColorInterpolation::Hwb { hue }),
         )
         .unwrap();
-        let GradientRamp::Pending(source) = &gradient.data().ramp else {
+        let GradientRamp::Source(source) = &gradient.data().ramp else {
             panic!("expected a sampled gradient source");
         };
         let ramp = source.bake();
@@ -279,7 +316,7 @@ fn srgb_ramps_combine_signed_channels_before_dividing_weights() {
             .with_interpolation(ColorInterpolation::Srgb),
         )
         .unwrap();
-        let GradientRamp::Pending(source) = &gradient.data().ramp else {
+        let GradientRamp::Source(source) = &gradient.data().ramp else {
             panic!("expected a sampled gradient source");
         };
         let ramp = source.bake();
@@ -310,7 +347,7 @@ fn sampled_positions_do_not_round_onto_lossy_hsl_stops() {
         }),
     )
     .unwrap();
-    let GradientRamp::Pending(source) = &gradient.data().ramp else {
+    let GradientRamp::Source(source) = &gradient.data().ramp else {
         panic!("expected a sampled gradient source");
     };
     let ramp = source.bake();
@@ -339,7 +376,7 @@ fn sampled_positions_keep_the_correct_side_of_hard_stops() {
         .with_interpolation(ColorInterpolation::Srgb),
     )
     .unwrap();
-    let GradientRamp::Pending(source) = &gradient.data().ramp else {
+    let GradientRamp::Source(source) = &gradient.data().ramp else {
         panic!("expected a sampled gradient source");
     };
     let ramp = source.bake();
@@ -370,7 +407,7 @@ fn caller_owned_colors_bake_through_every_stop_constructor() {
         .with_interpolation(ColorInterpolation::SrgbLinear),
     )
     .unwrap();
-    let GradientRamp::Pending(source) = &gradient.data().ramp else {
+    let GradientRamp::Source(source) = &gradient.data().ramp else {
         panic!("expected a sampled gradient source");
     };
     let ramp = source.bake();

@@ -1,5 +1,6 @@
 use crate::core::gradient::types::{
-    GradientData, GradientGeometry, GradientRamp, GradientRampCacheKey, GradientUnits, SpreadMode,
+    BakedGradientRamp, GradientData, GradientGeometry, GradientRamp, GradientRampCacheKey,
+    GradientRampSource, GradientUnits, SpreadMode,
 };
 use crate::wgpu_backend::execution::shapes::TextureSamplingCoordinatesUniform;
 use half::f16;
@@ -283,7 +284,7 @@ pub(crate) struct GradientMaterial {
 }
 
 pub(crate) struct GradientCache {
-    ramps: LruCache<GradientRampCacheKey, GradientRamp>,
+    ramps: LruCache<GradientRampCacheKey, BakedGradientRamp>,
     ramp_upload: Vec<[u16; 4]>,
     ramp_textures: LruCache<GradientRampCacheKey, Arc<CachedGradientRampTexture>>,
     materials: LruCache<GradientMaterialCacheKey, Arc<GradientMaterial>>,
@@ -336,33 +337,32 @@ impl GradientCache {
         default_ramp_texture
     }
 
-    pub(super) fn get_or_create_ramp(&mut self, gradient_data: &GradientData) -> GradientRamp {
-        let GradientRamp::Pending(ramp_source) = &gradient_data.ramp else {
-            return gradient_data.ramp.clone();
-        };
-
-        if let Some(ramp) = self.ramps.get(&gradient_data.ramp_cache_key).cloned() {
-            return ramp;
+    fn get_or_create_ramp(
+        &mut self,
+        key: &GradientRampCacheKey,
+        source: &GradientRampSource,
+    ) -> BakedGradientRamp {
+        if let Some(ramp) = self.ramps.get(key) {
+            return ramp.clone();
         }
 
-        let baked_ramp = ramp_source.bake();
-
-        self.ramps
-            .put(gradient_data.ramp_cache_key.clone(), baked_ramp.clone());
-        baked_ramp
+        let ramp = source.bake();
+        self.ramps.put(key.clone(), ramp.clone());
+        ramp
     }
 
     fn get_or_create_ramp_texture(
         &mut self,
-        gradient_data: &GradientData,
+        key: &GradientRampCacheKey,
+        source: &GradientRampSource,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Arc<CachedGradientRampTexture> {
-        if let Some(ramp_texture) = self.ramp_textures.get(&gradient_data.ramp_cache_key) {
+        if let Some(ramp_texture) = self.ramp_textures.get(key) {
             return ramp_texture.clone();
         }
 
-        let ramp = self.get_or_create_ramp(gradient_data);
+        let ramp = self.get_or_create_ramp(key, source);
         self.ramp_upload.clear();
         self.ramp_upload
             .extend(ramp.as_slice().iter().copied().map(encode_ramp_texel_f16));
@@ -371,8 +371,7 @@ impl GradientCache {
             _texture: texture,
             view: Arc::new(view),
         });
-        self.ramp_textures
-            .put(gradient_data.ramp_cache_key.clone(), ramp_texture.clone());
+        self.ramp_textures.put(key.clone(), ramp_texture.clone());
         ramp_texture
     }
 
@@ -394,10 +393,14 @@ impl GradientCache {
             return material.clone();
         }
 
-        let ramp_texture = if material_params.gradient.is_constant != 0 {
-            self.get_or_create_default_ramp_texture(device, queue)
-        } else {
-            self.get_or_create_ramp_texture(gradient_data, device, queue)
+        let ramp_texture = match &gradient_data.ramp {
+            GradientRamp::Constant(_) => self.get_or_create_default_ramp_texture(device, queue),
+            GradientRamp::Source(source) => self.get_or_create_ramp_texture(
+                &gradient_data.ramp_cache_key,
+                source,
+                device,
+                queue,
+            ),
         };
 
         let params_buffer = device.create_buffer_init(&BufferInitDescriptor {

@@ -440,26 +440,39 @@ impl From<Gradient> for Fill {
 /// The number of texels in a baked gradient ramp texture.
 pub const RAMP_RESOLUTION: usize = 1024;
 
+/// Describes how a gradient supplies its colors.
+///
+/// Use a constant color directly or call [`GradientRampSource::bake`] to read texels.
+///
+/// ```compile_fail,E0599
+/// # fn read_texels(gradient: &grafo::Gradient) {
+/// gradient.data().ramp.as_slice();
+/// # }
+/// ```
 #[derive(Debug, Clone)]
 pub enum GradientRamp {
+    /// A constant linear premultiplied RGBA color.
     Constant([f32; 4]),
-    /// Resolved from the ramp cache or baked before upload.
-    Pending(Box<GradientRampSource>),
-    Sampled(Arc<[[f32; 4]; RAMP_RESOLUTION]>),
+    /// A source that a backend can bake and cache.
+    Source(Box<GradientRampSource>),
 }
 
-impl GradientRamp {
+/// Sampled linear premultiplied RGBA texels. Clones share the texel storage.
+#[derive(Debug, Clone)]
+pub struct BakedGradientRamp(Arc<[[f32; 4]; RAMP_RESOLUTION]>);
+
+impl BakedGradientRamp {
+    pub(super) fn new(texels: [[f32; 4]; RAMP_RESOLUTION]) -> Self {
+        Self(Arc::new(texels))
+    }
+
+    /// Borrows all [`RAMP_RESOLUTION`] texels in ramp order.
     pub fn as_slice(&self) -> &[[f32; 4]] {
-        match self {
-            GradientRamp::Constant(color) => std::slice::from_ref(color),
-            GradientRamp::Pending(_) => {
-                panic!("gradient ramp must be materialized before accessing ramp texels")
-            }
-            GradientRamp::Sampled(ramp) => &ramp[..],
-        }
+        &self.0[..]
     }
 }
 
+/// The color stops and interpolation method used to sample a gradient.
 #[derive(Debug, Clone)]
 pub struct GradientRampSource {
     pub(super) interpolation: ColorInterpolation,
@@ -467,8 +480,9 @@ pub struct GradientRampSource {
 }
 
 impl GradientRampSource {
-    /// Samples this source for upload. Backends can reuse the result by its ramp cache key.
-    pub fn bake(&self) -> GradientRamp {
+    /// Samples this source without changing the gradient.
+    /// Backends can cache the result using [`GradientData::ramp_cache_key`].
+    pub fn bake(&self) -> BakedGradientRamp {
         sampling::bake_gradient_ramp(self)
     }
 }
@@ -486,7 +500,7 @@ pub struct GradientData {
     pub units: GradientUnits,
     pub spread: SpreadMode,
     pub ramp_cache_key: GradientRampCacheKey,
-    /// Pending source, a constant color, or a sampled linear premultiplied RGBA ramp.
+    /// A constant color or a source for baking the gradient ramp.
     pub ramp: GradientRamp,
     /// Start of the ramp and repeating period in normalized coordinates, or turns for conics.
     pub period_start: f32,
@@ -512,7 +526,7 @@ impl GradientData {
         };
         let ramp = match constant_color {
             Some(color) => GradientRamp::Constant(color),
-            None => GradientRamp::Pending(Box::new(GradientRampSource {
+            None => GradientRamp::Source(Box::new(GradientRampSource {
                 interpolation: common.interpolation,
                 normalized,
             })),

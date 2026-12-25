@@ -216,7 +216,7 @@ fn equal_angle_padded_sweep_preserves_its_color_transition() {
         .unwrap();
     assert_eq!(gradient.data().period_start, 0.0);
     assert_eq!(gradient.data().period_len, 1.0);
-    let GradientRamp::Pending(source) = &gradient.data().ramp else {
+    let GradientRamp::Source(source) = &gradient.data().ramp else {
         panic!("expected a two-color sweep");
     };
     let ramp = source.bake();
