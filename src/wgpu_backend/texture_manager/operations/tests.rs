@@ -114,7 +114,9 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
                 })
                 .collect();
             let sampling_view = cached_view(&manager, TextureId(42)).unwrap();
-            assert_eq!(manager.size(), (2, 22));
+            let counts = manager.resource_counts();
+            assert_eq!(counts.texture_count, 2);
+            assert_eq!(counts.cached_bind_group_count, 22);
             let unique_bindings: HashSet<_> = bindings.iter().map(Arc::as_ptr).collect();
             assert_eq!(unique_bindings.len(), bindings.len());
             assert!(manager
@@ -168,7 +170,9 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
                 )
                 .unwrap();
             assert!(cached_view(&manager, TextureId(42)).is_none());
-            assert_eq!(manager.size(), (2, 1));
+            let counts = manager.resource_counts();
+            assert_eq!(counts.texture_count, 2);
+            assert_eq!(counts.cached_bind_group_count, 1);
             for (&sampler, previous) in sampler_keys.iter().zip(&bindings) {
                 let replacement = manager
                     .get_or_create_shape_bind_group(&layout, TextureId(42), sampler)
@@ -177,7 +181,9 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
             }
             assert_ne!(cached_view(&manager, TextureId(42)), Some(sampling_view));
             manager.remove_texture(TextureId(42));
-            assert_eq!(manager.size(), (1, 1));
+            let counts = manager.resource_counts();
+            assert_eq!(counts.texture_count, 1);
+            assert_eq!(counts.cached_bind_group_count, 1);
             assert!(manager
                 .get_or_create_shape_bind_group(
                     &layout,
@@ -200,7 +206,9 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
     let texture = internal_texture(&manager, TextureId(43));
     let sampling_view = cached_view(&manager, TextureId(43)).unwrap();
     manager.clear_caches();
-    assert_eq!(manager.size(), (1, 0));
+    let counts = manager.resource_counts();
+    assert_eq!(counts.texture_count, 1);
+    assert_eq!(counts.cached_bind_group_count, 0);
     assert_eq!(internal_texture(&manager, TextureId(43)), texture);
     assert!(cached_view(&manager, TextureId(43)).is_none());
     manager
@@ -208,7 +216,9 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
         .unwrap();
     assert_ne!(cached_view(&manager, TextureId(43)), Some(sampling_view));
     manager.clear();
-    assert_eq!(manager.size(), (0, 0));
+    let counts = manager.resource_counts();
+    assert_eq!(counts.texture_count, 0);
+    assert_eq!(counts.cached_bind_group_count, 0);
 }
 
 #[test]

@@ -90,7 +90,9 @@ fn batches_reuse_storage_and_follow_shared_texture_lifetimes() {
     );
     assert!(!manager.is_texture_loaded(TextureId(99)));
     assert!(!manager.is_texture_loaded(TextureId(100)));
-    assert_eq!(manager.size(), (2, 0));
+    let counts = manager.resource_counts();
+    assert_eq!(counts.texture_count, 2);
+    assert_eq!(counts.cached_bind_group_count, 0);
     changes.drain_into(&mut changed_ids);
     assert!(changed_ids.is_empty());
 

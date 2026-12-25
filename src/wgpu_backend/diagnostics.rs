@@ -101,9 +101,11 @@ impl WgpuBackend {
         );
 
         println!("\n--- Texture Manager ---");
+        let counts = self.texture_manager().resource_counts();
+        println!("Registered textures: {}", counts.texture_count);
         println!(
-            "{:?}",
-            self.pipeline_resources.shapes.texture_manager.size()
+            "Cached shape bind groups: {}",
+            counts.cached_bind_group_count
         );
 
         println!("\n--- Shape Resources ---");

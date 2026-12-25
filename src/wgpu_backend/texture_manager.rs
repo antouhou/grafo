@@ -140,6 +140,15 @@ struct TextureResources {
     rgba16_float_mipmap_pipeline: OnceLock<RenderPipeline>,
 }
 
+/// Resource counts for a [`WgpuTextureManager`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextureResourceCounts {
+    /// Number of registered texture IDs, including external textures.
+    pub texture_count: usize,
+    /// Number of cached shape bind groups across all textures and samplers.
+    pub cached_bind_group_count: usize,
+}
+
 /// Allocates, registers and updates GPU textures.
 ///
 /// Cloned managers share textures. All dimensions are `(width, height)` in pixels.
@@ -220,14 +229,14 @@ impl WgpuTextureManager {
         }
     }
 
-    /// Returns the number of stored textures and cached bind groups, in that order.
-    pub fn size(&self) -> (usize, usize) {
+    /// Counts registered textures and cached shape bind groups.
+    pub fn resource_counts(&self) -> TextureResourceCounts {
         let texture_storage = self.texture_storage.read().unwrap();
         let bind_group_cache = self.shape_bind_group_cache.read().unwrap();
-        (
-            texture_storage.len(),
-            bind_group_cache.values().map(HashMap::len).sum(),
-        )
+        TextureResourceCounts {
+            texture_count: texture_storage.len(),
+            cached_bind_group_count: bind_group_cache.values().map(HashMap::len).sum(),
+        }
     }
 
     /// Releases cached bindings and spare storage while preserving all loaded textures.
