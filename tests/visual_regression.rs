@@ -951,13 +951,8 @@ fn main_scene_pixel_expectations() {
     // Start with MSAA so a rejected submission cannot reuse a prior valid output.
     for sample_count in [4, 1, 4, 1] {
         scene.set_msaa_samples(sample_count);
-        // Exercise both full clears and root removal after a completed render.
-        for should_remove_root in [false, true] {
-            if should_remove_root {
-                scene.remove_subtrees([0], |_| {});
-            } else {
-                scene.clear();
-            }
+        for should_test_updates in [false, true] {
+            scene.clear();
             let expectations = build_main_scene(&mut scene);
             render_bgra(&mut scene, &mut pixel_buffer).unwrap();
             assert_pixels_match(&pixel_buffer, &expectations);
@@ -969,7 +964,7 @@ fn main_scene_pixel_expectations() {
                     "tiles 106/107: opaque DestinationIn changed the edge at {sample_count}x MSAA"
                 );
             }
-            if should_remove_root {
+            if should_test_updates {
                 assert_scene_restored_after_overlay_removal(
                     &mut scene,
                     &mut pixel_buffer,
@@ -1821,13 +1816,13 @@ fn empty_draw_queue() {
 }
 
 #[test]
-fn single_root_no_children() {
+fn top_level_rectangles_draw_independently_in_insertion_order() {
     let Some(mut scene) = create_headless_scene() else {
         return;
     };
 
     let shape = Shape::rect([(10.0, 10.0), (100.0, 100.0)]);
-    scene
+    let first = scene
         .add_shape(
             shape,
             None,
@@ -1845,6 +1840,41 @@ fn single_root_no_children() {
     ];
 
     assert_pixels_match(&pixel_buffer, &expectations);
+
+    let second = Shape::rect([(120.0, 10.0), (210.0, 100.0)]);
+    scene
+        .add_shape(
+            second,
+            None,
+            None,
+            ShapeDrawOptions::new().color(Color::WHITE),
+        )
+        .unwrap();
+    render_bgra(&mut scene, &mut pixel_buffer).unwrap();
+    assert_pixels_match(&pixel_buffer, &expectations);
+    assert_eq!(
+        read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 165, 55),
+        [255; 4]
+    );
+
+    scene.remove_subtrees([first], |_| {});
+    scene
+        .add_shape(
+            Shape::rect([(150.0, 10.0), (210.0, 100.0)]),
+            None,
+            None,
+            ShapeDrawOptions::new().color(Color::BLACK),
+        )
+        .unwrap();
+    render_bgra(&mut scene, &mut pixel_buffer).unwrap();
+    assert_pixels_match(
+        &pixel_buffer,
+        &[
+            PixelExpectation::transparent(55, 55, "removed_first"),
+            PixelExpectation::opaque(135, 55, 255, 255, 255, "surviving_sibling"),
+            PixelExpectation::opaque(165, 55, 0, 0, 0, "latest_on_top"),
+        ],
+    );
 }
 
 #[test]

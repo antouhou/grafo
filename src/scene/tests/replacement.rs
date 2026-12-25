@@ -545,7 +545,7 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     scene
         .replace_with_cached_shape(first, 1, ShapeDrawOptions::new())
         .unwrap();
-    assert_eq!(scene.state.draw_tree.children(root), &[parent, sibling]);
+    assert_eq!(scene.state.draw_tree.children(0), &[root, parent, sibling]);
     assert_eq!(scene.state.draw_tree.children(parent), &[first, second]);
     assert_eq!(
         scene.state.draw_tree.parent_index_unchecked(first),
@@ -632,7 +632,7 @@ fn replacement_errors_preserve_the_failing_node_and_prior_replacements() {
 fn clip_damage_is_bounded_and_deferred_before_backdrop_expansion_and_planning() {
     let mut scene = scene();
     let mut surface = surface();
-    scene
+    let root = scene
         .add_clipping_rect(
             [(0.0, 0.0), (32.0, 32.0)],
             None,
@@ -643,13 +643,13 @@ fn clip_damage_is_bounded_and_deferred_before_backdrop_expansion_and_planning() 
     let parent = scene
         .add_clipping_rect(
             [(8.0, 8.0), (16.0, 16.0)],
-            Some(0),
+            Some(root),
             None::<InstanceTransform>,
             true,
         )
         .unwrap();
     shape(&mut scene, [(20.0, 20.0), (24.0, 24.0)], parent);
-    shape(&mut scene, [(28.0, 28.0), (30.0, 30.0)], 0);
+    shape(&mut scene, [(28.0, 28.0), (30.0, 30.0)], root);
     scene.render(&mut surface).unwrap();
     clip(&mut scene, parent, true);
     scene.render(&mut surface).unwrap();
@@ -667,7 +667,7 @@ fn clip_damage_is_bounded_and_deferred_before_backdrop_expansion_and_planning() 
             }],
         )
         .unwrap();
-    let backdrop = shape(&mut scene, [(2.0, 20.0), (4.0, 24.0)], 0);
+    let backdrop = shape(&mut scene, [(2.0, 20.0), (4.0, 24.0)], root);
     scene
         .set_backdrop_effect(
             backdrop,

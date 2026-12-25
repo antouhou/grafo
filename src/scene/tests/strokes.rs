@@ -1,9 +1,9 @@
 use super::{scene, surface, DrawCommandError};
 use crate::commands::{RenderOperation, ShapeDrawId};
 use crate::core::{
-    BackdropEffectConfig, Color, ContentEffectConfig, DrawMode, GlyphContent, PositionedGlyph,
-    Shape, ShapeDrawOptions, ShapeMaskEffectConfig, StrokeGeometryOptions, TextSource,
-    TransformInstance,
+    BackdropEffectConfig, Bundle, Color, ContentEffectConfig, DrawMode, GlyphContent,
+    PositionedGlyph, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, StrokeGeometryOptions,
+    TextSource, TransformInstance,
 };
 use crate::scene_state::SceneError;
 use std::sync::Arc;
@@ -151,27 +151,27 @@ fn stroke_parents_are_rejected_by_every_insertion_api() {
     let stroke = scene.add_cached_shape(1, None, stroke_options()).unwrap();
     let next_id = scene.state.next_node_id();
     let dirty = scene.dirty_bounds;
-    for parent in [Some(stroke), None] {
-        for result in [
-            scene.add_shape(&shape, parent, None, ShapeDrawOptions::new()),
-            scene.add_cached_shape(1, parent, ShapeDrawOptions::new()),
-            scene.add_clipping_rect(
-                [(0.0, 0.0), (16.0, 16.0)],
-                parent,
-                None::<TransformInstance>,
-                true,
-            ),
-            scene.add_text(EmptyText, parent, ShapeDrawOptions::new()),
-        ] {
-            assert!(
-                matches!(result, Err(DrawCommandError::Scene(SceneError::StrokeDrawMustBeLeaf(id))) if id == stroke)
-            );
-        }
-        assert!(matches!(
-            scene.add_group(parent, Default::default()),
-            Err(SceneError::StrokeDrawMustBeLeaf(id)) if id == stroke
-        ));
+    let parent = Some(stroke);
+    for result in [
+        scene.add_shape(&shape, parent, None, ShapeDrawOptions::new()),
+        scene.add_cached_shape(1, parent, ShapeDrawOptions::new()),
+        scene.add_clipping_rect(
+            [(0.0, 0.0), (16.0, 16.0)],
+            parent,
+            None::<TransformInstance>,
+            true,
+        ),
+        scene.add_text(EmptyText, parent, ShapeDrawOptions::new()),
+        scene.add_cached_bundle(1, parent, Default::default()),
+    ] {
+        assert!(
+            matches!(result, Err(DrawCommandError::Scene(SceneError::StrokeDrawMustBeLeaf(id))) if id == stroke)
+        );
     }
+    assert!(matches!(
+        scene.add_group(parent, Default::default()),
+        Err(SceneError::StrokeDrawMustBeLeaf(id)) if id == stroke
+    ));
     assert_eq!(scene.state.next_node_id(), next_id);
     assert_eq!(scene.backend.registered_shapes, [stroke]);
     assert!(scene.state.draw_tree.children(stroke).is_empty());
@@ -227,4 +227,81 @@ fn missing_and_zero_width_strokes_do_not_schedule_fill_draws() {
         scene.render(&mut surface).unwrap();
         assert!(surface.resource().draws.is_empty());
     }
+}
+
+#[test]
+fn top_level_draws_after_a_stroke_remain_independent_and_in_order() {
+    let mut scene = scene();
+    let shape =
+        Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0));
+    scene.load_shape(&shape, 1, None).unwrap();
+    let stroke = scene.add_cached_shape(1, None, stroke_options()).unwrap();
+    let fill = scene
+        .add_shape(
+            &shape,
+            None,
+            None,
+            ShapeDrawOptions::new().color(Color::WHITE),
+        )
+        .unwrap();
+    let cached = scene.add_cached_shape(1, None, stroke_options()).unwrap();
+    let mut surface = surface();
+    scene.render(&mut surface).unwrap();
+    assert_eq!(surface.resource().draws, [stroke, fill, cached]);
+
+    let mut removed = Vec::new();
+    scene.remove_subtrees([stroke], |id| removed.push(id));
+    assert_eq!(removed, [stroke]);
+    scene.render(&mut surface).unwrap();
+    assert_eq!(surface.resource().draws, [fill, cached]);
+}
+
+#[test]
+fn a_top_level_clip_only_affects_explicit_children() {
+    let mut scene = scene();
+    let clip = scene
+        .add_clipping_rect(
+            [(0.0, 0.0), (4.0, 4.0)],
+            None,
+            None::<TransformInstance>,
+            true,
+        )
+        .unwrap();
+    let shape = Shape::rect([(2.0, 2.0), (20.0, 20.0)]);
+    let options = ShapeDrawOptions::new().color(Color::WHITE);
+    let child = scene
+        .add_shape(&shape, Some(clip), None, options.clone())
+        .unwrap();
+    let text = scene
+        .add_text(EmptyText, None, ShapeDrawOptions::new())
+        .unwrap();
+    scene
+        .load_bundle(Bundle::new_with_bounds((4.0, 4.0)), 1)
+        .unwrap();
+    let bundle = scene
+        .add_cached_bundle(1, None, Default::default())
+        .unwrap();
+    let placement = scene.state.bundle_group(bundle).unwrap();
+    let sibling = scene.add_shape(&shape, None, None, options).unwrap();
+    assert_eq!(
+        scene.state.draw_tree.children(0),
+        [clip, text, placement, sibling]
+    );
+    let draws: Vec<_> = scene
+        .planner
+        .plan(&scene.state, 4096, scene.dirty_bounds)
+        .filter_map(|command| match command.operation {
+            RenderOperation::DrawShape(draw) if draw.id.0 == child || draw.id.0 == sibling => {
+                Some((draw.id.0, command.clip.scissor.max.x))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(draws, [(child, 4), (sibling, 32)]);
+
+    scene.remove_subtrees([clip], |_| {});
+    assert_eq!(
+        scene.state.draw_tree.children(0),
+        [text, placement, sibling]
+    );
 }

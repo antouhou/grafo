@@ -127,7 +127,7 @@ impl ApplicationHandler for App {
                 scene
                     .add_shape(
                         triangle,
-                        Some(0),
+                        None,
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(0, 128, 255)),
                     )
@@ -139,7 +139,7 @@ impl ApplicationHandler for App {
                 scene
                     .add_shape(
                         rounded_rect,
-                        Some(0),
+                        None,
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(255, 100, 50)),
                     )
@@ -151,7 +151,7 @@ impl ApplicationHandler for App {
                 scene
                     .add_shape(
                         circle,
-                        Some(0),
+                        None,
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(50, 200, 100)),
                     )

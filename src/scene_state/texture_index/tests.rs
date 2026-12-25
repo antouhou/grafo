@@ -276,7 +276,7 @@ fn subtree_removal_clears_descendants_and_keeps_reused_ids_free_of_old_textures(
 
     let node = shape(&mut scene, ShapeDrawOptions::new());
     let rebuilt = scene.insert_node(node, None, 4096);
-    assert_eq!(rebuilt, 0);
+    assert_ne!(rebuilt, 0);
     for texture_id in 1..=4 {
         assert_texture_uses(&scene, texture_id, &[]);
     }

@@ -1,5 +1,4 @@
 use super::super::{load_fixture_effects, Scene, TestBackend, TestSurface};
-use crate::core::vertex::InstanceTransform;
 use crate::core::{
     BackdropCaptureArea, BackdropEffectConfig, EffectInput, EffectInputSource, EffectPass, Shape,
     ShapeDrawOptions, UnsignedPhysicalRect,
@@ -17,21 +16,13 @@ fn scene() -> (Scene<TestBackend>, Surface<TestSurface>) {
         SceneStateContext::default(),
     );
     load_fixture_effects(&mut scene);
-    scene
-        .add_clipping_rect(
-            [(0.0, 0.0), (1024.0, 512.0)],
-            None,
-            None::<InstanceTransform>,
-            false,
-        )
-        .unwrap();
     let surface = Surface::from_resource(TestSurface::default(), size, true);
     (scene, surface)
 }
 
 fn shape(scene: &mut Scene<TestBackend>, bounds: [(f32, f32); 2]) -> usize {
     scene
-        .add_shape(Shape::rect(bounds), Some(0), None, ShapeDrawOptions::new())
+        .add_shape(Shape::rect(bounds), None, None, ShapeDrawOptions::new())
         .unwrap()
 }
 
