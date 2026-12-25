@@ -12,6 +12,8 @@ pub enum SceneError {
     Tessellation(#[from] TessellationError),
     #[error("Invalid stroke geometry: {0}")]
     InvalidStrokeGeometry(#[from] StrokeGeometryError),
+    #[error("Stroke draw requires a shape with stroke geometry")]
+    MissingStrokeGeometry,
     #[error("Invalid texture sampling: {0}")]
     InvalidTextureSampling(#[from] TextureSamplingError),
     #[error(transparent)]

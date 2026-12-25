@@ -150,9 +150,8 @@ any existing entry under `cache_key`.
 
 ### Fill and stroke draws
 
-Attach stroke geometry to `Shape` before loading it. `DrawMode` selects which geometry
-to draw, and the same color, gradient, texture, and effect APIs apply to either mode.
-Queue the cached shape twice to draw both its interior and its stroke:
+`DrawMode::Fill` is the default. `DrawMode::Stroke` requires `Shape::with_stroke`.
+Stroke draws must be leaf nodes. Queue the shape twice to draw both the fill and stroke.
 
 ```rust
 use grafo::{Color, DrawMode, Shape, ShapeDrawOptions, ShapeKey, StrokeGeometryOptions};
@@ -174,11 +173,6 @@ let stroke = scene.add_cached_shape(
         .color(Color::BLACK),
 ).unwrap();
 ```
-
-`DrawMode::Fill` is the default. Stroke mode draws nothing if the shape has no stroke
-mesh. Stroke draws must be leaf nodes. Inserting descendants beneath one returns
-`SceneError::StrokeDrawMustBeLeaf`. Replacing text or a bundle with a stroke removes
-its generated members. Replacement returns the same error if any children would remain.
 
 ### Shape hierarchy and overflow
 

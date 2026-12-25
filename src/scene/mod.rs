@@ -290,8 +290,8 @@ impl<B: RenderBackend> Scene<B> {
     /// Queues a shape without retaining it in the loaded-shape cache.
     /// Equal geometry IDs must identify identical fill and stroke geometry.
     /// Children inherit clipping unless their parent uses `clips_children(false)`.
-    /// If the draw mode is set to [`DrawMode::Stroke`](crate::DrawMode::Stroke) , the node can't
-    /// be used to attach children to it.
+    /// Stroke draws must be leaves. Without [`Shape::with_stroke`], a stroke draw
+    /// returns [`SceneError::MissingStrokeGeometry`].
     pub fn add_shape(
         &mut self,
         shape: impl AsRef<Shape>,
@@ -317,6 +317,8 @@ impl<B: RenderBackend> Scene<B> {
     /// create a proper container instead.
     /// Local gradients use text-source coordinates across the whole run. An unset fill inherits
     /// the enclosing group's fill and paint coordinates.
+    /// Drawing outline glyphs in stroke mode returns [`SceneError::MissingStrokeGeometry`].
+    /// Bitmap and color glyphs keep their own paint.
     pub fn add_text(
         &mut self,
         source: impl TextSource,
@@ -327,8 +329,8 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Queues a loaded shape and prepares backend resources for this instance.
-    /// If the draw mode is set to [`DrawMode::Stroke`](crate::DrawMode::Stroke) , the node can't
-    /// be used to attach child nodes to it.
+    /// Stroke draws must be leaves. If the loaded shape lacks stroke geometry,
+    /// a stroke draw returns [`SceneError::MissingStrokeGeometry`].
     pub fn add_cached_shape(
         &mut self,
         cache_key: ShapeKey,
@@ -360,7 +362,8 @@ impl<B: RenderBackend> Scene<B> {
     /// Equal geometry IDs must identify identical fill and stroke geometry.
     /// Preserves the parent, attached effects and children added separately by the caller.
     /// Replacing a bundle or text removes its generated members.
-    /// Children can't be added to a node that has draw mode set to [`DrawMode::Stroke`](crate::DrawMode::Stroke).
+    /// Stroke draws must be leaves. Without [`Shape::with_stroke`], a stroke draw
+    /// returns [`SceneError::MissingStrokeGeometry`] and preserves the original node.
     /// Replacing a group moves its effects onto the shape. Descendants keep their own
     /// effects and those supplied by nested groups.
     pub fn replace_with_shape(
@@ -383,6 +386,7 @@ impl<B: RenderBackend> Scene<B> {
     /// Replaces a node and all its descendants with text, preserving its ID and parent.
     /// Removes the previous contents and their effects. An empty source leaves no children.
     /// Errors preserve the original subtree.
+    /// Drawing outline glyphs in stroke mode returns [`SceneError::MissingStrokeGeometry`].
     /// Supplies the current visible bounds to the source. Call after changing the source or
     /// resizing a parent node. Resize the scene first when the target dimensions change.
     /// While text is a node like any other, don't try to manually add children to it. This can mess
@@ -399,7 +403,8 @@ impl<B: RenderBackend> Scene<B> {
     /// Replaces one command with a loaded shape and returns its unchanged ID.
     /// Preserves the parent, attached effects and children added separately by the caller.
     /// Replacing a bundle or text removes its generated members.
-    /// Children can't be added to a node that has draw mode set to [`DrawMode::Stroke`](crate::DrawMode::Stroke).
+    /// Stroke draws must be leaves. If the loaded shape lacks stroke geometry,
+    /// a stroke draw returns [`SceneError::MissingStrokeGeometry`] and preserves the original node.
     /// Group effects follow the same rules as [`Scene::replace_with_shape`].
     pub fn replace_with_cached_shape(
         &mut self,

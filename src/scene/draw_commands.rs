@@ -44,8 +44,18 @@ impl<B: RenderBackend> Scene<B> {
                 shape,
                 geometry_id,
                 options,
-            } => (self.state.tessellate(shape, geometry_id)?, options),
-            DrawCommand::CachedShape { shape, options } => (shape, options),
+            } => {
+                if !shape.supports_draw_mode(options.paint.draw_mode) {
+                    return Err(SceneError::MissingStrokeGeometry);
+                }
+                (self.state.tessellate(shape, geometry_id)?, options)
+            }
+            DrawCommand::CachedShape { shape, options } => {
+                if !shape.source().supports_draw_mode(options.paint.draw_mode) {
+                    return Err(SceneError::MissingStrokeGeometry);
+                }
+                (shape, options)
+            }
             DrawCommand::ClippingRect {
                 rect_bounds,
                 transform,

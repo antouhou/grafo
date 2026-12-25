@@ -70,6 +70,8 @@ pub enum BundleError {
     NodeNotFound(BundleNodeId),
     #[error("Stroke draw {0:?} must be a leaf")]
     StrokeDrawMustBeLeaf(BundleNodeId),
+    #[error("Stroke draw requires a shape with stroke geometry")]
+    MissingStrokeGeometry,
     #[error("Bundle node {0:?} has no fill")]
     UnsupportedFill(BundleNodeId),
     #[error("Bundle transforms can be applied only when adding a bundle to the scene")]
@@ -217,6 +219,7 @@ impl Bundle {
     /// this bundle and its clones reuse even when `geometry_id` is `None`.
     /// Equal geometry IDs allow reuse across independently added shapes and must
     /// identify identical fill and stroke geometry.
+    /// A stroke draw without [`Shape::with_stroke`] returns [`BundleError::MissingStrokeGeometry`].
     pub fn add_shape(
         &mut self,
         shape: Shape,
@@ -224,6 +227,9 @@ impl Bundle {
         geometry_id: Option<GeometryId>,
         options: ShapeDrawOptions,
     ) -> Result<BundleNodeId, BundleError> {
+        if !shape.supports_draw_mode(options.paint.draw_mode) {
+            return Err(BundleError::MissingStrokeGeometry);
+        }
         let source = Arc::new(ShapeSource::new(shape, geometry_id));
         self.insert(parent, BundleNode::Shape { source, options })
     }
