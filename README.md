@@ -315,7 +315,7 @@ Use per-shape transforms to position shapes. Common helpers:
 - Translate: `TransformInstance::translation(tx, ty)`
 - Scale: `TransformInstance::scale(sx, sy)`
 - Rotate around Z: `TransformInstance::rotation_z_deg(deg)`
-- Compose: `a.multiply(&b)` and `a.then(&b)` apply `a` first, then `b`.
+- Compose: `a.then(&b)` applies `a` first, then `b`.
 
 Example:
 
