@@ -512,7 +512,7 @@ fn groups_validate_parents_and_effect_configs_without_changing_the_scene() {
     scene.render(&mut surface).unwrap();
     assert!(matches!(
         scene.add_group(Some(NodeId(usize::MAX)), Default::default()),
-        Err(SceneError::InvalidNodeId(NodeId(usize::MAX)))
+        Err(SceneError::NodeNotFound(NodeId(usize::MAX)))
     ));
     for result in [
         scene.set_subtree_effect(
