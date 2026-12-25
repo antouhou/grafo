@@ -244,6 +244,23 @@ fn text_to_stroke_replacement_discards_only_generated_children_after_registratio
 }
 
 #[test]
+fn missing_stroke_geometry_on_outline_glyphs_preserves_previous_text() {
+    let mut scene = scene();
+    let text = scene.add_text(Glyphs::new(&[10]), None, options()).unwrap();
+    let previous = glyph_ids(&scene, text);
+    let result = scene.replace_with_text(
+        text,
+        Glyphs::new(&[11]),
+        options().draw_mode(DrawMode::Stroke),
+    );
+    assert!(matches!(
+        result,
+        Err(DrawCommandError::Scene(SceneError::MissingStrokeGeometry))
+    ));
+    assert_eq!(glyph_ids(&scene, text), previous);
+}
+
+#[test]
 fn glyph_tessellation_error_preserves_the_previous_text() {
     let mut scene = scene();
     let text = scene.add_text(Glyphs::new(&[10]), None, options()).unwrap();

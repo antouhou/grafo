@@ -42,8 +42,8 @@ pub enum DrawMode {
     /// Draws the shape's filled interior.
     #[default]
     Fill,
-    /// Draws the shape's stroke. Stroke draws must be leaf nodes - i.e, you can't attach any child
-    /// nodes to it.
+    /// Requires stroke geometry attached with [`Shape::with_stroke`].
+    /// A zero-width stroke draws nothing. Stroke draws must be leaf nodes.
     Stroke,
 }
 
@@ -140,6 +140,10 @@ impl CachedShapeHandle {
         }
     }
 
+    pub(crate) fn source(&self) -> &Shape {
+        &self.fill_tessellation.source
+    }
+
     pub(crate) fn clear_higher_lods(&self) {
         self.fill_tessellation.clear_higher_lods();
         if let Some(stroke) = &self.stroke_tessellation {
@@ -149,7 +153,7 @@ impl CachedShapeHandle {
 
     // A small contour can flatten to zero triangles in the base mesh.
     pub(crate) fn has_outline(&self) -> bool {
-        match &self.fill_tessellation.source.geometry {
+        match &self.source().geometry {
             ShapeGeometry::Rect(_) => true,
             ShapeGeometry::Path(path) => !path.path.as_slice().is_empty(),
         }
@@ -367,6 +371,13 @@ impl Shape {
     /// Returns the stroke geometry attached to the shape, if present.
     pub fn stroke(&self) -> Option<&StrokeGeometryOptions> {
         self.stroke.as_ref()
+    }
+
+    pub(crate) fn supports_draw_mode(&self, mode: DrawMode) -> bool {
+        match mode {
+            DrawMode::Fill => true,
+            DrawMode::Stroke => self.stroke.is_some(),
+        }
     }
 
     /// Returns the local bounds of the rectangle or path, excluding any stroke.
@@ -790,7 +801,7 @@ impl StrokeGeometryOptions {
 #[derive(Clone, Debug, Default)]
 pub struct PaintOptions {
     /// Selects fill or stroke geometry. Defaults to [`DrawMode::Fill`].
-    /// Stroke mode draws nothing when the shape has no stroke geometry.
+    /// [`DrawMode::Stroke`] requires [`Shape::with_stroke`].
     pub draw_mode: DrawMode,
     pub background_texture: ShapeTextureOptions,
     pub foreground_texture: ShapeTextureOptions,

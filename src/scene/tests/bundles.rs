@@ -105,6 +105,17 @@ fn set_effect(scene: &mut Scene<TestBackend>, root: NodeId, effect: EffectId) {
 }
 
 #[test]
+fn bundle_rejects_missing_stroke_geometry_before_insertion() {
+    let mut bundle = Bundle::new_with_bounds((4.0, 4.0));
+    let root = bundle.root();
+    assert!(matches!(
+        bundle.add_shape(square(), root, None, stroke_options()),
+        Err(BundleError::MissingStrokeGeometry)
+    ));
+    assert!(bundle.tree.children(root.0).is_empty());
+}
+
+#[test]
 fn concurrent_clones_share_unkeyed_geometry_but_keep_their_own_paint() {
     let (mut icon, face) = bundle_with_shape(stroked_square(), None, ShapeDrawOptions::new());
     icon.set_color(face, Color::BLACK).unwrap();

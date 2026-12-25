@@ -225,12 +225,54 @@ fn stroke_replacement_preserves_non_leaf_nodes_on_rejection() {
 }
 
 #[test]
-fn missing_and_zero_width_strokes_do_not_schedule_fill_draws() {
+fn missing_stroke_geometry_rejects_insertion_and_preserves_the_replaced_shape() {
+    let mut scene = scene();
+    let shape = Shape::rect([(4.0, 4.0), (28.0, 28.0)]);
+    let key = ShapeKey(1);
+    scene.load_shape(&shape, key, None).unwrap();
+    let fill = scene
+        .add_cached_shape(key, None, ShapeDrawOptions::new().color(Color::WHITE))
+        .unwrap();
+    scene.render(&mut surface()).unwrap();
+    let next_id = scene.state.next_node_id();
+    scene.backend.should_fail = true;
+
+    for result in [
+        scene.add_shape(&shape, None, None, stroke_options()),
+        scene.add_cached_shape(key, None, stroke_options()),
+        scene.replace_with_shape(fill, &shape, None, stroke_options()),
+        scene.replace_with_cached_shape(fill, key, stroke_options()),
+    ] {
+        assert!(
+            matches!(
+                result,
+                Err(DrawCommandError::Scene(SceneError::MissingStrokeGeometry))
+            ),
+            "{result:?}"
+        );
+    }
+    assert_eq!(scene.state.next_node_id(), next_id);
+    assert_eq!(
+        scene.state.shape(fill.0).unwrap().draw_mode(),
+        DrawMode::Fill
+    );
+    assert_eq!(scene.backend.registered_shapes, [fill]);
+    assert!(scene.dirty_bounds.is_none());
+}
+
+#[test]
+fn zero_width_and_empty_strokes_do_not_schedule_fill_draws() {
     for shape in [
-        Shape::rect([(4.0, 4.0), (28.0, 28.0)]),
         Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(0.0)),
+        Shape::builder()
+            .build()
+            .with_stroke(StrokeGeometryOptions::new(1.0)),
     ] {
         let mut scene = scene();
+        scene.load_shape(&shape, ShapeKey(1), None).unwrap();
+        scene
+            .add_cached_shape(ShapeKey(1), None, stroke_options())
+            .unwrap();
         scene
             .add_shape(shape, None, None, stroke_options())
             .unwrap();
