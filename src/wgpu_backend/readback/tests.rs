@@ -9,11 +9,11 @@ fn byte_readback_limit_includes_gpu_row_padding() {
         ..Limits::default()
     };
     for format in [PixmapFormat::Bgra8, PixmapFormat::Rgba8] {
-        let at_limit = PixmapLayout::tightly_packed((8192, 8192), format).unwrap();
+        let at_limit = PixmapLayout::tightly_packed((8192, 8192), format);
         validate_readback_size(at_limit, &limits).unwrap();
 
-        let layout = PixmapLayout::tightly_packed((8193, 8129), format).unwrap();
-        assert!((layout.byte_len() as u64) < limits.max_buffer_size);
+        let layout = PixmapLayout::tightly_packed((8193, 8129), format);
+        assert!((layout.byte_len().unwrap() as u64) < limits.max_buffer_size);
         assert!(matches!(
             validate_readback_size(layout, &limits),
             Err(ReadbackError::BufferSizeLimit {
@@ -31,13 +31,13 @@ fn only_argb_readback_requires_the_padded_buffer_to_fit_a_storage_binding() {
         max_storage_buffer_binding_size: 768,
         ..Limits::default()
     };
-    let at_limit = PixmapLayout::tightly_packed((64, 3), PixmapFormat::Argb32).unwrap();
+    let at_limit = PixmapLayout::tightly_packed((64, 3), PixmapFormat::Argb32);
     validate_readback_size(at_limit, &limits).unwrap();
 
     let size = (65, 2);
-    let bytes = PixmapLayout::tightly_packed(size, PixmapFormat::Bgra8).unwrap();
+    let bytes = PixmapLayout::tightly_packed(size, PixmapFormat::Bgra8);
     validate_readback_size(bytes, &limits).unwrap();
-    let words = PixmapLayout::tightly_packed(size, PixmapFormat::Argb32).unwrap();
+    let words = PixmapLayout::tightly_packed(size, PixmapFormat::Argb32);
     assert!(matches!(
         validate_readback_size(words, &limits),
         Err(ReadbackError::BufferSizeLimit {
@@ -63,7 +63,7 @@ fn readback_converts_formats_and_preserves_destination_padding() {
             PixmapFormat::Rgba8,
             PixmapFormat::Argb32,
         ] {
-            let layout = PixmapLayout::new((1, 2), format, 8).unwrap();
+            let layout = PixmapLayout::new((1, 2), format, 8);
             let mut destination = [99; 20];
             let mut surface = PixmapMut::new(&mut destination, layout).unwrap();
             copy_readback_rows(&source, 12, source_format, &mut surface).unwrap();
@@ -92,7 +92,7 @@ fn readback_handles_tight_rows_and_native_argb_words() {
 #[test]
 fn linear_readback_is_encoded_as_srgb_without_changing_alpha() {
     let mut destination = [0; 4];
-    let layout = PixmapLayout::tightly_packed((1, 1), PixmapFormat::Rgba8).unwrap();
+    let layout = PixmapLayout::tightly_packed((1, 1), PixmapFormat::Rgba8);
     let mut surface = PixmapMut::new(&mut destination, layout).unwrap();
     copy_readback_rows(
         &[0, 128, 255, 64],

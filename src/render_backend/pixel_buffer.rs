@@ -5,7 +5,7 @@ use thiserror::Error;
 pub enum PixelBufferError {
     #[error("Pixel dimensions must be nonzero and fit in addressable memory")]
     InvalidSize,
-    #[error("Row stride {provided} is smaller than the required {required} bytes")]
+    #[error("Expected at least {required} bytes per row, got {provided}")]
     InvalidStride { required: usize, provided: usize },
     #[error("Pixel storage needs {required} bytes, but has {provided}")]
     StorageTooSmall { required: usize, provided: usize },

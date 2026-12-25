@@ -17,6 +17,7 @@ fn strided_float_pixels_validate_crop_boundaries_and_reject_invalid_layouts() {
         encoding: RgbEncoding::LinearSrgb,
         alpha: AlphaMode::Opaque,
     };
+    assert_eq!(layout.byte_len(), Ok(72));
     let crop = layout.pixels(&bytes[12..84]);
     assert_eq!(crop.validated_bytes(), Ok(&bytes[12..84]));
     for size in [(0, 2), (2, 0)] {

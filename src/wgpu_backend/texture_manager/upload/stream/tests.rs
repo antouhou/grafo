@@ -1,4 +1,4 @@
-use super::{feed_texture_stream, TextureBatchWriter};
+use super::{feed_texture_stream, TextureBatchWriter, TextureUpload};
 use crate::core::TextureId;
 use crate::render_backend::texture_manager::{
     AlphaMode, TextureStorageFormat, TextureStreamError, TextureUploadFormat, TextureUploadLayout,
@@ -111,8 +111,7 @@ fn local_sources_and_writers_preserve_fragmented_conversion_across_batches() {
     let (result, ()) = block_on(future::join(
         feed_texture_stream(
             &operation,
-            TextureStorageFormat::Rgba8Srgb,
-            layout,
+            TextureUpload::new(TextureStorageFormat::Rgba8Srgb, layout).unwrap(),
             source,
             &mut writer,
         ),
@@ -154,8 +153,7 @@ fn pending_borrowed_source_wakes_and_preserves_fragmented_pixels() {
     {
         let mut upload = pin!(feed_texture_stream(
             &operation,
-            TextureStorageFormat::Rgba8Srgb,
-            rgba_layout((2, 1)),
+            TextureUpload::new(TextureStorageFormat::Rgba8Srgb, rgba_layout((2, 1))).unwrap(),
             source,
             &mut writer,
         ));
@@ -183,8 +181,7 @@ fn source_failure_after_a_submitted_band_preserves_the_source_error() {
     let mut writer = RecordingTextureBatchWriter::default();
     let result = block_on(feed_texture_stream(
         &operation,
-        TextureStorageFormat::Rgba8Srgb,
-        rgba_layout((1024, 257)),
+        TextureUpload::new(TextureStorageFormat::Rgba8Srgb, rgba_layout((1024, 257))).unwrap(),
         source,
         &mut writer,
     ));
@@ -208,8 +205,7 @@ fn early_eof_after_a_submitted_band_reports_the_consumed_prefix() {
     let mut writer = RecordingTextureBatchWriter::default();
     let result = block_on(feed_texture_stream(
         &operation,
-        TextureStorageFormat::Rgba8Srgb,
-        rgba_layout((1024, 257)),
+        TextureUpload::new(TextureStorageFormat::Rgba8Srgb, rgba_layout((1024, 257))).unwrap(),
         source,
         &mut writer,
     ));
@@ -239,8 +235,7 @@ fn complete_prefix_ignores_trailing_bytes_and_does_not_wait_for_eof() {
     {
         let mut upload = pin!(feed_texture_stream(
             &operation,
-            TextureStorageFormat::Rgba8Srgb,
-            rgba_layout((1, 1)),
+            TextureUpload::new(TextureStorageFormat::Rgba8Srgb, rgba_layout((1, 1))).unwrap(),
             source,
             &mut writer,
         ));
@@ -265,8 +260,7 @@ fn device_loss_wakes_a_driver_waiting_for_source_bytes() {
     {
         let mut upload = pin!(feed_texture_stream(
             &operation,
-            TextureStorageFormat::Rgba8Srgb,
-            rgba_layout((1, 1)),
+            TextureUpload::new(TextureStorageFormat::Rgba8Srgb, rgba_layout((1, 1))).unwrap(),
             stream::pending::<Result<&[u8], SourceFailure>>(),
             &mut writer,
         ));
@@ -301,8 +295,7 @@ fn writer_completion_wakes_the_driver_and_preserves_band_origins() {
     {
         let mut upload = pin!(feed_texture_stream(
             &operation,
-            TextureStorageFormat::Rgba8Srgb,
-            rgba_layout((1024, 257)),
+            TextureUpload::new(TextureStorageFormat::Rgba8Srgb, rgba_layout((1024, 257))).unwrap(),
             stream::iter([Ok::<_, SourceFailure>(bytes.as_slice())]),
             &mut writer,
         ));

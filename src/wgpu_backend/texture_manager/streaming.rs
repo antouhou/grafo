@@ -4,7 +4,7 @@ use super::upload::{TextureUpload, TextureUploadBatch};
 use super::{TextureManagerError, WgpuTextureManager};
 use crate::core::TextureId;
 use crate::render_backend::texture_manager::{
-    TextureMipmaps, TexturePixels, TextureStorageFormat, TextureStreamError, TextureUploadLayout,
+    TextureMipmaps, TexturePixels, TextureStorageFormat, TextureStreamError,
 };
 use crate::wgpu_backend::WgpuBackendError;
 use futures_core::Stream;
@@ -48,14 +48,9 @@ impl WgpuTextureManager {
         &self,
         operation: &TextureUploadOperation,
         texture: &Texture,
-        storage_format: TextureStorageFormat,
-        pixels: TexturePixels<'_>,
+        mut upload: TextureUpload,
+        mut remaining: &[u8],
     ) -> Result<(), WgpuBackendError> {
-        let mut remaining = pixels
-            .validated_bytes()
-            .map_err(TextureManagerError::from)?;
-        let mut upload =
-            TextureUpload::new(storage_format, pixels.layout).map_err(TextureManagerError::from)?;
         while !upload.is_complete() {
             operation.check()?;
             let consumed = upload.convert_into_batch(remaining);
@@ -77,16 +72,15 @@ impl WgpuTextureManager {
         self.ensure_available()?;
         let operation = self.operations.begin(texture_id)?;
         let storage = self.update_storage_format(texture_id, origin, pixels.layout.size)?;
-        pixels
-            .validated_bytes()
-            .map_err(TextureManagerError::from)?;
+        let (upload, bytes) =
+            TextureUpload::from_pixels(storage, pixels).map_err(TextureManagerError::from)?;
         let patch = self.create_texture(
             pixels.layout.size,
             storage,
             TextureMipmaps::None,
             TextureUsages::COPY_SRC,
         )?;
-        self.upload_slice(&operation, &patch, storage, pixels)?;
+        self.upload_slice(&operation, &patch, upload, bytes)?;
         operation.commit_update(self, &patch, origin)
     }
 
@@ -94,8 +88,7 @@ impl WgpuTextureManager {
         &self,
         operation: &TextureUploadOperation,
         texture: &Texture,
-        storage_format: TextureStorageFormat,
-        layout: TextureUploadLayout,
+        upload: TextureUpload,
         source: Source,
     ) -> Result<(), TextureStreamError<WgpuBackendError, SourceError>>
     where
@@ -106,6 +99,6 @@ impl WgpuTextureManager {
             manager: self,
             texture,
         };
-        feed_texture_stream(operation, storage_format, layout, source, &mut writer).await
+        feed_texture_stream(operation, upload, source, &mut writer).await
     }
 }

@@ -1,6 +1,7 @@
 use crate::core::color;
 use crate::render_backend::texture_manager::{
-    AlphaMode, RgbEncoding, TextureStorageFormat, TextureUploadFormat, TextureUploadLayout,
+    AlphaMode, RgbEncoding, TexturePixels, TextureStorageFormat, TextureUploadFormat,
+    TextureUploadLayout,
 };
 use crate::render_backend::PixelBufferError;
 use half::f16;
@@ -158,7 +159,23 @@ impl TextureUpload {
         storage_format: TextureStorageFormat,
         layout: TextureUploadLayout,
     ) -> Result<Self, PixelBufferError> {
-        let source_bytes_required = layout.required_byte_len()?;
+        Self::with_source_length(storage_format, layout, layout.byte_len()?)
+    }
+
+    pub(super) fn from_pixels(
+        storage_format: TextureStorageFormat,
+        pixels: TexturePixels<'_>,
+    ) -> Result<(Self, &[u8]), PixelBufferError> {
+        let bytes = pixels.validated_bytes()?;
+        let upload = Self::with_source_length(storage_format, pixels.layout, bytes.len())?;
+        Ok((upload, bytes))
+    }
+
+    fn with_source_length(
+        storage_format: TextureStorageFormat,
+        layout: TextureUploadLayout,
+        source_bytes_required: usize,
+    ) -> Result<Self, PixelBufferError> {
         let (width, height) = layout.size;
         let source_row_bytes = width as usize * layout.format.bytes_per_pixel();
         let storage_pixel_bytes = match storage_format {

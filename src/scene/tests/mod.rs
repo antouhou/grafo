@@ -106,7 +106,7 @@ where
     Chunk: AsRef<[u8]>,
 {
     let required = layout
-        .required_byte_len()
+        .byte_len()
         .map_err(|_| TextureStreamError::Backend(TestBackendError))?;
     let mut source = pin!(source);
     let mut remaining = required;
@@ -205,8 +205,9 @@ impl TextureManager for TestTextureManager {
         &self,
         texture_id: TextureId,
         _: (u32, u32),
-        _: TexturePixels<'_>,
+        pixels: TexturePixels<'_>,
     ) -> Result<(), Self::Error> {
+        pixels.validated_bytes().map_err(|_| TestBackendError)?;
         if !self.is_texture_loaded(texture_id) {
             return Err(TestBackendError);
         }
@@ -403,7 +404,7 @@ impl RenderBackend for TestBackend {
             TestTarget::Pixmap(mut pixels) => {
                 let layout = pixels.layout();
                 for row in 0..layout.size().1 as usize {
-                    let start = row * layout.stride();
+                    let start = row * layout.bytes_per_row();
                     pixels.pixels_mut()[start..start + layout.size().0 as usize * 4].fill(71);
                 }
                 return Ok(());
@@ -668,7 +669,7 @@ fn shared_render_target_contract_accepts_owned_and_borrowed_memory_without_wgpu(
     assert!(owned.pixels().iter().all(|byte| *byte == 71));
     assert_eq!(scene.size(), (12, 7));
     let mut borrowed = [99; 32];
-    let layout = PixmapLayout::new((2, 2), PixmapFormat::Argb32, 12).unwrap();
+    let layout = PixmapLayout::new((2, 2), PixmapFormat::Argb32, 12);
     scene
         .render(PixmapMut::new(&mut borrowed, layout).unwrap())
         .unwrap();

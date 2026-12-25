@@ -87,9 +87,9 @@ impl TextureUploadLayout {
         }
     }
 
-    /// Checks dimensions and stride, returning the byte count through the final pixel.
+    /// Checks dimensions and row spacing, returning the byte count through the final pixel.
     /// The last row needs no trailing padding.
-    pub fn required_byte_len(&self) -> Result<usize, PixelBufferError> {
+    pub fn byte_len(&self) -> Result<usize, PixelBufferError> {
         pixel_buffer::required_byte_len(
             self.size,
             self.format.bytes_per_pixel(),
@@ -112,9 +112,9 @@ impl<'a> TexturePixels<'a> {
         TextureUploadLayout::rgba8_srgb(size, alpha).pixels(bytes)
     }
 
-    /// Checks dimensions, stride, and buffer length. Returns the bytes through the final pixel.
+    /// Checks dimensions, row spacing, and buffer length. Returns the bytes through the final pixel.
     pub fn validated_bytes(&self) -> Result<&'a [u8], PixelBufferError> {
-        let required = self.layout.required_byte_len()?;
+        let required = self.layout.byte_len()?;
         pixel_buffer::validate_storage(required, self.bytes.len())?;
         Ok(&self.bytes[..required])
     }

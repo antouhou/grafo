@@ -13,56 +13,51 @@ pub enum PixmapFormat {
     Argb32,
 }
 
-/// Pixmap dimensions in pixels, output format, and row stride in bytes.
+/// Pixmap dimensions in pixels, output format, and bytes per row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PixmapLayout {
     size: (u32, u32),
     format: PixmapFormat,
-    stride: usize,
-    byte_len: usize,
+    bytes_per_row: usize,
 }
 
 impl PixmapLayout {
-    pub fn new(
-        size: (u32, u32),
-        format: PixmapFormat,
-        stride: usize,
-    ) -> Result<Self, RenderTargetError> {
-        let byte_len = pixel_buffer::required_byte_len(size, 4, stride)?;
-        Ok(Self {
+    pub const fn new(size: (u32, u32), format: PixmapFormat, bytes_per_row: usize) -> Self {
+        Self {
             size,
             format,
-            stride,
-            byte_len,
-        })
+            bytes_per_row,
+        }
     }
 
-    pub fn tightly_packed(
-        size: (u32, u32),
-        format: PixmapFormat,
-    ) -> Result<Self, RenderTargetError> {
-        let stride = (size.0 as usize)
-            .checked_mul(4)
-            .ok_or(RenderTargetError::InvalidSize)?;
-        Self::new(size, format, stride)
+    pub const fn tightly_packed(size: (u32, u32), format: PixmapFormat) -> Self {
+        Self::new(size, format, (size.0 as usize).saturating_mul(4))
     }
 
     pub fn size(&self) -> (u32, u32) {
         self.size
     }
+
     pub fn format(&self) -> PixmapFormat {
         self.format
     }
-    pub fn stride(&self) -> usize {
-        self.stride
+
+    /// Distance between the starts of consecutive rows in bytes.
+    pub fn bytes_per_row(&self) -> usize {
+        self.bytes_per_row
     }
-    /// Minimum storage size; padding after the final row is optional.
-    pub fn byte_len(&self) -> usize {
-        self.byte_len
+
+    /// Checks dimensions and row spacing and returns the byte count through the final pixel.
+    pub fn byte_len(&self) -> Result<usize, RenderTargetError> {
+        Ok(pixel_buffer::required_byte_len(
+            self.size,
+            4,
+            self.bytes_per_row,
+        )?)
     }
 
     fn validate_storage(&self, length: usize) -> Result<(), RenderTargetError> {
-        Ok(pixel_buffer::validate_storage(self.byte_len, length)?)
+        Ok(pixel_buffer::validate_storage(self.byte_len()?, length)?)
     }
 }
 
@@ -81,14 +76,14 @@ impl<'pixels> PixmapMut<'pixels> {
     pub fn bgra8(pixels: &'pixels mut [u8], size: (u32, u32)) -> Result<Self, RenderTargetError> {
         Self::new(
             pixels,
-            PixmapLayout::tightly_packed(size, PixmapFormat::Bgra8)?,
+            PixmapLayout::tightly_packed(size, PixmapFormat::Bgra8),
         )
     }
 
     pub fn argb32(pixels: &'pixels mut [u32], size: (u32, u32)) -> Result<Self, RenderTargetError> {
         Self::new(
             bytemuck::cast_slice_mut(pixels),
-            PixmapLayout::tightly_packed(size, PixmapFormat::Argb32)?,
+            PixmapLayout::tightly_packed(size, PixmapFormat::Argb32),
         )
     }
 
@@ -129,9 +124,9 @@ pub struct Pixmap {
 
 impl Pixmap {
     pub fn new(size: (u32, u32), format: PixmapFormat) -> Result<Self, RenderTargetError> {
-        let layout = PixmapLayout::tightly_packed(size, format)?;
+        let layout = PixmapLayout::tightly_packed(size, format);
         Ok(Self {
-            pixels: vec![0; layout.byte_len()],
+            pixels: vec![0; layout.byte_len()?],
             layout,
         })
     }
@@ -145,8 +140,8 @@ impl Pixmap {
     /// Resizes the buffer to tightly packed rows, reusing capacity when possible.
     /// Truncates excess bytes or fills new bytes with zero. Does not resample the image.
     pub fn resize(&mut self, size: (u32, u32)) -> Result<(), RenderTargetError> {
-        let layout = PixmapLayout::tightly_packed(size, self.layout.format())?;
-        self.pixels.resize(layout.byte_len(), 0);
+        let layout = PixmapLayout::tightly_packed(size, self.layout.format());
+        self.pixels.resize(layout.byte_len()?, 0);
         self.layout = layout;
         Ok(())
     }

@@ -4,6 +4,7 @@ use crate::render_backend::texture_manager::{
     AlphaMode, TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
     TextureStreamError, TextureUpdatePublisher, TextureUploadLayout,
 };
+use crate::render_backend::PixelBufferError;
 use crate::wgpu_backend::pipeline;
 use crate::wgpu_backend::texture_manager::{TextureManagerError, TextureSource};
 use crate::wgpu_backend::texture_sampling::TextureSamplerKey;
@@ -14,6 +15,7 @@ use futures::stream;
 use futures::StreamExt;
 use std::collections::HashSet;
 use std::future::{self, Future};
+use std::iter;
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -345,6 +347,71 @@ fn failure_notification_wakes_work_waiting_for_input() {
         waiting.as_mut().poll(&mut context),
         Poll::Ready(Err(WgpuBackendError::DeviceLost))
     ));
+}
+
+#[test]
+fn invalid_uploads_preserve_the_texture_and_leave_streams_unread() {
+    let manager = texture_manager();
+    let id = TextureId(42);
+    manager
+        .allocate_texture(id, (2, 2), TextureMipmaps::None)
+        .unwrap();
+    let original = internal_texture(&manager, id);
+    let mut changes = manager.updates.subscribe();
+    let layout = TextureUploadLayout::rgba8_srgb((2, 2), AlphaMode::Opaque);
+    let short = layout.pixels(&[0; 15]);
+    for result in [
+        manager.allocate_texture_with_pixels(
+            id,
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            short,
+        ),
+        manager.load_data_into_texture(id, (0, 0), short),
+    ] {
+        assert!(matches!(
+            result,
+            Err(WgpuBackendError::Texture(
+                TextureManagerError::InvalidPixels(PixelBufferError::StorageTooSmall {
+                    required: 16,
+                    provided: 15
+                })
+            ))
+        ));
+    }
+    let invalid = TextureUploadLayout {
+        bytes_per_row: 7,
+        ..layout
+    };
+    let source = || {
+        stream::iter(iter::from_fn(|| -> Option<Result<[u8; 8], ()>> {
+            panic!("invalid layout must fail before reading the stream")
+        }))
+    };
+    for result in [
+        block_on(manager.allocate_texture_with_stream(
+            id,
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            invalid,
+            source(),
+        )),
+        block_on(manager.stream_data_into_texture(id, (0, 0), invalid, source())),
+    ] {
+        assert!(matches!(
+            result,
+            Err(TextureStreamError::Backend(WgpuBackendError::Texture(
+                TextureManagerError::InvalidPixels(PixelBufferError::InvalidStride {
+                    required: 8,
+                    provided: 7
+                })
+            )))
+        ));
+    }
+    assert_eq!(internal_texture(&manager, id), original);
+    let mut changed_ids = Vec::new();
+    changes.drain_into(&mut changed_ids);
+    assert!(changed_ids.is_empty());
 }
 
 #[test]

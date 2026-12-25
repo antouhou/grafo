@@ -2741,13 +2741,13 @@ fn assert_repeated_readback_pixels(
     size: (u32, u32),
     format: PixmapFormat,
 ) {
-    let layout = PixmapLayout::tightly_packed(size, format).unwrap();
+    let layout = PixmapLayout::tightly_packed(size, format);
     let expected_pixel = match format {
         PixmapFormat::Bgra8 => [153, 102, 51, 255],
         PixmapFormat::Rgba8 => [51, 102, 153, 255],
         PixmapFormat::Argb32 => 0xff33_6699_u32.to_ne_bytes(),
     };
-    pixels.resize(layout.byte_len(), 0);
+    pixels.resize(layout.byte_len().unwrap(), 0);
     for _ in 0..3 {
         pixels.fill(0x71);
         scene
@@ -2811,13 +2811,14 @@ fn main_scene_matches_owned_and_borrowed_surfaces_with_padding() {
         ] {
             let mut owned = Pixmap::new(size, format).unwrap();
             scene.render(&mut owned).unwrap();
-            let layout = PixmapLayout::new(size, format, row_bytes + 12).unwrap();
-            let mut storage = vec![99; layout.byte_len() + 16];
+            let layout = PixmapLayout::new(size, format, row_bytes + 12);
+            let byte_len = layout.byte_len().unwrap();
+            let mut storage = vec![99; byte_len + 16];
             let mut borrowed = PixmapMut::new(&mut storage, layout).unwrap();
             scene.render(&mut borrowed).unwrap();
             for row in 0..CANVAS_HEIGHT as usize {
-                let borrowed_row =
-                    &storage[row * layout.stride()..row * layout.stride() + row_bytes];
+                let borrowed_row = &storage
+                    [row * layout.bytes_per_row()..row * layout.bytes_per_row() + row_bytes];
                 let owned_row = &owned.pixels()[row * row_bytes..(row + 1) * row_bytes];
                 assert_eq!(borrowed_row, owned_row, "row {row}, format {format:?}");
                 for (pixel, reference_pixel) in owned_row.as_chunks::<4>().0.iter().zip(
@@ -2836,12 +2837,14 @@ fn main_scene_matches_owned_and_borrowed_surfaces_with_padding() {
                         "format {format:?}, samples {samples}"
                     );
                 }
-                let padding_end = ((row + 1) * layout.stride()).min(storage.len());
-                assert!(storage[row * layout.stride() + row_bytes..padding_end]
-                    .iter()
-                    .all(|byte| *byte == 99));
+                let padding_end = ((row + 1) * layout.bytes_per_row()).min(storage.len());
+                assert!(
+                    storage[row * layout.bytes_per_row() + row_bytes..padding_end]
+                        .iter()
+                        .all(|byte| *byte == 99)
+                );
             }
-            assert!(storage[layout.byte_len()..].iter().all(|byte| *byte == 99));
+            assert!(storage[byte_len..].iter().all(|byte| *byte == 99));
         }
     }
 }

@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use thiserror::Error;
 pub use upload::transfer::TextureTransferError;
 use upload::transfer::TextureUploadQueue;
+use upload::TextureUpload;
 use wgpu::{
     Extent3d, RenderPipeline, Sampler, Texture, TextureDescriptor, TextureDimension, TextureFormat,
     TextureUsages, TextureView, TextureViewDescriptor,
@@ -296,7 +297,6 @@ impl WgpuTextureManager {
         usage: TextureUsages,
     ) -> Result<Texture, WgpuBackendError> {
         self.ensure_available()?;
-        self.validate_dimensions(size)?;
         Ok(self.device.create_texture(&TextureDescriptor {
             label: Some("source_texture"),
             size: Extent3d {
@@ -336,11 +336,10 @@ impl WgpuTextureManager {
     ) -> Result<(), WgpuBackendError> {
         self.ensure_available()?;
         self.validate_dimensions(size)?;
-        if let Some(pixels) = pixels {
-            pixels
-                .validated_bytes()
-                .map_err(TextureManagerError::from)?;
-        }
+        let upload = pixels
+            .map(|pixels| TextureUpload::from_pixels(storage_format, pixels))
+            .transpose()
+            .map_err(TextureManagerError::from)?;
         let operation = self.operations.begin(texture_id)?;
         let texture = self.create_texture(
             size,
@@ -348,8 +347,8 @@ impl WgpuTextureManager {
             mipmaps,
             TextureUsages::TEXTURE_BINDING,
         )?;
-        if let Some(pixels) = pixels {
-            self.upload_slice(&operation, &texture, storage_format, pixels)?;
+        if let Some((upload, bytes)) = upload {
+            self.upload_slice(&operation, &texture, upload, bytes)?;
             operation.check()?;
             self.submit_mipmaps(&texture);
         }
@@ -497,7 +496,7 @@ impl TextureManager for WgpuTextureManager {
     {
         self.ensure_available()?;
         self.validate_dimensions(layout.size)?;
-        layout.required_byte_len()?;
+        let upload = TextureUpload::new(storage_format, layout)?;
         let operation = self.operations.begin(texture_id)?;
         let texture = self.create_texture(
             layout.size,
@@ -505,7 +504,7 @@ impl TextureManager for WgpuTextureManager {
             mipmaps,
             TextureUsages::TEXTURE_BINDING,
         )?;
-        self.upload_stream(&operation, &texture, storage_format, layout, source)
+        self.upload_stream(&operation, &texture, upload, source)
             .await?;
         operation.check()?;
         self.submit_mipmaps(&texture);
@@ -528,14 +527,14 @@ impl TextureManager for WgpuTextureManager {
         self.ensure_available()?;
         let operation = self.operations.begin(texture_id)?;
         let storage = self.update_storage_format(texture_id, origin, layout.size)?;
-        layout.required_byte_len()?;
+        let upload = TextureUpload::new(storage, layout)?;
         let patch = self.create_texture(
             layout.size,
             storage,
             TextureMipmaps::None,
             TextureUsages::COPY_SRC,
         )?;
-        self.upload_stream(&operation, &patch, storage, layout, source)
+        self.upload_stream(&operation, &patch, upload, source)
             .await?;
         operation
             .commit_update(self, &patch, origin)
