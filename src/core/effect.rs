@@ -62,6 +62,9 @@ pub struct EffectInput<'a> {
 /// An attachment is rejected unless it supplies exactly one ID per distinct index.
 /// Repeating a source under distinct names is allowed.
 ///
+/// All passes share `params`. Its length must equal the size of the largest uniform
+/// declared at `@group(1) @binding(0)`, including WGSL padding. Use `&[]` if none is declared.
+///
 /// # Example
 ///
 /// Two existing sibling nodes, `left` and `right`, share one effect. The first

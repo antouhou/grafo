@@ -1,7 +1,8 @@
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor,
-    BindGroupLayoutEntry, BindingResource, BindingType, Buffer, BufferBindingType, Device, Sampler,
-    SamplerBindingType, ShaderStages, TextureSampleType, TextureView, TextureViewDimension,
+    BindGroupLayoutEntry, BindingResource, BindingType, Buffer, BufferBindingType, BufferSize,
+    Device, Sampler, SamplerBindingType, ShaderStages, TextureSampleType, TextureView,
+    TextureViewDimension,
 };
 
 pub(crate) fn backdrop_layer_params(
@@ -48,7 +49,10 @@ pub(crate) fn create_effect_input_bind_group_layout(
 }
 
 /// Creates the user parameter uniform layout at group 1, binding 0.
-pub(crate) fn create_effect_params_bind_group_layout(device: &Device) -> BindGroupLayout {
+pub(crate) fn create_effect_params_bind_group_layout(
+    device: &Device,
+    size: BufferSize,
+) -> BindGroupLayout {
     device.create_bind_group_layout(&BindGroupLayoutDescriptor {
         label: Some("effect_params_bgl"),
         entries: &[BindGroupLayoutEntry {
@@ -57,7 +61,7 @@ pub(crate) fn create_effect_params_bind_group_layout(device: &Device) -> BindGro
             ty: BindingType::Buffer {
                 ty: BufferBindingType::Uniform,
                 has_dynamic_offset: false,
-                min_binding_size: None,
+                min_binding_size: Some(size),
             },
             count: None,
         }],
