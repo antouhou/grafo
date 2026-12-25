@@ -119,7 +119,7 @@ fn concurrent_clones_share_unkeyed_geometry_but_keep_their_own_paint() {
         start.wait();
         scene.load_bundle(bundle, BundleKey(1)).unwrap();
         place_bundle(scene, BundleKey(1));
-        scene.remove_bundle(BundleKey(1));
+        scene.unload_bundle(BundleKey(1));
         let [id] = render_draws(scene);
         assert_eq!(fill_color(scene, id), color);
         let node = scene.state.draw_tree.get_unchecked(id.0);
@@ -206,7 +206,7 @@ fn deeply_nested_bundles_load_place_and_release() {
     drop(bundle.clone());
     drop(bundle);
     let root = place_bundle(&mut scene, BundleKey(1));
-    scene.remove_bundle(BundleKey(1));
+    scene.unload_bundle(BundleKey(1));
     render_draws::<2>(&mut scene);
     scene.remove_subtrees([root], |_| {});
     assert!(scene.backend.registered_shapes.is_empty());
@@ -274,8 +274,8 @@ fn nested_snapshots_retain_geometry_and_inherit_each_placements_fill() {
             BundleKey(7),
         )
         .unwrap();
-    loader.remove_bundle(BundleKey(7));
-    loader.remove_shape(ShapeKey(7));
+    loader.unload_bundle(BundleKey(7));
+    loader.unload_shape(ShapeKey(7));
     drop(loader);
     context.clear_caches();
 
@@ -290,7 +290,7 @@ fn nested_snapshots_retain_geometry_and_inherit_each_placements_fill() {
             .add_cached_bundle(BundleKey(8), None, options)
             .unwrap();
     }
-    scene.remove_bundle(BundleKey(8));
+    scene.unload_bundle(BundleKey(8));
     let expected = [
         ((2.0, 1.0), Color::BLACK),
         ((12.0, 1.0), Color::WHITE),

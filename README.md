@@ -139,7 +139,7 @@ Draw calls added to one scene never appear in another scene's draw queue.
 
 `load_shape` stores a shape under `cache_key` in the shared `SceneContext`. Any scene
 using that context can queue the shape with `add_cached_shape`. A successful load with
-the same `cache_key` replaces the entry, and `remove_shape` removes it from the context.
+the same `cache_key` replaces the entry, and `unload_shape` removes it from the context.
 
 The optional `geometry_id` lets a scene reuse tessellation. Reuse an ID only when both
 the fill and stroke geometry match. Pass `None` to skip reuse by ID.

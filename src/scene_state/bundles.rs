@@ -228,7 +228,7 @@ impl SceneState {
         Ok(())
     }
 
-    pub(crate) fn remove_bundle(&mut self, cache_key: BundleKey) {
+    pub(crate) fn unload_bundle(&mut self, cache_key: BundleKey) {
         self.context
             .loaded_bundles
             .write()

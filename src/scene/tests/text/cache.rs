@@ -190,9 +190,9 @@ fn explicit_shapes_and_glyphs_with_the_same_key_have_independent_lifetimes() {
     let explicit_shape = Shape::rect([(0.0, 0.0), (8.0, 8.0)]);
     scene.load_shape(&explicit_shape, cache_key, None).unwrap();
 
-    for should_remove_shape in [false, true] {
-        if should_remove_shape {
-            scene.remove_shape(cache_key);
+    for should_unload_shape in [false, true] {
+        if should_unload_shape {
+            scene.unload_shape(cache_key);
         }
         let mut source = Glyphs::new(&[10]);
         let text = scene.add_text(&mut source, None, options()).unwrap();

@@ -237,7 +237,7 @@ impl SceneState {
         Ok(())
     }
 
-    pub(crate) fn remove_shape(&mut self, cache_key: ShapeKey) {
+    pub(crate) fn unload_shape(&mut self, cache_key: ShapeKey) {
         self.context
             .loaded_shapes
             .write()

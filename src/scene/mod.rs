@@ -204,8 +204,9 @@ impl<B: RenderBackend> Scene<B> {
         self.state.load_shape(shape, cache_key, geometry_id)
     }
 
-    pub fn remove_shape(&mut self, cache_key: ShapeKey) {
-        self.state.remove_shape(cache_key);
+    /// Unloads a shape from the shared [`SceneContext`] without changing queued draws.
+    pub fn unload_shape(&mut self, cache_key: ShapeKey) {
+        self.state.unload_shape(cache_key);
     }
 
     /// Loads a reusable copy of a bundle under `cache_key` in the shared [`SceneContext`].
@@ -220,8 +221,8 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Unloads a bundle without changing scene contents or other loaded bundles.
-    pub fn remove_bundle(&mut self, cache_key: BundleKey) {
-        self.state.remove_bundle(cache_key);
+    pub fn unload_bundle(&mut self, cache_key: BundleKey) {
+        self.state.unload_bundle(cache_key);
     }
 
     /// Adds a loaded bundle and returns its root ID.
