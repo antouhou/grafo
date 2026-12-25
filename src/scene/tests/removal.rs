@@ -109,7 +109,7 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
     assert_eq!(scene.state.draw_tree.children(0), [root.0, survivor.0]);
     assert!(matches!(
         scene.add_cached_shape(ShapeKey(1), Some(removed), ShapeDrawOptions::new()),
-        Err(DrawCommandError::Scene(SceneError::InvalidNodeId(id))) if id == removed
+        Err(DrawCommandError::Scene(SceneError::NodeNotFound(id))) if id == removed
     ));
     scene.remove_subtrees([removed], |_| panic!("removed ID triggered a callback"));
     scene.remove_subtrees([NodeId(usize::MAX)], |_| {
@@ -243,7 +243,7 @@ fn removed_parents_are_rejected_before_resource_and_clip_preparation() {
     ] {
         assert!(matches!(
             result,
-            Err(DrawCommandError::Scene(SceneError::InvalidNodeId(id))) if id == removed
+            Err(DrawCommandError::Scene(SceneError::NodeNotFound(id))) if id == removed
         ));
     }
 

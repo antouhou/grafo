@@ -300,7 +300,7 @@ impl SceneState {
             let node = self
                 .draw_tree
                 .get(parent)
-                .ok_or(SceneError::InvalidNodeId(NodeId(parent)))?;
+                .ok_or(SceneError::NodeNotFound(NodeId(parent)))?;
             if node.is_stroke_draw() {
                 return Err(SceneError::StrokeDrawMustBeLeaf(NodeId(parent)));
             }
