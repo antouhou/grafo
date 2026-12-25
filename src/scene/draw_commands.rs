@@ -180,6 +180,7 @@ impl<B: RenderBackend> Scene<B> {
                 Ok(self.state.next_node_id())
             }
             NodeTarget::Replace { node_id } => {
+                SceneState::validate_user_node_id(node_id)?;
                 self.state
                     .draw_tree
                     .get(node_id)
@@ -196,6 +197,8 @@ impl<B: RenderBackend> Scene<B> {
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
         let node_id = self.validate_draw_target(&target)?;
+        options.paint.background_texture.validate()?;
+        options.paint.foreground_texture.validate()?;
         let shape = self.state.loaded_shape(cache_key)?;
         self.queue_validated_draw_command(
             target,
@@ -210,6 +213,10 @@ impl<B: RenderBackend> Scene<B> {
         command: DrawCommand<'_>,
     ) -> Result<usize, DrawCommandError<B::Error>> {
         let node_id = self.validate_draw_target(&target)?;
+        if let DrawCommand::Shape { options, .. } = &command {
+            options.paint.background_texture.validate()?;
+            options.paint.foreground_texture.validate()?;
+        }
         self.queue_validated_draw_command(target, node_id, command)
     }
 

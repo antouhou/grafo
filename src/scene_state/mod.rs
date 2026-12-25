@@ -77,6 +77,14 @@ impl SceneStateContext {
     }
 }
 
+pub(crate) const SCENE_ROOT: usize = 0;
+
+fn empty_draw_tree() -> Tree<DrawTreeNode> {
+    let mut tree = Tree::new();
+    tree.add_node(DrawTreeNode::Group(GroupDrawData::default()));
+    tree
+}
+
 /// Owns CPU descriptions and rasterization settings.
 pub(crate) struct SceneState {
     pub(crate) draw_tree: Tree<DrawTreeNode>,
@@ -116,7 +124,7 @@ impl SceneState {
             updated_texture_ids: Vec::new(),
             context,
             viewport,
-            draw_tree: Tree::new(),
+            draw_tree: empty_draw_tree(),
             texture_index: TextureIndex::default(),
             shape_resources: ShapeResources::new(),
             effect_parameters_storage: EffectParameterStorage::default(),
@@ -177,8 +185,8 @@ impl SceneState {
         self.group_effect_index.clear_caches();
         self.fill_source_scratch.clear();
         self.fill_source_scratch.shrink_to_fit();
-        if self.draw_tree.is_empty() {
-            self.draw_tree = Tree::new();
+        if self.is_empty() {
+            self.draw_tree = empty_draw_tree();
         }
     }
 
@@ -267,9 +275,20 @@ impl SceneState {
             .ok_or(SceneError::ShapeNotLoaded(cache_key))
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.draw_tree.children(SCENE_ROOT).is_empty()
+    }
+
+    pub(crate) fn validate_user_node_id(node_id: usize) -> Result<(), SceneError> {
+        if node_id == SCENE_ROOT {
+            return Err(SceneError::InvalidShapeId(node_id));
+        }
+        Ok(())
+    }
+
     pub(crate) fn validate_parent(&self, parent: Option<usize>) -> Result<(), SceneError> {
-        let parent = parent.or_else(|| (!self.draw_tree.is_empty()).then_some(0));
         if let Some(parent) = parent {
+            Self::validate_user_node_id(parent)?;
             let node = self
                 .draw_tree
                 .get(parent)
@@ -316,11 +335,7 @@ impl SceneState {
             EffectAttachments::default(),
             node.group_effects(),
         );
-        let node_id = if self.draw_tree.is_empty() {
-            self.draw_tree.add_node(node)
-        } else {
-            self.draw_tree.add_child(parent.unwrap_or(0), node)
-        };
+        let node_id = self.draw_tree.add_child(parent.unwrap_or(SCENE_ROOT), node);
         self.refresh_node_group_effect_sources(node_id);
         self.refresh_content_group_bounds(node_id, maximum_texture_dimension);
         node_id
@@ -451,6 +466,7 @@ impl SceneState {
         ),
     ) {
         let mut effect_removals = self.effect_damage.removal_batch();
+        let node_ids = node_ids.into_iter().filter(|&id| id != SCENE_ROOT);
         self.draw_tree.remove_subtrees_with(node_ids, |id, node| {
             self.bundle_members.remove(&id);
             self.bundle_roots.remove(&id);
@@ -517,7 +533,7 @@ impl SceneState {
             removed(id, node, shape_mask_effect, group_output);
         });
         drop(effect_removals);
-        if self.draw_tree.is_empty() {
+        if self.is_empty() {
             self.effect_parameters_storage.clear();
             self.effect_texture_ids_storage.clear();
         }

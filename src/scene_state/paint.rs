@@ -1,5 +1,5 @@
 use super::types::{CachedShapeDrawData, DrawTreeNode};
-use super::{SceneError, SceneState};
+use super::{SceneError, SceneState, SCENE_ROOT};
 use crate::core::{geometry, Fill, GradientUnits, GroupDrawCommandOptions, TransformInstance};
 use easy_tree::Tree;
 use lyon::geom::euclid::default::Transform3D;
@@ -96,9 +96,7 @@ impl SceneState {
             return;
         }
         self.fill_source_scratch.clear();
-        if !self.draw_tree.is_empty() {
-            self.fill_source_scratch.push((0, None));
-        }
+        self.fill_source_scratch.push((SCENE_ROOT, None));
         while let Some((id, mut source)) = self.fill_source_scratch.pop() {
             if let DrawTreeNode::Group(group) = self.draw_tree.get_unchecked(id) {
                 if group.fill.is_some() {

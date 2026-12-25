@@ -124,6 +124,8 @@ impl<B: RenderBackend> Scene<B> {
         mut options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
         self.validate_draw_target(&target)?;
+        options.paint.background_texture.validate()?;
+        options.paint.foreground_texture.validate()?;
         let group = GroupDrawData {
             fill: GroupFill::new(GroupDrawCommandOptions {
                 fill: options.paint.fill.take(),

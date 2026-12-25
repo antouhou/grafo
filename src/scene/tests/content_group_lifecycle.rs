@@ -315,7 +315,7 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_group_state() {
         .unwrap();
     assert!(scene.state.content_groups.contains_key(&reused));
     scene.clear();
-    assert!(scene.state.draw_tree.is_empty());
+    assert!(scene.state.is_empty());
     assert!(scene.state.content_groups.is_empty());
     assert!(scene.backend.registered_shapes.is_empty());
 }

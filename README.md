@@ -181,8 +181,10 @@ its generated members. Replacement returns the same error if any children would 
 
 ### Shape hierarchy and overflow
 
-The second argument to `add_shape` and `add_clipping_rect` is the optional
-`parent_shape_id`. A child is drawn inside that parent in the draw tree.
+Pass `None` as the parent to add an independent top-level node. Top-level
+nodes draw in insertion order. To add a child, pass `Some(id)` using the ID
+returned when you added its parent. Node ID zero is reserved.
+
 By default, parents clip their children:
 
 ```rust

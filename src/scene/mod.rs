@@ -18,7 +18,9 @@ use crate::scene_state::effects::{
 use crate::scene_state::paint::GroupFill;
 use crate::scene_state::text::GlyphLoadError;
 use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
-use crate::scene_state::{SceneError, SceneState, SceneStateContext, TextureUpdateTarget};
+use crate::scene_state::{
+    SceneError, SceneState, SceneStateContext, TextureUpdateTarget, SCENE_ROOT,
+};
 use ahash::{HashMap, HashSet};
 use bundles::BundleScratch;
 use damage::{mark_dirty, mark_physical_dirty, mark_shape_mask_effect_dirty, PendingDamage};
@@ -214,7 +216,6 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Adds a loaded bundle and returns its root ID.
-    /// With `parent: None`, the bundle becomes the scene root or a child of the existing root.
     /// Subtree effects on the returned ID process the composited bundle.
     /// Errors leave the scene unchanged.
     pub fn add_cached_bundle(
@@ -287,8 +288,6 @@ impl<B: RenderBackend> Scene<B> {
         geometry_id: Option<u64>,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        options.paint.background_texture.validate()?;
-        options.paint.foreground_texture.validate()?;
         self.queue_draw_command(
             NodeTarget::Insert {
                 parent: parent_shape_id,
@@ -315,8 +314,6 @@ impl<B: RenderBackend> Scene<B> {
         parent_shape_id: Option<usize>,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        options.paint.background_texture.validate()?;
-        options.paint.foreground_texture.validate()?;
         self.queue_text(
             NodeTarget::Insert {
                 parent: parent_shape_id,
@@ -335,8 +332,6 @@ impl<B: RenderBackend> Scene<B> {
         parent_shape_id: Option<usize>,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        options.paint.background_texture.validate()?;
-        options.paint.foreground_texture.validate()?;
         self.queue_cached_shape(
             NodeTarget::Insert {
                 parent: parent_shape_id,
@@ -380,8 +375,6 @@ impl<B: RenderBackend> Scene<B> {
         geometry_id: Option<u64>,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        options.paint.background_texture.validate()?;
-        options.paint.foreground_texture.validate()?;
         self.queue_draw_command(
             NodeTarget::Replace { node_id },
             DrawCommand::Shape {
@@ -405,8 +398,6 @@ impl<B: RenderBackend> Scene<B> {
         source: impl TextSource,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        options.paint.background_texture.validate()?;
-        options.paint.foreground_texture.validate()?;
         self.queue_text(NodeTarget::Replace { node_id }, source, options)
     }
 
@@ -421,8 +412,6 @@ impl<B: RenderBackend> Scene<B> {
         cache_key: u64,
         options: ShapeDrawOptions,
     ) -> Result<usize, DrawCommandError<B::Error>> {
-        options.paint.background_texture.validate()?;
-        options.paint.foreground_texture.validate()?;
         self.queue_cached_shape(NodeTarget::Replace { node_id }, cache_key, options)
     }
 
@@ -478,7 +467,7 @@ impl<B: RenderBackend> Scene<B> {
         if !has_removed_nodes {
             return;
         }
-        if self.state.draw_tree.is_empty() {
+        if self.state.is_empty() {
             self.planner.clear();
             self.backend.clear();
         } else if !self.removed_shape_ids.is_empty() {
@@ -506,7 +495,10 @@ impl<B: RenderBackend> Scene<B> {
     /// Removes all groups, shapes, clipping rectangles, and attached effects from the scene.
     /// Loaded shapes, bundles, textures and effect definitions remain available.
     pub fn clear(&mut self) {
-        self.remove_subtrees([0], |_| {});
+        let mut roots = mem::take(&mut self.group_child_ids_to_remove);
+        roots.extend_from_slice(self.state.draw_tree.children(SCENE_ROOT));
+        self.remove_queued_subtrees(roots.drain(..), |_| {});
+        self.group_child_ids_to_remove = roots;
     }
 
     /// Releases disposable caches and spare capacity without changing scene contents or IDs.
@@ -585,7 +577,7 @@ impl<B: RenderBackend> Scene<B> {
         texture_ids: &[u64],
         config: ContentEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
-        self.is_effect_allowed(effect_id, EffectAttachmentKind::Content)?;
+        self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::Content)?;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -663,7 +655,7 @@ impl<B: RenderBackend> Scene<B> {
         texture_ids: &[u64],
         config: BackdropEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
-        self.is_effect_allowed(effect_id, EffectAttachmentKind::Backdrop)?;
+        self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::Backdrop)?;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -721,7 +713,7 @@ impl<B: RenderBackend> Scene<B> {
         texture_ids: &[u64],
         config: ShapeMaskEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
-        self.is_effect_allowed(effect_id, EffectAttachmentKind::ShapeMask)?;
+        self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::ShapeMask)?;
         if matches!(
             self.state.draw_tree.get(node_id),
             Some(DrawTreeNode::Group(_))
@@ -911,11 +903,13 @@ impl<B: RenderBackend> Scene<B> {
 }
 
 impl<B: RenderBackend> Scene<B> {
-    fn is_effect_allowed(
+    fn validate_effect_target(
         &self,
+        node_id: usize,
         effect_id: u64,
         attachment: EffectAttachmentKind,
     ) -> Result<(), SceneError> {
+        SceneState::validate_user_node_id(node_id)?;
         let effect = self
             .loaded_effects
             .get(&effect_id)

@@ -4,7 +4,7 @@ use crate::core::{
     BackdropEffectConfig, BundleDrawOptions, Color, ContentEffectConfig, Shape, ShapeDrawOptions,
     ShapeMaskEffectConfig,
 };
-use crate::scene::{DrawCommandError, Scene};
+use crate::scene::{DrawCommandError, EffectError, Scene};
 use crate::scene_state::SceneError;
 
 fn attach_effects(scene: &mut Scene<TestBackend>, node: usize) {
@@ -94,7 +94,7 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
         assert!(!scene.state.backdrop_effects.contains_key(&node));
         assert!(!scene.state.shape_mask_effects.contains_key(&node));
     }
-    assert_eq!(scene.state.draw_tree.children(root), [survivor]);
+    assert_eq!(scene.state.draw_tree.children(0), [root, survivor]);
     assert!(matches!(
         scene.add_cached_shape(1, Some(removed), ShapeDrawOptions::new()),
         Err(DrawCommandError::Scene(SceneError::InvalidShapeId(id))) if id == removed
@@ -177,17 +177,15 @@ fn removing_clip_subtrees_and_the_root_preserves_loaded_shapes() {
     scene.render(&mut surface).unwrap();
     assert!(surface.resource().draws.is_empty());
     assert!(surface.resource().effects.is_empty());
-    assert!(scene.state.draw_tree.is_empty());
+    assert!(scene.state.is_empty());
     assert!(scene.backend.registered_shapes.is_empty());
     scene.remove_subtrees([root], |_| panic!("empty queue triggered a callback"));
-    assert_eq!(
-        scene
-            .add_cached_shape(1, None, ShapeDrawOptions::new().color(Color::WHITE))
-            .unwrap(),
-        0
-    );
+    let rebuilt = scene
+        .add_cached_shape(1, None, ShapeDrawOptions::new().color(Color::WHITE))
+        .unwrap();
+    assert_ne!(rebuilt, 0);
     scene.render(&mut surface).unwrap();
-    assert_eq!(surface.resource().draws, [0]);
+    assert_eq!(surface.resource().draws, [rebuilt]);
 }
 
 #[test]
@@ -299,4 +297,52 @@ fn replacements_and_subtree_removals_preserve_surviving_parameters() {
         scene.render(&mut surface).unwrap();
         assert_eq!(surface.resource().shape_masks, 2);
     }
+}
+
+#[test]
+fn reserved_root_rejects_mutation_and_survives_clear_and_cache_release() {
+    let mut scene = scene();
+    let first = queue_shape(&mut scene, true);
+    let second = queue_shape(&mut scene, false);
+    for result in [
+        scene.add_cached_shape(1, Some(0), ShapeDrawOptions::new()),
+        scene.replace_with_cached_shape(0, 1, ShapeDrawOptions::new()),
+        scene.replace_with_cached_bundle(0, 999, BundleDrawOptions::new()),
+    ] {
+        assert!(matches!(
+            result,
+            Err(DrawCommandError::Scene(SceneError::InvalidShapeId(0)))
+        ));
+    }
+    for result in [
+        scene.set_subtree_effect(0, 8, &[1; 4], &[], Default::default()),
+        scene.set_backdrop_effect(0, 9, &[1; 4], &[], Default::default()),
+        scene.set_shape_mask_effect(0, 7, &[1; 4], &[], Default::default()),
+    ] {
+        assert!(matches!(
+            result,
+            Err(EffectError::Scene(SceneError::InvalidShapeId(0)))
+        ));
+    }
+    scene.remove_subtree_effect(0);
+    scene.remove_backdrop_effect(0);
+    scene.remove_shape_mask_effect(0);
+    let mut removed = Vec::new();
+    scene.remove_subtrees([0, second], |id| removed.push(id));
+    assert_eq!(removed, [second]);
+    let mut target = surface();
+    scene.render(&mut target).unwrap();
+    assert_eq!(target.resource().draws, [first]);
+    assert_eq!(target.resource().effects, [7, 8]);
+
+    queue_shape(&mut scene, false);
+    scene.clear();
+    scene.clear_caches();
+    assert!(scene.state.is_empty());
+    assert!(scene.backend.registered_shapes.is_empty());
+    let rebuilt = queue_shape(&mut scene, false);
+    assert_ne!(rebuilt, 0);
+    scene.render(&mut target).unwrap();
+    assert_eq!(target.resource().draws, [rebuilt]);
+    assert!(target.resource().effects.is_empty());
 }

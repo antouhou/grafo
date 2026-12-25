@@ -7,7 +7,7 @@ use crate::scene_state::effects::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig,
 };
 use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
-use crate::scene_state::SceneError;
+use crate::scene_state::{SceneError, SCENE_ROOT};
 use std::mem;
 
 pub(super) struct PendingMemberEffectAttachment {
@@ -275,7 +275,7 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     pub(super) fn remove_group_effect(&mut self, node_id: usize, kind: EffectAttachmentKind) {
-        if !self.state.remove_group_effect(node_id, kind) {
+        if node_id == SCENE_ROOT || !self.state.remove_group_effect(node_id, kind) {
             return;
         }
         let mut scratch = mem::take(&mut self.group_effect_scratch);

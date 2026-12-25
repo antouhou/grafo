@@ -231,7 +231,7 @@ fn failed_loads_preserve_the_previous_snapshot() {
         reject(bundle),
         SceneError::UnsupportedClipRectTransform
     ));
-    assert!(scene.state.draw_tree.is_empty());
+    assert!(scene.state.is_empty());
     assert!(scene.backend.registered_shapes.is_empty());
 }
 
@@ -530,7 +530,9 @@ fn converting_bundle_roots_keeps_their_placement_ownership() {
             .replace_with_cached_bundle(root, 1, BundleDrawOptions::new())
             .unwrap();
         assert_eq!(scene.state.bundle_group(root), Some(group));
-        assert_eq!(scene.state.draw_tree.len(), 4);
+        assert_eq!(scene.state.draw_tree.children(0), [group]);
+        assert_eq!(scene.state.draw_tree.children(group), [root]);
+        assert_eq!(scene.state.draw_tree.children(root).len(), 2);
         render_draws::<0>(&mut scene);
     }
     scene
@@ -542,7 +544,7 @@ fn converting_bundle_roots_keeps_their_placement_ownership() {
         )
         .unwrap();
     scene.remove_subtrees([root], |_| {});
-    assert!(scene.state.draw_tree.is_empty());
+    assert!(scene.state.is_empty());
     scene
         .add_shape(square(), None, None, ShapeDrawOptions::new())
         .unwrap();
