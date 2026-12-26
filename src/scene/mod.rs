@@ -706,7 +706,9 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Applies an effect to the shape's white geometric coverage alpha mask. Perfect for things
-    /// like box shadows.
+    /// like box shadows. Note that this works for simple geometric shapes only: if you want to
+    /// add effects like shadows to [`Bundle`], you need to use the [`Scene::set_subtree_effect`]
+    /// method, and attach a pass that produces an alpha mask.
     ///
     /// The input is an alpha mask of the shape it is attached to. It excludes the shape's fill,
     /// textures, and children. The result is drawn behind the shape.
