@@ -164,6 +164,8 @@ fn unchanged_view_skips_submission_on_the_supplied_queue_until_damage_or_a_view_
     queue.on_submitted_work_done(move || completion_sender.send(()).unwrap());
     scene.render(&view.clone()).unwrap();
     assert_eq!(completion_receiver.try_recv(), Err(TryRecvError::Empty));
+    #[cfg(feature = "render_metrics")]
+    assert_eq!(scene.successful_render_count(), 2);
     scene
         .add_shape(
             Shape::rect([(1.0, 1.0), (3.0, 3.0)]),

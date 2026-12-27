@@ -818,7 +818,7 @@ impl<B: RenderBackend> Scene<B> {
         self.dirty_bounds = None;
         #[cfg(feature = "render_metrics")]
         self.render_loop_metrics_tracker
-            .record_presented_frame(started_at, Instant::now());
+            .record_successful_render(started_at, Instant::now());
         Ok(())
     }
 }

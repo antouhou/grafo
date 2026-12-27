@@ -29,7 +29,8 @@ impl PipelineSwitchCounts {
 
 /// WGPU execution timings for a single render, excluding scene planning.
 ///
-/// Provides wall-clock durations for each backend phase.
+/// Measures wall-clock time on the calling thread. Surface timing ends when
+/// presentation returns, even if the GPU still has work in flight.
 /// Available when the `render_metrics` feature is enabled.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PhaseTimings {
@@ -39,10 +40,7 @@ pub struct PhaseTimings {
     pub encode_and_submit: Duration,
     /// Time spent presenting, or mapping, waiting for, and copying offscreen pixels.
     pub present_or_readback: Duration,
-    /// Time spent waiting for outstanding GPU work after presentation.
-    /// GPU work can also run during earlier phases, so this is only the remaining wait.
-    pub gpu_wait: Duration,
-    /// Sum of all phases, including the GPU wait.
+    /// Sum of all backend phases.
     pub total: Duration,
 }
 
