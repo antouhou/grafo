@@ -30,7 +30,7 @@ fn bundle_with_shape(
     options: ShapeDrawOptions,
 ) -> (Bundle, BundleNodeId) {
     let bounds = shape.local_bounds();
-    let mut bundle = Bundle::new_with_bounds((bounds.max.x.max(0.0), bounds.max.y.max(0.0)));
+    let mut bundle = Bundle::new((bounds.max.x.max(0.0), bounds.max.y.max(0.0)));
     let member = bundle
         .add_shape(shape, bundle.root(), geometry_id, options)
         .unwrap();
@@ -38,7 +38,7 @@ fn bundle_with_shape(
 }
 
 fn two_squares() -> Bundle {
-    let mut bundle = Bundle::new_with_bounds((9.0, 4.0));
+    let mut bundle = Bundle::new((9.0, 4.0));
     for x in [0.0, 5.0] {
         let options = ShapeDrawOptions::new().transform(TransformInstance::translation(x, 0.0));
         bundle
@@ -98,7 +98,7 @@ fn set_effect(scene: &mut Scene<TestBackend>, root: NodeId, effect: EffectId) {
 
 #[test]
 fn bundle_rejects_missing_stroke_geometry_before_insertion() {
-    let mut bundle = Bundle::new_with_bounds((4.0, 4.0));
+    let mut bundle = Bundle::new((4.0, 4.0));
     let root = bundle.root();
     assert!(matches!(
         bundle.add_shape(square(), root, None, stroke_options()),
@@ -142,7 +142,7 @@ fn concurrent_clones_share_unkeyed_geometry_but_keep_their_own_paint() {
 
 #[test]
 fn cloned_bundles_reuse_scene_geometry_or_the_original_prepared_shape() {
-    let mut icon = Bundle::new_with_bounds((8.0, 8.0));
+    let mut icon = Bundle::new((8.0, 8.0));
     let clip = icon
         .add_clipping_rect([(0.0, 0.0), (8.0, 8.0)], icon.root(), None, true)
         .unwrap();
@@ -198,7 +198,7 @@ fn cloned_bundles_reuse_scene_geometry_or_the_original_prepared_shape() {
 fn deeply_nested_bundles_load_place_and_release() {
     let mut bundle = two_squares();
     for _ in 0..4096 {
-        let mut parent = Bundle::new_with_bounds((9.0, 4.0));
+        let mut parent = Bundle::new((9.0, 4.0));
         parent
             .add_bundle(bundle, parent.root(), Default::default())
             .unwrap();
@@ -232,7 +232,7 @@ fn failed_loads_preserve_the_previous_snapshot() {
         ShapeDrawOptions::new(),
     );
     assert!(matches!(reject(bundle), SceneError::Tessellation(_)));
-    let mut bundle = Bundle::new_with_bounds((4.0, 4.0));
+    let mut bundle = Bundle::new((4.0, 4.0));
     bundle
         .add_clipping_rect(
             [(0.0, 0.0), (4.0, 4.0)],
@@ -261,7 +261,7 @@ fn nested_snapshots_retain_geometry_and_inherit_each_placements_fill() {
     let (icon, _) = bundle_with_shape(square(), Some(GeometryId(100)), ShapeDrawOptions::new());
     loader.load_bundle(&icon, BundleKey(7)).unwrap();
 
-    let mut row = Bundle::new_with_bounds((9.0, 4.0));
+    let mut row = Bundle::new((9.0, 4.0));
     row.add_bundle(icon.clone(), row.root(), Default::default())
         .unwrap();
     let offset = BundleDrawOptions::new().transform(TransformInstance::translation(5.0, 0.0));
@@ -386,7 +386,7 @@ fn placement_compositing_uses_the_root_and_preserves_child_compositing() {
 
 #[test]
 fn bundle_bounds_preserve_leading_space_and_capture_independent_subroots() {
-    let mut bundle = Bundle::new_with_bounds((0.0, 0.0));
+    let mut bundle = Bundle::new((0.0, 0.0));
     for (bounds, color) in [
         ([(20.0, 10.0), (120.0, 40.0)], Color::WHITE),
         ([(40.0, 50.0), (80.0, 80.0)], Color::BLACK),
@@ -462,7 +462,7 @@ fn bundle_bounds_preserve_leading_space_and_capture_independent_subroots() {
 
 #[test]
 fn placement_clipping_controls_overflow_without_changing_artwork_coordinates() {
-    let mut bundle = Bundle::new_with_bounds((12.0, 8.0));
+    let mut bundle = Bundle::new((12.0, 8.0));
     for bounds in [[(-4.0, 0.0), (-1.0, 3.0)], [(20.0, 0.0), (24.0, 3.0)]] {
         bundle
             .add_shape(
@@ -639,7 +639,7 @@ fn edits_preserve_paint_order_when_slots_are_reused() {
             .add_shape(shape, bundle.root(), None, options)
             .unwrap()
     };
-    let mut bundle = Bundle::new_with_bounds((8.0, 8.0));
+    let mut bundle = Bundle::new((8.0, 8.0));
     let removed = add_member(&mut bundle, square(), Color::rgb(255, 0, 0));
     add_member(&mut bundle, square(), Color::WHITE);
     let mut scene = scene();
@@ -716,7 +716,7 @@ fn replacement_discards_old_effects_and_keeps_ancestor_effects() {
         .unwrap();
     set_effect(&mut scene, ancestor, EffectId(7));
     set_effect(&mut scene, root, EffectId(8));
-    let mut bundle = Bundle::new_with_bounds((9.0, 4.0));
+    let mut bundle = Bundle::new((9.0, 4.0));
     let options = BundleDrawOptions::new().default_color(Color::BLACK);
     bundle
         .add_bundle(two_squares(), bundle.root(), options)

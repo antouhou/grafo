@@ -9900,7 +9900,7 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Tile 33 uses the lower-right corner to test both canvas edges.
     let (x, y) = tile_origin(130);
     add_tile_caption(scene, "BUNDLES", (x + 40.0, y + 4.0));
-    let mut lines = Bundle::new_with_bounds((17.0, 8.0));
+    let mut lines = Bundle::new((17.0, 8.0));
     let clip = lines.root();
     for (width, top) in [(22.0, 0.0), (11.0, 6.0)] {
         lines
@@ -9912,7 +9912,7 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
             )
             .unwrap();
     }
-    let mut card = Bundle::new_with_bounds((28.0, 16.0));
+    let mut card = Bundle::new((28.0, 16.0));
     let face = card
         .add_shape(
             Shape::rounded_rect([(0.0, 0.0), (28.0, 16.0)], BorderRadii::new(3.0)),
@@ -10001,7 +10001,7 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
             SubtreeEffectConfig::default(),
         )
         .unwrap();
-    let mut silhouette = Bundle::new_with_bounds((28.0, 20.0));
+    let mut silhouette = Bundle::new((28.0, 20.0));
     for (bounds, color) in [
         ([(4.0, 0.0), (12.0, 12.0)], Color::rgb(255, 0, 0)),
         ([(16.0, 4.0), (24.0, 16.0)], Color::rgb(0, 0, 255)),

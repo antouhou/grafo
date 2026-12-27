@@ -14,7 +14,7 @@ fn text_and_bundle_roots_reject_all_public_insertions() {
     let mut scene = scene();
     let bounds = [(0.0, 0.0), (4.0, 4.0)];
     let shape = Shape::rect(bounds);
-    let mut bundle = Bundle::new_with_bounds((4.0, 4.0));
+    let mut bundle = Bundle::new((4.0, 4.0));
     bundle
         .add_shape(shape.clone(), bundle.root(), None, ShapeDrawOptions::new())
         .unwrap();
@@ -55,7 +55,7 @@ fn text_and_bundle_roots_reject_all_public_insertions() {
 #[test]
 fn empty_text_replaces_a_bundle_and_preserves_its_root() {
     let mut scene = scene();
-    let mut bundle = Bundle::new_with_bounds((4.0, 4.0));
+    let mut bundle = Bundle::new((4.0, 4.0));
     bundle
         .add_shape(
             Shape::rect([(0.0, 0.0), (4.0, 4.0)]),

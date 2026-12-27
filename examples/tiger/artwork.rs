@@ -165,7 +165,7 @@ impl TigerArtwork {
     pub fn load() -> Result<Self, ExampleError> {
         let tree = Tree::from_str(include_str!("../assets/tiger.svg"), &Default::default())?;
         let bounds = tree.root().abs_stroke_bounding_box();
-        let mut bundle = Bundle::new_with_bounds((bounds.right(), bounds.bottom()));
+        let mut bundle = Bundle::new((bounds.right(), bounds.bottom()));
         let mut next_geometry_id = 0;
         load_group(tree.root(), &mut bundle, &mut next_geometry_id)?;
         Ok(Self {

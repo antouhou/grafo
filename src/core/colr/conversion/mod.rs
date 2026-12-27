@@ -523,7 +523,7 @@ impl<'paint> Scope<'paint> {
             .and_then(|clip| clip.bounds)
             .unwrap_or_else(MathRect::zero);
         let dimensions = (bounds.max.x.max(0.0), bounds.max.y.max(0.0));
-        let mut bundle = Bundle::new_with_bounds(dimensions);
+        let mut bundle = Bundle::new(dimensions);
         if clip.is_some_and(|clip| clip.bounds.is_none_or(|bounds| bounds.is_empty())) {
             return Ok(bundle);
         }
