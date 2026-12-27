@@ -1,5 +1,5 @@
 use crate::core::cache::Tessellation;
-use crate::core::vertex::CustomVertex;
+use crate::core::vertex::Vertex;
 use crate::core::MathRect;
 use ahash::HashMap;
 use std::{mem, ops::Range};
@@ -169,7 +169,7 @@ pub(crate) struct PathBoundaryBuilder {
 impl PathBoundaryBuilder {
     pub(crate) fn build(
         &mut self,
-        vertices: &[CustomVertex],
+        vertices: &[Vertex],
         indices: &[u32],
         project: impl Fn([f32; 2]) -> [f32; 2],
     ) -> impl Iterator<Item = PathBoundaryEdge> + '_ {

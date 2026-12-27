@@ -2,7 +2,7 @@ use super::coverage::supports_projection;
 use super::{ShapeBufferLocation, ShapeDrawResources, ShapeExecutionResources};
 use crate::commands::ShapeDrawId;
 use crate::core::shape::{DrawMode, ShapeInstance};
-use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
+use crate::core::vertex::{InstanceTransform, TextureUvTransform, Vertex};
 use crate::core::{Fill, GeometryId, TextureId, Viewport};
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 use crate::wgpu_backend::texture_sampling;
@@ -22,9 +22,9 @@ pub(super) fn prepare_solid_fill_color(fill: Option<&Fill>) -> [f32; 4] {
 }
 
 fn append_aggregated_geometry(
-    temp_vertices: &mut Vec<CustomVertex>,
+    temp_vertices: &mut Vec<Vertex>,
     temp_indices: &mut Vec<u32>,
-    vertices: &[CustomVertex],
+    vertices: &[Vertex],
     indices: &[u32],
 ) -> Result<Option<GeometryBufferRange>, GeometryBufferError> {
     if vertices.is_empty() || indices.is_empty() {
@@ -52,7 +52,7 @@ fn append_aggregated_geometry(
 
 pub(crate) fn append_aggregated_geometry_for_shape(
     cached_shape_data: &ShapeInstance,
-    temp_vertices: &mut Vec<CustomVertex>,
+    temp_vertices: &mut Vec<Vertex>,
     temp_indices: &mut Vec<u32>,
     geometry_dedup_map: &mut HashMap<(GeometryId, DrawMode), GeometryBufferRange>,
 ) -> Result<Option<GeometryBufferRange>, GeometryBufferError> {

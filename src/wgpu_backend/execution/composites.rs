@@ -3,12 +3,12 @@ use super::draws::DrawPass;
 use super::shapes::{ShapeGeometryType, ShapeShaderType, StencilAction};
 use crate::commands::{DrawClip, ShapeTextureSource, TextureComposite, TexturePlacement};
 use crate::core::slot_pool::SlotPool;
-use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
+use crate::core::vertex::{InstanceTransform, TextureUvTransform, Vertex};
 use crate::core::BlendMode;
 use crate::wgpu_backend::texture_sampling::{
     ShapeTextureBinding, ShapeTextureSamplingModes, TextureSamplingMode,
 };
-use crate::wgpu_backend::vertex::{InstanceColor, InstanceMetadata};
+use crate::wgpu_backend::vertex::{self, InstanceColor, InstanceMetadata};
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{Buffer, BufferUsages, Device, IndexFormat, Queue};
@@ -53,7 +53,7 @@ impl CompositeExecutionResources {
         let quad = self.quad.get_or_insert_with(|| QuadBuffers {
             vertices: device.create_buffer_init(&BufferInitDescriptor {
                 label: Some("composite_quad_vertices"),
-                contents: bytemuck::cast_slice(&CustomVertex::unit_quad()),
+                contents: bytemuck::cast_slice(&Vertex::unit_quad()),
                 usage: BufferUsages::VERTEX,
             }),
             indices: device.create_buffer_init(&BufferInitDescriptor {
@@ -95,7 +95,7 @@ impl DrawPass<'_, '_> {
             .set_vertex_buffer(0, quad.vertices.slice(..));
         self.render_pass
             .set_index_buffer(quad.indices.slice(..), IndexFormat::Uint16);
-        let color_offset = InstanceTransform::STRIDE;
+        let color_offset = vertex::TRANSFORM_STRIDE;
         let metadata_offset = color_offset + InstanceColor::STRIDE;
         self.render_pass
             .set_vertex_buffer(1, buffer.slice(..color_offset));

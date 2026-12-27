@@ -1,8 +1,7 @@
 use crate::commands::TexturePlacement;
-use crate::core::vertex::{CustomVertex, InstanceTransform};
 use crate::core::BlendMode;
 use crate::wgpu_backend::pipeline;
-use crate::wgpu_backend::vertex::{InstanceColor, InstanceMetadata};
+use crate::wgpu_backend::vertex::{self, InstanceColor, InstanceMetadata};
 use std::sync::OnceLock;
 use wgpu::{
     BindGroupLayout, BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingType, BlendComponent,
@@ -194,8 +193,8 @@ impl BlendPipelineResources {
         let uses_covered_porter_duff =
             samples_destination && fixed_blend.is_some() && uses_clip_mask;
         let vertex_layouts = [
-            CustomVertex::desc(),
-            InstanceTransform::desc(),
+            vertex::vertex_layout(),
+            vertex::transform_layout(),
             InstanceColor::desc(),
             InstanceMetadata::desc(),
         ]

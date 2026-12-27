@@ -2,12 +2,12 @@ use bytemuck::{Pod, Zeroable};
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
-pub struct CustomVertex {
+pub struct Vertex {
     pub position: [f32; 2],
     pub tex_coords: [f32; 2],
 }
 
-impl CustomVertex {
+impl Vertex {
     pub(crate) fn unit_quad() -> [Self; 4] {
         let [(minimum_x, minimum_y), (maximum_x, maximum_y)] = [(0.0, 0.0), (1.0, 1.0)];
         [

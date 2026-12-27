@@ -3,11 +3,10 @@ use super::shapes::coverage::{clipping::ClipCoverage, CoverageBuffers};
 use super::shapes::{ShapeDrawResources, ShapeGeometryType, ShapeShaderType, StencilAction};
 use super::textures::IntermediateTextureResources;
 use crate::commands::{IntermediateTextureId, ShapeDrawMaterial};
-use crate::core::vertex::InstanceTransform;
 use crate::core::{geometry, PhysicalRect, UnsignedPhysicalRect};
 use crate::wgpu_backend::resources::{Buffers, RendererPipelineResources, ShapePipelines};
 use crate::wgpu_backend::texture_sampling::{shape_texture_bindings, ShapeTextureBinding};
-use crate::wgpu_backend::vertex::{GeometryBufferRange, InstanceColor, InstanceMetadata};
+use crate::wgpu_backend::vertex::{self, GeometryBufferRange, InstanceColor, InstanceMetadata};
 use std::sync::Arc;
 use wgpu::{BindGroup, Buffer, Device, IndexFormat, RenderPipeline};
 
@@ -19,12 +18,12 @@ fn bind_instance_buffers(
     uses_texture_bindings: bool,
 ) {
     if !uses_coverage {
-        let transform_offset = instance_index as u64 * InstanceTransform::STRIDE;
+        let transform_offset = instance_index as u64 * vertex::TRANSFORM_STRIDE;
         render_pass.set_vertex_buffer(
             1,
             buffers
                 .instance_transform_buffer()
-                .slice(transform_offset..transform_offset + InstanceTransform::STRIDE),
+                .slice(transform_offset..transform_offset + vertex::TRANSFORM_STRIDE),
         );
     }
     let color_buffer_slot = if uses_coverage { 0 } else { 2 };
