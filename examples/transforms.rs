@@ -1,9 +1,9 @@
 use euclid::{default::Transform3D, Angle};
 use futures::executor::block_on;
-use grafo::core::color;
 use grafo::{
-    Color, GeometryId, Msaa, Scene, SceneContext, Shape, ShapeDrawOptions, ShapeKey, Surface,
-    SurfaceOptions, TextureId, TextureManager, TextureMipmaps, TransformInstance,
+    AlphaMode, Color, GeometryId, Msaa, Scene, SceneContext, Shape, ShapeDrawOptions, ShapeKey,
+    Surface, SurfaceOptions, TextureId, TextureManager, TextureMipmaps, TexturePixels,
+    TextureStorageFormat, TransformInstance,
 };
 use lyon::algorithms::hit_test::hit_test_path;
 use lyon::algorithms::math::point as algo_point;
@@ -138,8 +138,6 @@ struct App {
     heart_color: (Color, Color),
     jelly_path: Path,
     jelly_color: (Color, Color),
-    rust_logo_png_dimensions: (u32, u32),
-    rust_logo_png_bytes: Vec<u8>,
     rust_logo_texture_id: TextureId,
     perspective_color: (Color, Color),
 }
@@ -181,17 +179,18 @@ impl ApplicationHandler for App {
             .unwrap();
         let rust_logo_rgba = rust_logo_png.as_rgba8().unwrap();
         let rust_logo_png_dimensions = rust_logo_rgba.dimensions();
-        let mut rust_logo_png_bytes = rust_logo_rgba.to_vec();
-        // Premultiply to avoid fringes when minifying near transparent edges
-        color::premultiply_rgba8_srgb_inplace(&mut rust_logo_png_bytes);
         let rust_logo_texture_id = TextureId(1);
         scene
             .texture_manager()
-            .allocate_texture_with_data(
+            .allocate_texture_with_pixels(
                 rust_logo_texture_id,
-                rust_logo_png_dimensions,
+                TextureStorageFormat::Rgba8Srgb,
                 TextureMipmaps::None,
-                &rust_logo_png_bytes,
+                TexturePixels::rgba8_srgb(
+                    rust_logo_rgba,
+                    rust_logo_png_dimensions,
+                    AlphaMode::Straight,
+                ),
             )
             .expect("allocate Rust logo texture");
 
@@ -252,8 +251,6 @@ impl ApplicationHandler for App {
         self.perspective_color = (Color::rgb(255, 180, 0), Color::rgb(255, 220, 120));
 
         self.scale_factor = scale_factor;
-        self.rust_logo_png_dimensions = rust_logo_png_dimensions;
-        self.rust_logo_png_bytes = rust_logo_png_bytes;
         self.rust_logo_texture_id = rust_logo_texture_id;
         self.window = Some(window);
         self.scene = Some(scene);
@@ -615,8 +612,6 @@ pub fn main() {
         jelly_path: Path::new(),
         jelly_color: (Color::rgb(90, 200, 255), Color::rgb(140, 235, 255)),
         perspective_color: (Color::rgb(255, 180, 0), Color::rgb(255, 220, 120)),
-        rust_logo_png_dimensions: (0, 0),
-        rust_logo_png_bytes: Vec::new(),
         rust_logo_texture_id: TextureId(0),
     };
     let _ = event_loop.run_app(&mut app);

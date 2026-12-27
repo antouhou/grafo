@@ -12,7 +12,6 @@ use crate::shaders::{
 use futures::executor::block_on;
 use futures::stream;
 use futures::StreamExt;
-use grafo::core::color;
 use grafo::core::colr::{Glyph, Paint, PaintCommand};
 use grafo::cosmic_text::{fontdb::Database, Attrs, Buffer, Family, FontSystem, Metrics, Shaping};
 use grafo::lyon::math::Box2D;
@@ -1725,42 +1724,41 @@ fn load_shared_resources(scene: &mut Scene) {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(
+        .allocate_texture_with_pixels(
             CHECKERBOARD_TEXTURE_ID,
-            (4, 4),
+            TextureStorageFormat::Rgba8Srgb,
             TextureMipmaps::Generate,
-            &checkerboard,
+            TexturePixels::rgba8_srgb(&checkerboard, (4, 4), AlphaMode::Opaque),
         )
         .unwrap();
     for pixel in checkerboard.as_chunks_mut::<4>().0 {
         pixel[3] = 128;
     }
-    color::premultiply_rgba8_srgb_inplace(&mut checkerboard);
     scene
         .texture_manager()
-        .allocate_texture_with_data(
+        .allocate_texture_with_pixels(
             TRANSLUCENT_CHECKERBOARD_TEXTURE_ID,
-            (4, 4),
+            TextureStorageFormat::Rgba8Srgb,
             TextureMipmaps::Generate,
-            &checkerboard,
+            TexturePixels::rgba8_srgb(&checkerboard, (4, 4), AlphaMode::Straight),
         )
         .unwrap();
     scene
         .texture_manager()
-        .allocate_texture_with_data(
+        .allocate_texture_with_pixels(
             SOLID_GREEN_TEXTURE_ID,
-            (1, 1),
+            TextureStorageFormat::Rgba8Srgb,
             TextureMipmaps::Generate,
-            &[0, 255, 0, 255],
+            TexturePixels::rgba8_srgb(&[0, 255, 0, 255], (1, 1), AlphaMode::Opaque),
         )
         .unwrap();
     scene
         .texture_manager()
-        .allocate_texture_with_data(
+        .allocate_texture_with_pixels(
             SOLID_RED_TEXTURE_ID,
-            (1, 1),
+            TextureStorageFormat::Rgba8Srgb,
             TextureMipmaps::Generate,
-            &[255, 0, 0, 255],
+            TexturePixels::rgba8_srgb(&[255, 0, 0, 255], (1, 1), AlphaMode::Opaque),
         )
         .unwrap();
 
@@ -7971,7 +7969,12 @@ fn tile_93_stroke_paints(scene: &mut Scene) -> Vec<PixelExpectation> {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(TextureId(93_000), (64, 16), TextureMipmaps::None, &stripes)
+        .allocate_texture_with_pixels(
+            TextureId(93_000),
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            TexturePixels::rgba8_srgb(&stripes, (64, 16), AlphaMode::PremultipliedInLinearSpace),
+        )
         .unwrap();
     scene
         .add_cached_shape(
@@ -8149,11 +8152,11 @@ fn tile_96_stroke_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(
+        .allocate_texture_with_pixels(
             TextureId(96_000),
-            (16, 16),
+            TextureStorageFormat::Rgba8Srgb,
             TextureMipmaps::None,
-            &checkerboard,
+            TexturePixels::rgba8_srgb(&checkerboard, (16, 16), AlphaMode::Opaque),
         )
         .unwrap();
     let options =
@@ -8528,11 +8531,11 @@ fn tile_80_color_preparation(scene: &mut Scene) -> Vec<PixelExpectation> {
     let transparent_texture_id = TextureId(100_001);
     scene
         .texture_manager()
-        .allocate_texture_with_data(
+        .allocate_texture_with_pixels(
             transparent_texture_id,
-            (1, 1),
+            TextureStorageFormat::Rgba8Srgb,
             TextureMipmaps::None,
-            &[0; 4],
+            TexturePixels::rgba8_srgb(&[0; 4], (1, 1), AlphaMode::PremultipliedInLinearSpace),
         )
         .unwrap();
     scene
@@ -8695,11 +8698,11 @@ fn clipped_gray_tile(
     } else {
         scene
             .texture_manager()
-            .allocate_texture_with_data(
+            .allocate_texture_with_pixels(
                 TextureId(90_011),
-                (1, 1),
+                TextureStorageFormat::Rgba8Srgb,
                 TextureMipmaps::None,
-                &[170, 170, 170, 255],
+                TexturePixels::rgba8_srgb(&[170, 170, 170, 255], (1, 1), AlphaMode::Opaque),
             )
             .unwrap();
         ("TEXTURE CLIP", "t102_texture_clip_edge")
@@ -9139,7 +9142,12 @@ fn mipmap_sampling_tile(
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(texture_id, (64, 64), mipmaps, &pixels)
+        .allocate_texture_with_pixels(
+            texture_id,
+            TextureStorageFormat::Rgba8Srgb,
+            mipmaps,
+            TexturePixels::rgba8_srgb(&pixels, (64, 64), AlphaMode::PremultipliedInLinearSpace),
+        )
         .unwrap();
     scene
         .load_shape(
@@ -9202,7 +9210,12 @@ fn mipmap_sampling_tile(
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(smallest_texture_id, (64, 64), mipmaps, &pixels)
+        .allocate_texture_with_pixels(
+            smallest_texture_id,
+            TextureStorageFormat::Rgba8Srgb,
+            mipmaps,
+            TexturePixels::rgba8_srgb(&pixels, (64, 64), AlphaMode::PremultipliedInLinearSpace),
+        )
         .unwrap();
     scene
         .load_shape(
@@ -9260,11 +9273,11 @@ fn tile_117_anisotropic_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
     }
     scene
         .texture_manager()
-        .allocate_texture_with_data(
+        .allocate_texture_with_pixels(
             TextureId(117_000),
-            (256, 256),
+            TextureStorageFormat::Rgba8Srgb,
             TextureMipmaps::Generate,
-            &pixels,
+            TexturePixels::rgba8_srgb(&pixels, (256, 256), AlphaMode::PremultipliedInLinearSpace),
         )
         .unwrap();
     for (row, max_anisotropy) in [1, 8, 16].into_iter().enumerate() {

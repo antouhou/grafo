@@ -504,15 +504,26 @@ fn streamed_mipmapped_replacement_preserves_old_texture_until_complete() {
     changes.drain_into(&mut changed_ids);
     assert_eq!(changed_ids, [TextureId(42)]);
 
+    let pixels = TexturePixels::rgba8_srgb(&bytes, (1, 9), AlphaMode::Opaque);
     manager
-        .allocate_texture_with_data(TextureId(42), (1, 9), TextureMipmaps::None, &bytes)
+        .allocate_texture_with_pixels(
+            TextureId(42),
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            pixels,
+        )
         .unwrap();
     assert_eq!(
         internal_texture(&manager, TextureId(42)).mip_level_count(),
         1
     );
     manager
-        .allocate_texture_with_data(TextureId(42), (1, 9), TextureMipmaps::Generate, &bytes)
+        .allocate_texture_with_pixels(
+            TextureId(42),
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::Generate,
+            pixels,
+        )
         .unwrap();
     assert_eq!(
         internal_texture(&manager, TextureId(42)).mip_level_count(),

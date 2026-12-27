@@ -13,7 +13,8 @@ use grafo::{
     LinearGradientDesc, LinearGradientLine, Msaa, Pixmap, PixmapFormat, PixmapLayout, PixmapMut,
     Scene, SceneContext, SceneCreationError, SceneError, Shape, ShapeDrawOptions, ShapeKey,
     ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SubtreeEffectConfig,
-    TextureId, TextureManager, TextureMipmaps, TexturePixels, TransformInstance, WgpuBackendError,
+    TextureId, TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
+    TransformInstance, WgpuBackendError,
 };
 use grafo_test_scenes::scene::{tile_origin, CITY_TEXTURE_ID, FISHEYE_MAP_ID, HEART_APERTURE_ID};
 use grafo_test_scenes::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
@@ -953,7 +954,12 @@ fn assert_effect_texture_updates(scene: &mut Scene, pixels: &mut Vec<u8>) {
 
     // Both transitions use the same destination image behind different edges.
     textures
-        .allocate_texture_with_data(CITY_TEXTURE_ID, (1, 1), TextureMipmaps::None, &green)
+        .allocate_texture_with_pixels(
+            CITY_TEXTURE_ID,
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            TexturePixels::rgba8_srgb(&green, (1, 1), AlphaMode::Opaque),
+        )
         .unwrap();
     render_bgra(scene, pixels).unwrap();
     assert_eq!(tile_pixel(pixels, 121, 12, 18), sunset);
@@ -1560,11 +1566,15 @@ fn retained_texture_fits_follow_allocation_dimensions_and_scene_scale() {
 
                 for size in [(8, 16), (16, 8)] {
                     manager
-                        .allocate_texture_with_data(
+                        .allocate_texture_with_pixels(
                             texture_id,
-                            size,
+                            TextureStorageFormat::Rgba8Srgb,
                             TextureMipmaps::None,
-                            &fitted_texture_data(fit_mode, size),
+                            TexturePixels::rgba8_srgb(
+                                &fitted_texture_data(fit_mode, size),
+                                size,
+                                AlphaMode::Opaque,
+                            ),
                         )
                         .unwrap();
                     render_bgra(&mut scene, &mut pixels).unwrap();
@@ -1575,11 +1585,15 @@ fn retained_texture_fits_follow_allocation_dimensions_and_scene_scale() {
                 render_bgra(&mut scene, &mut pixels).unwrap();
                 assert_eq!(read_pixel_rgba(&pixels, 96, 10, 10), [255; 4]);
                 manager
-                    .allocate_texture_with_data(
+                    .allocate_texture_with_pixels(
                         texture_id,
-                        (8, 16),
+                        TextureStorageFormat::Rgba8Srgb,
                         TextureMipmaps::None,
-                        &fitted_texture_data(fit_mode, (8, 16)),
+                        TexturePixels::rgba8_srgb(
+                            &fitted_texture_data(fit_mode, (8, 16)),
+                            (8, 16),
+                            AlphaMode::Opaque,
+                        ),
                     )
                     .unwrap();
                 render_bgra(&mut scene, &mut pixels).unwrap();
@@ -1687,7 +1701,12 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
             match mutation {
                 TextureMutation::Allocate(data) => {
                     manager
-                        .allocate_texture_with_data(texture_id, (1, 1), TextureMipmaps::None, &data)
+                        .allocate_texture_with_pixels(
+                            texture_id,
+                            TextureStorageFormat::Rgba8Srgb,
+                            TextureMipmaps::None,
+                            TexturePixels::rgba8_srgb(&data, (1, 1), AlphaMode::Opaque),
+                        )
                         .unwrap();
                 }
                 TextureMutation::Upload(data) => {
@@ -1976,11 +1995,15 @@ fn original_size_texture_fit_uses_physical_pixels_on_hidpi() {
         .collect::<Vec<_>>();
     scene
         .texture_manager()
-        .allocate_texture_with_data(
+        .allocate_texture_with_pixels(
             green_texture_id,
-            (20, 20),
+            TextureStorageFormat::Rgba8Srgb,
             TextureMipmaps::None,
-            &green_texture_with_transparent_border_20x20,
+            TexturePixels::rgba8_srgb(
+                &green_texture_with_transparent_border_20x20,
+                (20, 20),
+                AlphaMode::PremultipliedInLinearSpace,
+            ),
         )
         .unwrap();
 
@@ -2047,7 +2070,16 @@ fn cover_and_contain_texture_fit_preserve_aspect_ratio() {
         .collect::<Vec<_>>();
     scene
         .texture_manager()
-        .allocate_texture_with_data(texture_id, (20, 10), TextureMipmaps::None, &texture_data)
+        .allocate_texture_with_pixels(
+            texture_id,
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            TexturePixels::rgba8_srgb(
+                &texture_data,
+                (20, 10),
+                AlphaMode::PremultipliedInLinearSpace,
+            ),
+        )
         .unwrap();
 
     scene
