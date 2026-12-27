@@ -433,14 +433,6 @@ impl WgpuTextureManager {
 impl TextureManager for WgpuTextureManager {
     type Error = WgpuBackendError;
 
-    fn clear(&self) {
-        self.operations.clear(
-            &self.texture_storage,
-            &self.shape_bind_group_cache,
-            &self.updates,
-        );
-    }
-
     fn allocate_texture_with_format(
         &self,
         texture_id: TextureId,

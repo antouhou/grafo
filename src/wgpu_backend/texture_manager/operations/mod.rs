@@ -120,36 +120,6 @@ impl TextureUploadOperations {
             waker.wake();
         }
     }
-
-    pub(super) fn clear(
-        &self,
-        texture_storage: &RwLock<HashMap<TextureId, ManagedTexture>>,
-        bind_group_cache: &RwLock<BindGroupCache>,
-        updates: &TextureUpdatePublisher,
-    ) {
-        let mut pending = self.pending.lock().expect("pending uploads lock poisoned");
-        let wakers: Vec<_> = pending
-            .drain()
-            .filter_map(|(_, operation)| operation.cancel())
-            .collect();
-        {
-            let mut texture_storage = texture_storage
-                .write()
-                .expect("texture storage lock poisoned");
-            let mut bind_group_cache = bind_group_cache
-                .write()
-                .expect("shape bind-group cache lock poisoned");
-            for &texture_id in texture_storage.keys() {
-                updates.publish(texture_id);
-            }
-            texture_storage.clear();
-            bind_group_cache.clear();
-        }
-        drop(pending);
-        for waker in wakers {
-            waker.wake();
-        }
-    }
 }
 
 impl TextureUploadOperation {
