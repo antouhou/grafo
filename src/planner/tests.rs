@@ -69,20 +69,29 @@ fn assert_effect_arguments_borrow_scene(
     node_id: usize,
     effect: EffectCommandConfig<'_>,
 ) {
-    let attachments = scene.node_effects(node_id);
-    let stored = attachments
-        .iter()
-        .find(|attachment| attachment.instance.effect_id == effect.effect_id)
-        .unwrap()
-        .instance;
-    let parameters = scene.effect_parameters_storage.get(stored.parameters);
-    let texture_ids = scene.effect_texture_ids_storage.get(stored.textures);
+    let (parameters, textures) = match effect.effect_id {
+        SUBTREE_EFFECT_ID => {
+            let stored = scene.content_captures[&node_id].effect.unwrap();
+            (stored.parameters, stored.textures)
+        }
+        BACKDROP_EFFECT_ID => {
+            let stored = scene.backdrop_effects[&node_id].effect;
+            (stored.parameters, stored.textures)
+        }
+        SHAPE_MASK_EFFECT_ID => {
+            let stored = scene.shape_mask_effects[&node_id];
+            (stored.parameters, stored.textures)
+        }
+        _ => panic!("unexpected effect"),
+    };
+    let parameters = scene.effect_parameters_storage.get(parameters);
+    let texture_ids = scene.effect_texture_ids_storage.get(textures);
     assert_eq!(effect.parameters.bytes, parameters.bytes);
     assert_eq!(effect.parameters.bytes.as_ptr(), parameters.bytes.as_ptr());
     assert_eq!(effect.parameters.hash, parameters.hash);
     assert_eq!(effect.texture_ids, texture_ids);
     assert_eq!(effect.texture_ids.as_ptr(), texture_ids.as_ptr());
-    assert_eq!(effect.texture_ids_hash, stored.textures.hash);
+    assert_eq!(effect.texture_ids_hash, textures.hash);
 }
 
 fn add_shape(scene: &mut SceneState, parent: Option<usize>) -> usize {
@@ -394,7 +403,6 @@ fn partially_consumed_effects_do_not_survive_planning_another_scene() {
 #[test]
 fn damage_filters_draws_without_skipping_overflowing_children() {
     let mut scene = scene();
-    scene.insert_node(DrawTreeNode::Group(Default::default()), None, 4096);
     let visible = add_rectangle(&mut scene, None, [(2.0, 2.0), (8.0, 8.0)], true);
     add_rectangle(&mut scene, None, [(20.0, 20.0), (28.0, 28.0)], true);
     let parent = add_rectangle(&mut scene, None, [(22.0, 22.0), (28.0, 28.0)], false);
@@ -418,7 +426,6 @@ fn damage_filters_draws_without_skipping_overflowing_children() {
 #[test]
 fn damage_excludes_disjoint_shapes_and_all_their_effect_commands() {
     let mut scene = scene();
-    scene.insert_node(DrawTreeNode::Group(Default::default()), None, 4096);
     let visible = add_rectangle(&mut scene, None, [(2.0, 2.0), (8.0, 8.0)], true);
     let outside = add_rectangle(&mut scene, None, [(22.0, 22.0), (28.0, 28.0)], true);
     attach_effects(&mut scene, outside, &[1; 4]);
@@ -437,7 +444,6 @@ fn damage_excludes_disjoint_shapes_and_all_their_effect_commands() {
 fn damage_in_effect_padding_retains_mask_and_subtree_outputs() {
     for is_subtree_effect in [false, true] {
         let mut scene = scene();
-        scene.insert_node(DrawTreeNode::Group(Default::default()), None, 4096);
         let node = add_rectangle(&mut scene, None, [(12.0, 12.0), (16.0, 16.0)], true);
         let child = if is_subtree_effect {
             scene
@@ -620,7 +626,6 @@ fn scaled_damage_keeps_fractional_edge_pixels_and_excludes_touching_bounds() {
             scale_factor: 1.25,
         },
     );
-    scene.insert_node(DrawTreeNode::Group(Default::default()), None, 4096);
     let fractional = add_rectangle(&mut scene, None, [(8.1, 6.5), (9.7, 7.1)], true);
     add_rectangle(&mut scene, None, [(6.0, 6.5), (8.0, 7.1)], true);
     let mut planner = Planner::default();

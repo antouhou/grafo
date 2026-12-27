@@ -18,16 +18,15 @@ use easy_tree::Tree;
 use effect_damage::{EffectDamage, EffectDamageKind};
 use effects::argument_storage::{EffectParameterStorage, EffectTextureIdsStorage};
 use effects::{
-    resolve_backdrop_effect, BackdropEffectInstance, EffectAttachmentKind, EffectAttachments,
-    GroupEffectIndex, ShapeMaskEffectInstance,
+    resolve_backdrop_effect, BackdropEffectInstance, EffectAttachmentKind, ShapeMaskEffectInstance,
 };
 pub use errors::SceneError;
-use paint::GroupFill;
+use paint::BundleFill;
 use std::sync::{Arc, RwLock};
 use text::GlyphCache;
 use texture_index::TextureIndex;
 pub(crate) use texture_index::TextureUpdateTarget;
-use types::{CachedShapeDrawData, ClipRectDrawData, DrawTreeNode, GroupDrawData};
+use types::{CachedShapeDrawData, ClipRectDrawData, DrawTreeNode};
 
 pub(crate) mod bundles;
 pub(crate) mod content_captures;
@@ -84,7 +83,7 @@ pub(crate) const SCENE_ROOT: usize = 0;
 
 fn empty_draw_tree() -> Tree<DrawTreeNode> {
     let mut tree = Tree::new();
-    tree.add_node(DrawTreeNode::Group(GroupDrawData::default()));
+    tree.add_node(DrawTreeNode::Root);
     tree
 }
 
@@ -106,9 +105,7 @@ pub(crate) struct SceneState {
     detached_mask_effect_keys: HashSet<MaskEffectOutputCacheKey>,
     text_glyphs: HashMap<usize, u64>,
     bundle_members: HashSet<usize>,
-    bundle_fills: HashMap<usize, GroupFill>,
-    group_effect_source_scratch: Vec<usize>,
-    group_effect_index: GroupEffectIndex,
+    bundle_fills: HashMap<usize, BundleFill>,
     has_pending_fill_changes: bool,
     fill_source_scratch: Vec<(usize, Option<usize>)>,
 }
@@ -139,8 +136,6 @@ impl SceneState {
             text_glyphs: HashMap::default(),
             bundle_members: HashSet::default(),
             bundle_fills: HashMap::default(),
-            group_effect_source_scratch: Vec::new(),
-            group_effect_index: GroupEffectIndex::default(),
             has_pending_fill_changes: false,
             fill_source_scratch: Vec::new(),
         }
@@ -180,9 +175,6 @@ impl SceneState {
         self.text_glyphs.shrink_to_fit();
         self.bundle_members.shrink_to_fit();
         self.bundle_fills.shrink_to_fit();
-        self.group_effect_source_scratch.clear();
-        self.group_effect_source_scratch.shrink_to_fit();
-        self.group_effect_index.clear_caches();
         self.fill_source_scratch.clear();
         self.fill_source_scratch.shrink_to_fit();
         if self.is_empty() {
@@ -336,13 +328,7 @@ impl SceneState {
         self.has_pending_fill_changes = true;
         self.refresh_tessellation_cache(&node);
         self.texture_index.replace_paint(self.next_node_id(), &node);
-        self.group_effect_index.replace(
-            self.next_node_id(),
-            EffectAttachments::default(),
-            node.group_effects(),
-        );
         let node_id = self.draw_tree.add_child(parent.unwrap_or(SCENE_ROOT), node);
-        self.refresh_node_group_effect_sources(node_id);
         self.refresh_content_capture_bounds(node_id, maximum_texture_dimension);
         node_id
     }
@@ -351,47 +337,24 @@ impl SceneState {
         self.is_text_glyph(node_id) || self.is_bundle_member(node_id)
     }
 
-    /// Temporarily install the new root so incoming members inherit the right
-    /// effects, even when the old node is a stroke. Keep its resources until commit.
-    pub(crate) fn stage_generated_root(
-        &mut self,
-        node_id: usize,
-        node: DrawTreeNode,
-    ) -> DrawTreeNode {
-        let previous = self
-            .draw_tree
+    /// Allow new children while replacing a stroke. Keep the old resources until commit.
+    pub(crate) fn swap_bundle_root(&mut self, node_id: usize, node: DrawTreeNode) -> DrawTreeNode {
+        self.draw_tree
             .replace(node_id, node)
-            .expect("validated replacement target");
-        self.refresh_node_group_effect_sources(node_id);
-        previous
+            .expect("validated replacement target")
     }
 
     pub(crate) fn replace_node(
         &mut self,
         node_id: usize,
-        mut node: DrawTreeNode,
+        node: DrawTreeNode,
         shape_mask_effect_bounds: Option<ShapeMaskEffectBounds>,
         maximum_texture_dimension: u32,
     ) -> DrawTreeNode {
         self.has_pending_fill_changes = true;
-        if let (DrawTreeNode::CachedShape(previous), DrawTreeNode::CachedShape(replacement)) =
-            (self.draw_tree.get_unchecked(node_id), &mut node)
-        {
-            replacement.inherited_effect_sources = previous.inherited_effect_sources;
-        }
         self.refresh_tessellation_cache(&node);
         self.texture_index.replace_paint(node_id, &node);
         let previous = self.draw_tree.get_unchecked(node_id);
-        let replacement_effects = node.group_effects();
-        self.group_effect_index
-            .replace(node_id, previous.group_effects(), replacement_effects);
-        if let DrawTreeNode::Group(group) = previous {
-            group.effects.release_replaced_arguments(
-                &replacement_effects,
-                &mut self.effect_parameters_storage,
-                &mut self.effect_texture_ids_storage,
-            );
-        }
         if matches!(node, DrawTreeNode::CachedShape(_)) {
             if let Some(bounds) = shape_mask_effect_bounds {
                 self.shape_mask_effects
@@ -400,7 +363,9 @@ impl SceneState {
                     .bounds = bounds;
             }
         } else if matches!(previous, DrawTreeNode::CachedShape(_)) {
-            self.detach_replaced_shape_effects(node_id, &replacement_effects);
+            self.remove_subtree_effect(node_id, maximum_texture_dimension);
+            self.remove_backdrop_effect(node_id);
+            self.remove_shape_mask_effect(node_id, maximum_texture_dimension);
         }
         let refreshed_backdrop = self.backdrop_effects.get(&node_id).map(|instance| {
             resolve_backdrop_effect(
@@ -424,14 +389,6 @@ impl SceneState {
                 .expect("shared glyph cache lock poisoned")
                 .release(glyph_key);
         }
-        if !matches!(previous, DrawTreeNode::CachedShape(_))
-            || !matches!(
-                self.draw_tree.get_unchecked(node_id),
-                DrawTreeNode::CachedShape(_)
-            )
-        {
-            self.refresh_group_effect_sources(node_id);
-        }
         if let Some((instance, entry)) = refreshed_backdrop {
             self.replace_backdrop_effect(node_id, instance, entry);
         }
@@ -454,7 +411,7 @@ impl SceneState {
             .ok_or(SceneError::NodeNotFound(NodeId(node_id)))?
         {
             DrawTreeNode::CachedShape(shape) => Ok(&shape.instance),
-            DrawTreeNode::Group(_) | DrawTreeNode::ClipRect(_) => Err(
+            DrawTreeNode::Root | DrawTreeNode::ClipRect(_) => Err(
                 SceneError::UnsupportedNodeOperation(NodeId(node_id), "effects"),
             ),
         }
@@ -477,16 +434,6 @@ impl SceneState {
         self.draw_tree.remove_subtrees_with(node_ids, |id, node| {
             self.bundle_members.remove(&id);
             self.bundle_fills.remove(&id);
-            self.group_effect_index
-                .replace(id, node.group_effects(), EffectAttachments::default());
-            if let DrawTreeNode::Group(group) = &node {
-                for effect in group.effects.iter() {
-                    self.effect_parameters_storage
-                        .release(effect.instance.parameters);
-                    self.effect_texture_ids_storage
-                        .release(effect.instance.textures);
-                }
-            }
             if let Some(glyph_key) = self.text_glyphs.remove(&id) {
                 self.context
                     .glyph_cache

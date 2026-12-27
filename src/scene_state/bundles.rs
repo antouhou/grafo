@@ -1,4 +1,4 @@
-use super::paint::GroupFill;
+use super::paint::BundleFill;
 use super::{SceneError, SceneState, SceneStateContext};
 use crate::core::bundle::{self, BundleNode, ShapeSource};
 use crate::core::cache::Cache;
@@ -126,7 +126,7 @@ impl SceneStateContext {
 }
 
 impl SceneState {
-    pub(crate) fn set_bundle_fill(&mut self, root: usize, fill: Option<GroupFill>) {
+    pub(crate) fn set_bundle_fill(&mut self, root: usize, fill: Option<BundleFill>) {
         if let Some(fill) = fill {
             self.bundle_fills.insert(root, fill);
         }

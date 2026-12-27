@@ -1,6 +1,6 @@
 use super::types::{CachedShapeDrawData, DrawTreeNode};
 use super::{SceneError, SceneState, SCENE_ROOT};
-use crate::core::{geometry, Fill, GradientUnits, GroupDrawCommandOptions, TransformInstance};
+use crate::core::{geometry, Fill, GradientUnits, TransformInstance};
 use ahash::HashMap;
 use easy_tree::Tree;
 use lyon::geom::euclid::default::Transform3D;
@@ -18,22 +18,23 @@ fn fills_match(left: Option<&Fill>, right: Option<&Fill>) -> bool {
 }
 
 #[derive(Debug)]
-pub(crate) struct GroupFill {
+pub(crate) struct BundleFill {
     fill: Fill,
     scene_to_paint_transform: Option<Transform3D<f64>>,
 }
 
-impl GroupFill {
-    pub(crate) fn new(options: GroupDrawCommandOptions) -> Result<Option<Self>, SceneError> {
-        let Some(fill) = options.fill else {
+impl BundleFill {
+    pub(crate) fn new(
+        fill: Option<Fill>,
+        transform: Option<TransformInstance>,
+    ) -> Result<Option<Self>, SceneError> {
+        let Some(fill) = fill else {
             return Ok(None);
         };
         let scene_to_paint_transform = match &fill {
             Fill::Gradient(gradient) if gradient.data().units == GradientUnits::Local => Some(
                 geometry::inverse_projected_transform(
-                    options
-                        .paint_to_scene_transform
-                        .unwrap_or_else(TransformInstance::identity),
+                    transform.unwrap_or_else(TransformInstance::identity),
                 )
                 .ok_or(SceneError::InvalidPaintTransform)?,
             ),
@@ -57,7 +58,7 @@ impl GroupFill {
 
 fn resolve_inherited_fill<'tree>(
     tree: &'tree mut Tree<DrawTreeNode>,
-    bundle_fills: &HashMap<usize, GroupFill>,
+    bundle_fills: &HashMap<usize, BundleFill>,
     id: usize,
     source: Option<usize>,
 ) -> Option<&'tree CachedShapeDrawData> {
@@ -67,12 +68,9 @@ fn resolve_inherited_fill<'tree>(
     if !shape.inherits_fill {
         return None;
     }
-    let group_fill = source.and_then(|source| match tree.get_unchecked(source) {
-        DrawTreeNode::Group(group) => group.fill.as_ref(),
-        _ => bundle_fills.get(&source),
-    });
-    let fill = group_fill.map(|paint| &paint.fill);
-    let transform = group_fill.map_or_else(Transform3D::identity, |paint| {
+    let bundle_fill = source.and_then(|source| bundle_fills.get(&source));
+    let fill = bundle_fill.map(|paint| &paint.fill);
+    let transform = bundle_fill.map_or_else(Transform3D::identity, |paint| {
         paint.shape_to_paint_transform(shape.instance.transform)
     });
     if fills_match(shape.instance.fill.as_ref(), fill)
@@ -100,9 +98,7 @@ impl SceneState {
         self.fill_source_scratch.clear();
         self.fill_source_scratch.push((SCENE_ROOT, None));
         while let Some((id, mut source)) = self.fill_source_scratch.pop() {
-            if matches!(self.draw_tree.get_unchecked(id), DrawTreeNode::Group(group) if group.fill.is_some())
-                || (!self.bundle_fills.is_empty() && self.bundle_fills.contains_key(&id))
-            {
+            if self.bundle_fills.contains_key(&id) {
                 source = Some(id);
             }
             if let Some(shape) =

@@ -34,7 +34,7 @@ pub enum SceneError {
     EffectNotAllowed(EffectId),
     #[error("Clip rect node only supports axis-aligned transforms")]
     UnsupportedClipRectTransform,
-    #[error("Group gradient paint transform must have a finite, invertible projection")]
+    #[error("Bundle gradient paint transform must have a finite, invertible projection")]
     InvalidPaintTransform,
     #[error("Node {0} does not support {1}")]
     UnsupportedNodeOperation(NodeId, &'static str),

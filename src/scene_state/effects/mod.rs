@@ -9,19 +9,13 @@ use crate::core::{geometry, EffectId, NodeId, TextureId, Viewport};
 use crate::render_backend::MaskEffectOutputCacheKey;
 use argument_storage::EffectArgumentHandle;
 pub(super) use attachments::release_effect_arguments;
-pub(crate) use attachments::{
-    EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig, EffectInstance,
-    RemovedEffectAttachment,
-};
+pub(crate) use attachments::{EffectAttachmentKind, EffectInstance, RemovedEffectAttachment};
 pub(crate) use backdrops::validate_backdrop_config;
 pub(crate) use backdrops::BackdropEffectInstance;
-pub(super) use group_index::GroupEffectIndex;
 
 pub(crate) mod argument_storage;
 mod attachments;
 mod backdrops;
-mod group_index;
-mod groups;
 
 /// A cached shape mask effect attachment. GPU parameter resources are created only on cache misses.
 #[derive(Clone, Copy)]
@@ -129,7 +123,6 @@ impl SceneState {
             &mut self.content_captures,
             &mut self.backdrop_effects,
             &mut self.shape_mask_effects,
-            &mut self.draw_tree,
         ) {
             self.effect_parameters_storage
                 .mark_for_compaction(parameters);
@@ -406,7 +399,6 @@ impl SceneState {
         maximum_texture_dimension: u32,
         mut removed: impl FnMut(RemovedEffectAttachment),
     ) {
-        self.remove_group_effect_attachments(effect_id);
         self.content_captures.retain(|node_id, capture| {
             let Some(effect) = capture
                 .effect
@@ -415,9 +407,6 @@ impl SceneState {
                 return true;
             };
             capture.effect = None;
-            if let Some(DrawTreeNode::CachedShape(shape)) = self.draw_tree.get_mut(*node_id) {
-                shape.inherited_effect_sources.subtree = None;
-            }
             let mut damage_bounds = self
                 .effect_damage
                 .output_region(EffectDamageKind::Content, *node_id);
@@ -466,9 +455,6 @@ impl SceneState {
             if instance.effect.effect_id != effect_id {
                 return true;
             }
-            if let Some(DrawTreeNode::CachedShape(shape)) = self.draw_tree.get_mut(*node_id) {
-                shape.inherited_effect_sources.backdrop = None;
-            }
             self.effect_damage
                 .remove(EffectDamageKind::Backdrop, *node_id);
             let damage_bounds = self.draw_tree.get(*node_id).and_then(|node| {
@@ -496,9 +482,6 @@ impl SceneState {
         self.shape_mask_effects.retain(|node_id, instance| {
             if instance.effect_id != effect_id {
                 return true;
-            }
-            if let Some(DrawTreeNode::CachedShape(shape)) = self.draw_tree.get_mut(*node_id) {
-                shape.inherited_effect_sources.shape_mask = None;
             }
             let mut damage_bounds = geometry::logical_bounds_to_viewport_rect(
                 instance.bounds.logical_screen_bounds,

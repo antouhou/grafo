@@ -1,22 +1,14 @@
-use super::{path_with_nan_positions, scene, surface, Scene, TestBackend};
+use super::{attach_effects, path_with_nan_positions, scene, surface, Scene, TestBackend};
 use crate::commands::RenderOperation;
 use crate::core::{
-    BackdropEffectConfig, BlendMode, Bundle, BundleDrawOptions, BundleError, BundleKey,
-    BundleNodeId, CachedShapeHandle, Color, DrawMode, EffectId, GeometryId, NodeId, Shape,
-    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, StrokeGeometryOptions, SubtreeEffectConfig,
-    TransformInstance, UnsignedPhysicalRect,
+    BlendMode, Bundle, BundleDrawOptions, BundleError, BundleKey, BundleNodeId, CachedShapeHandle,
+    Color, DrawMode, EffectId, GeometryId, NodeId, Shape, ShapeDrawOptions, ShapeKey,
+    StrokeGeometryOptions, TransformInstance, UnsignedPhysicalRect,
 };
 use crate::scene::DrawCommandError;
-use crate::scene_state::effects::EffectConfig;
 use crate::scene_state::{SceneError, SceneStateContext};
 use std::sync::{Arc, Barrier};
 use std::thread;
-
-enum ReplacedBundleNode {
-    Shape,
-    Group,
-    Root,
-}
 
 fn square() -> Shape {
     Shape::rect([(0.0, 0.0), (4.0, 4.0)])
@@ -404,7 +396,9 @@ fn bundle_bounds_preserve_leading_space_and_capture_independent_subroots() {
                 Shape::rect(bounds),
                 bundle.root(),
                 None,
-                ShapeDrawOptions::new().color(color),
+                ShapeDrawOptions::new()
+                    .color(color)
+                    .blend_mode(BlendMode::Multiply),
             )
             .unwrap();
     }
@@ -438,15 +432,18 @@ fn bundle_bounds_preserve_leading_space_and_capture_independent_subroots() {
             .min,
         (23.0, 14.0).into()
     );
-    set_effect(&mut scene, NodeId(children[0]), EffectId(8));
-    set_effect(&mut scene, NodeId(children[1]), EffectId(9));
     set_effect(&mut scene, bundle_root, EffectId(7));
     let mut target = surface();
     target.resize((160, 100));
     scene.render(&mut target).unwrap();
+    assert_eq!(target.resource().effects, [EffectId(7)]);
     assert_eq!(
-        target.resource().effects,
-        [EffectId(8), EffectId(9), EffectId(7)]
+        scene.state.content_captures[&children[0]].input_bounds,
+        Some(UnsignedPhysicalRect::new((23, 14).into(), (123, 44).into()))
+    );
+    assert_eq!(
+        scene.state.content_captures[&children[1]].input_bounds,
+        Some(UnsignedPhysicalRect::new((43, 54).into(), (83, 84).into()))
     );
     let input = scene.state.content_captures[&bundle_root.0]
         .input_bounds
@@ -588,7 +585,6 @@ fn failed_replacements_preserve_the_bundle_root_and_its_effects() {
         scene.load_bundle(two_squares(), BundleKey(1)).unwrap();
         let bundle_root = place_bundle(&mut scene, BundleKey(1));
         let children = scene.state.draw_tree.children(bundle_root.0).to_vec();
-        set_effect(&mut scene, NodeId(children[0]), EffectId(8));
         set_effect(&mut scene, bundle_root, EffectId(7));
         let mut target = surface();
         scene.render(&mut target).unwrap();
@@ -607,7 +603,7 @@ fn failed_replacements_preserve_the_bundle_root_and_its_effects() {
         scene.backend.registration_failure = None;
         scene.clear_caches();
         scene.render(&mut target).unwrap();
-        assert_eq!(target.resource().effects, [EffectId(8), EffectId(7)]);
+        assert_eq!(target.resource().effects, [EffectId(7)]);
         assert_eq!(fill_color(&scene, NodeId(children[0])), Color::BLACK);
         scene
             .replace_with_shape(bundle_root, square(), None, Default::default())
@@ -674,6 +670,7 @@ fn failed_placements_restore_scene_and_registration_state() {
     let root = add_square(&mut scene, None);
     let child = add_square(&mut scene, Some(root));
     set_effect(&mut scene, root, EffectId(7));
+    set_effect(&mut scene, child, EffectId(8));
     let mut target = surface();
     scene.render(&mut target).unwrap();
     scene.backend.registration_failure = Some(NodeId(scene.state.next_node_id() + 1));
@@ -697,17 +694,17 @@ fn failed_placements_restore_scene_and_registration_state() {
     assert_eq!(scene.state.draw_tree.children(root.0), &[child.0]);
     assert_eq!(scene.backend.registered_shapes, [root, child]);
     assert!(scene.dirty_bounds.is_none());
-    assert_eq!(scene.state.content_captures.len(), 1);
+    assert_eq!(scene.state.content_captures.len(), 2);
     scene.clear_caches();
     scene.render(&mut target).unwrap();
-    assert_eq!(target.resource().effects, [EffectId(7)]);
+    assert_eq!(target.resource().effects, [EffectId(8), EffectId(7)]);
     assert_eq!(target.resource().draws, [root, child]);
 }
 
 #[test]
 fn replacement_discards_old_effects_and_keeps_ancestor_effects() {
     let mut scene = scene();
-    let ancestor = scene.add_group(None, Default::default()).unwrap();
+    let ancestor = add_square(&mut scene, None);
     let root = scene
         .add_shape(stroked_square(), Some(ancestor), None, stroke_options())
         .unwrap();
@@ -731,119 +728,36 @@ fn replacement_discards_old_effects_and_keeps_ancestor_effects() {
         );
         scene.render(&mut target).unwrap();
         assert_eq!(target.resource().effects, [EffectId(7)]);
-        assert_eq!(scene.backend.registered_shapes.len(), 4);
+        assert_eq!(scene.backend.registered_shapes.len(), 5);
     }
     let bounds = [(0.0, 0.0), (20.0, 20.0)];
     scene
         .replace_with_clipping_rect(root, bounds, None::<TransformInstance>, true)
         .unwrap();
     assert!(scene.state.draw_tree.children(root.0).is_empty());
-    assert!(scene.backend.registered_shapes.is_empty());
+    assert_eq!(scene.backend.registered_shapes, [ancestor]);
 }
 
 #[test]
-fn bundle_replacement_validates_only_the_inherited_mask_and_restores_its_source() {
+fn bundle_replacement_clears_effects_on_the_root_and_its_old_children() {
     let mut scene = scene();
     scene.load_bundle(two_squares(), BundleKey(1)).unwrap();
-    let ancestor = scene.add_group(None, Default::default()).unwrap();
-    let root = add_square(&mut scene, Some(ancestor));
+    let root = add_square(&mut scene, None);
     let child = add_square(&mut scene, Some(root));
-    let mask = EffectConfig::ShapeMask(ShapeMaskEffectConfig::default());
-    let backdrop = EffectConfig::Backdrop(BackdropEffectConfig::default());
-    for config in [mask, backdrop] {
-        scene
-            .set_effect(root, EffectId(8), &[1, 2, 3, 4], &[], config)
-            .unwrap();
-        scene
-            .set_effect(ancestor, EffectId(7), &[1, 2, 3, 4], &[], config)
-            .unwrap();
-    }
-    scene
-        .set_shape_mask_effect(
-            ancestor,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
-            ShapeMaskEffectConfig::new().outset(f32::MAX),
-        )
-        .unwrap();
-    let mut target = surface();
-    scene.render(&mut target).unwrap();
-    assert!(matches!(
-        scene.replace_with_cached_bundle(root, BundleKey(1), Default::default()),
-        Err(DrawCommandError::Scene(SceneError::InvalidShapeMaskEffectBounds(id))) if id == root
-    ));
-    assert_eq!(scene.state.draw_tree.children(root.0), [child.0]);
-    assert!(scene.dirty_bounds.is_none());
-    for config in [mask, backdrop] {
-        let effect = scene.state.node_effects(root.0).get(config.kind()).unwrap();
-        assert_eq!(effect.instance.effect_id, EffectId(8));
-        assert_eq!(effect.source_group_id, None);
-    }
-    scene
-        .set_effect(ancestor, EffectId(7), &[1, 2, 3, 4], &[], mask)
-        .unwrap();
-    scene
-        .replace_with_cached_bundle(root, BundleKey(1), Default::default())
-        .unwrap();
-    scene.render(&mut target).unwrap();
-    for config in [mask, backdrop] {
-        let effect = scene.state.node_effects(root.0).get(config.kind()).unwrap();
-        assert_eq!(effect.instance.effect_id, EffectId(7));
-        assert_eq!(effect.source_group_id, Some(ancestor.0));
-        assert_eq!(scene.effect_parameters(&effect), &[1, 2, 3, 4]);
-    }
-    scene.remove_shape_mask_effect(ancestor);
-    scene.remove_backdrop_effect(ancestor);
-    assert!(scene.state.node_effects(root.0).iter().next().is_none());
-}
+    attach_effects(&mut scene, child);
 
-#[test]
-fn replacement_destroys_all_effect_attachments_on_removed_bundle_nodes() {
-    for replaced_node in [
-        ReplacedBundleNode::Shape,
-        ReplacedBundleNode::Group,
-        ReplacedBundleNode::Root,
-    ] {
-        let mut scene = scene();
-        scene.load_bundle(two_squares(), BundleKey(1)).unwrap();
-        let old_node = match replaced_node {
-            ReplacedBundleNode::Shape => add_square(&mut scene, None),
-            ReplacedBundleNode::Group => scene.add_group(None, Default::default()).unwrap(),
-            ReplacedBundleNode::Root => place_bundle(&mut scene, BundleKey(1)),
-        };
-        let child = match replaced_node {
-            ReplacedBundleNode::Root => NodeId(scene.state.draw_tree.children(old_node.0)[0]),
-            _ => add_square(&mut scene, Some(old_node)),
-        };
-        for node in [old_node, child] {
-            for config in [
-                EffectConfig::Subtree(SubtreeEffectConfig::default()),
-                EffectConfig::Backdrop(BackdropEffectConfig::default()),
-                EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
-            ] {
-                scene
-                    .set_effect(node, EffectId(7), &[1, 2, 3, 4], &[], config)
-                    .unwrap();
-            }
-        }
+    // Replace a shape with a bundle, then replace the bundle itself.
+    for _ in 0..2 {
+        attach_effects(&mut scene, root);
         let replacement = scene
             .replace_with_cached_bundle(
-                old_node,
+                root,
                 BundleKey(1),
                 BundleDrawOptions::new().default_color(Color::BLACK),
             )
             .unwrap();
-        assert!(scene.state.draw_tree.get(child.0).is_none());
-        assert_eq!(replacement, old_node);
-        for (node, _) in scene.state.draw_tree.iter() {
-            assert!(scene.state.node_effects(node).iter().next().is_none());
-        }
-        assert!(scene
-            .state
-            .content_captures
-            .values()
-            .all(|capture| capture.effect.is_none()));
+        assert_eq!(replacement, root);
+        assert!(scene.state.content_captures.is_empty());
         assert!(scene.state.backdrop_effects.is_empty());
         assert!(scene.state.shape_mask_effects.is_empty());
         let mut target = surface();

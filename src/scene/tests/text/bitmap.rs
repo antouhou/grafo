@@ -136,20 +136,17 @@ fn bitmap_draws_preserve_intrinsic_paint_and_retain_their_textures() {
 fn failed_bitmap_draw_registration_releases_partial_glyphs() {
     for failed_glyph in 0..2 {
         let mut scene = scene();
-        let parent = scene.add_group(None, Default::default()).unwrap();
         scene.backend.registration_failure =
             Some(NodeId(scene.state.next_node_id() + 1 + failed_glyph));
         assert!(scene
-            .add_text(BitmapGlyphs::new(&[71, 72]), Some(parent), options())
+            .add_text(BitmapGlyphs::new(&[71, 72]), None, options())
             .is_err());
         scene.backend.registration_failure = None;
         scene.render(&mut surface()).unwrap();
         assert!(scene.texture_manager().textures.lock().unwrap().is_empty());
 
         let mut source = BitmapGlyphs::new(&[71, 72]);
-        let text = scene
-            .add_text(&mut source, Some(parent), options())
-            .unwrap();
+        let text = scene.add_text(&mut source, None, options()).unwrap();
         assert_eq!(source.glyphs.extractions, [71, 72]);
         assert_eq!(glyph_ids(&scene, text).len(), 2);
     }

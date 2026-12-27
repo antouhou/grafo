@@ -17,7 +17,6 @@ pub use gradient::types::{
     GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod,
     LinearGradientDesc, LinearGradientLine, RadialGradientDesc, RadialGradientSize, SpreadMode,
 };
-pub(crate) use group::GroupDrawCommandOptions;
 pub use resource_ids::{BundleKey, EffectId, GeometryId, NodeId, ShapeKey, TextureId};
 pub use shape::*;
 pub use text::*;
@@ -35,7 +34,6 @@ pub mod colr;
 pub(crate) mod effect;
 pub(crate) mod geometry;
 pub mod gradient;
-mod group;
 pub(crate) mod math;
 pub(crate) mod packed_slice_storage;
 mod resource_ids;

@@ -1,9 +1,8 @@
-use super::{scene, surface, DrawCommandError};
+use super::{attach_effects, scene, surface, DrawCommandError};
 use crate::commands::{RenderOperation, ShapeDrawId};
 use crate::core::{
-    BackdropEffectConfig, Bundle, BundleKey, Color, DrawMode, EffectId, GeometryId, GlyphContent,
-    PositionedGlyph, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
-    StrokeGeometryOptions, SubtreeEffectConfig, TextSource, TransformInstance,
+    Bundle, BundleKey, Color, DrawMode, EffectId, GeometryId, GlyphContent, PositionedGlyph, Shape,
+    ShapeDrawOptions, ShapeKey, StrokeGeometryOptions, TextSource, TransformInstance,
 };
 use crate::scene_state::SceneError;
 use std::sync::Arc;
@@ -31,7 +30,6 @@ fn stroke_options() -> ShapeDrawOptions {
 #[test]
 fn cached_fill_and_stroke_draws_share_meshes_and_keep_effects_independent() {
     let mut scene = scene();
-    let group = scene.add_group(None, Default::default()).unwrap();
     scene
         .load_shape(
             Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0)),
@@ -42,12 +40,12 @@ fn cached_fill_and_stroke_draws_share_meshes_and_keep_effects_independent() {
     let fill = scene
         .add_cached_shape(
             ShapeKey(1),
-            Some(group),
+            None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
         .unwrap();
     let stroke = scene
-        .add_cached_shape(ShapeKey(1), Some(group), stroke_options())
+        .add_cached_shape(ShapeKey(1), None, stroke_options())
         .unwrap();
     let fill_instance = scene.state.shape(fill.0).unwrap();
     let stroke_instance = scene.state.shape(stroke.0).unwrap();
@@ -66,33 +64,7 @@ fn cached_fill_and_stroke_draws_share_meshes_and_keep_effects_independent() {
             .unwrap()
             .base_lod_tessellation,
     ));
-    scene
-        .set_shape_mask_effect(
-            stroke,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
-            ShapeMaskEffectConfig::default(),
-        )
-        .unwrap();
-    scene
-        .set_subtree_effect(
-            stroke,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
-            SubtreeEffectConfig::default(),
-        )
-        .unwrap();
-    scene
-        .set_backdrop_effect(
-            stroke,
-            EffectId(9),
-            &[1, 2, 3, 4],
-            &[],
-            BackdropEffectConfig::default(),
-        )
-        .unwrap();
+    attach_effects(&mut scene, stroke);
     assert_eq!(
         scene
             .state
@@ -102,7 +74,9 @@ fn cached_fill_and_stroke_draws_share_meshes_and_keep_effects_independent() {
             .local_bounds,
         [(1.0, 1.0), (31.0, 31.0)],
     );
-    assert!(scene.state.node_effects(fill.0).iter().next().is_none());
+    assert!(!scene.state.content_captures.contains_key(&fill.0));
+    assert!(!scene.state.backdrop_effects.contains_key(&fill.0));
+    assert!(!scene.state.shape_mask_effects.contains_key(&fill.0));
 
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
@@ -174,10 +148,6 @@ fn stroke_parents_are_rejected_by_every_insertion_api() {
             matches!(result, Err(DrawCommandError::Scene(SceneError::StrokeDrawMustBeLeaf(id))) if id == stroke)
         );
     }
-    assert!(matches!(
-        scene.add_group(parent, Default::default()),
-        Err(SceneError::StrokeDrawMustBeLeaf(id)) if id == stroke
-    ));
     assert_eq!(scene.state.next_node_id(), next_id);
     assert_eq!(scene.backend.registered_shapes, [stroke]);
     assert!(scene.state.draw_tree.children(stroke.0).is_empty());
@@ -186,20 +156,29 @@ fn stroke_parents_are_rejected_by_every_insertion_api() {
 
 #[test]
 fn stroke_replacement_preserves_non_leaf_nodes_on_rejection() {
-    for is_group in [false, true] {
+    for is_clip in [false, true] {
         for is_cached in [false, true] {
             let mut scene = scene();
             let shape = Shape::rect([(4.0, 4.0), (28.0, 28.0)])
                 .with_stroke(StrokeGeometryOptions::new(4.0));
             scene.load_shape(&shape, ShapeKey(1), None).unwrap();
-            let parent = if is_group {
-                scene.add_group(None, Default::default()).unwrap()
+            let parent = if is_clip {
+                scene
+                    .add_clipping_rect(
+                        [(0.0, 0.0), (32.0, 32.0)],
+                        None,
+                        None::<TransformInstance>,
+                        true,
+                    )
+                    .unwrap()
             } else {
                 scene
                     .add_cached_shape(ShapeKey(1), None, ShapeDrawOptions::new())
                     .unwrap()
             };
-            let child = scene.add_group(Some(parent), Default::default()).unwrap();
+            let child = scene
+                .add_cached_shape(ShapeKey(1), Some(parent), ShapeDrawOptions::new())
+                .unwrap();
             let registered = scene.backend.registered_shapes.clone();
             let dirty = scene.dirty_bounds;
             scene.backend.should_fail = true;

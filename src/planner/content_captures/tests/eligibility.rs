@@ -11,7 +11,7 @@ use crate::scene_state::{SceneState, SceneStateContext};
 
 fn add_shape(
     scene: &mut SceneState,
-    parent: usize,
+    parent: Option<usize>,
     bounds: [(f32, f32); 2],
     blend_mode: BlendMode,
 ) -> usize {
@@ -24,7 +24,7 @@ fn add_shape(
                 .clips_children(false)
                 .blend_mode(blend_mode),
         )),
-        Some(parent),
+        parent,
         4096,
     )
 }
@@ -41,22 +41,21 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
                 scale_factor: 1.0,
             },
         );
-        let root = scene.insert_node(DrawTreeNode::Group(Default::default()), None, 4096);
         let outer = add_shape(
             &mut scene,
-            root,
+            None,
             [(2.0, 2.0), (28.0, 28.0)],
             BlendMode::Multiply,
         );
         let inner = add_shape(
             &mut scene,
-            outer,
+            Some(outer),
             [(6.0, 6.0), (20.0, 20.0)],
             BlendMode::Screen,
         );
         let child = add_shape(
             &mut scene,
-            inner,
+            Some(inner),
             [(8.0, 8.0), (12.0, 12.0)],
             BlendMode::SourceOver,
         );
@@ -196,10 +195,9 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
                 scale_factor: 1.0,
             },
         );
-        let root = scene.insert_node(DrawTreeNode::Group(Default::default()), None, 4096);
         let outer = add_shape(
             &mut scene,
-            root,
+            None,
             [(2.0, 2.0), (28.0, 28.0)],
             BlendMode::SourceOver,
         );
@@ -216,7 +214,7 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
             .unwrap();
         let inner = add_shape(
             &mut scene,
-            outer,
+            Some(outer),
             [(6.0, 6.0), (20.0, 20.0)],
             BlendMode::Overlay,
         );
@@ -334,11 +332,10 @@ fn captures_without_effects_prepare_child_masks_outside_surface_damage() {
                 scale_factor: 1.0,
             },
         );
-        let root = scene.insert_node(DrawTreeNode::Group(Default::default()), None, 4096);
-        let parent = add_shape(&mut scene, root, [(4.0, 4.0), (12.0, 12.0)], blend_mode);
+        let parent = add_shape(&mut scene, None, [(4.0, 4.0), (12.0, 12.0)], blend_mode);
         let child = add_shape(
             &mut scene,
-            parent,
+            Some(parent),
             [(8.0, 8.0), (10.0, 10.0)],
             BlendMode::SourceOver,
         );
