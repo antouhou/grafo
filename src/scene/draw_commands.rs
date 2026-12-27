@@ -60,7 +60,9 @@ impl<B: RenderBackend> Scene<B> {
                 clips_children,
             } => return SceneState::prepare_clipping_rect(rect_bounds, transform, clips_children),
         };
-        self.state.prepare_shape_draw(shape, options)
+        self.state
+            .prepare_shape_draw(shape, options)
+            .map(DrawTreeNode::CachedShape)
     }
 
     fn validate_replacement_shape_mask(
@@ -183,6 +185,15 @@ impl<B: RenderBackend> Scene<B> {
         self.queue_prepared_node(target, node_id, node)
     }
 
+    pub(super) fn insert_bundle_member(
+        &mut self,
+        parent: NodeId,
+        command: DrawCommand<'_>,
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+        let node = self.prepare_draw_command(command)?;
+        self.insert_draw_node(Some(parent), node)
+    }
+
     pub(super) fn insert_draw_node(
         &mut self,
         parent: Option<NodeId>,
@@ -201,14 +212,12 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         node: DrawTreeNode,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
+        let replaces_bundle = matches!(target, NodeTarget::Replace { .. })
+            && self.state.draw_tree.get_unchecked(node_id).is_bundle_root();
         if matches!(target, NodeTarget::Replace { .. })
             && node.is_stroke_draw()
-            && self
-                .state
-                .draw_tree
-                .children(node_id)
-                .iter()
-                .any(|&id| !self.state.is_generated_child(id))
+            && !replaces_bundle
+            && !self.state.draw_tree.children(node_id).is_empty()
         {
             return Err(SceneError::StrokeDrawMustBeLeaf(NodeId(node_id)).into());
         }
@@ -241,7 +250,9 @@ impl<B: RenderBackend> Scene<B> {
                 }
             }
             NodeTarget::Replace { .. } => {
-                self.remove_generated_children(node_id);
+                if replaces_bundle {
+                    self.remove_bundle_contents(node_id);
+                }
                 self.replace_node(node_id, node, shape_mask_effect_bounds);
             }
         }

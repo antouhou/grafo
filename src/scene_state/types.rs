@@ -12,6 +12,7 @@ pub(crate) struct CachedShapeDrawData {
     pub(crate) clips_children: bool,
     pub(crate) logical_screen_bounds: MathRect,
     pub(crate) inherits_fill: bool,
+    pub(crate) is_bundle_root: bool,
 }
 
 impl CachedShapeDrawData {
@@ -36,6 +37,7 @@ impl CachedShapeDrawData {
             clips_children,
             logical_screen_bounds,
             inherits_fill,
+            is_bundle_root: false,
         })
     }
 
@@ -77,6 +79,10 @@ impl ClipRectDrawData {
 }
 
 impl DrawTreeNode {
+    pub(crate) fn is_bundle_root(&self) -> bool {
+        matches!(self, Self::CachedShape(shape) if shape.is_bundle_root)
+    }
+
     pub(crate) fn is_stroke_draw(&self) -> bool {
         matches!(self, Self::CachedShape(shape) if shape.instance.draw_mode == DrawMode::Stroke)
     }

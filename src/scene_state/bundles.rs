@@ -132,16 +132,6 @@ impl SceneState {
         }
     }
 
-    pub(crate) fn is_bundle_member(&self, id: usize) -> bool {
-        self.bundle_members.contains(&id)
-    }
-
-    /// Only the roots of generated subtrees belong to this placement. A caller
-    /// may subsequently attach other children to the same scene node.
-    pub(crate) fn register_bundle_members(&mut self, root: usize) {
-        self.bundle_members.extend(self.draw_tree.children(root));
-    }
-
     pub(crate) fn loaded_bundle(
         &self,
         cache_key: BundleKey,

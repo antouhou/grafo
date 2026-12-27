@@ -104,7 +104,6 @@ pub(crate) struct SceneState {
     pub(crate) shape_mask_effects: HashMap<usize, ShapeMaskEffectInstance>,
     detached_mask_effect_keys: HashSet<MaskEffectOutputCacheKey>,
     text_glyphs: HashMap<usize, u64>,
-    bundle_members: HashSet<usize>,
     bundle_fills: HashMap<usize, BundleFill>,
     has_pending_fill_changes: bool,
     fill_source_scratch: Vec<(usize, Option<usize>)>,
@@ -134,7 +133,6 @@ impl SceneState {
             shape_mask_effects: HashMap::new(),
             detached_mask_effect_keys: HashSet::default(),
             text_glyphs: HashMap::default(),
-            bundle_members: HashSet::default(),
             bundle_fills: HashMap::default(),
             has_pending_fill_changes: false,
             fill_source_scratch: Vec::new(),
@@ -173,7 +171,6 @@ impl SceneState {
         self.detached_mask_effect_keys.clear();
         self.detached_mask_effect_keys.shrink_to_fit();
         self.text_glyphs.shrink_to_fit();
-        self.bundle_members.shrink_to_fit();
         self.bundle_fills.shrink_to_fit();
         self.fill_source_scratch.clear();
         self.fill_source_scratch.shrink_to_fit();
@@ -251,13 +248,13 @@ impl SceneState {
         &mut self,
         shape: CachedShapeHandle,
         options: ShapeDrawOptions,
-    ) -> Result<DrawTreeNode, SceneError> {
-        Ok(DrawTreeNode::CachedShape(CachedShapeDrawData::prepare(
+    ) -> Result<CachedShapeDrawData, SceneError> {
+        CachedShapeDrawData::prepare(
             shape,
             options,
             self.viewport.scale_factor,
             &mut self.shape_resources,
-        )?))
+        )
     }
 
     pub(crate) fn loaded_shape(
@@ -294,6 +291,12 @@ impl SceneState {
             if node.is_stroke_draw() {
                 return Err(SceneError::StrokeDrawMustBeLeaf(NodeId(parent)));
             }
+            if node.is_bundle_root() {
+                return Err(SceneError::UnsupportedNodeOperation(
+                    NodeId(parent),
+                    "adding children",
+                ));
+            }
         }
         Ok(())
     }
@@ -318,7 +321,7 @@ impl SceneState {
         )))
     }
 
-    /// The parent must be validated before insertion.
+    /// Public insertions must validate the parent before insertion.
     pub(crate) fn insert_node(
         &mut self,
         node: DrawTreeNode,
@@ -331,17 +334,6 @@ impl SceneState {
         let node_id = self.draw_tree.add_child(parent.unwrap_or(SCENE_ROOT), node);
         self.refresh_content_capture_bounds(node_id, maximum_texture_dimension);
         node_id
-    }
-
-    pub(crate) fn is_generated_child(&self, node_id: usize) -> bool {
-        self.is_text_glyph(node_id) || self.is_bundle_member(node_id)
-    }
-
-    /// Allow new children while replacing a stroke. Keep the old resources until commit.
-    pub(crate) fn swap_bundle_root(&mut self, node_id: usize, node: DrawTreeNode) -> DrawTreeNode {
-        self.draw_tree
-            .replace(node_id, node)
-            .expect("validated replacement target")
     }
 
     pub(crate) fn replace_node(
@@ -432,7 +424,6 @@ impl SceneState {
         let mut effect_removals = self.effect_damage.removal_batch();
         let node_ids = node_ids.into_iter().filter(|&id| id != SCENE_ROOT);
         self.draw_tree.remove_subtrees_with(node_ids, |id, node| {
-            self.bundle_members.remove(&id);
             self.bundle_fills.remove(&id);
             if let Some(glyph_key) = self.text_glyphs.remove(&id) {
                 self.context

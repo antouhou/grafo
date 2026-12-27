@@ -122,10 +122,6 @@ impl GlyphCache {
 }
 
 impl SceneState {
-    pub(crate) fn is_text_glyph(&self, node_id: usize) -> bool {
-        self.text_glyphs.contains_key(&node_id)
-    }
-
     pub(crate) fn has_text_glyphs(&self) -> bool {
         !self.text_glyphs.is_empty()
     }
