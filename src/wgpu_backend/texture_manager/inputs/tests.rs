@@ -117,7 +117,7 @@ fn batches_reuse_storage_and_follow_shared_texture_lifetimes() {
     manager.resolve_texture_inputs(&[TextureId(u64::MAX)], &mut output);
     assert_eq!(output[0].texture(), other.texture());
     assert_ne!(output[0], other);
-    manager.clear();
+    manager.remove_texture(TextureId(u64::MAX));
     shared.resolve_texture_inputs(&[TextureId(42), TextureId(u64::MAX)], &mut output);
     assert!(output.iter().all(|sampled| { *sampled == transparent }));
     shared.resolve_texture_inputs(&[], &mut output);

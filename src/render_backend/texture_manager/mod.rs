@@ -35,9 +35,6 @@ pub enum TextureStreamError<BackendError, SourceError> {
 pub trait TextureManager {
     type Error;
 
-    /// Removes all textures and their cached bindings.
-    fn clear(&self);
-
     /// Allocates a texture of the given size and storage format, replacing the entry at this ID.
     fn allocate_texture_with_format(
         &self,

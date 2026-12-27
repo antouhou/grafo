@@ -1,7 +1,7 @@
 use grafo::core::gradient::types::{GradientRamp, RAMP_RESOLUTION};
 use grafo::{
     core::color, Color, ColorInterpolation, Gradient, GradientStop, GradientStopOffset,
-    HueInterpolationMethod, LinearGradientDesc, LinearGradientLine,
+    GradientStops, HueInterpolationMethod, LinearGradientDesc, LinearGradientLine,
 };
 
 struct LinearRgba([f32; 4]);
@@ -19,14 +19,11 @@ fn linear_gradient_ramp_texels() {
         start: [0.0, 0.0],
         end: [100.0, 0.0],
     };
-    let gradient = Gradient::linear(LinearGradientDesc::new(
-        line,
-        [
-            GradientStop::auto(Color::BLACK),
-            GradientStop::auto(Color::WHITE),
-        ],
-    ))
-    .unwrap();
+    let stops = GradientStops::from([
+        GradientStop::auto(Color::BLACK),
+        GradientStop::auto(Color::WHITE),
+    ]);
+    let gradient = Gradient::linear(LinearGradientDesc::new(line, stops)).unwrap();
     let GradientRamp::Source(source) = &gradient.data().ramp else {
         panic!("expected a ramp source");
     };

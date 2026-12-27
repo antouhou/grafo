@@ -42,7 +42,21 @@
 //! The [examples](https://github.com/antouhou/grafo/tree/main/examples) directory includes
 //! hierarchical clipping, texture layers, transforms, and shader effects.
 
-pub use crate::core::*;
+pub use crate::core::{
+    color, colr, gradient, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii,
+    Bundle, BundleDrawOptions, BundleError, BundleKey, BundleNodeId, Color, ColorInterpolation,
+    CompositingOptions, ConicGradientDesc, CubicResampler, CustomVertex, DrawMode, EffectId,
+    EffectInput, EffectInputSource, EffectPass, Fill, FillRule, GeometryId, GlyphBitmap,
+    GlyphBitmapFormat, GlyphContent, Gradient, GradientCommonDesc, GradientDesc, GradientError,
+    GradientStop, GradientStopOffset, GradientStopPositions, GradientStops, GradientUnits,
+    HueInterpolationMethod, LineCap, LineJoin, LinearGradientDesc, LinearGradientLine, MathRect,
+    NodeId, PaintOptions, PathShape, PhysicalRect, PositionedGlyph, RadialGradientDesc,
+    RadialGradientSize, RectShape, Shape, ShapeBuilder, ShapeDrawOptions, ShapeKey,
+    ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, Size, SpreadMode,
+    StrokeGeometryError, StrokeGeometryOptions, SubtreeEffectConfig, TextSource, TextureId,
+    TextureMipmapMode, TextureSampling, TextureSamplingError, TextureUvTransform,
+    TransformInstance, UnsignedPhysicalPoint, UnsignedPhysicalRect, Viewport,
+};
 #[cfg(feature = "cosmic-text")]
 pub use cosmic_text;
 pub use lyon;

@@ -1,7 +1,7 @@
 use super::try_scissor_for_rect;
-use crate::core::shape::ShapeResources;
+use crate::core::shape::{CachedShapeHandle, ShapeResources};
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
-use crate::{CachedShapeHandle, Shape, ShapeDrawOptions, Size, TransformInstance};
+use crate::{Shape, ShapeDrawOptions, Size, TransformInstance};
 
 fn rect_draw_tree_node_with_options(options: ShapeDrawOptions) -> DrawTreeNode {
     let mut shape_resources = ShapeResources::new();

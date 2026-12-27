@@ -139,13 +139,6 @@ pub(crate) struct TestTextureManager {
 impl TextureManager for TestTextureManager {
     type Error = TestBackendError;
 
-    fn clear(&self) {
-        let mut textures = self.textures.lock().unwrap();
-        for texture_id in textures.drain() {
-            self.updates.publish(texture_id);
-        }
-    }
-
     fn allocate_texture_with_format(
         &self,
         texture_id: TextureId,

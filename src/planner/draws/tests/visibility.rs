@@ -6,7 +6,7 @@ use crate::core::gradient::types::{
     ColorInterpolation, Fill, Gradient, GradientStop, GradientStopOffset, LinearGradientDesc,
     LinearGradientLine,
 };
-use crate::core::shape::ShapeResources;
+use crate::core::shape::{CachedShapeHandle, ShapeResources};
 use crate::core::{EffectId, TextureId};
 use crate::planner::draws::{shape_material, should_skip_visible_draw};
 use crate::scene_state::content_captures::ContentCaptureData;
@@ -16,7 +16,7 @@ use crate::scene_state::effects::argument_storage::{
 use crate::scene_state::effects::SubtreeEffectInstance;
 use crate::scene_state::types::CachedShapeDrawData;
 use crate::scene_state::types::DrawTreeNode;
-use crate::{CachedShapeHandle, Color, Shape, ShapeDrawOptions, Viewport};
+use crate::{Color, Shape, ShapeDrawOptions, Viewport};
 use ahash::{HashMap, HashMapExt};
 
 fn create_test_gradient() -> Gradient {
