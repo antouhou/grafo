@@ -1,16 +1,84 @@
 use super::{device_descriptor, noop_device, noop_instance_descriptor};
 use crate::core::TextureId;
 use crate::{
-    AlphaMode, Pixmap, PixmapFormat, RenderTargetError, Scene, SceneContext, SceneCreationError,
-    TextureManager, TextureMipmaps, TextureStreamError, TextureUploadLayout, WgpuBackendError,
+    AlphaMode, HdrHeadroomConfig, Pixmap, PixmapFormat, RenderTargetError, Scene, SceneContext,
+    SceneCreationError, Surface, SurfaceOptions, TextureManager, TextureMipmaps,
+    TextureStreamError, TextureUploadLayout, WgpuBackendError,
 };
 use futures::{stream, FutureExt};
 use std::pin::pin;
 use std::sync::{mpsc, Arc};
+use wgpu::rwh::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use wgpu::{
     BufferDescriptor, BufferUsages, DeviceDescriptor, DeviceLostReason, Error, Instance,
     InstanceFlags, PollType, RequestAdapterOptions,
 };
+
+#[derive(Debug)]
+struct UnavailableWindow;
+
+impl HasDisplayHandle for UnavailableWindow {
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        Err(HandleError::Unavailable)
+    }
+}
+
+impl HasWindowHandle for UnavailableWindow {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        Err(HandleError::Unavailable)
+    }
+}
+
+#[test]
+fn surface_constructors_reject_invalid_explicit_hdr_headroom() {
+    let (instance, adapter, device, queue) = noop_device(&device_descriptor());
+    let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
+    for targeted_hdr_headroom in [0.0, -0.0, -1.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let options =
+            SurfaceOptions::default().with_hdr_headroom_config(HdrHeadroomConfig::Explicit {
+                targeted_hdr_headroom,
+            });
+        let first_surface = pollster::block_on(SceneContext::try_new_with_surface(
+            UnavailableWindow,
+            UnavailableWindow,
+            (1, 1),
+            options,
+        ));
+        let additional_surface = Surface::new(&context, UnavailableWindow, (1, 1), options);
+        for error in [first_surface.err(), additional_surface.err()] {
+            assert!(
+                matches!(
+                    error,
+                    Some(SceneCreationError::InvalidHdrHeadroom(value))
+                        if value.to_bits() == targeted_hdr_headroom.to_bits()
+                ),
+                "unexpected error for {targeted_hdr_headroom}: {error:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn valid_hdr_headroom_allows_display_access() {
+    for config in [
+        HdrHeadroomConfig::None,
+        HdrHeadroomConfig::Auto,
+        HdrHeadroomConfig::Explicit {
+            targeted_hdr_headroom: 0.5,
+        },
+    ] {
+        let result = pollster::block_on(SceneContext::try_new_with_surface(
+            UnavailableWindow,
+            UnavailableWindow,
+            (1, 1),
+            SurfaceOptions::default().with_hdr_headroom_config(config),
+        ));
+        assert!(matches!(
+            result,
+            Err(SceneCreationError::DisplayHandle(HandleError::Unavailable))
+        ));
+    }
+}
 
 #[test]
 fn supplied_device_can_reduce_unused_texture_limits() {
