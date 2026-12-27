@@ -1,4 +1,4 @@
-use super::types::DrawTreeNode;
+use super::paint::GroupFill;
 use super::{SceneError, SceneState, SceneStateContext};
 use crate::core::bundle::{self, BundleNode, ShapeSource};
 use crate::core::cache::Cache;
@@ -8,7 +8,6 @@ use crate::core::{
 };
 use ahash::{HashMap, HashSet};
 use easy_tree::Tree;
-use std::mem;
 use std::ptr;
 use std::sync::Arc;
 
@@ -127,38 +126,10 @@ impl SceneStateContext {
 }
 
 impl SceneState {
-    pub(crate) fn bundle_group(&self, root: usize) -> Option<usize> {
-        if !self.bundle_roots.contains(&root) {
-            return None;
+    pub(crate) fn set_bundle_fill(&mut self, root: usize, fill: Option<GroupFill>) {
+        if let Some(fill) = fill {
+            self.bundle_fills.insert(root, fill);
         }
-        self.draw_tree
-            .parent_index_unchecked(root)
-            .filter(|&parent| {
-                matches!(self.draw_tree.get_unchecked(parent), DrawTreeNode::Group(_))
-            })
-    }
-
-    pub(crate) fn register_bundle_root(&mut self, root: usize) {
-        self.bundle_roots.insert(root);
-        self.bundle_members.insert(root);
-    }
-
-    pub(crate) fn bundle_removal_roots(
-        &mut self,
-        node_ids: impl IntoIterator<Item = usize>,
-    ) -> Vec<usize> {
-        let mut roots = mem::take(&mut self.bundle_removal_scratch);
-        roots.extend(
-            node_ids
-                .into_iter()
-                .map(|id| self.bundle_group(id).unwrap_or(id)),
-        );
-        roots
-    }
-
-    pub(crate) fn recycle_bundle_removal_roots(&mut self, mut roots: Vec<usize>) {
-        roots.clear();
-        self.bundle_removal_scratch = roots;
     }
 
     pub(crate) fn is_bundle_member(&self, id: usize) -> bool {

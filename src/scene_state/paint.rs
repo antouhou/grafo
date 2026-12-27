@@ -1,6 +1,7 @@
 use super::types::{CachedShapeDrawData, DrawTreeNode};
 use super::{SceneError, SceneState, SCENE_ROOT};
 use crate::core::{geometry, Fill, GradientUnits, GroupDrawCommandOptions, TransformInstance};
+use ahash::HashMap;
 use easy_tree::Tree;
 use lyon::geom::euclid::default::Transform3D;
 use std::ptr;
@@ -54,11 +55,12 @@ impl GroupFill {
     }
 }
 
-fn resolve_inherited_fill(
-    tree: &mut Tree<DrawTreeNode>,
+fn resolve_inherited_fill<'tree>(
+    tree: &'tree mut Tree<DrawTreeNode>,
+    bundle_fills: &HashMap<usize, GroupFill>,
     id: usize,
     source: Option<usize>,
-) -> Option<&CachedShapeDrawData> {
+) -> Option<&'tree CachedShapeDrawData> {
     let DrawTreeNode::CachedShape(shape) = tree.get_unchecked(id) else {
         return None;
     };
@@ -67,7 +69,7 @@ fn resolve_inherited_fill(
     }
     let group_fill = source.and_then(|source| match tree.get_unchecked(source) {
         DrawTreeNode::Group(group) => group.fill.as_ref(),
-        _ => None,
+        _ => bundle_fills.get(&source),
     });
     let fill = group_fill.map(|paint| &paint.fill);
     let transform = group_fill.map_or_else(Transform3D::identity, |paint| {
@@ -98,12 +100,14 @@ impl SceneState {
         self.fill_source_scratch.clear();
         self.fill_source_scratch.push((SCENE_ROOT, None));
         while let Some((id, mut source)) = self.fill_source_scratch.pop() {
-            if let DrawTreeNode::Group(group) = self.draw_tree.get_unchecked(id) {
-                if group.fill.is_some() {
-                    source = Some(id);
-                }
+            if matches!(self.draw_tree.get_unchecked(id), DrawTreeNode::Group(group) if group.fill.is_some())
+                || (!self.bundle_fills.is_empty() && self.bundle_fills.contains_key(&id))
+            {
+                source = Some(id);
             }
-            if let Some(shape) = resolve_inherited_fill(&mut self.draw_tree, id, source) {
+            if let Some(shape) =
+                resolve_inherited_fill(&mut self.draw_tree, &self.bundle_fills, id, source)
+            {
                 updated(id, shape);
             }
             self.fill_source_scratch.extend(

@@ -7,7 +7,7 @@ use crate::core::{
 use crate::render_backend::RenderBackend;
 use crate::scene_state::paint::GroupFill;
 use crate::scene_state::text::{GlyphHandle, LoadedGlyph};
-use crate::scene_state::types::GroupDrawData;
+use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
 
 impl<B: RenderBackend> Scene<B> {
     fn text_visible_bounds(
@@ -108,11 +108,7 @@ impl<B: RenderBackend> Scene<B> {
                     return Err(error);
                 }
             };
-            let glyph_owner = self
-                .state
-                .bundle_group(glyph_node_id)
-                .unwrap_or(glyph_node_id);
-            self.state.register_text_glyph(glyph_owner, cache_key);
+            self.state.register_text_glyph(glyph_node_id, cache_key);
         }
         Ok(())
     }
@@ -135,7 +131,7 @@ impl<B: RenderBackend> Scene<B> {
             ..Default::default()
         };
         source.set_visible_bounds(self.text_visible_bounds(&target, options.compositing.transform));
-        self.queue_generated_group(target, group, |scene, root| {
+        self.queue_generated_subtree(target, DrawTreeNode::Group(group), |scene, root| {
             scene.queue_glyphs(root, &mut source, options)
         })
     }

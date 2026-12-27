@@ -7,7 +7,7 @@ use crate::render_backend::RenderBackend;
 use crate::scene_state::effects::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig,
 };
-use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
+use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::{SceneError, SCENE_ROOT};
 use std::mem;
 
@@ -48,57 +48,126 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// The target must be validated. Population may only append new children.
-    pub(super) fn queue_generated_group(
+    pub(super) fn queue_generated_subtree(
         &mut self,
         target: NodeTarget,
-        group: GroupDrawData,
+        node: DrawTreeNode,
         populate: impl FnOnce(&mut Self, NodeId) -> Result<(), DrawCommandError<B::Error>>,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let previous_dirty = self.dirty_bounds;
-        let (root, previous) = match target {
-            NodeTarget::Insert { parent } => (
-                self.state.insert_node(
-                    DrawTreeNode::Group(group),
-                    parent.map(|id| id.0),
-                    self.backend.maximum_texture_dimension(),
-                ),
-                None,
-            ),
-            NodeTarget::Replace { node_id } => (
-                node_id.0,
-                Some(self.state.stage_generated_group(node_id.0, group)),
-            ),
-        };
-        let previous_child_count = self.state.draw_tree.children(root).len();
-        let result = populate(self, NodeId(root));
-        if let Some(previous) = previous {
-            let staged = self
-                .state
-                .draw_tree
-                .replace(root, previous)
-                .expect("the generated group is still present");
-            let (old, new) = self
-                .state
-                .draw_tree
-                .children(root)
-                .split_at(previous_child_count);
-            let mut removed = mem::take(&mut self.group_child_ids_to_remove);
-            removed.extend_from_slice(if result.is_ok() { old } else { new });
-            self.remove_queued_subtrees(removed.iter().copied(), |_| {});
-            removed.clear();
-            self.group_child_ids_to_remove = removed;
-            if result.is_ok() {
-                self.backend.unregister_shapes(&[ShapeDrawId(root)]);
-                self.replace_node(root, staged, None);
+        let result = match target {
+            NodeTarget::Insert { parent } => {
+                let root = self.insert_draw_node(parent, node)?;
+                populate(self, root).map(|()| root).inspect_err(|_| {
+                    self.remove_queued_subtrees([root.0], |_| {});
+                })
             }
-        } else if result.is_err() {
-            self.remove_queued_subtrees([root], |_| {});
-        }
-        if let Err(error) = result {
+            NodeTarget::Replace { node_id } => {
+                self.replace_generated_subtree(node_id, node, populate)
+            }
+        };
+        if result.is_err() {
             self.dirty_bounds = previous_dirty;
-            return Err(error);
         }
-        Ok(NodeId(root))
+        result
+    }
+
+    fn replace_generated_subtree(
+        &mut self,
+        root: NodeId,
+        node: DrawTreeNode,
+        populate: impl FnOnce(&mut Self, NodeId) -> Result<(), DrawCommandError<B::Error>>,
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+        let mut inherited = EffectAttachments::default();
+        if let DrawTreeNode::CachedShape(shape) = &node {
+            inherited = self.state.inherited_effects(root.0);
+            self.validate_shape_effects(root, shape, &inherited)?;
+        }
+        let previous = self.state.stage_generated_root(root.0, node);
+        let previous_child_count = self.state.draw_tree.children(root.0).len();
+        let result = populate(self, root);
+        let staged = self
+            .state
+            .draw_tree
+            .replace(root.0, previous)
+            .expect("the generated root is still present");
+
+        // Keep the old registration until every child is ready. A failed
+        // registration leaves the old draw intact.
+        let result = result.and_then(|()| {
+            if let DrawTreeNode::CachedShape(shape) = &staged {
+                self.backend
+                    .register_shape(ShapeDrawId(root.0), &shape.instance)
+                    .map_err(DrawCommandError::Backend)?;
+            }
+            Ok(())
+        });
+        let (old, new) = self
+            .state
+            .draw_tree
+            .children(root.0)
+            .split_at(previous_child_count);
+        let mut removed = mem::take(&mut self.group_child_ids_to_remove);
+        removed.extend_from_slice(if result.is_ok() { old } else { new });
+        self.remove_queued_subtrees(removed.drain(..), |_| {});
+        self.group_child_ids_to_remove = removed;
+        result?;
+
+        match (&staged, self.state.draw_tree.get_unchecked(root.0)) {
+            (DrawTreeNode::CachedShape(_), DrawTreeNode::CachedShape(_)) => {
+                self.remove_root_shape_effects(root);
+            }
+            (DrawTreeNode::Group(_), DrawTreeNode::CachedShape(_)) => {
+                self.backend.unregister_shapes(&[ShapeDrawId(root.0)]);
+            }
+            _ => {}
+        }
+        self.replace_node(root.0, staged, None);
+        self.attach_inherited_root_effects(root.0, inherited);
+        Ok(root)
+    }
+
+    // Ordinary shape replacement preserves attachments. Generated subtrees
+    // start with only the effects supplied by their parent.
+    fn remove_root_shape_effects(&mut self, root: NodeId) {
+        let previous = self.state.node_effects(root.0);
+        if previous.subtree.is_some() {
+            self.remove_subtree_effect(root);
+        }
+        if previous.backdrop.is_some() {
+            self.remove_backdrop_effect(root);
+        }
+        if previous.shape_mask.is_some() {
+            self.remove_shape_mask_effect(root);
+        }
+    }
+
+    fn attach_inherited_root_effects(&mut self, root: usize, effects: EffectAttachments) {
+        if effects.iter().next().is_none() {
+            return;
+        }
+        let mut scratch = mem::take(&mut self.group_effect_scratch);
+        for effect in effects.iter() {
+            self.copy_effect_arguments(effect, &mut scratch.parameters, &mut scratch.texture_ids);
+            let id = effect.instance.effect_id;
+            let parameters = &scratch.parameters;
+            let textures = &scratch.texture_ids;
+            match effect.config {
+                EffectConfig::Subtree(config) => {
+                    self.attach_subtree_effect(root, id, parameters, textures, config)
+                }
+                EffectConfig::Backdrop(config) => {
+                    self.attach_backdrop_effect(root, id, parameters, textures, config)
+                }
+                EffectConfig::ShapeMask(config) => {
+                    self.attach_shape_mask_effect(root, id, parameters, textures, config)
+                }
+            }
+            .expect("stored group effects and root mask bounds were validated before registration");
+            self.state
+                .set_shape_effect_source(root, effect.config.kind(), effect.source_group_id);
+        }
+        self.group_effect_scratch = scratch;
     }
 
     fn collect_member_effect_attachments(

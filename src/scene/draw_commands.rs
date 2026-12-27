@@ -8,7 +8,7 @@ use crate::core::vertex::InstanceTransform;
 use crate::core::{GeometryId, NodeId, ShapeKey};
 use crate::render_backend::RenderBackend;
 use crate::scene_state::effects::{EffectAttachments, EffectConfig};
-use crate::scene_state::types::DrawTreeNode;
+use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
 use crate::scene_state::{SceneError, SceneState};
 
 #[derive(Debug)]
@@ -82,6 +82,16 @@ impl<B: RenderBackend> Scene<B> {
         }
         let mut effects = self.state.node_effects(node_id.0);
         effects.inherit_from(self.state.inherited_effects(node_id.0));
+        self.validate_shape_effects(*node_id, shape, &effects)?;
+        Ok(Some(effects))
+    }
+
+    pub(super) fn validate_shape_effects(
+        &self,
+        node_id: NodeId,
+        shape: &CachedShapeDrawData,
+        effects: &EffectAttachments,
+    ) -> Result<(), DrawCommandError<B::Error>> {
         for effect in effects.iter() {
             self.backend
                 .validate_effect_arguments(
@@ -97,10 +107,10 @@ impl<B: RenderBackend> Scene<B> {
                     shape.instance.transform,
                     self.state.viewport().scale_factor,
                 )
-                .ok_or(SceneError::InvalidShapeMaskEffectBounds(*node_id))?;
+                .ok_or(SceneError::InvalidShapeMaskEffectBounds(node_id))?;
             }
         }
-        Ok(Some(effects))
+        Ok(())
     }
 
     fn validate_replacement_shape_mask(
@@ -237,8 +247,29 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         command: DrawCommand<'_>,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
-        let previous_dirty = self.dirty_bounds;
         let node = self.prepare_draw_command(command)?;
+        self.queue_prepared_node(target, node_id, node)
+    }
+
+    pub(super) fn insert_draw_node(
+        &mut self,
+        parent: Option<NodeId>,
+        node: DrawTreeNode,
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+        self.queue_prepared_node(
+            NodeTarget::Insert { parent },
+            self.state.next_node_id(),
+            node,
+        )
+    }
+
+    fn queue_prepared_node(
+        &mut self,
+        target: NodeTarget,
+        node_id: usize,
+        node: DrawTreeNode,
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+        let previous_dirty = self.dirty_bounds;
         if matches!(target, NodeTarget::Replace { .. })
             && node.is_stroke_draw()
             && self

@@ -338,11 +338,10 @@ fn a_top_level_clip_only_affects_explicit_children() {
     let bundle = scene
         .add_cached_bundle(BundleKey(1), None, Default::default())
         .unwrap();
-    let placement = scene.state.bundle_group(bundle.0).unwrap();
     let sibling = scene.add_shape(&shape, None, None, options).unwrap();
     assert_eq!(
         scene.state.draw_tree.children(0),
-        [clip.0, text.0, placement, sibling.0]
+        [clip.0, text.0, bundle.0, sibling.0]
     );
     let draws: Vec<_> = scene
         .planner
@@ -359,6 +358,6 @@ fn a_top_level_clip_only_affects_explicit_children() {
     scene.remove_subtrees([clip], |_| {});
     assert_eq!(
         scene.state.draw_tree.children(0),
-        [text.0, placement, sibling.0]
+        [text.0, bundle.0, sibling.0]
     );
 }

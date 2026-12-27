@@ -20,7 +20,7 @@ enum ReplacedNodeKind {
 }
 
 #[test]
-fn empty_text_replaces_an_enclosing_bundle_group_without_removing_it() {
+fn empty_text_replaces_a_bundle_and_preserves_its_root() {
     let mut scene = scene();
     let mut bundle = Bundle::new_with_bounds((4.0, 4.0));
     bundle
@@ -35,18 +35,17 @@ fn empty_text_replaces_an_enclosing_bundle_group_without_removing_it() {
     let bundle_root = scene
         .add_cached_bundle(BundleKey(1), None, BundleDrawOptions::new())
         .unwrap();
-    let group = NodeId(scene.state.bundle_group(bundle_root.0).unwrap());
     assert_eq!(
         scene
-            .replace_with_text(group, Glyphs::new(&[]), options())
+            .replace_with_text(bundle_root, Glyphs::new(&[]), options())
             .unwrap(),
-        group
+        bundle_root
     );
     assert!(matches!(
-        scene.state.draw_tree.get(group.0),
+        scene.state.draw_tree.get(bundle_root.0),
         Some(DrawTreeNode::Group(_))
     ));
-    assert!(scene.state.draw_tree.children(group.0).is_empty());
+    assert!(scene.state.draw_tree.children(bundle_root.0).is_empty());
     assert!(scene.backend.registered_shapes.is_empty());
 }
 
