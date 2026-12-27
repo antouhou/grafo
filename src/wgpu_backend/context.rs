@@ -61,6 +61,9 @@ pub enum BackendCreationError {
     /// HDR reference-white luminance is not finite and positive.
     #[error("Invalid reference-white luminance: {0} nits (must be finite and > 0.0)")]
     InvalidReferenceWhiteNits(f32),
+    /// The explicit HDR headroom must be finite and positive.
+    #[error("Invalid HDR headroom: {0} (must be finite and > 0.0)")]
+    InvalidHdrHeadroom(f32),
     /// No suitable GPU adapter was found.
     #[error("No suitable GPU adapter available: {0}")]
     AdapterNotAvailable(#[from] wgpu::RequestAdapterError),

@@ -11,6 +11,17 @@ use wgpu::{
     Adapter, Device, Instance, InstanceDescriptor, Queue, Surface as WgpuSurface, SurfaceTarget,
 };
 
+fn validate_hdr_headroom(config: HdrHeadroomConfig) -> Result<(), BackendCreationError> {
+    match config {
+        HdrHeadroomConfig::Explicit {
+            targeted_hdr_headroom,
+        } if !targeted_hdr_headroom.is_finite() || targeted_hdr_headroom <= 0.0 => Err(
+            BackendCreationError::InvalidHdrHeadroom(targeted_hdr_headroom),
+        ),
+        _ => Ok(()),
+    }
+}
+
 impl SceneContext<Arc<WgpuContext>> {
     fn from_backend(backend: WgpuContext, texture_updates: TextureUpdatePublisher) -> Self {
         Self {
@@ -81,6 +92,7 @@ impl SceneContext<Arc<WgpuContext>> {
         physical_size: (u32, u32),
         options: SurfaceOptions,
     ) -> Result<(Self, Surface), BackendCreationError> {
+        validate_hdr_headroom(options.hdr_headroom_config)?;
         display.display_handle()?;
         let descriptor = InstanceDescriptor::new_with_display_handle(Box::new(display));
         let instance = Instance::new(descriptor);
@@ -104,6 +116,7 @@ impl Surface {
         physical_size: (u32, u32),
         options: SurfaceOptions,
     ) -> Result<Self, BackendCreationError> {
+        validate_hdr_headroom(options.hdr_headroom_config)?;
         context
             .backend
             .create_surface(target, physical_size, options)

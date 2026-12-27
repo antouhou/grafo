@@ -164,8 +164,7 @@ pub(super) fn resolve_surface_display_settings(
         HdrHeadroomConfig::Auto => automatic_hdr_headroom(color_space, display_hdr_info),
         HdrHeadroomConfig::Explicit {
             targeted_hdr_headroom,
-        } => (targeted_hdr_headroom.is_finite() && targeted_hdr_headroom > 0.0)
-            .then_some(targeted_hdr_headroom),
+        } => Some(targeted_hdr_headroom),
     };
     SurfaceDisplaySettings {
         format: SurfaceFormat {
