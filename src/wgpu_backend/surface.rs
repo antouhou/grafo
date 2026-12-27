@@ -133,6 +133,7 @@ impl WgpuSurfaceState {
 
 impl Surface<WgpuSurfaceState> {
     /// Recreates a lost surface for the supplied target using the current rendering settings.
+    /// Drops the old surface before attempting recreation, even if the attempt fails.
     /// On Metal, call from the main thread to resolve automatic display settings.
     pub fn recreate(
         &mut self,

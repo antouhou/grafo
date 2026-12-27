@@ -435,13 +435,6 @@ impl GradientCache {
         self.materials.put(cache_key, material.clone());
         material
     }
-
-    #[cfg(feature = "render_metrics")]
-    pub(crate) fn print_sizes(&self) {
-        println!("Gradient ramps: {}", self.ramps.len());
-        println!("Gradient ramp textures: {}", self.ramp_textures.len());
-        println!("Gradient materials: {}", self.materials.len());
-    }
 }
 
 #[cfg(test)]
