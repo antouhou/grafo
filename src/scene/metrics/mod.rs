@@ -7,28 +7,28 @@ const ROLLING_WINDOW_DURATION: Duration = Duration::from_secs(1);
 const MAX_ROLLING_WINDOW_SAMPLE_COUNT: usize = 16_384;
 
 #[derive(Debug, Clone, Copy)]
-struct FrameTimingSample {
-    frame_presented_at: Instant,
+struct RenderTimingSample {
+    render_completed_at: Instant,
     render_loop_duration: Duration,
 }
 
 #[derive(Debug)]
 pub(super) struct RenderLoopMetricsTracker {
-    total_presented_frame_count: u64,
+    successful_render_count: u64,
     total_render_duration: Duration,
     first_render_started_at: Option<Instant>,
-    last_frame_presented_at: Option<Instant>,
-    rolling_samples: VecDeque<FrameTimingSample>,
+    last_render_completed_at: Option<Instant>,
+    rolling_samples: VecDeque<RenderTimingSample>,
     rolling_render_duration: Duration,
 }
 
 impl Default for RenderLoopMetricsTracker {
     fn default() -> Self {
         Self {
-            total_presented_frame_count: 0,
+            successful_render_count: 0,
             total_render_duration: Duration::ZERO,
             first_render_started_at: None,
-            last_frame_presented_at: None,
+            last_render_completed_at: None,
             rolling_samples: VecDeque::with_capacity(MAX_ROLLING_WINDOW_SAMPLE_COUNT),
             rolling_render_duration: Duration::ZERO,
         }
@@ -44,13 +44,17 @@ impl RenderLoopMetricsTracker {
         }
     }
 
-    fn push_rolling_sample(&mut self, frame_presented_at: Instant, render_loop_duration: Duration) {
+    fn push_rolling_sample(
+        &mut self,
+        render_completed_at: Instant,
+        render_loop_duration: Duration,
+    ) {
         if self.rolling_samples.len() == MAX_ROLLING_WINDOW_SAMPLE_COUNT {
             self.remove_oldest_rolling_sample();
         }
 
-        self.rolling_samples.push_back(FrameTimingSample {
-            frame_presented_at,
+        self.rolling_samples.push_back(RenderTimingSample {
+            render_completed_at,
             render_loop_duration,
         });
         self.rolling_render_duration += render_loop_duration;
@@ -58,7 +62,7 @@ impl RenderLoopMetricsTracker {
 
     fn prune_rolling_window(&mut self, now: Instant) {
         while let Some(oldest_sample) = self.rolling_samples.front() {
-            let sample_age = now.saturating_duration_since(oldest_sample.frame_presented_at);
+            let sample_age = now.saturating_duration_since(oldest_sample.render_completed_at);
             if sample_age <= ROLLING_WINDOW_DURATION {
                 break;
             }
@@ -72,56 +76,55 @@ impl RenderLoopMetricsTracker {
         self.rolling_samples.shrink_to_fit();
     }
 
-    pub(super) fn record_presented_frame(
+    pub(super) fn record_successful_render(
         &mut self,
-        render_loop_started_at: Instant,
-        frame_presented_at: Instant,
+        render_started_at: Instant,
+        render_completed_at: Instant,
     ) {
-        let render_loop_duration =
-            frame_presented_at.saturating_duration_since(render_loop_started_at);
+        let render_loop_duration = render_completed_at.saturating_duration_since(render_started_at);
 
         if self.first_render_started_at.is_none() {
-            self.first_render_started_at = Some(render_loop_started_at);
+            self.first_render_started_at = Some(render_started_at);
         }
 
-        self.last_frame_presented_at = Some(frame_presented_at);
-        self.total_presented_frame_count += 1;
+        self.last_render_completed_at = Some(render_completed_at);
+        self.successful_render_count += 1;
         self.total_render_duration += render_loop_duration;
 
-        self.push_rolling_sample(frame_presented_at, render_loop_duration);
-        self.prune_rolling_window(frame_presented_at);
+        self.push_rolling_sample(render_completed_at, render_loop_duration);
+        self.prune_rolling_window(render_completed_at);
     }
 
     pub(super) fn average_frames_per_second(&self) -> f64 {
-        if self.total_presented_frame_count == 0 {
+        if self.successful_render_count == 0 {
             return 0.0;
         }
 
-        let Some(first_frame_started_at) = self.first_render_started_at else {
+        let Some(first_render_started_at) = self.first_render_started_at else {
             return 0.0;
         };
-        let Some(last_frame_presented_at) = self.last_frame_presented_at else {
+        let Some(last_render_completed_at) = self.last_render_completed_at else {
             return 0.0;
         };
 
         let total_elapsed_duration =
-            last_frame_presented_at.saturating_duration_since(first_frame_started_at);
+            last_render_completed_at.saturating_duration_since(first_render_started_at);
         let total_elapsed_seconds = total_elapsed_duration.as_secs_f64();
 
         if total_elapsed_seconds == 0.0 {
             return 0.0;
         }
 
-        self.total_presented_frame_count as f64 / total_elapsed_seconds
+        self.successful_render_count as f64 / total_elapsed_seconds
     }
 
     pub(super) fn average_render_loop_duration(&self) -> Duration {
-        if self.total_presented_frame_count == 0 {
+        if self.successful_render_count == 0 {
             return Duration::ZERO;
         }
 
         Duration::from_secs_f64(
-            self.total_render_duration.as_secs_f64() / self.total_presented_frame_count as f64,
+            self.total_render_duration.as_secs_f64() / self.successful_render_count as f64,
         )
     }
 
@@ -141,8 +144,8 @@ impl RenderLoopMetricsTracker {
         )
     }
 
-    pub(super) fn total_presented_frame_count(&self) -> u64 {
-        self.total_presented_frame_count
+    pub(super) fn successful_render_count(&self) -> u64 {
+        self.successful_render_count
     }
 
     pub(super) fn reset(&mut self) {
@@ -152,10 +155,10 @@ impl RenderLoopMetricsTracker {
 
 #[doc(hidden)]
 impl<B: RenderBackend> Scene<B> {
-    /// Returns the average frames-per-second since metrics tracking started.
+    /// Returns the average number of successful render calls per second.
     ///
-    /// Divides the completed frame count by the time from the first render's start
-    /// through the latest successful render's completion.
+    /// Measures elapsed time from the start of the first successful render
+    /// through the end of the most recent successful render.
     pub fn average_frames_per_second(&self) -> f64 {
         self.render_loop_metrics_tracker.average_frames_per_second()
     }
@@ -181,10 +184,12 @@ impl<B: RenderBackend> Scene<B> {
             .rolling_average_render_loop_duration()
     }
 
-    /// Returns the number of successful render calls included in the metrics.
-    pub fn total_presented_frame_count(&self) -> u64 {
-        self.render_loop_metrics_tracker
-            .total_presented_frame_count()
+    /// Counts successful [`render`](Self::render) calls since the last metrics reset.
+    ///
+    /// Includes offscreen renders and calls that skip GPU submission because
+    /// the target is already up to date.
+    pub fn successful_render_count(&self) -> u64 {
+        self.render_loop_metrics_tracker.successful_render_count()
     }
 
     /// Resets all render-loop metrics to start a new measurement window.

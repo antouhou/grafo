@@ -701,6 +701,8 @@ fn shared_render_target_contract_accepts_owned_and_borrowed_memory_without_wgpu(
         Err(TestBackendError)
     );
     assert_eq!(borrowed, before_failure);
+    #[cfg(feature = "render_metrics")]
+    assert_eq!(scene.successful_render_count(), 2);
 }
 
 #[test]
