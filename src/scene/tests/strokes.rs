@@ -310,7 +310,7 @@ fn a_top_level_clip_only_affects_explicit_children() {
         .unwrap();
     let text = scene.add_text(EmptyText, None, Default::default()).unwrap();
     scene
-        .load_bundle(Bundle::new_with_bounds((4.0, 4.0)), BundleKey(1))
+        .load_bundle(Bundle::new((4.0, 4.0)), BundleKey(1))
         .unwrap();
     let bundle = scene
         .add_cached_bundle(BundleKey(1), None, Default::default())

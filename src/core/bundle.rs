@@ -130,7 +130,7 @@ pub(crate) enum BundleNode {
 /// use grafo::{Bundle, BundleError, Color, Shape, ShapeDrawOptions};
 ///
 /// # fn main() -> Result<(), BundleError> {
-/// let mut bundle = Bundle::new_with_bounds((20.0, 20.0));
+/// let mut bundle = Bundle::new((20.0, 20.0));
 /// bundle.add_shape(
 ///     Shape::rect([(2.0, 2.0), (8.0, 8.0)]),
 ///     bundle.root(),
@@ -179,7 +179,7 @@ impl Drop for Bundle {
 
 impl Bundle {
     /// Creates an empty bundle whose bounds extend from `(0, 0)` to `bounds`.
-    pub fn new_with_bounds(bounds: (f32, f32)) -> Self {
+    pub fn new(bounds: (f32, f32)) -> Self {
         let mut tree = Tree::new();
         tree.add_node(BundleNode::Root { bounds });
         Self { tree }
