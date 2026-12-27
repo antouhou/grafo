@@ -10,8 +10,8 @@ use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
     ColorInterpolation, DrawCommandError, EffectError, EffectId, EffectInput, EffectInputSource,
     EffectPass, EffectResourceError, Fill, GeometryId, Gradient, GradientStop, GradientStopOffset,
-    LinearGradientDesc, LinearGradientLine, Pixmap, PixmapFormat, PixmapLayout, PixmapMut, Scene,
-    SceneContext, SceneCreationError, SceneError, Shape, ShapeDrawOptions, ShapeKey,
+    LinearGradientDesc, LinearGradientLine, Msaa, Pixmap, PixmapFormat, PixmapLayout, PixmapMut,
+    Scene, SceneContext, SceneCreationError, SceneError, Shape, ShapeDrawOptions, ShapeKey,
     ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SubtreeEffectConfig,
     TextureId, TextureManager, TextureMipmaps, TexturePixels, TransformInstance, WgpuBackendError,
 };
@@ -41,7 +41,10 @@ fn create_headless_scene_with_size_and_scale(
     scale_factor: f64,
 ) -> Option<Scene> {
     let context = create_headless_context()?;
-    Some(Scene::try_new(context, physical_size, scale_factor, 1).expect("create headless scene"))
+    Some(
+        Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+            .expect("create headless scene"),
+    )
 }
 
 fn create_headless_context() -> Option<SceneContext> {
@@ -77,7 +80,7 @@ fn assert_blend_format_transitions_and_retained_changes(scene: &mut Scene, pixel
     let size = (BLEND_CANVAS_WIDTH, BLEND_CANVAS_HEIGHT);
     scene.resize(size);
     scene.change_scale_factor(1.0).unwrap();
-    scene.set_msaa_samples(1);
+    scene.set_msaa(Msaa::Disabled).unwrap();
     scene.clear();
     let grid = build_blend_modes_scene(scene);
     let mut reference = Pixmap::new(size, PixmapFormat::Bgra8).unwrap();
@@ -174,11 +177,11 @@ fn assert_blend_format_transitions_and_retained_changes(scene: &mut Scene, pixel
 
 #[test]
 fn blend_modes_pixel_expectations() {
-    let Some(mut scene) =
-        create_headless_scene_with_size_and_scale((BLEND_CANVAS_WIDTH, BLEND_CANVAS_HEIGHT), 1.0)
-    else {
+    let Some(context) = create_headless_context() else {
         return;
     };
+    let size = (BLEND_CANVAS_WIDTH, BLEND_CANVAS_HEIGHT);
+    let mut scene = Scene::try_new(context.clone(), size, 1.0, Msaa::Disabled).unwrap();
     let mut pixels = Vec::new();
     for scale_factor in [1.0, 1.25] {
         let width = (f64::from(BLEND_CANVAS_WIDTH) * scale_factor) as u32;
@@ -192,14 +195,19 @@ fn blend_modes_pixel_expectations() {
                 expectation.x = ((f64::from(expectation.x) + 0.5) * scale_factor) as u32;
                 expectation.y = ((f64::from(expectation.y) + 0.5) * scale_factor) as u32;
             }
-            for samples in [1, 4, 1] {
-                scene.set_msaa_samples(samples);
+            for msaa in context
+                .supported_msaa_modes()
+                .iter()
+                .copied()
+                .chain([Msaa::Disabled])
+            {
+                scene.set_msaa(msaa).unwrap();
                 for _ in 0..2 {
                     render_bgra(&mut scene, &mut pixels).unwrap();
                     let failures = check_pixels(&pixels, width, height, &expectations);
                     assert!(
                         failures.is_empty(),
-                        "scale {scale_factor}, samples {samples}: {}",
+                        "scale {scale_factor}, MSAA {msaa:?}: {}",
                         failures.join("\n")
                     );
                     let top = (528.0 * scale_factor) as u32;
@@ -213,7 +221,7 @@ fn blend_modes_pixel_expectations() {
                                 assert_eq!(
                                     read_pixel_rgba(&pixels, width, x, y),
                                     read_pixel_rgba(&pixels, width, x + offset, y),
-                                    "destination samples at {x},{y}, offset {offset}, scale {scale_factor}, samples {samples}"
+                                    "destination samples at {x},{y}, offset {offset}, scale {scale_factor}, MSAA {msaa:?}"
                                 );
                             }
                         }
@@ -231,8 +239,8 @@ fn root_replacement_and_partial_updates_preserve_retained_pixels() {
         return;
     };
     let mut pixels = Vec::new();
-    for samples in [1, 4] {
-        scene.set_msaa_samples(samples);
+    for msaa in [Msaa::Disabled, Msaa::X4] {
+        scene.set_msaa(msaa).unwrap();
         let root = scene
             .add_shape(
                 Shape::rounded_rect([(0.0, 0.0), (64.0, 64.0)], BorderRadii::new(8.0)),
@@ -336,10 +344,11 @@ fn projected_rect_addition_and_removal_update_retained_pixels() {
     let mut pixels = Vec::new();
 
     // A populated first render cannot exercise retained-output damage.
-    for (samples, scale_factor) in [1, 4].into_iter().flat_map(|samples| {
-        [1.0, 1.25, 1.5, 0.7, 1.3, 2.0].map(|scale_factor| (samples, scale_factor))
-    }) {
-        scene.set_msaa_samples(samples);
+    for (msaa, scale_factor) in [Msaa::Disabled, Msaa::X4]
+        .into_iter()
+        .flat_map(|msaa| [1.0, 1.25, 1.5, 0.7, 1.3, 2.0].map(|scale_factor| (msaa, scale_factor)))
+    {
+        scene.set_msaa(msaa).unwrap();
         scene.change_scale_factor(scale_factor).unwrap();
         for (bounds, transform, has_shape_mask_effect) in
             cases.into_iter().flat_map(|(bounds, transform)| {
@@ -397,7 +406,7 @@ fn projected_rect_addition_and_removal_update_retained_pixels() {
                 (redraw_difference, residual_pixels),
                 (0, 0),
                 "bounds {bounds:?}, transform {transform:?}, scale {scale_factor}, \
-                 samples {samples}, shape mask effect {has_shape_mask_effect}"
+                 MSAA {msaa:?}, shape mask effect {has_shape_mask_effect}"
             );
         }
     }
@@ -470,7 +479,7 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
     let Some(mut scene) = create_headless_scene_with_size_and_scale((64, 64), 1.0) else {
         return;
     };
-    scene.set_msaa_samples(4);
+    scene.set_msaa(Msaa::X4).unwrap();
     scene
         .load_effect(
             EffectId(9_101),
@@ -869,7 +878,7 @@ fn cached_shape_mask_effect_is_invalidated_by_normal_pipeline_recreation() {
 
     let mut pixels = Vec::new();
     render_bgra(&mut scene, &mut pixels).unwrap();
-    scene.set_msaa_samples(4);
+    scene.set_msaa(Msaa::X4).unwrap();
     render_bgra(&mut scene, &mut pixels).unwrap();
 
     let cache_metrics = scene.backend().last_shape_mask_effect_cache_metrics();
@@ -981,8 +990,8 @@ fn main_scene_pixel_expectations() {
 
     let mut pixel_buffer: Vec<u8> = Vec::new();
     // Start with MSAA so a rejected submission cannot reuse a prior valid output.
-    for sample_count in [4, 1, 4, 1] {
-        scene.set_msaa_samples(sample_count);
+    for msaa in [Msaa::X4, Msaa::Disabled, Msaa::X4, Msaa::Disabled] {
+        scene.set_msaa(msaa).unwrap();
         for should_test_updates in [false, true] {
             scene.clear();
             let expectations = build_main_scene(&mut scene);
@@ -993,7 +1002,7 @@ fn main_scene_pixel_expectations() {
                 assert_eq!(
                     read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 424, 828 + offset),
                     read_pixel_rgba(&pixel_buffer, CANVAS_WIDTH, 504, 828 + offset),
-                    "tiles 106/107: opaque DestinationIn changed the edge at {sample_count}x MSAA"
+                    "tiles 106/107: opaque DestinationIn changed the edge at MSAA {msaa:?}"
                 );
             }
             if should_test_updates {
@@ -1123,8 +1132,8 @@ fn texture_materials_follow_scene_changes_across_queue_rebuilds() {
         )
         .unwrap();
     let mut pixels = Vec::new();
-    for samples in [1, 4, 1] {
-        scene.set_msaa_samples(samples);
+    for msaa in [Msaa::Disabled, Msaa::X4, Msaa::Disabled] {
+        scene.set_msaa(msaa).unwrap();
         for _ in 0..2 {
             rebuild_texture_material_scene(&mut scene, Color::rgba(255, 0, 0, 128), 2.0, false);
             render_bgra(&mut scene, &mut pixels).unwrap();
@@ -1170,9 +1179,9 @@ fn dirty_subtree_addition_and_removal_preserve_retained_pixels() {
     };
     scene.set_dirty_region_overlay_enabled(true);
     let mut pixels = Vec::new();
-    for samples in [1, 4] {
+    for msaa in [Msaa::Disabled, Msaa::X4] {
         scene.clear();
-        scene.set_msaa_samples(samples);
+        scene.set_msaa(msaa).unwrap();
         let root = scene
             .add_clipping_rect(
                 [(0.0, 0.0), (64.0, 64.0)],
@@ -1364,8 +1373,8 @@ fn registered_textures_and_layer_views_update_retained_shapes_and_effects() {
     let Some(context) = create_headless_context() else {
         return;
     };
-    let mut producer = Scene::try_new(context.clone(), (8, 8), 1.0, 1).unwrap();
-    let mut scene = Scene::try_new(context.clone(), (24, 8), 1.0, 1).unwrap();
+    let mut producer = Scene::try_new(context.clone(), (8, 8), 1.0, Msaa::Disabled).unwrap();
+    let mut scene = Scene::try_new(context.clone(), (24, 8), 1.0, Msaa::Disabled).unwrap();
     let manager = scene.texture_manager().clone();
     let descriptor = TextureDescriptor {
         label: None,
@@ -1495,8 +1504,8 @@ fn retained_texture_fits_follow_allocation_dimensions_and_scene_scale() {
         .unwrap();
     let manager = scene.texture_manager().clone();
     let mut pixels = Vec::new();
-    for samples in [1, 4] {
-        scene.set_msaa_samples(samples);
+    for msaa in [Msaa::Disabled, Msaa::X4] {
+        scene.set_msaa(msaa).unwrap();
         for fit_mode in [
             ShapeTextureFitMode::OriginalSize,
             ShapeTextureFitMode::Cover,
@@ -1604,8 +1613,8 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
         .unwrap();
     let manager = scene.texture_manager().clone();
     let mut pixels = Vec::new();
-    for samples in [1, 4] {
-        scene.set_msaa_samples(samples);
+    for msaa in [Msaa::Disabled, Msaa::X4] {
+        scene.set_msaa(msaa).unwrap();
         let root = scene
             .add_shape(
                 Shape::rect([(0.0, 0.0), (96.0, 64.0)]),
@@ -1738,9 +1747,9 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
     let background = [190, 50, 20, 255];
     let blue = [0, 0, 255, 255];
     let mut pixels = Vec::new();
-    for samples in [1, 4] {
+    for msaa in [Msaa::Disabled, Msaa::X4] {
         scene.clear();
-        scene.set_msaa_samples(samples);
+        scene.set_msaa(msaa).unwrap();
         let root = scene
             .add_shape(
                 Shape::rect([(0.0, 0.0), (96.0, 96.0)]),
@@ -1858,8 +1867,8 @@ fn empty_draw_queue() {
         (CANVAS_WIDTH * CANVAS_HEIGHT * 4) as usize
     );
     assert!(pixel_buffer.iter().all(|&byte| byte == 0));
-    for samples in [4, 1] {
-        scene.set_msaa_samples(samples);
+    for msaa in [Msaa::X4, Msaa::Disabled] {
+        scene.set_msaa(msaa).unwrap();
         scene.clear();
         scene
             .add_shape(
@@ -2432,7 +2441,7 @@ fn gradient_survives_pipeline_recreation() {
     assert_pixels_match(&pixel_buffer, &expectations);
 
     // Changing MSAA recreates pipelines and their bind group layouts.
-    scene.set_msaa_samples(4);
+    scene.set_msaa(Msaa::X4).unwrap();
 
     pixel_buffer.clear();
     render_bgra(&mut scene, &mut pixel_buffer).unwrap();
@@ -2705,8 +2714,8 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
         .unwrap();
     assert_layered_backdrop_pixels(&mut scene, &mut pixels);
 
-    for samples in [4, 1] {
-        scene.set_msaa_samples(samples);
+    for msaa in [Msaa::X4, Msaa::Disabled] {
+        scene.set_msaa(msaa).unwrap();
         for _ in 0..2 {
             assert_layered_backdrop_pixels(&mut scene, &mut pixels);
         }
@@ -2761,9 +2770,10 @@ fn assert_repeated_readback_pixels(
 
 #[test]
 fn readback_targets_survive_alternating_formats_and_resize() {
-    let Some(mut scene) = create_headless_scene_with_size_and_scale((65, 7), 1.0) else {
+    let Some(context) = create_headless_context() else {
         return;
     };
+    let mut scene = Scene::try_new(context.clone(), (65, 7), 1.0, Msaa::Disabled).unwrap();
     scene.set_dirty_region_overlay_enabled(true);
     scene
         .add_shape(
@@ -2774,8 +2784,8 @@ fn readback_targets_survive_alternating_formats_and_resize() {
         )
         .unwrap();
     let mut pixels = Vec::new();
-    for samples in [1, 4] {
-        scene.set_msaa_samples(samples);
+    for &msaa in context.supported_msaa_modes() {
+        scene.set_msaa(msaa).unwrap();
         for size in [(65, 7), (129, 5), (65, 7)] {
             for format in [
                 PixmapFormat::Bgra8,
@@ -2800,8 +2810,8 @@ fn main_scene_matches_owned_and_borrowed_surfaces_with_padding() {
     let size = (CANVAS_WIDTH, CANVAS_HEIGHT);
     let mut reference = Pixmap::new(size, PixmapFormat::Bgra8).unwrap();
     let row_bytes = CANVAS_WIDTH as usize * 4;
-    for samples in [1, 4] {
-        scene.set_msaa_samples(samples);
+    for msaa in [Msaa::Disabled, Msaa::X4] {
+        scene.set_msaa(msaa).unwrap();
         scene.render(&mut reference).unwrap();
         assert_pixels_match(reference.pixels(), &expectations);
         for format in [
@@ -2832,10 +2842,7 @@ fn main_scene_matches_owned_and_borrowed_surfaces_with_padding() {
                         PixmapFormat::Rgba8 => [pixel[2], pixel[1], pixel[0], pixel[3]],
                         PixmapFormat::Argb32 => u32::from_ne_bytes(*pixel).to_le_bytes(),
                     };
-                    assert_eq!(
-                        bgra, *reference_pixel,
-                        "format {format:?}, samples {samples}"
-                    );
+                    assert_eq!(bgra, *reference_pixel, "format {format:?}, MSAA {msaa:?}");
                 }
                 let padding_end = ((row + 1) * layout.bytes_per_row()).min(storage.len());
                 assert!(

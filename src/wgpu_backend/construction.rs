@@ -9,6 +9,7 @@ use super::resources::{
 };
 use super::{WgpuBackend, WgpuContext};
 use crate::core::Viewport;
+use crate::render_backend::Msaa;
 use std::sync::Arc;
 use wgpu::TextureFormat;
 
@@ -18,15 +19,16 @@ impl WgpuBackend {
         format: TextureFormat,
         physical_size: (u32, u32),
         scale_factor: f64,
-        msaa_sample_count: u32,
+        requested_msaa: Msaa,
     ) -> Self {
+        let effective_msaa = context.msaa.effective_mode(format, requested_msaa);
         let device = context.device.clone();
         let pipeline_resources = RendererPipelineResources::new(
             &context,
             format,
             physical_size,
             scale_factor,
-            msaa_sample_count,
+            effective_msaa.sample_count(),
         );
         let queue = context.queue.clone();
         let effect_registry = EffectRegistry::new(&device);
@@ -47,7 +49,8 @@ impl WgpuBackend {
             byte_readback: None,
             retained_output: None,
             is_dirty_region_overlay_enabled: false,
-            msaa_sample_count,
+            requested_msaa,
+            effective_msaa,
             msaa_color_texture: None,
             msaa_color_texture_view: None,
             depth_stencil_texture: None,
@@ -77,23 +80,35 @@ impl WgpuBackend {
         }
     }
 
-    pub(in crate::wgpu_backend) fn set_render_format(&mut self, render_format: TextureFormat) {
-        if self.render_format == render_format {
-            return;
+    pub(super) fn set_render_format(&mut self, format: TextureFormat) {
+        if self.render_format != format {
+            self.effect_registry
+                .recreate_pipelines(&self.device, format);
+            self.configure_rendering(format, self.requested_msaa);
         }
-        self.effect_registry
-            .recreate_pipelines(&self.device, render_format);
-        self.render_format = render_format;
-        self.recreate_pipelines();
-        // The scene may resize after target preparation. Allocate at the final size.
-        self.invalidate_color_targets();
     }
 
-    pub(in crate::wgpu_backend) fn recreate_pipelines(&mut self) {
+    pub(super) fn configure_rendering(&mut self, format: TextureFormat, requested: Msaa) {
+        self.requested_msaa = requested;
+        let effective = self.context.msaa.effective_mode(format, requested);
+        if self.effective_msaa != effective {
+            self.invalidate_render_targets();
+        } else if self.render_format != format {
+            self.invalidate_color_targets();
+        } else {
+            return;
+        }
+        self.render_format = format;
+        self.effective_msaa = effective;
+        self.recreate_pipelines();
+    }
+
+    fn recreate_pipelines(&mut self) {
+        let sample_count = self.effective_msaa.sample_count();
         self.pipeline_resources
             .shapes
             .variants
-            .reconfigure(self.render_format, self.msaa_sample_count);
+            .reconfigure(self.render_format, sample_count);
         self.resources
             .shape_execution
             .texture_materials
@@ -101,11 +116,11 @@ impl WgpuBackend {
 
         self.resources.textures.clear_shape_mask_effects();
         self.pipeline_resources.composite_resources =
-            compile_composite_pipeline(&self.device, self.render_format, self.msaa_sample_count);
+            compile_composite_pipeline(&self.device, self.render_format, sample_count);
         self.pipeline_resources.blending = BlendPipelineResources::new(
             &self.device,
             self.render_format,
-            self.msaa_sample_count,
+            sample_count,
             &self.pipeline_resources.shapes.layouts.uniform,
             &self
                 .pipeline_resources

@@ -1,8 +1,8 @@
 use super::{device_descriptor, noop_device, noop_instance_descriptor};
 use crate::core::TextureId;
 use crate::{
-    AlphaMode, HdrHeadroomConfig, Pixmap, PixmapFormat, RenderTargetError, Scene, SceneContext,
-    SceneCreationError, Surface, SurfaceOptions, TextureManager, TextureMipmaps,
+    AlphaMode, HdrHeadroomConfig, Msaa, Pixmap, PixmapFormat, RenderTargetError, Scene,
+    SceneContext, SceneCreationError, Surface, SurfaceOptions, TextureManager, TextureMipmaps,
     TextureStreamError, TextureUploadLayout, WgpuBackendError,
 };
 use futures::{stream, FutureExt};
@@ -95,7 +95,7 @@ fn supplied_device_limits_apply_to_the_render_target_size() {
     descriptor.required_limits.max_texture_dimension_2d = 1;
     let (instance, adapter, device, queue) = noop_device(&descriptor);
     let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
-    let mut scene = Scene::try_new(context, (2, 1), 1.0, 1).unwrap();
+    let mut scene = Scene::try_new(context, (2, 1), 1.0, Msaa::Disabled).unwrap();
     let mut pixels = Pixmap::new((2, 1), PixmapFormat::Bgra8).unwrap();
     assert!(matches!(
         scene.render(&mut pixels),
@@ -159,8 +159,8 @@ fn forwarded_device_loss_reaches_shared_scenes_and_pending_uploads() {
     let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
     let notify_loss = context.device_loss_notifier();
     device.set_device_lost_callback(move |_, _| notify_loss());
-    let mut first = Scene::try_new(context.clone(), (8, 8), 1.0, 1).unwrap();
-    let mut second = Scene::try_new(context, (8, 8), 1.0, 1).unwrap();
+    let mut first = Scene::try_new(context.clone(), (8, 8), 1.0, Msaa::Disabled).unwrap();
+    let mut second = Scene::try_new(context, (8, 8), 1.0, Msaa::Disabled).unwrap();
     first
         .texture_manager()
         .allocate_texture(TextureId(1), (1, 1), TextureMipmaps::None)
@@ -204,7 +204,7 @@ fn omitted_native_limits_are_valid_only_when_the_adapter_hides_them() {
         pollster::block_on(instance.request_adapter(&RequestAdapterOptions::default())).unwrap();
     let (device, queue) = pollster::block_on(adapter.request_device(&device_descriptor())).unwrap();
     let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
-    let mut scene = Scene::try_new(context, (8, 8), 1.0, 1).unwrap();
+    let mut scene = Scene::try_new(context, (8, 8), 1.0, Msaa::Disabled).unwrap();
     let mut pixels = Pixmap::new((8, 8), PixmapFormat::Rgba8).unwrap();
     scene.render(&mut pixels).unwrap();
 

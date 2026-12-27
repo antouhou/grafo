@@ -14,7 +14,7 @@ use crate::render_backend::texture_manager::{
     AlphaMode, TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
     TextureStreamError, TextureUpdatePublisher, TextureUploadLayout,
 };
-use crate::render_backend::{MaskEffectOutputCacheKey, RenderContext};
+use crate::render_backend::{MaskEffectOutputCacheKey, Msaa, RenderContext, UnsupportedMsaa};
 use crate::scene_state::SceneStateContext;
 use ahash::HashSet;
 use futures::StreamExt;
@@ -254,6 +254,7 @@ impl RenderContext for TestTextureManager {
 
 #[derive(Default)]
 struct TestBackend {
+    msaa: Msaa,
     texture_manager: TestTextureManager,
     root_scissor: Option<UnsignedPhysicalRect>,
     is_dirty_region_overlay_enabled: bool,
@@ -368,7 +369,18 @@ impl RenderBackend for TestBackend {
     fn resize(&mut self, viewport: Viewport) {
         self.size = Some(viewport.physical_size);
     }
-    fn set_msaa_samples(&mut self, _: u32) {}
+    fn set_msaa(&mut self, requested: Msaa) -> Result<(), UnsupportedMsaa> {
+        self.msaa = requested;
+        Ok(())
+    }
+
+    fn requested_msaa(&self) -> Msaa {
+        self.msaa
+    }
+
+    fn effective_msaa(&self) -> Msaa {
+        self.msaa
+    }
     fn set_dirty_region_overlay_enabled(&mut self, enabled: bool) {
         self.is_dirty_region_overlay_enabled = enabled;
     }

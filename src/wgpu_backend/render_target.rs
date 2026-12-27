@@ -2,6 +2,14 @@ use super::{WgpuBackendError, WgpuSurfaceState};
 use crate::render_backend::render_target::{Pixmap, PixmapMut, RenderTarget, Surface};
 use wgpu::{TextureDimension, TextureFormat, TextureUsages, TextureView};
 
+pub(super) const RENDER_FORMATS: [TextureFormat; 5] = [
+    TextureFormat::Bgra8Unorm,
+    TextureFormat::Bgra8UnormSrgb,
+    TextureFormat::Rgba8Unorm,
+    TextureFormat::Rgba8UnormSrgb,
+    TextureFormat::Rgba16Float,
+];
+
 /// Destinations accepted by a WGPU scene's [`render`](crate::Scene::render) method.
 pub enum WgpuRenderTarget<'target> {
     /// Acquire, draw and present a frame on a Grafo surface.
@@ -80,12 +88,9 @@ pub(super) fn validate_texture_target(
     {
         return Err(WgpuBackendError::InvalidTextureTarget);
     }
-    match texture.format() {
-        TextureFormat::Bgra8Unorm
-        | TextureFormat::Bgra8UnormSrgb
-        | TextureFormat::Rgba8Unorm
-        | TextureFormat::Rgba8UnormSrgb
-        | TextureFormat::Rgba16Float => Ok(texture.format()),
-        format => Err(WgpuBackendError::UnsupportedTextureTargetFormat(format)),
+    let format = texture.format();
+    if !RENDER_FORMATS.contains(&format) {
+        return Err(WgpuBackendError::UnsupportedTextureTargetFormat(format));
     }
+    Ok(format)
 }

@@ -64,12 +64,12 @@ loaded shapes, textures, and effect definitions available for reuse.
 Create a surface and scene from the same context:
 
 ```rust,no_run
-use grafo::{Scene, SceneContext, SurfaceOptions};
+use grafo::{Msaa, Scene, SceneContext, SurfaceOptions};
 
 let (context, mut surface) = SceneContext::try_new_with_surface(
     event_loop.owned_display_handle(), platform_target, size, SurfaceOptions::default(),
 ).await?;
-let mut scene = Scene::try_new(context, size, scale_factor, 1)?;
+let mut scene = Scene::try_new(context, size, scale_factor, Msaa::Disabled)?;
 scene.render(&mut surface)?;
 ```
 
@@ -83,11 +83,11 @@ To render without a window, create a context with `SceneContext::try_new()` and 
 `Pixmap` owns the output buffer and `PixmapMut` borrows a slice.
 
 ```rust
-use grafo::{Pixmap, PixmapFormat, PixmapLayout, PixmapMut, Scene, SceneContext};
+use grafo::{Msaa, Pixmap, PixmapFormat, PixmapLayout, PixmapMut, Scene, SceneContext};
 
 let size = (640, 480);
 let context = SceneContext::try_new().await?;
-let mut scene = Scene::try_new(context, size, 1.0, 1)?;
+let mut scene = Scene::try_new(context, size, 1.0, Msaa::Disabled)?;
 let mut image = Pixmap::new(size, PixmapFormat::Bgra8)?;
 scene.render(&mut image)?;
 let bytes = image.pixels();
@@ -122,7 +122,7 @@ Additional windows can share a context's WGPU device, queue, and textures.
 
 ```rust,no_run
 use futures::executor::block_on;
-use grafo::{Scene, SceneContext, Surface, SurfaceOptions};
+use grafo::{Msaa, Scene, SceneContext, Surface, SurfaceOptions};
 
 let (context, first_surface) = block_on(SceneContext::try_new_with_surface(
     event_loop.owned_display_handle(), first_window, first_size, SurfaceOptions::default(),
@@ -130,8 +130,8 @@ let (context, first_surface) = block_on(SceneContext::try_new_with_surface(
 let second_surface = Surface::new(
     &context, second_window, second_size, SurfaceOptions::default(),
 )?;
-let first_scene = Scene::try_new(context.clone(), first_size, first_scale_factor, 1)?;
-let second_scene = Scene::try_new(context, second_size, second_scale_factor, 1)?;
+let first_scene = Scene::try_new(context.clone(), first_size, first_scale_factor, Msaa::Disabled)?;
+let second_scene = Scene::try_new(context, second_size, second_scale_factor, Msaa::Disabled)?;
 ```
 
 Create a scene when you open a window and drop it when you close the window.

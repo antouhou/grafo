@@ -1,7 +1,7 @@
 use futures::executor::block_on;
 use grafo::core::color;
 use grafo::{
-    AlphaMode, BorderRadii, Scene, Shape, SurfaceOptions, TextureId, TextureManager,
+    AlphaMode, BorderRadii, Msaa, Scene, Shape, SurfaceOptions, TextureId, TextureManager,
     TextureMipmaps, TexturePixels,
 };
 use grafo::{Color, ShapeDrawOptions};
@@ -73,7 +73,8 @@ impl ApplicationHandler for App {
             SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
-        let scene = Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");
+        let scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+            .expect("create scene");
 
         self.window = Some(window);
         self.scene = Some(scene);

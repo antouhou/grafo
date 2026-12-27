@@ -64,7 +64,7 @@ impl WgpuBackend {
                 &self.context.retained_output_resources,
                 self.viewport.physical_size,
                 self.render_format,
-                self.msaa_sample_count,
+                self.effective_msaa.sample_count(),
             )
         });
         let view_update = retained.plan_view_update(output, root_scissor);
@@ -111,7 +111,7 @@ impl WgpuBackend {
             .begin_render();
         self.resources.effect_execution.begin_render();
 
-        if self.msaa_sample_count > 1 && self.msaa_color_texture_view.is_none() {
+        if self.effective_msaa.sample_count() > 1 && self.msaa_color_texture_view.is_none() {
             self.recreate_msaa_texture();
         }
         if self.depth_stencil_view.is_none() {
@@ -147,7 +147,7 @@ impl WgpuBackend {
             effects,
             backdrops,
             format: self.render_format,
-            sample_count: self.msaa_sample_count,
+            sample_count: self.effective_msaa.sample_count(),
         };
         let resources = &mut self.resources;
         let _metrics = execute_commands(

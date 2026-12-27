@@ -1,3 +1,4 @@
+use super::msaa::MsaaCapabilities;
 use super::retained_output::{OutputColorFormat, RetainedOutputResources, SurfacePresentation};
 use super::surface_format::{
     resolve_surface_display_settings, surface_format_settings, SurfaceOutputLuminance,
@@ -10,20 +11,19 @@ use crate::core::gradient::types::RAMP_RESOLUTION;
 use crate::core::TextureId;
 use crate::render_backend::render_target::{Surface, SurfaceFormatConfig, SurfaceOptions};
 use crate::render_backend::texture_manager::{TextureManager, TextureUpdatePublisher};
-use crate::render_backend::RenderContext;
+use crate::render_backend::{Msaa, RenderContext, UnsupportedMsaa};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
 };
 use tracing::{error, info, warn};
 use wgpu::rwh::HandleError;
-#[cfg(feature = "performance_measurement")]
-use wgpu::Features;
 use wgpu::{
     Adapter, Backend, Backends, CompositeAlphaMode, Device, DeviceDescriptor, DeviceType,
     DisplayHdrInfo, DownlevelFlags, Instance, Limits, PowerPreference, Queue,
     RequestAdapterOptions, Surface as WgpuSurface, SurfaceTarget, TextureFormat, TextureUsages,
 };
+use wgpu::{Features, TextureFormatFeatureFlags};
 
 fn pick_alpha_mode(alpha_modes: &[CompositeAlphaMode], transparent: bool) -> CompositeAlphaMode {
     if transparent && alpha_modes.contains(&CompositeAlphaMode::PreMultiplied) {
@@ -55,6 +55,9 @@ fn pick_alpha_mode(alpha_modes: &[CompositeAlphaMode], transparent: bool) -> Com
 /// Errors from creating WGPU resources or selecting a surface format.
 #[derive(Debug, thiserror::Error)]
 pub enum BackendCreationError {
+    /// No render format on this context supports the requested MSAA mode.
+    #[error(transparent)]
+    UnsupportedMsaa(#[from] UnsupportedMsaa),
     /// The `scale_factor` is not finite and positive.
     #[error("Invalid scale factor: {0} (must be finite and > 0.0)")]
     InvalidScaleFactor(f64),
@@ -216,12 +219,28 @@ async fn open_render_device(
     // Keep WGPU's usual capacity wherever the adapter supports it.
     let required_limits = Limits::default().or_worse_values_from(&adapter.limits());
     validate_render_device(adapter, &required_limits)?;
+    let mut required_features = Features::empty();
+    let format_features = Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
+    if adapter.features().contains(format_features)
+        && adapter
+            .get_texture_format_features(TextureFormat::Depth24PlusStencil8)
+            .flags
+            .intersects(
+                TextureFormatFeatureFlags::MULTISAMPLE_X2
+                    | TextureFormatFeatureFlags::MULTISAMPLE_X8
+                    | TextureFormatFeatureFlags::MULTISAMPLE_X16,
+            )
+    {
+        required_features |= format_features;
+    }
+    #[cfg(feature = "performance_measurement")]
+    {
+        required_features |=
+            adapter.features() & (Features::TIMESTAMP_QUERY | Features::DEPTH32FLOAT_STENCIL8);
+    }
     let descriptor = DeviceDescriptor {
         required_limits,
-        // Measurement features are optional for rendering.
-        #[cfg(feature = "performance_measurement")]
-        required_features: adapter.features()
-            & (Features::TIMESTAMP_QUERY | Features::DEPTH32FLOAT_STENCIL8),
+        required_features,
         ..Default::default()
     };
     Ok(adapter.request_device(&descriptor).await?)
@@ -276,6 +295,10 @@ enum DeviceCallbackPolicy {
 }
 
 impl WgpuContext {
+    pub(crate) fn supported_msaa_modes(&self) -> &[Msaa] {
+        self.msaa.supported_modes()
+    }
+
     pub(super) fn ensure_available(&self) -> Result<(), WgpuBackendError> {
         if self.is_device_lost.load(Ordering::Relaxed) {
             return Err(WgpuBackendError::DeviceLost);
@@ -317,6 +340,7 @@ impl WgpuContext {
                 .get_downlevel_capabilities()
                 .flags
                 .contains(DownlevelFlags::BASE_VERTEX),
+            msaa: MsaaCapabilities::new(&adapter, &device),
             adapter: Arc::new(adapter),
             retained_output_resources: RetainedOutputResources::new(&device),
             texture_manager,
@@ -456,17 +480,18 @@ impl WgpuBackend {
         context: Arc<WgpuContext>,
         physical_size: (u32, u32),
         scale_factor: f64,
-        msaa_samples: u32,
+        msaa: Msaa,
     ) -> Result<Self, BackendCreationError> {
         if !geometry::is_valid_scale_factor(scale_factor) {
             return Err(BackendCreationError::InvalidScaleFactor(scale_factor));
         }
+        context.msaa.validate(msaa)?;
         Ok(Self::initialize(
             context,
             TextureFormat::Bgra8UnormSrgb,
             physical_size,
             scale_factor,
-            Self::normalize_msaa_sample_count(msaa_samples),
+            msaa,
         ))
     }
 }

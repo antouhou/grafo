@@ -3,10 +3,12 @@
 use crate::commands::{RenderCommand, ShapeDrawId};
 use crate::core::{EffectId, EffectPass, ShapeInstance, TextureId, Viewport};
 use crate::UnsignedPhysicalRect;
+pub use msaa::{Msaa, UnsupportedMsaa};
 pub use pixel_buffer::PixelBufferError;
 use render_target::{RenderTarget, RenderTargetError};
 use texture_manager::TextureManager;
 
+mod msaa;
 mod pixel_buffer;
 pub mod render_target;
 pub mod texture_manager;
@@ -94,7 +96,11 @@ pub trait RenderBackend {
 
     fn resize(&mut self, viewport: Viewport);
 
-    fn set_msaa_samples(&mut self, samples: u32);
+    fn set_msaa(&mut self, requested: Msaa) -> Result<(), UnsupportedMsaa>;
+
+    fn requested_msaa(&self) -> Msaa;
+
+    fn effective_msaa(&self) -> Msaa;
 
     /// Controls the transient red redraw overlay on surfaces. Disabled by default.
     /// This setting must not invalidate the retained scene or affect pixmap pixels.

@@ -2,7 +2,7 @@ use euclid::{default::Transform3D, Angle};
 use futures::executor::block_on;
 use grafo::core::color;
 use grafo::{
-    Color, GeometryId, Scene, SceneContext, Shape, ShapeDrawOptions, ShapeKey, Surface,
+    Color, GeometryId, Msaa, Scene, SceneContext, Shape, ShapeDrawOptions, ShapeKey, Surface,
     SurfaceOptions, TextureId, TextureManager, TextureMipmaps, TransformInstance,
 };
 use lyon::algorithms::hit_test::hit_test_path;
@@ -170,8 +170,8 @@ impl ApplicationHandler for App {
             SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
-        let mut scene =
-            Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");
+        let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+            .expect("create scene");
 
         let rust_logo_png_bytes = include_bytes!("assets/rust-logo-256x256-blk.png");
         let rust_logo_png = image::ImageReader::new(std::io::Cursor::new(rust_logo_png_bytes))

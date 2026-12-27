@@ -1,6 +1,7 @@
 //! WGPU constructors and surface format selection.
 
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
+use crate::render_backend::Msaa;
 use crate::scene::{Scene, SceneContext};
 use crate::scene_state::SceneStateContext;
 use crate::wgpu_backend::{BackendCreationError, SurfaceError, WgpuBackend, WgpuContext};
@@ -59,6 +60,12 @@ impl SceneContext<Arc<WgpuContext>> {
             queue,
         )?;
         Ok(Self::from_backend(backend, texture_updates))
+    }
+
+    /// Modes available on at least one render format, in ascending order.
+    /// The first entry is always [`Msaa::Disabled`].
+    pub fn supported_msaa_modes(&self) -> &[Msaa] {
+        self.backend.supported_msaa_modes()
     }
 
     /// Returns the device shared by this context's scenes and textures.
@@ -176,14 +183,16 @@ impl Surface {
 
 impl Scene<WgpuBackend> {
     /// Creates a scene that shares GPU resources and loaded shapes through `context`.
+    /// Choose a maximum from [`SceneContext::supported_msaa_modes`]. Each target
+    /// uses the highest supported mode up to that maximum.
     pub fn try_new(
         context: SceneContext<Arc<WgpuContext>>,
         physical_size: (u32, u32),
         scale_factor: f64,
-        msaa_samples: u32,
+        msaa: Msaa,
     ) -> Result<Self, BackendCreationError> {
         let SceneContext { backend, state } = context;
-        let backend = WgpuBackend::new(backend, physical_size, scale_factor, msaa_samples)?;
+        let backend = WgpuBackend::new(backend, physical_size, scale_factor, msaa)?;
         Ok(Self::from_parts(backend, state))
     }
 }

@@ -1,7 +1,7 @@
 use futures::executor::block_on;
 use grafo::PixmapMut;
 use grafo::Shape;
-use grafo::{Color, Scene, SceneContext, ShapeDrawOptions};
+use grafo::{Color, Msaa, Scene, SceneContext, ShapeDrawOptions};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -34,7 +34,8 @@ impl ApplicationHandler for App {
         let physical_size = (window_size.width, window_size.height);
 
         let context = block_on(SceneContext::try_new()).expect("create scene context");
-        let scene = Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");
+        let scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+            .expect("create scene");
 
         let softbuffer_context = softbuffer::Context::new(window.clone()).unwrap();
         let mut softbuffer_surface =

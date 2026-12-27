@@ -12,7 +12,6 @@ use crate::render_backend::render_target::{
 };
 use crate::wgpu_backend::pipeline::{create_and_depth_texture, create_msaa_color_texture};
 use std::sync::Arc;
-use tracing::warn;
 use wgpu::{
     DisplayHdrInfo, PresentMode, Surface as WgpuSurface, SurfaceConfiguration, SurfaceTarget,
 };
@@ -159,7 +158,7 @@ impl Surface<WgpuSurfaceState> {
 }
 
 impl WgpuBackend {
-    fn invalidate_render_targets(&mut self) {
+    pub(super) fn invalidate_render_targets(&mut self) {
         self.invalidate_color_targets();
         self.depth_stencil_texture = None;
         self.depth_stencil_view = None;
@@ -217,31 +216,6 @@ impl WgpuBackend {
         }
     }
 
-    pub fn set_msaa_samples(&mut self, samples: u32) {
-        let sample_count = Self::normalize_msaa_sample_count(samples);
-        if sample_count == self.msaa_sample_count {
-            return;
-        }
-
-        self.msaa_sample_count = sample_count;
-        self.recreate_pipelines();
-        self.invalidate_render_targets();
-    }
-
-    pub(in crate::wgpu_backend) fn normalize_msaa_sample_count(requested: u32) -> u32 {
-        match requested {
-            0 | 1 => 1,
-            2..=4 => 4,
-            _ => {
-                warn!(
-                    "Requested MSAA sample count {} is not widely supported, clamping to 4",
-                    requested
-                );
-                4
-            }
-        }
-    }
-
     pub(super) fn invalidate_color_targets(&mut self) {
         self.retained_output = None;
         self.msaa_color_texture = None;
@@ -254,7 +228,7 @@ impl WgpuBackend {
             &self.device,
             self.viewport.physical_size,
             self.render_format,
-            self.msaa_sample_count,
+            self.effective_msaa.sample_count(),
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.msaa_color_texture = Some(texture);
@@ -266,7 +240,7 @@ impl WgpuBackend {
         let texture = create_and_depth_texture(
             &self.device,
             self.viewport.physical_size,
-            self.msaa_sample_count,
+            self.effective_msaa.sample_count(),
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.depth_stencil_texture = Some(texture);

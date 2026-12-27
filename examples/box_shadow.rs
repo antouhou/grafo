@@ -4,8 +4,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BorderRadii, Color, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryId, NodeId,
-    Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SurfaceOptions,
+    BorderRadii, Color, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryId, Msaa,
+    NodeId, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SurfaceOptions,
 };
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -181,8 +181,8 @@ impl ApplicationHandler for App {
             SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
-        let mut scene =
-            Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");
+        let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+            .expect("create scene");
 
         scene
             .load_effect(

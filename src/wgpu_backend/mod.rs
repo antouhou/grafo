@@ -1,10 +1,12 @@
 //! WGPU uploads, resource caches and command execution.
 use crate::core::Viewport;
+use crate::render_backend::Msaa;
 pub use context::BackendCreationError;
 pub use errors::{EffectResourceError, EffectShaderError, SurfaceError, WgpuBackendError};
 use execution::effects::EffectRegistry;
 #[cfg(feature = "render_metrics")]
 use metrics::PhaseTimings;
+use msaa::MsaaCapabilities;
 pub use readback::ReadbackError;
 use readback::{ArgbReadbackResources, ByteReadbackResources};
 pub use render_target::WgpuRenderTarget;
@@ -28,6 +30,7 @@ mod interface;
 #[cfg(feature = "render_metrics")]
 #[doc(hidden)]
 pub mod metrics;
+mod msaa;
 mod pipeline;
 mod pipelines;
 pub(in crate::wgpu_backend) mod readback;
@@ -48,6 +51,7 @@ pub struct WgpuContext {
     instance: Arc<wgpu::Instance>,
     adapter: Arc<wgpu::Adapter>,
     supports_base_vertex: bool,
+    msaa: MsaaCapabilities,
     pub(crate) device: Arc<wgpu::Device>,
     pub(crate) queue: Arc<wgpu::Queue>,
     is_device_lost: Arc<AtomicBool>,
@@ -73,8 +77,8 @@ pub struct WgpuBackend {
     retained_output: Option<RetainedOutput>,
     is_dirty_region_overlay_enabled: bool,
 
-    /// MSAA sample count. A value of 1 disables MSAA.
-    pub(in crate::wgpu_backend) msaa_sample_count: u32,
+    requested_msaa: Msaa,
+    effective_msaa: Msaa,
 
     /// `None` when MSAA is disabled. Lazily allocated on the first draw
     pub(in crate::wgpu_backend) msaa_color_texture: Option<wgpu::Texture>,

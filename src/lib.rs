@@ -56,7 +56,7 @@ pub use render_backend::texture_manager::{
     AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
     TextureStreamError, TextureUploadFormat, TextureUploadLayout,
 };
-pub use render_backend::{PixelBufferError, RenderBackend, RenderContext};
+pub use render_backend::{Msaa, PixelBufferError, RenderBackend, RenderContext, UnsupportedMsaa};
 pub use scene_state::SceneError;
 use std::sync::Arc;
 #[cfg(feature = "cosmic-text")]
