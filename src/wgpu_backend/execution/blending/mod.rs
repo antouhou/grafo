@@ -193,7 +193,7 @@ impl BlendPipelineResources {
         let uses_covered_porter_duff =
             samples_destination && fixed_blend.is_some() && uses_clip_mask;
         let vertex_layouts = [
-            vertex::custom_vertex_layout(),
+            vertex::vertex_layout(),
             vertex::transform_layout(),
             InstanceColor::desc(),
             InstanceMetadata::desc(),

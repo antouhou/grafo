@@ -4,7 +4,7 @@ use super::{
 };
 use crate::commands::IntermediateTextureId;
 use crate::core::cache::Tessellation;
-use crate::core::vertex::CustomVertex;
+use crate::core::vertex::Vertex;
 use crate::core::EffectId;
 use crate::render_backend::MaskEffectOutputCacheKey;
 use lyon::tessellation::VertexBuffers;
@@ -16,7 +16,7 @@ fn tessellation() -> Arc<Tessellation> {
         is_rect: false,
         boundary_edges: Vec::new(),
         rounded_rect_boundary: None,
-        vertex_buffers: Arc::new(VertexBuffers::<CustomVertex, u32>::new()),
+        vertex_buffers: Arc::new(VertexBuffers::<Vertex, u32>::new()),
         local_bounds: [(0.0, 0.0), (10.0, 10.0)],
         texture_mapping_size: [10.0, 10.0],
     })

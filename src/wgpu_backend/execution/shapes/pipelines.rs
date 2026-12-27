@@ -178,7 +178,7 @@ fn vertex_buffer_layouts(
         Some(if is_solid {
             vertex::solid_vertex_layout()
         } else {
-            vertex::custom_vertex_layout()
+            vertex::vertex_layout()
         }),
         Some(vertex::transform_layout()),
         Some(InstanceColor::desc()),

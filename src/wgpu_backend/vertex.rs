@@ -1,4 +1,4 @@
-use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
+use crate::core::vertex::{InstanceTransform, TextureUvTransform, Vertex};
 use bytemuck::{Pod, Zeroable};
 use lyon::geom::euclid::default::Transform3D;
 use std::{mem, ops::Range};
@@ -27,28 +27,26 @@ impl GeometryBufferRange {
     }
 }
 
-pub(super) const CUSTOM_VERTEX_STRIDE: BufferAddress =
-    mem::size_of::<CustomVertex>() as BufferAddress;
+pub(super) const VERTEX_STRIDE: BufferAddress = mem::size_of::<Vertex>() as BufferAddress;
 pub(super) const TRANSFORM_STRIDE: BufferAddress =
     mem::size_of::<InstanceTransform>() as BufferAddress;
 
-const CUSTOM_VERTEX_ATTRIBUTES: [VertexAttribute; 2] =
-    vertex_attr_array![0 => Float32x2, 2 => Float32x2];
+const VERTEX_ATTRIBUTES: [VertexAttribute; 2] = vertex_attr_array![0 => Float32x2, 2 => Float32x2];
 const TRANSFORM_ATTRIBUTES: [VertexAttribute; 4] =
     vertex_attr_array![3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4];
 
-pub(super) fn custom_vertex_layout() -> VertexBufferLayout<'static> {
+pub(super) fn vertex_layout() -> VertexBufferLayout<'static> {
     VertexBufferLayout {
-        array_stride: CUSTOM_VERTEX_STRIDE,
+        array_stride: VERTEX_STRIDE,
         step_mode: VertexStepMode::Vertex,
-        attributes: &CUSTOM_VERTEX_ATTRIBUTES,
+        attributes: &VERTEX_ATTRIBUTES,
     }
 }
 
 pub(super) fn solid_vertex_layout() -> VertexBufferLayout<'static> {
     VertexBufferLayout {
-        attributes: &CUSTOM_VERTEX_ATTRIBUTES[..1],
-        ..custom_vertex_layout()
+        attributes: &VERTEX_ATTRIBUTES[..1],
+        ..vertex_layout()
     }
 }
 

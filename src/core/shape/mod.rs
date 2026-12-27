@@ -5,7 +5,7 @@
 use crate::core::cache::{CachedTessellationData, Tessellation};
 use crate::core::gradient::types::Fill;
 use crate::core::shape::boundary::RoundedRectBoundary;
-use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
+use crate::core::vertex::{InstanceTransform, TextureUvTransform, Vertex};
 use crate::core::{
     geometry, BlendMode, Color, GeometryId, MathRect, TextureId, TextureSampling,
     TextureSamplingError,
@@ -161,7 +161,7 @@ impl CachedShapeHandle {
 
     /// Returns the base fill mesh. Use [`ShapeInstance::vertex_buffers`] for a queued draw.
     #[inline]
-    pub fn fill_vertex_buffers(&self) -> &Arc<VertexBuffers<CustomVertex, u32>> {
+    pub fn fill_vertex_buffers(&self) -> &Arc<VertexBuffers<Vertex, u32>> {
         &self.fill_tessellation.base_lod_tessellation.vertex_buffers
     }
 
@@ -245,7 +245,7 @@ impl ShapeInstance {
     }
 
     /// Returns the vertices and triangle indices for the selected draw mode.
-    pub fn vertex_buffers(&self) -> Option<&Arc<VertexBuffers<CustomVertex, u32>>> {
+    pub fn vertex_buffers(&self) -> Option<&Arc<VertexBuffers<Vertex, u32>>> {
         self.tessellation().map(|geometry| &geometry.vertex_buffers)
     }
 
@@ -271,7 +271,7 @@ fn rect_size(rect_bounds: [(f32, f32); 2]) -> [f32; 2] {
     ]
 }
 
-fn compute_vertex_bounds(vertices: &[CustomVertex]) -> [(f32, f32); 2] {
+fn compute_vertex_bounds(vertices: &[Vertex]) -> [(f32, f32); 2] {
     if vertices.is_empty() {
         return [(0.0, 0.0), (1.0, 1.0)];
     }
@@ -302,7 +302,7 @@ fn compute_vertex_bounds(vertices: &[CustomVertex]) -> [(f32, f32); 2] {
 }
 
 fn finalize_path_tessellation(
-    mut buffers: VertexBuffers<CustomVertex, u32>,
+    mut buffers: VertexBuffers<Vertex, u32>,
     is_rounded_rect: bool,
     shape_resources: &mut ShapeResources,
 ) -> Arc<Tessellation> {
@@ -468,19 +468,19 @@ impl Shape {
                 let uv = |x: f32, y: f32| -> [f32; 2] { [(x - min_x) / w, (y - min_y) / h] };
 
                 let quad = [
-                    CustomVertex {
+                    Vertex {
                         position: [min_x, min_y],
                         tex_coords: uv(min_x, min_y),
                     },
-                    CustomVertex {
+                    Vertex {
                         position: [max_x, min_y],
                         tex_coords: uv(max_x, min_y),
                     },
-                    CustomVertex {
+                    Vertex {
                         position: [max_x, max_y],
                         tex_coords: uv(max_x, max_y),
                     },
-                    CustomVertex {
+                    Vertex {
                         position: [min_x, max_y],
                         tex_coords: uv(min_x, max_y),
                     },
@@ -569,9 +569,9 @@ pub struct PathShape {
 
 struct FillVertexConverter;
 
-impl FillVertexConstructor<CustomVertex> for FillVertexConverter {
-    fn new_vertex(&mut self, vertex: FillVertex) -> CustomVertex {
-        CustomVertex {
+impl FillVertexConstructor<Vertex> for FillVertexConverter {
+    fn new_vertex(&mut self, vertex: FillVertex) -> Vertex {
+        Vertex {
             position: vertex.position().to_array(),
             tex_coords: [0.0, 0.0],
         }

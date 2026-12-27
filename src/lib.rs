@@ -45,17 +45,17 @@
 pub use crate::core::{
     color, colr, gradient, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii,
     Bundle, BundleDrawOptions, BundleError, BundleKey, BundleNodeId, Color, ColorInterpolation,
-    CompositingOptions, ConicGradientDesc, CubicResampler, CustomVertex, DrawMode, EffectId,
-    EffectInput, EffectInputSource, EffectPass, Fill, FillRule, GeometryId, GlyphBitmap,
-    GlyphBitmapFormat, GlyphContent, Gradient, GradientCommonDesc, GradientDesc, GradientError,
-    GradientStop, GradientStopOffset, GradientStopPositions, GradientStops, GradientUnits,
+    CompositingOptions, ConicGradientDesc, CubicResampler, DrawMode, EffectId, EffectInput,
+    EffectInputSource, EffectPass, Fill, FillRule, GeometryId, GlyphBitmap, GlyphBitmapFormat,
+    GlyphContent, Gradient, GradientCommonDesc, GradientDesc, GradientError, GradientStop,
+    GradientStopOffset, GradientStopPositions, GradientStops, GradientUnits,
     HueInterpolationMethod, LineCap, LineJoin, LinearGradientDesc, LinearGradientLine, MathRect,
     NodeId, PaintOptions, PathShape, PhysicalRect, PositionedGlyph, RadialGradientDesc,
     RadialGradientSize, RectShape, Shape, ShapeBuilder, ShapeDrawOptions, ShapeKey,
     ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, Size, SpreadMode,
     StrokeGeometryError, StrokeGeometryOptions, SubtreeEffectConfig, TextSource, TextureId,
     TextureMipmapMode, TextureSampling, TextureSamplingError, TextureUvTransform,
-    TransformInstance, UnsignedPhysicalPoint, UnsignedPhysicalRect, Viewport,
+    TransformInstance, UnsignedPhysicalPoint, UnsignedPhysicalRect, Vertex, Viewport,
 };
 #[cfg(feature = "cosmic-text")]
 pub use cosmic_text;

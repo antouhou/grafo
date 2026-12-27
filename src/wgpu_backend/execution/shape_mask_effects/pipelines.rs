@@ -49,7 +49,7 @@ fn create_mask_pipeline(
         immediate_size: 0,
     });
 
-    let vertex_buffers = [Some(vertex::custom_vertex_layout())];
+    let vertex_buffers = [Some(vertex::vertex_layout())];
     device.create_render_pipeline(&RenderPipelineDescriptor {
         label: Some("shape_mask_pipeline"),
         layout: Some(&pipeline_layout),

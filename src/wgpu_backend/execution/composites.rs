@@ -3,7 +3,7 @@ use super::draws::DrawPass;
 use super::shapes::{ShapeGeometryType, ShapeShaderType, StencilAction};
 use crate::commands::{DrawClip, ShapeTextureSource, TextureComposite, TexturePlacement};
 use crate::core::slot_pool::SlotPool;
-use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
+use crate::core::vertex::{InstanceTransform, TextureUvTransform, Vertex};
 use crate::core::BlendMode;
 use crate::wgpu_backend::texture_sampling::{
     ShapeTextureBinding, ShapeTextureSamplingModes, TextureSamplingMode,
@@ -53,7 +53,7 @@ impl CompositeExecutionResources {
         let quad = self.quad.get_or_insert_with(|| QuadBuffers {
             vertices: device.create_buffer_init(&BufferInitDescriptor {
                 label: Some("composite_quad_vertices"),
-                contents: bytemuck::cast_slice(&CustomVertex::unit_quad()),
+                contents: bytemuck::cast_slice(&Vertex::unit_quad()),
                 usage: BufferUsages::VERTEX,
             }),
             indices: device.create_buffer_init(&BufferInitDescriptor {

@@ -3,7 +3,7 @@ use super::{
     StrokeGeometryOptions,
 };
 use crate::core::cache::Tessellation;
-use crate::core::vertex::CustomVertex;
+use crate::core::vertex::Vertex;
 use lyon::math::{point, Box2D, Point};
 use lyon::path::{LineCap, LineJoin as LyonLineJoin, PathEvent, Polygon};
 use lyon::tessellation::{
@@ -137,9 +137,9 @@ fn stroke_options_for_path(
 
 struct StrokeVertexConverter;
 
-impl StrokeVertexConstructor<CustomVertex> for StrokeVertexConverter {
-    fn new_vertex(&mut self, vertex: StrokeVertex) -> CustomVertex {
-        CustomVertex {
+impl StrokeVertexConstructor<Vertex> for StrokeVertexConverter {
+    fn new_vertex(&mut self, vertex: StrokeVertex) -> Vertex {
+        Vertex {
             position: vertex.position().to_array(),
             tex_coords: [0.0; 2],
         }

@@ -25,7 +25,7 @@ pub use texture_sampling::{
     CubicResampler, TextureMipmapMode, TextureSampling, TextureSamplingError,
 };
 pub use vertex::InstanceTransform as TransformInstance;
-pub use vertex::{CustomVertex, TextureUvTransform};
+pub use vertex::{TextureUvTransform, Vertex};
 
 mod blend;
 pub(crate) mod bundle;

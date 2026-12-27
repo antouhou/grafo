@@ -333,7 +333,7 @@ pub(crate) fn draw_indexed_geometry(
     let base_vertex = if supports_base_vertex {
         geometry_range.vertex_start
     } else {
-        let vertex_offset = geometry_range.vertex_start as u64 * vertex::CUSTOM_VERTEX_STRIDE;
+        let vertex_offset = geometry_range.vertex_start as u64 * vertex::VERTEX_STRIDE;
         render_pass.set_vertex_buffer(0, vertex_buffer.slice(vertex_offset..));
         0
     };
