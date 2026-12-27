@@ -138,7 +138,7 @@ fn copy_readback_rows(
 pub(in crate::wgpu_backend) struct ByteReadbackResources {
     physical_size: (u32, u32),
     mapping: ReadbackMapping,
-    pub(in crate::wgpu_backend) buffer: Buffer,
+    buffer: Buffer,
 }
 
 impl ByteReadbackResources {
@@ -157,14 +157,12 @@ impl ByteReadbackResources {
 }
 
 /// Buffers and bindings for one ARGB readback size.
-pub(in crate::wgpu_backend) struct ArgbReadbackBuffers {
+struct ArgbReadbackBuffers {
     physical_size: (u32, u32),
     mapping: ReadbackMapping,
-    pub(in crate::wgpu_backend) input_buffer: Buffer,
-    pub(in crate::wgpu_backend) output_buffer: Buffer,
-    pub(in crate::wgpu_backend) readback_buffer: Buffer,
-    #[cfg(feature = "render_metrics")]
-    pub(in crate::wgpu_backend) params_buffer: Buffer,
+    input_buffer: Buffer,
+    output_buffer: Buffer,
+    readback_buffer: Buffer,
     bind_group: BindGroup,
 }
 
@@ -213,8 +211,6 @@ impl ArgbReadbackBuffers {
             input_buffer,
             output_buffer,
             readback_buffer,
-            #[cfg(feature = "render_metrics")]
-            params_buffer,
             bind_group,
         }
     }
@@ -223,7 +219,7 @@ impl ArgbReadbackBuffers {
 pub(in crate::wgpu_backend) struct ArgbReadbackResources {
     pipeline: ComputePipeline,
     bind_group_layout: BindGroupLayout,
-    pub(in crate::wgpu_backend) buffers: ArgbReadbackBuffers,
+    buffers: ArgbReadbackBuffers,
 }
 
 impl ArgbReadbackResources {
