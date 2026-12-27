@@ -8,24 +8,6 @@ use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
 use crate::scene_state::{SceneState, SceneStateContext};
 use ahash::HashSet;
 
-impl SceneState {
-    pub(crate) fn assert_effect_texture_users(
-        &self,
-        texture_id: TextureId,
-        kind: EffectAttachmentKind,
-        nodes: &[usize],
-    ) {
-        let expected = nodes
-            .iter()
-            .map(|&node_id| TextureUpdateTarget::EffectOutput { node_id, kind });
-        let actual = self
-            .texture_index
-            .uses(texture_id)
-            .filter(|usage| matches!(usage, TextureUpdateTarget::EffectOutput { .. }));
-        assert_eq!(actual.collect::<HashSet<_>>(), expected.collect());
-    }
-}
-
 fn scene() -> SceneState {
     SceneState::new(
         SceneStateContext::default(),

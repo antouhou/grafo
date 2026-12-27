@@ -1,41 +1,11 @@
-use super::{queue_shape, scene, surface, TestBackend};
+use super::{attach_effects, queue_shape, scene, surface};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
     BackdropEffectConfig, BundleDrawOptions, BundleKey, Color, EffectId, GeometryId, NodeId, Shape,
     ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig,
 };
-use crate::scene::{DrawCommandError, EffectError, Scene};
+use crate::scene::{DrawCommandError, EffectError};
 use crate::scene_state::{SceneError, SCENE_ROOT};
-
-fn attach_effects(scene: &mut Scene<TestBackend>, node: NodeId) {
-    scene
-        .set_subtree_effect(
-            node,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
-            SubtreeEffectConfig::default(),
-        )
-        .unwrap();
-    scene
-        .set_shape_mask_effect(
-            node,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
-            ShapeMaskEffectConfig::default(),
-        )
-        .unwrap();
-    scene
-        .set_backdrop_effect(
-            node,
-            EffectId(9),
-            &[1, 2, 3, 4],
-            &[],
-            BackdropEffectConfig::default(),
-        )
-        .unwrap();
-}
 
 #[test]
 fn overlapping_subtree_removals_keep_sibling_effects() {
@@ -335,13 +305,13 @@ fn replacements_and_subtree_removals_preserve_surviving_parameters() {
             .unwrap();
         scene.remove_subtrees([converted], |_| {});
         scene.state.compact_effect_storage();
-        let effects = scene.state.node_effects(survivor.0);
-        assert_eq!(scene.effect_parameters(&effects.subtree.unwrap()), &[5; 4]);
-        assert_eq!(scene.effect_parameters(&effects.backdrop.unwrap()), &[6; 4]);
-        assert_eq!(
-            scene.effect_parameters(&effects.shape_mask.unwrap()),
-            &[7; 4]
-        );
+        let subtree = scene.state.content_captures[&survivor.0].effect.unwrap();
+        let backdrop = scene.state.backdrop_effects[&survivor.0].effect;
+        let mask = scene.state.shape_mask_effects[&survivor.0];
+        let parameters = &scene.state.effect_parameters_storage;
+        assert_eq!(parameters.get(subtree.parameters).bytes, &[5; 4]);
+        assert_eq!(parameters.get(backdrop.parameters).bytes, &[6; 4]);
+        assert_eq!(parameters.get(mask.parameters).bytes, &[7; 4]);
         attach_effects(&mut scene, survivor);
         scene.render(&mut surface).unwrap();
         branch = queue_shape(&mut scene, false);

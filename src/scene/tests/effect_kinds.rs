@@ -2,12 +2,11 @@ use super::{scene, TestBackend, TestBackendError};
 use crate::commands::CaptureSource;
 use crate::commands::RenderOperation::{ApplyEffect, Capture, EndTarget};
 use crate::core::{
-    BackdropEffectConfig, BlendMode, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId,
-    Shape, ShapeDrawOptions, ShapeMaskEffectConfig, Size, SubtreeEffectConfig, TextureId,
-    UnsignedPhysicalRect,
+    BlendMode, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId, Shape,
+    ShapeDrawOptions, Size, SubtreeEffectConfig, TextureId, UnsignedPhysicalRect,
 };
 use crate::scene::{EffectError, Scene};
-use crate::scene_state::effects::{EffectAttachmentKind, EffectConfig};
+use crate::scene_state::effects::EffectAttachmentKind;
 use crate::scene_state::SceneError;
 
 const EFFECT_ID: EffectId = EffectId(80);
@@ -16,11 +15,16 @@ const DETAIL_TEXTURE_ID: TextureId = TextureId(90);
 const FRAGMENT: &str =
     "@fragment fn effect_main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }";
 
-fn attachment_configs() -> [EffectConfig; 3] {
+fn try_attach_effects(
+    scene: &mut Scene<TestBackend>,
+    node: NodeId,
+    effect: EffectId,
+    textures: &[TextureId],
+) -> [Result<(), EffectError<TestBackendError>>; 3] {
     [
-        EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
-        EffectConfig::Backdrop(BackdropEffectConfig::default()),
-        EffectConfig::Subtree(SubtreeEffectConfig::default()),
+        scene.set_shape_mask_effect(node, effect, &[1; 4], textures, Default::default()),
+        scene.set_backdrop_effect(node, effect, &[1; 4], textures, Default::default()),
+        scene.set_subtree_effect(node, effect, &[1; 4], textures, Default::default()),
     ]
 }
 
@@ -62,7 +66,7 @@ fn load_sources(
 }
 
 #[test]
-fn pass_inputs_determine_allowed_shape_and_group_attachments() {
+fn pass_inputs_determine_allowed_shape_attachments() {
     for (sources, allowed) in [
         (&[EffectInputSource::Mask][..], [true, false, false]),
         (&[EffectInputSource::Backdrop][..], [false, true, true]),
@@ -78,21 +82,17 @@ fn pass_inputs_determine_allowed_shape_and_group_attachments() {
         (&[][..], [true, true, true]),
     ] {
         let mut scene = scene();
-        let group = scene.add_group(None, Default::default()).unwrap();
-        let shape = add_shape(&mut scene, Some(group));
+        let node = add_shape(&mut scene, None);
         load_sources(&mut scene, sources).unwrap();
-        for node in [group, shape] {
-            for (config, is_allowed) in attachment_configs().into_iter().zip(allowed) {
-                let result =
-                    scene.set_effect(node, EFFECT_ID, &[1; 4], &[DETAIL_TEXTURE_ID], config);
-                if is_allowed {
-                    result.unwrap();
-                } else {
-                    assert!(matches!(
-                        result,
-                        Err(EffectError::Scene(SceneError::EffectNotAllowed(EFFECT_ID)))
-                    ));
-                }
+        let results = try_attach_effects(&mut scene, node, EFFECT_ID, &[DETAIL_TEXTURE_ID]);
+        for (result, is_allowed) in results.into_iter().zip(allowed) {
+            if is_allowed {
+                result.unwrap();
+            } else {
+                assert!(matches!(
+                    result,
+                    Err(EffectError::Scene(SceneError::EffectNotAllowed(EFFECT_ID)))
+                ));
             }
         }
     }
@@ -108,10 +108,8 @@ fn pass_inputs_determine_allowed_shape_and_group_attachments() {
             }],
         )
         .unwrap();
-    for config in attachment_configs() {
-        scene
-            .set_effect(node, EFFECT_ID, &[1; 4], &[], config)
-            .unwrap();
+    for result in try_attach_effects(&mut scene, node, EFFECT_ID, &[]) {
+        result.unwrap();
     }
 }
 
@@ -179,11 +177,10 @@ fn nested_subtree_reads_the_parent_backdrop_after_its_content_target_closes() {
 #[test]
 fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
     let mut scene = scene();
-    let group = scene.add_group(None, Default::default()).unwrap();
-    let member = add_shape(&mut scene, Some(group));
-    for config in attachment_configs() {
+    let node = add_shape(&mut scene, None);
+    for result in try_attach_effects(&mut scene, node, MISSING_EFFECT_ID, &[]) {
         assert!(matches!(
-            scene.set_effect(group, MISSING_EFFECT_ID, &[1; 4], &[], config),
+            result,
             Err(EffectError::Scene(SceneError::EffectNotLoaded(
                 MISSING_EFFECT_ID
             )))
@@ -192,7 +189,7 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
     load_sources(&mut scene, &[EffectInputSource::Content]).unwrap();
     scene
         .set_subtree_effect(
-            group,
+            node,
             EFFECT_ID,
             &[1; 4],
             &[DETAIL_TEXTURE_ID],
@@ -211,23 +208,18 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
         ));
         assert!(scene.loaded_effects[&EFFECT_ID].is_allowed(EffectAttachmentKind::Subtree));
         assert!(!scene.loaded_effects[&EFFECT_ID].is_allowed(EffectAttachmentKind::ShapeMask));
-        for node in [group, member] {
-            assert_eq!(
-                scene
-                    .state
-                    .node_effects(node.0)
-                    .subtree
-                    .unwrap()
-                    .instance
-                    .effect_id,
-                EFFECT_ID
-            );
-        }
+        assert_eq!(
+            scene.state.content_captures[&node.0]
+                .effect
+                .unwrap()
+                .effect_id,
+            EFFECT_ID
+        );
     }
     scene.clear_caches();
     scene
         .set_subtree_effect(
-            member,
+            node,
             EFFECT_ID,
             &[1; 4],
             &[DETAIL_TEXTURE_ID],
@@ -247,7 +239,7 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
         .unwrap();
     scene.unload_effect(EFFECT_ID);
     assert!(!scene.loaded_effects.contains_key(&EFFECT_ID));
-    assert!(scene.state.node_effects(node.0).subtree.is_none());
+    assert!(!scene.state.content_captures.contains_key(&node.0));
     assert!(matches!(
         scene.set_subtree_effect(
             node,

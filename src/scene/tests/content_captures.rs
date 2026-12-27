@@ -35,14 +35,14 @@ fn remove_effect(scene: &mut Scene<TestBackend>, node_id: NodeId, removal: Effec
 
 fn add_shape(
     scene: &mut Scene<TestBackend>,
-    parent: NodeId,
+    parent: Option<NodeId>,
     bounds: [(f32, f32); 2],
     blend_mode: BlendMode,
 ) -> NodeId {
     scene
         .add_shape(
             Shape::rect(bounds),
-            Some(parent),
+            parent,
             None,
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
@@ -66,22 +66,21 @@ fn rect(min: (u32, u32), max: (u32, u32)) -> Option<UnsignedPhysicalRect> {
 #[test]
 fn blend_only_shapes_capture_without_running_an_effect() {
     let mut scene = scene();
-    let root = scene.add_group(None, Default::default()).unwrap();
     let parent = add_shape(
         &mut scene,
-        root,
+        None,
         [(4.0, 4.0), (12.0, 12.0)],
         BlendMode::Multiply,
     );
     let child = add_shape(
         &mut scene,
-        parent,
+        Some(parent),
         [(20.0, 20.0), (24.0, 24.0)],
         BlendMode::SourceOver,
     );
     let sibling = add_shape(
         &mut scene,
-        root,
+        None,
         [(28.0, 28.0), (30.0, 30.0)],
         BlendMode::SourceOver,
     );
@@ -163,11 +162,10 @@ fn subtree_effect_removal_preserves_blending_and_surviving_parameters() {
         ] {
             let mut scene = scene();
             let mut surface = surface();
-            let root = scene.add_group(None, Default::default()).unwrap();
-            let node = add_shape(&mut scene, root, [(10.0, 10.0), (18.0, 18.0)], mode);
+            let node = add_shape(&mut scene, None, [(10.0, 10.0), (18.0, 18.0)], mode);
             let survivor = add_shape(
                 &mut scene,
-                root,
+                None,
                 [(20.0, 20.0), (28.0, 28.0)],
                 BlendMode::SourceOver,
             );
@@ -203,8 +201,15 @@ fn subtree_effect_removal_preserves_blending_and_surviving_parameters() {
                     scene.state.content_captures[&node.0].output_bounds,
                     previous_bounds
                 );
-                let effect = scene.state.node_effects(node.0).subtree.unwrap();
-                assert_eq!(scene.effect_parameters(&effect), &[1, 2, 3, 4]);
+                let effect = scene.state.content_captures[&node.0].effect.unwrap();
+                assert_eq!(
+                    scene
+                        .state
+                        .effect_parameters_storage
+                        .get(effect.parameters)
+                        .bytes,
+                    &[1, 2, 3, 4]
+                );
                 assert!(scene.dirty_bounds.is_none());
             }
 
@@ -223,9 +228,16 @@ fn subtree_effect_removal_preserves_blending_and_surviving_parameters() {
             }
             assert_blend_mode(&scene, node, mode);
             scene.render(&mut surface).unwrap();
-            let survivor_effect = scene.state.node_effects(survivor.0).subtree.unwrap();
-            assert_eq!(survivor_effect.instance.effect_id, EffectId(9));
-            assert_eq!(scene.effect_parameters(&survivor_effect), &[1, 2, 3, 4]);
+            let survivor_effect = scene.state.content_captures[&survivor.0].effect.unwrap();
+            assert_eq!(survivor_effect.effect_id, EffectId(9));
+            assert_eq!(
+                scene
+                    .state
+                    .effect_parameters_storage
+                    .get(survivor_effect.parameters)
+                    .bytes,
+                &[1, 2, 3, 4]
+            );
             scene.remove_subtree_effect(node);
             assert!(scene.dirty_bounds.is_none());
             assert_eq!(
@@ -240,14 +252,13 @@ fn subtree_effect_removal_preserves_blending_and_surviving_parameters() {
 fn shared_effect_unload_and_replacement_refresh_content_captures() {
     let mut scene = scene();
     let mut surface = surface();
-    let root = scene.add_group(None, Default::default()).unwrap();
     scene
         .load_shape(Shape::rect([(10.0, 10.0), (18.0, 18.0)]), ShapeKey(1), None)
         .unwrap();
     let node = scene
         .add_cached_shape(
             ShapeKey(1),
-            Some(root),
+            None,
             ShapeDrawOptions::new().blend_mode(BlendMode::Multiply),
         )
         .unwrap();
@@ -338,8 +349,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
         ] {
             let mut scene = scene();
             let mut surface = surface();
-            let root = scene.add_group(None, Default::default()).unwrap();
-            let node = add_shape(&mut scene, root, [(4.0, 4.0), (8.0, 8.0)], mode);
+            let node = add_shape(&mut scene, None, [(4.0, 4.0), (8.0, 8.0)], mode);
             scene
                 .set_shape_mask_effect(
                     node,
@@ -374,7 +384,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
             }
             let child = add_shape(
                 &mut scene,
-                node,
+                Some(node),
                 [(20.0, 20.0), (24.0, 24.0)],
                 BlendMode::SourceOver,
             );

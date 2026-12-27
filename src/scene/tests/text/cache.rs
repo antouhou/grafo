@@ -143,15 +143,14 @@ fn dropping_an_unrelated_scene_preserves_glyphs_for_reinsertion() {
 fn failed_text_insertion_releases_partial_glyphs() {
     for failed_glyph in 0..2 {
         let mut scene = scene();
-        let root = scene.add_group(None, Default::default()).unwrap();
         scene.backend.registration_failure =
             Some(NodeId(scene.state.next_node_id() + 1 + failed_glyph));
         assert!(scene
-            .add_text(Glyphs::new(&[10, 11]), Some(root), options())
+            .add_text(Glyphs::new(&[10, 11]), None, options())
             .is_err());
         scene.backend.registration_failure = None;
         let text = scene
-            .add_text(Glyphs::new(&[10, 11]), Some(root), options())
+            .add_text(Glyphs::new(&[10, 11]), None, options())
             .unwrap();
         let discarded = geometry(&scene, text);
         scene.clear();

@@ -36,13 +36,12 @@ fn zoom_refines_cached_fills_and_strokes_without_changing_other_draws() {
     scene
         .load_shape(stroked_curve(), ShapeKey(1), None)
         .unwrap();
-    let group = scene.add_group(None, Default::default()).unwrap();
     for draw_mode in [DrawMode::Fill, DrawMode::Stroke] {
         let base_draw = scene
-            .add_cached_shape(ShapeKey(1), Some(group), draw_options(draw_mode, 1.0))
+            .add_cached_shape(ShapeKey(1), None, draw_options(draw_mode, 1.0))
             .unwrap();
         let zoomed_draw = scene
-            .add_cached_shape(ShapeKey(1), Some(group), draw_options(draw_mode, 64.0))
+            .add_cached_shape(ShapeKey(1), None, draw_options(draw_mode, 64.0))
             .unwrap();
         let zoomed_mesh = Arc::clone(mesh(&scene, zoomed_draw));
         let base_mesh = mesh(&scene, base_draw);
@@ -116,7 +115,6 @@ fn shear_and_perspective_select_levels_by_maximum_magnification() {
     scene
         .load_shape(stroked_curve(), ShapeKey(1), None)
         .unwrap();
-    let group = scene.add_group(None, Default::default()).unwrap();
     let mut crosses_w_zero = TransformInstance::scale(64.0, 64.0);
     crosses_w_zero.col0[3] = -1.0;
     let mut perspective = TransformInstance::identity();
@@ -136,16 +134,12 @@ fn shear_and_perspective_select_levels_by_maximum_magnification() {
         let projected_draw = scene
             .add_cached_shape(
                 ShapeKey(1),
-                Some(group),
+                None,
                 ShapeDrawOptions::new().transform(transform),
             )
             .unwrap();
         let uniform_draw = scene
-            .add_cached_shape(
-                ShapeKey(1),
-                Some(group),
-                draw_options(DrawMode::Fill, scale),
-            )
+            .add_cached_shape(ShapeKey(1), None, draw_options(DrawMode::Fill, scale))
             .unwrap();
         assert!(
             Arc::ptr_eq(mesh(&scene, projected_draw), mesh(&scene, uniform_draw)),

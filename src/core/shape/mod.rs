@@ -805,8 +805,8 @@ pub struct PaintOptions {
     pub draw_mode: DrawMode,
     pub background_texture: ShapeTextureOptions,
     pub foreground_texture: ShapeTextureOptions,
-    /// `None` inherits the nearest group fill, or is transparent if no group supplies one.
-    /// An explicit fill, including transparent, overrides the group and uses shape coordinates.
+    /// `None` inherits the nearest bundle fill, or is transparent if no bundle supplies one.
+    /// An explicit fill, including transparent, overrides the bundle and uses shape coordinates.
     pub fill: Option<Fill>,
 }
 
@@ -1079,7 +1079,7 @@ impl ShapeDrawOptions {
 /// Builds a shape's path through method chaining.
 ///
 /// Assign a fill through [`ShapeDrawOptions`] when queueing the shape.
-/// An unset fill inherits the group fill or draws transparent. [`Shape::builder`] also creates this
+/// An unset fill inherits the bundle fill or draws transparent. [`Shape::builder`] also creates this
 /// builder.
 ///
 /// # Examples

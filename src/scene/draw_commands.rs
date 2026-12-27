@@ -1,5 +1,4 @@
 use super::damage::{mark_dirty, mark_physical_dirty, mark_shape_mask_effect_dirty};
-use super::groups::PendingMemberEffectAttachment;
 use super::{DrawCommandError, Scene};
 use crate::commands::ShapeDrawId;
 use crate::core::effect::ShapeMaskEffectBounds;
@@ -7,8 +6,7 @@ use crate::core::shape::{CachedShapeHandle, Shape, ShapeDrawOptions};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{GeometryId, NodeId, ShapeKey};
 use crate::render_backend::RenderBackend;
-use crate::scene_state::effects::{EffectAttachments, EffectConfig};
-use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
+use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::{SceneError, SceneState};
 
 #[derive(Debug)]
@@ -65,54 +63,6 @@ impl<B: RenderBackend> Scene<B> {
         self.state.prepare_shape_draw(shape, options)
     }
 
-    fn prepare_replacement_effects(
-        &self,
-        target: &NodeTarget,
-        node: &DrawTreeNode,
-    ) -> Result<Option<EffectAttachments>, DrawCommandError<B::Error>> {
-        let (NodeTarget::Replace { node_id }, DrawTreeNode::CachedShape(shape)) = (target, node)
-        else {
-            return Ok(None);
-        };
-        if matches!(
-            self.state.draw_tree.get_unchecked(node_id.0),
-            DrawTreeNode::CachedShape(_)
-        ) {
-            return Ok(None);
-        }
-        let mut effects = self.state.node_effects(node_id.0);
-        effects.inherit_from(self.state.inherited_effects(node_id.0));
-        self.validate_shape_effects(*node_id, shape, &effects)?;
-        Ok(Some(effects))
-    }
-
-    pub(super) fn validate_shape_effects(
-        &self,
-        node_id: NodeId,
-        shape: &CachedShapeDrawData,
-        effects: &EffectAttachments,
-    ) -> Result<(), DrawCommandError<B::Error>> {
-        for effect in effects.iter() {
-            self.backend
-                .validate_effect_arguments(
-                    effect.instance.effect_id,
-                    self.effect_parameters(effect),
-                    self.effect_texture_ids(effect),
-                )
-                .map_err(DrawCommandError::Backend)?;
-            if let EffectConfig::ShapeMask(config) = effect.config {
-                ShapeMaskEffectBounds::new(
-                    shape.instance.local_bounds(),
-                    config,
-                    shape.instance.transform,
-                    self.state.viewport().scale_factor,
-                )
-                .ok_or(SceneError::InvalidShapeMaskEffectBounds(node_id))?;
-            }
-        }
-        Ok(())
-    }
-
     fn validate_replacement_shape_mask(
         &self,
         node_id: usize,
@@ -131,24 +81,6 @@ impl<B: RenderBackend> Scene<B> {
         )
         .ok_or(SceneError::InvalidShapeMaskEffectBounds(NodeId(node_id)))?;
         Ok(Some(bounds))
-    }
-
-    fn prepare_replacement_member_effects(
-        &mut self,
-        target: &NodeTarget,
-        node: &DrawTreeNode,
-    ) -> Result<Option<Vec<PendingMemberEffectAttachment>>, DrawCommandError<B::Error>> {
-        let (NodeTarget::Replace { node_id }, DrawTreeNode::ClipRect(_)) = (target, node) else {
-            return Ok(None);
-        };
-        if !matches!(
-            self.state.draw_tree.get_unchecked(node_id.0),
-            DrawTreeNode::CachedShape(_) | DrawTreeNode::Group(_)
-        ) {
-            return Ok(None);
-        }
-        self.prepare_inherited_member_effects(node_id.0, self.state.inherited_effects(node_id.0))
-            .map(Some)
     }
 
     pub(super) fn replace_node(
@@ -269,7 +201,6 @@ impl<B: RenderBackend> Scene<B> {
         node_id: usize,
         node: DrawTreeNode,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
-        let previous_dirty = self.dirty_bounds;
         if matches!(target, NodeTarget::Replace { .. })
             && node.is_stroke_draw()
             && self
@@ -281,9 +212,7 @@ impl<B: RenderBackend> Scene<B> {
         {
             return Err(SceneError::StrokeDrawMustBeLeaf(NodeId(node_id)).into());
         }
-        let replacement_effects = self.prepare_replacement_effects(&target, &node)?;
         let shape_mask_effect_bounds = self.validate_replacement_shape_mask(node_id, &node)?;
-        let member_effects = self.prepare_replacement_member_effects(&target, &node)?;
         if let DrawTreeNode::CachedShape(shape) = &node {
             self.backend
                 .register_shape(ShapeDrawId(node_id), &shape.instance)
@@ -299,7 +228,7 @@ impl<B: RenderBackend> Scene<B> {
             NodeTarget::Insert { parent } => {
                 let shape_bounds = match &node {
                     DrawTreeNode::CachedShape(shape) => Some(shape.logical_screen_bounds),
-                    DrawTreeNode::Group(_) | DrawTreeNode::ClipRect(_) => None,
+                    DrawTreeNode::Root | DrawTreeNode::ClipRect(_) => None,
                 };
                 let inserted_id = self.state.insert_node(
                     node,
@@ -310,31 +239,10 @@ impl<B: RenderBackend> Scene<B> {
                 if let Some(bounds) = shape_bounds {
                     mark_dirty(&mut self.dirty_bounds, bounds, self.state.viewport());
                 }
-                if shape_bounds.is_some() {
-                    let effects = self.state.inherited_effects(node_id);
-                    if let Err(error) = self.apply_effects(node_id, effects) {
-                        self.remove_queued_subtrees([node_id], |_| {});
-                        self.dirty_bounds = previous_dirty;
-                        return Err(error);
-                    }
-                }
             }
             NodeTarget::Replace { .. } => {
                 self.remove_generated_children(node_id);
-                if matches!(
-                    (self.state.draw_tree.get_unchecked(node_id), &node),
-                    (DrawTreeNode::Group(_), DrawTreeNode::ClipRect(_))
-                ) {
-                    self.remove_inherited_member_effects(node_id);
-                }
                 self.replace_node(node_id, node, shape_mask_effect_bounds);
-                if let Some(effects) = replacement_effects {
-                    self.remove_inherited_member_effects(node_id);
-                    self.apply_effects(node_id, effects)?;
-                }
-                if let Some(effects) = member_effects {
-                    self.apply_member_effects(effects)?;
-                }
             }
         }
         Ok(NodeId(node_id))

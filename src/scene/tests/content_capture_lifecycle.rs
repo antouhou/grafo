@@ -7,14 +7,14 @@ use crate::scene_state::types::DrawTreeNode;
 
 fn add_shape(
     scene: &mut Scene<TestBackend>,
-    parent: NodeId,
+    parent: Option<NodeId>,
     bounds: [(f32, f32); 2],
     blend_mode: BlendMode,
 ) -> NodeId {
     scene
         .add_shape(
             Shape::rect(bounds),
-            Some(parent),
+            parent,
             None,
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
@@ -48,12 +48,11 @@ fn assert_effect_free_capture(
 fn blend_only_shape_commands_create_and_replace_content_captures() {
     let mut scene = scene();
     let mut surface = surface();
-    let root = scene.add_group(None, Default::default()).unwrap();
     let bounds = [(4.0, 6.0), (12.0, 14.0)];
     scene
         .load_shape(Shape::rect(bounds), ShapeKey(1), None)
         .unwrap();
-    let direct = add_shape(&mut scene, root, bounds, BlendMode::Multiply);
+    let direct = add_shape(&mut scene, None, bounds, BlendMode::Multiply);
     assert_effect_free_capture(
         &scene,
         direct,
@@ -63,7 +62,7 @@ fn blend_only_shape_commands_create_and_replace_content_captures() {
     let cached = scene
         .add_cached_shape(
             ShapeKey(1),
-            Some(root),
+            None,
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
                 .blend_mode(BlendMode::Screen)
@@ -77,7 +76,7 @@ fn blend_only_shape_commands_create_and_replace_content_captures() {
         output((14, 6), (22, 14)),
     );
 
-    let replacement = add_shape(&mut scene, root, bounds, BlendMode::SourceOver);
+    let replacement = add_shape(&mut scene, None, bounds, BlendMode::SourceOver);
     assert!(!scene.state.content_captures.contains_key(&replacement.0));
     scene
         .replace_with_cached_shape(
@@ -137,10 +136,9 @@ fn blend_only_shape_commands_create_and_replace_content_captures() {
 fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
     let mut scene = scene();
     let mut surface = surface();
-    let root = scene.add_group(None, Default::default()).unwrap();
     let node = add_shape(
         &mut scene,
-        root,
+        None,
         [(20.0, 20.0), (40.0, 40.0)],
         BlendMode::Multiply,
     );
@@ -247,7 +245,7 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
     assert!(scene
         .add_shape(
             Shape::rect([(1.0, 1.0), (3.0, 3.0)]),
-            Some(root),
+            None,
             None,
             ShapeDrawOptions::new().blend_mode(BlendMode::Screen),
         )
@@ -261,22 +259,21 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
 fn subtree_removal_clear_and_id_reuse_remove_blend_capture_data() {
     let mut scene = scene();
     let mut surface = surface();
-    let root = scene.add_group(None, Default::default()).unwrap();
     let parent = add_shape(
         &mut scene,
-        root,
+        None,
         [(4.0, 4.0), (12.0, 12.0)],
         BlendMode::Multiply,
     );
     let child = add_shape(
         &mut scene,
-        parent,
+        Some(parent),
         [(5.0, 5.0), (9.0, 9.0)],
         BlendMode::Screen,
     );
     add_shape(
         &mut scene,
-        root,
+        None,
         [(20.0, 20.0), (28.0, 28.0)],
         BlendMode::SourceOver,
     );
@@ -303,7 +300,7 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_capture_data() {
 
     let reused = add_shape(
         &mut scene,
-        root,
+        None,
         [(2.0, 2.0), (3.0, 3.0)],
         BlendMode::SourceOver,
     );

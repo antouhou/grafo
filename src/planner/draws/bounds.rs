@@ -30,7 +30,7 @@ fn path_fully_fits_rect(node: &DrawTreeNode, bounds: MathRect, scale_factor: f64
             };
             boundary::path_fully_fits_rect(path, local_bounds)
         }
-        DrawTreeNode::Group(_) => false,
+        DrawTreeNode::Root => false,
     }
 }
 

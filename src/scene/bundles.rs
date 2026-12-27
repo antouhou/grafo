@@ -1,12 +1,13 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
+use crate::commands::ShapeDrawId;
 use crate::core::{
-    BundleDrawOptions, BundleKey, CachedShapeHandle, Color, GroupDrawCommandOptions, NodeId,
-    ShapeDrawOptions, TransformInstance,
+    BundleDrawOptions, BundleKey, CachedShapeHandle, Color, NodeId, ShapeDrawOptions,
+    TransformInstance,
 };
 use crate::render_backend::RenderBackend;
 use crate::scene_state::bundles::{CachedBundleHandle, CachedBundleNode};
-use crate::scene_state::paint::GroupFill;
+use crate::scene_state::paint::BundleFill;
 use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::SceneError;
 use std::mem;
@@ -46,12 +47,8 @@ impl<B: RenderBackend> Scene<B> {
         &mut self,
         shape: CachedShapeHandle,
         options: BundleDrawOptions,
-    ) -> Result<(DrawTreeNode, Option<GroupFill>), SceneError> {
-        let fill = GroupFill::new(GroupDrawCommandOptions {
-            fill: options.default_fill,
-            paint_to_scene_transform: options.compositing.transform,
-            ..Default::default()
-        })?;
+    ) -> Result<(DrawTreeNode, Option<BundleFill>), SceneError> {
+        let fill = BundleFill::new(options.default_fill, options.compositing.transform)?;
         let root = self.state.prepare_shape_draw(
             shape,
             ShapeDrawOptions::new()
@@ -187,7 +184,22 @@ impl<B: RenderBackend> Scene<B> {
         populate: impl FnOnce(&mut Self, NodeId) -> Result<(), DrawCommandError<B::Error>>,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let (node, fill) = self.prepare_bundle_root(shape, options)?;
-        let root = self.queue_generated_subtree(target, node, populate)?;
+        let previous_dirty = self.dirty_bounds;
+        let result = match target {
+            NodeTarget::Insert { parent } => {
+                let root = self.insert_draw_node(parent, node)?;
+                populate(self, root).map(|()| root).inspect_err(|_| {
+                    self.remove_queued_subtrees([root.0], |_| {});
+                })
+            }
+            NodeTarget::Replace { node_id } => {
+                self.replace_bundle_contents(node_id, node, populate)
+            }
+        };
+        if result.is_err() {
+            self.dirty_bounds = previous_dirty;
+        }
+        let root = result?;
         self.state.set_bundle_fill(root.0, fill);
         Ok(root)
     }
@@ -201,5 +213,68 @@ impl<B: RenderBackend> Scene<B> {
         self.validate_draw_target(&target)?;
         let bundle = self.state.loaded_bundle(cache_key)?;
         self.queue_prepared_bundle(target, bundle, options)
+    }
+
+    pub(super) fn remove_generated_children(&mut self, root: usize) {
+        let mut removed = mem::take(&mut self.subtree_roots);
+        removed.extend(
+            self.state
+                .draw_tree
+                .children(root)
+                .iter()
+                .copied()
+                .filter(|&id| self.state.is_generated_child(id)),
+        );
+        self.remove_queued_subtrees(removed.drain(..), |_| {});
+        self.subtree_roots = removed;
+    }
+
+    fn replace_bundle_contents(
+        &mut self,
+        root: NodeId,
+        node: DrawTreeNode,
+        populate: impl FnOnce(&mut Self, NodeId) -> Result<(), DrawCommandError<B::Error>>,
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+        let previous = self.state.swap_bundle_root(root.0, node);
+        let previous_child_count = self.state.draw_tree.children(root.0).len();
+        let result = populate(self, root);
+        let staged = self.state.swap_bundle_root(root.0, previous);
+
+        // Keep the old registration until every child is ready. A failed
+        // registration leaves the old draw intact.
+        let result = result.and_then(|()| {
+            let DrawTreeNode::CachedShape(shape) = &staged else {
+                unreachable!("a bundle root is a rectangle");
+            };
+            self.backend
+                .register_shape(ShapeDrawId(root.0), &shape.instance)
+                .map_err(DrawCommandError::Backend)
+        });
+        let (old, new) = self
+            .state
+            .draw_tree
+            .children(root.0)
+            .split_at(previous_child_count);
+        let mut removed = mem::take(&mut self.subtree_roots);
+        removed.extend_from_slice(if result.is_ok() { old } else { new });
+        self.remove_queued_subtrees(removed.drain(..), |_| {});
+        self.subtree_roots = removed;
+        result?;
+
+        self.remove_root_shape_effects(root);
+        self.replace_node(root.0, staged, None);
+        Ok(root)
+    }
+
+    fn remove_root_shape_effects(&mut self, root: NodeId) {
+        if self.state.content_captures.contains_key(&root.0) {
+            self.remove_subtree_effect(root);
+        }
+        if self.state.backdrop_effects.contains_key(&root.0) {
+            self.remove_backdrop_effect(root);
+        }
+        if self.state.shape_mask_effects.contains_key(&root.0) {
+            self.remove_shape_mask_effect(root);
+        }
     }
 }

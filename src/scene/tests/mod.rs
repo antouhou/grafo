@@ -3,9 +3,9 @@ use crate::commands::{
     ClipDraw, ClipGeometry, RenderCommand, RenderOperation, ShapeDrawId, Target,
 };
 use crate::core::{
-    Color, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryId,
-    GroupDrawCommandOptions, NodeId, Shape, ShapeDrawOptions, ShapeInstance, ShapeKey,
-    ShapeMaskEffectConfig, SubtreeEffectConfig, TextureId, UnsignedPhysicalRect, Viewport,
+    Color, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryId, NodeId, Shape,
+    ShapeDrawOptions, ShapeInstance, ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig,
+    TextureId, UnsignedPhysicalRect, Viewport,
 };
 use crate::render_backend::render_target::{
     Pixmap, PixmapFormat, PixmapLayout, PixmapMut, RenderTarget, RenderTargetError, Surface,
@@ -15,9 +15,7 @@ use crate::render_backend::texture_manager::{
     TextureStreamError, TextureUpdatePublisher, TextureUploadLayout,
 };
 use crate::render_backend::{MaskEffectOutputCacheKey, RenderContext};
-use crate::scene_state::paint::GroupFill;
-use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
-use crate::scene_state::{SceneError, SceneStateContext};
+use crate::scene_state::SceneStateContext;
 use ahash::HashSet;
 use futures::StreamExt;
 use futures_core::Stream;
@@ -32,7 +30,6 @@ mod content_capture_lifecycle;
 mod content_captures;
 mod damage;
 mod effect_kinds;
-mod groups;
 mod lod;
 mod removal;
 mod replacement;
@@ -540,24 +537,17 @@ fn load_fixture_effects(scene: &mut Scene<TestBackend>) {
     }
 }
 
-impl Scene<TestBackend> {
-    fn add_group(
-        &mut self,
-        parent: Option<NodeId>,
-        options: GroupDrawCommandOptions,
-    ) -> Result<NodeId, SceneError> {
-        let parent = parent.map(|id| id.0);
-        self.state.validate_parent(parent)?;
-        let group = GroupDrawData {
-            fill: GroupFill::new(options)?,
-            ..Default::default()
-        };
-        Ok(NodeId(self.state.insert_node(
-            DrawTreeNode::Group(group),
-            parent,
-            self.backend.maximum_texture_dimension(),
-        )))
-    }
+fn attach_effects(scene: &mut Scene<TestBackend>, node: NodeId) {
+    let params = &[1, 2, 3, 4];
+    scene
+        .set_subtree_effect(node, EffectId(8), params, &[], Default::default())
+        .unwrap();
+    scene
+        .set_shape_mask_effect(node, EffectId(7), params, &[], Default::default())
+        .unwrap();
+    scene
+        .set_backdrop_effect(node, EffectId(9), params, &[], Default::default())
+        .unwrap();
 }
 
 fn scene() -> Scene<TestBackend> {

@@ -12,9 +12,7 @@ use crate::core::{
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
 use crate::render_backend::{MaskEffectOutputCacheKey, RenderBackend, RenderContext};
-use crate::scene_state::effects::{
-    EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig,
-};
+use crate::scene_state::effects::EffectAttachmentKind;
 use crate::scene_state::text::GlyphLoadError;
 use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::{
@@ -25,7 +23,6 @@ use bundles::BundleScratch;
 use damage::{mark_dirty, mark_physical_dirty, mark_shape_mask_effect_dirty, PendingDamage};
 use draw_commands::{DrawCommand, NodeTarget};
 use effects::{analyze_effect_passes, LoadedEffect};
-use groups::GroupEffectScratch;
 #[cfg(feature = "render_metrics")]
 use metrics::RenderLoopMetricsTracker;
 use std::mem;
@@ -37,7 +34,6 @@ mod bundles;
 mod damage;
 mod draw_commands;
 mod effects;
-mod groups;
 #[cfg(feature = "render_metrics")]
 mod metrics;
 mod text;
@@ -93,16 +89,15 @@ impl<B: RenderContext> SceneContext<B> {
     }
 }
 
-/// A retained scene of groups, shapes, clipping rectangles, and effects.
+/// A retained scene of shapes, clipping rectangles, and effects.
 pub struct Scene<B: RenderBackend> {
     state: SceneState,
     planner: Planner,
     backend: B,
     loaded_effects: HashMap<EffectId, LoadedEffect>,
     removed_shape_ids: Vec<ShapeDrawId>,
-    group_child_ids_to_remove: Vec<usize>,
+    subtree_roots: Vec<usize>,
     bundle_scratch: BundleScratch,
-    group_effect_scratch: GroupEffectScratch,
     dirty_bounds: Option<UnsignedPhysicalRect>,
     pending_damage: PendingDamage,
     updated_texture_targets: HashSet<TextureUpdateTarget>,
@@ -121,9 +116,8 @@ impl<B: RenderBackend> Scene<B> {
             planner: Planner::default(),
             loaded_effects: HashMap::default(),
             removed_shape_ids: Vec::new(),
-            group_child_ids_to_remove: Vec::new(),
+            subtree_roots: Vec::new(),
             bundle_scratch: BundleScratch::default(),
-            group_effect_scratch: GroupEffectScratch::default(),
             pending_damage: PendingDamage::default(),
             updated_texture_targets: HashSet::default(),
             invalidated_mask_result_keys: Vec::new(),
@@ -326,8 +320,6 @@ impl<B: RenderBackend> Scene<B> {
     /// Replacing a bundle or text removes its generated members and default fill.
     /// Stroke draws must be leaves. Without [`Shape::with_stroke`], a stroke draw
     /// returns [`SceneError::MissingStrokeGeometry`] and preserves the original node.
-    /// Replacing a group moves its effects onto the shape. Descendants keep their own
-    /// effects and those supplied by nested groups.
     pub fn replace_with_shape(
         &mut self,
         node_id: NodeId,
@@ -363,7 +355,6 @@ impl<B: RenderBackend> Scene<B> {
     /// Replacing a bundle or text removes its generated members and default fill.
     /// Stroke draws must be leaves. If the loaded shape lacks stroke geometry,
     /// a stroke draw returns [`SceneError::MissingStrokeGeometry`] and preserves the original node.
-    /// Group effects follow the same rules as [`Scene::replace_with_shape`].
     pub fn replace_with_cached_shape(
         &mut self,
         node_id: NodeId,
@@ -376,8 +367,7 @@ impl<B: RenderBackend> Scene<B> {
     /// Replaces one command with a clip rectangle and returns its unchanged ID.
     /// Preserves children added separately by the caller. Replacing a bundle or text
     /// removes its generated members and default fill.
-    /// Effects attached to this node are removed. Children without their own effect
-    /// of the same kind inherit effects from parent groups after replacement.
+    /// Effects attached to this node are removed.
     pub fn replace_with_clipping_rect(
         &mut self,
         node_id: NodeId,
@@ -450,13 +440,13 @@ impl<B: RenderBackend> Scene<B> {
         });
     }
 
-    /// Removes all groups, shapes, clipping rectangles, and attached effects from the scene.
+    /// Removes all shapes, clipping rectangles, and attached effects from the scene.
     /// Loaded shapes, bundles, textures and effect definitions remain available.
     pub fn clear(&mut self) {
-        let mut roots = mem::take(&mut self.group_child_ids_to_remove);
+        let mut roots = mem::take(&mut self.subtree_roots);
         roots.extend_from_slice(self.state.draw_tree.children(SCENE_ROOT));
         self.remove_queued_subtrees(roots.drain(..), |_| {});
-        self.group_child_ids_to_remove = roots;
+        self.subtree_roots = roots;
     }
 
     /// Releases disposable caches and spare capacity without changing scene contents or IDs.
@@ -471,9 +461,8 @@ impl<B: RenderBackend> Scene<B> {
         self.state.clear_caches();
         self.planner.clear_caches();
         self.removed_shape_ids.shrink_to_fit();
-        self.group_child_ids_to_remove.shrink_to_fit();
+        self.subtree_roots.shrink_to_fit();
         self.bundle_scratch = BundleScratch::default();
-        self.group_effect_scratch.clear_caches();
         self.pending_damage.clear_caches();
         self.updated_texture_targets.clear();
         self.updated_texture_targets.shrink_to_fit();
@@ -536,34 +525,10 @@ impl<B: RenderBackend> Scene<B> {
     ) -> Result<(), EffectError<B::Error>> {
         let node_id = node_id.0;
         self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::Subtree)?;
-        if matches!(
-            self.state.draw_tree.get(node_id),
-            Some(DrawTreeNode::Group(_))
-        ) {
-            return self.set_group_effect(
-                node_id,
-                effect_id,
-                params,
-                texture_ids,
-                EffectConfig::Subtree(config),
-            );
-        }
         self.state.shape(node_id)?;
         self.backend
             .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
-        self.attach_subtree_effect(node_id, effect_id, params, texture_ids, config)?;
-        Ok(())
-    }
-
-    fn attach_subtree_effect(
-        &mut self,
-        node_id: usize,
-        effect_id: EffectId,
-        params: &[u8],
-        texture_ids: &[TextureId],
-        config: SubtreeEffectConfig,
-    ) -> Result<(), SceneError> {
         let had_capture = self.has_content_capture(node_id);
         let previous_output = self.state.content_capture_output(node_id);
         self.state.set_subtree_effect(
@@ -588,13 +553,6 @@ impl<B: RenderBackend> Scene<B> {
     /// Removes the node's subtree effect without changing its blend mode.
     pub fn remove_subtree_effect(&mut self, node_id: NodeId) {
         let node_id = node_id.0;
-        if matches!(
-            self.state.draw_tree.get(node_id),
-            Some(DrawTreeNode::Group(_))
-        ) {
-            self.remove_group_effect(node_id, EffectAttachmentKind::Subtree);
-            return;
-        }
         let had_capture = self.has_content_capture(node_id);
         let previous_output = self.state.content_capture_output(node_id);
         if self
@@ -628,34 +586,10 @@ impl<B: RenderBackend> Scene<B> {
     ) -> Result<(), EffectError<B::Error>> {
         let node_id = node_id.0;
         self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::Backdrop)?;
-        if matches!(
-            self.state.draw_tree.get(node_id),
-            Some(DrawTreeNode::Group(_))
-        ) {
-            return self.set_group_effect(
-                node_id,
-                effect_id,
-                params,
-                texture_ids,
-                EffectConfig::Backdrop(config),
-            );
-        }
         self.state.shape(node_id)?;
         self.backend
             .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
-        self.attach_backdrop_effect(node_id, effect_id, params, texture_ids, config)?;
-        Ok(())
-    }
-
-    fn attach_backdrop_effect(
-        &mut self,
-        node_id: usize,
-        effect_id: EffectId,
-        params: &[u8],
-        texture_ids: &[TextureId],
-        config: BackdropEffectConfig,
-    ) -> Result<(), SceneError> {
         self.state.set_backdrop_effect(
             node_id,
             effect_id,
@@ -672,13 +606,6 @@ impl<B: RenderBackend> Scene<B> {
     /// Removes the node's backdrop effect.
     pub fn remove_backdrop_effect(&mut self, node_id: NodeId) {
         let node_id = node_id.0;
-        if matches!(
-            self.state.draw_tree.get(node_id),
-            Some(DrawTreeNode::Group(_))
-        ) {
-            self.remove_group_effect(node_id, EffectAttachmentKind::Backdrop);
-            return;
-        }
         if self.state.remove_backdrop_effect(node_id) {
             self.mark_shape_dirty(node_id);
         }
@@ -702,34 +629,10 @@ impl<B: RenderBackend> Scene<B> {
     ) -> Result<(), EffectError<B::Error>> {
         let node_id = node_id.0;
         self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::ShapeMask)?;
-        if matches!(
-            self.state.draw_tree.get(node_id),
-            Some(DrawTreeNode::Group(_))
-        ) {
-            return self.set_group_effect(
-                node_id,
-                effect_id,
-                params,
-                texture_ids,
-                EffectConfig::ShapeMask(config),
-            );
-        }
         self.state.shape(node_id)?;
         self.backend
             .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
-        self.attach_shape_mask_effect(node_id, effect_id, params, texture_ids, config)?;
-        Ok(())
-    }
-
-    fn attach_shape_mask_effect(
-        &mut self,
-        node_id: usize,
-        effect_id: EffectId,
-        params: &[u8],
-        texture_ids: &[TextureId],
-        config: ShapeMaskEffectConfig,
-    ) -> Result<(), SceneError> {
         let old_bounds = self
             .state
             .shape_mask_effects
@@ -761,13 +664,6 @@ impl<B: RenderBackend> Scene<B> {
     /// Removes the shape's mask effect while keeping its fill and children.
     pub fn remove_shape_mask_effect(&mut self, node_id: NodeId) {
         let node_id = node_id.0;
-        if matches!(
-            self.state.draw_tree.get(node_id),
-            Some(DrawTreeNode::Group(_))
-        ) {
-            self.remove_group_effect(node_id, EffectAttachmentKind::ShapeMask);
-            return;
-        }
         let previous_content_output = self.state.content_capture_output(node_id);
         let bounds = self
             .state
@@ -946,112 +842,14 @@ impl<B: RenderBackend> Scene<B> {
         self.backend.resize(viewport);
     }
 
-    fn effect_parameters(&self, attachment: &EffectAttachment) -> &[u8] {
-        self.state
-            .effect_parameters_storage
-            .get(attachment.instance.parameters)
-            .bytes
-    }
-
-    fn effect_texture_ids(&self, attachment: &EffectAttachment) -> &[TextureId] {
-        self.state
-            .effect_texture_ids_storage
-            .get(attachment.instance.textures)
-    }
-
-    fn set_effect(
-        &mut self,
-        node_id: NodeId,
-        effect_id: EffectId,
-        params: &[u8],
-        texture_ids: &[TextureId],
-        config: EffectConfig,
-    ) -> Result<(), EffectError<B::Error>> {
-        match config {
-            EffectConfig::Subtree(config) => {
-                self.set_subtree_effect(node_id, effect_id, params, texture_ids, config)
-            }
-            EffectConfig::Backdrop(config) => {
-                self.set_backdrop_effect(node_id, effect_id, params, texture_ids, config)
-            }
-            EffectConfig::ShapeMask(config) => {
-                self.set_shape_mask_effect(node_id, effect_id, params, texture_ids, config)
-            }
-        }
-    }
-
-    fn copy_effect_arguments(
-        &self,
-        attachment: &EffectAttachment,
-        parameters: &mut Vec<u8>,
-        texture_ids: &mut Vec<TextureId>,
-    ) {
-        parameters.clear();
-        parameters.extend_from_slice(self.effect_parameters(attachment));
-        texture_ids.clear();
-        texture_ids.extend_from_slice(self.effect_texture_ids(attachment));
-    }
-
-    fn apply_stored_effect(
-        &mut self,
-        node_id: usize,
-        attachment: EffectAttachment,
-        parameters: &mut Vec<u8>,
-        texture_ids: &mut Vec<TextureId>,
-    ) -> Result<(), EffectError<B::Error>> {
-        self.copy_effect_arguments(&attachment, parameters, texture_ids);
-        self.set_effect(
-            NodeId(node_id),
-            attachment.instance.effect_id,
-            parameters,
-            texture_ids,
-            attachment.config,
-        )?;
-        self.state.set_shape_effect_source(
-            node_id,
-            attachment.config.kind(),
-            attachment.source_group_id,
-        );
-        Ok(())
-    }
-
-    fn apply_effects(
-        &mut self,
-        node_id: usize,
-        effects: EffectAttachments,
-    ) -> Result<(), DrawCommandError<B::Error>> {
-        if effects.iter().next().is_none() {
-            return Ok(());
-        }
-        let mut scratch = mem::take(&mut self.group_effect_scratch);
-        let result = effects.iter().copied().try_for_each(|effect| {
-            self.apply_stored_effect(
-                node_id,
-                effect,
-                &mut scratch.parameters,
-                &mut scratch.texture_ids,
-            )
-        });
-        scratch.parameters.clear();
-        scratch.texture_ids.clear();
-        self.group_effect_scratch = scratch;
-        result.map_err(|error| match error {
-            EffectError::Scene(error) => DrawCommandError::Scene(error),
-            EffectError::Backend(error) => DrawCommandError::Backend(error),
-        })
-    }
-
     fn remove_effect_attachments(&mut self, effect_id: EffectId) {
         self.state.remove_effect_attachments(
             effect_id,
             self.backend.maximum_texture_dimension(),
             |attachment| {
-                self.group_effect_scratch
-                    .removed_effects
-                    .push((attachment.node_id, attachment.kind));
                 mark_physical_dirty(&mut self.dirty_bounds, attachment.damage_bounds);
                 match attachment.kind {
-                    EffectAttachmentKind::Subtree => {}
+                    EffectAttachmentKind::Subtree => self.subtree_roots.push(attachment.node_id),
                     EffectAttachmentKind::Backdrop => {
                         self.backend
                             .remove_backdrop_effect(ShapeDrawId(attachment.node_id));
@@ -1063,13 +861,10 @@ impl<B: RenderBackend> Scene<B> {
                 }
             },
         );
-        for &(node_id, kind) in &self.group_effect_scratch.removed_effects {
-            if matches!(kind, EffectAttachmentKind::Subtree) {
-                self.pending_damage
-                    .insert_if_unclipped(node_id, &self.state);
-            }
+        for node_id in self.subtree_roots.drain(..) {
+            self.pending_damage
+                .insert_if_unclipped(node_id, &self.state);
         }
-        self.restore_inherited_effects_after_detachment();
         self.backend.invalidate_effect(effect_id);
     }
 

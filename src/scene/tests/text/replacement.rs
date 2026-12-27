@@ -115,7 +115,6 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
             scene.render(&mut surface).unwrap();
             assert_eq!(surface.resource().draws, glyphs);
             assert!(scene.backend.registered_shapes.contains(&stroke));
-            assert!(scene.state.node_effects(stroke.0).iter().next().is_none());
             assert!(!scene.state.content_captures.contains_key(&stroke.0));
             assert!(surface.resource().effects.is_empty());
         }
@@ -196,12 +195,9 @@ fn text_to_stroke_replacement_discards_only_generated_children_after_registratio
         assert!(glyphs.iter().all(|&id| scene.state.is_text_glyph(id)));
         assert!(scene.dirty_bounds.is_none());
         assert_eq!(
-            scene
-                .state
-                .node_effects(text.0)
-                .subtree
+            scene.state.content_captures[&text.0]
+                .effect
                 .unwrap()
-                .instance
                 .effect_id,
             EffectId(8)
         );
