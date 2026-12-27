@@ -2,7 +2,8 @@ use super::paint::{assert_fill, instance};
 use super::{glyph_ids, options, scene, surface, Glyphs};
 use crate::core::{
     BlendMode, Color, DrawMode, Fill, GeometryId, GlyphBitmap, GlyphBitmapFormat, GlyphContent,
-    NodeId, PositionedGlyph, Shape, ShapeTextureFitMode, TextSource, TextureId, TransformInstance,
+    MathRect, NodeId, PositionedGlyph, Shape, ShapeTextureFitMode, TextSource, TextureId,
+    TransformInstance,
 };
 use crate::render_backend::texture_manager::{
     AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TextureStorageFormat,
@@ -36,6 +37,10 @@ impl BitmapGlyphs {
 impl TextSource for BitmapGlyphs {
     type GlyphKey = u64;
 
+    fn bounds(&self) -> Option<MathRect> {
+        Some(MathRect::new((-4.0, -8.0).into(), (24.0, 4.0).into()))
+    }
+
     fn next_glyph(&mut self) -> Option<PositionedGlyph<u64>> {
         self.glyphs.next_glyph()
     }
@@ -65,10 +70,7 @@ fn bitmap_draws_preserve_intrinsic_paint_and_retain_their_textures() {
                 &mut source,
                 None,
                 options()
-                    .color(Color::rgb(255, 0, 255))
-                    .draw_mode(DrawMode::Stroke)
-                    .foreground_texture_id(TextureId(404))
-                    .texture_fit_mode(ShapeTextureFitMode::OriginalSize)
+                    .default_color(Color::rgb(255, 0, 255))
                     .blend_mode(BlendMode::Multiply)
                     .transform(transform),
             )
@@ -76,6 +78,10 @@ fn bitmap_draws_preserve_intrinsic_paint_and_retain_their_textures() {
         let glyphs = glyph_ids(&scene, text);
         assert_eq!(glyphs.len(), 2);
         assert_eq!(source.glyphs.extractions, [71]);
+        assert!(scene.state.content_captures.contains_key(&text.0));
+        assert!(glyphs
+            .iter()
+            .all(|id| !scene.state.content_captures.contains_key(&id.0)));
         let texture_id = scene
             .texture_manager()
             .last_upload
@@ -85,7 +91,7 @@ fn bitmap_draws_preserve_intrinsic_paint_and_retain_their_textures() {
             .unwrap()
             .texture_id;
         scene.render(&mut target).unwrap();
-        assert_eq!(target.resource().draws, glyphs);
+        assert_eq!(target.resource().draws, [text, glyphs[0], glyphs[1]]);
         assert!(scene.texture_manager().is_texture_loaded(texture_id));
         for (index, &id) in glyphs.iter().enumerate() {
             let shape = instance(&scene, id);

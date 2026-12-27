@@ -2,7 +2,7 @@ use super::paint::{assert_fill, assert_paint_position, gradient, instance};
 use super::{glyph_ids, options, scene, surface, Glyphs};
 use crate::core::colr::{Glyph, Paint, PaintCommand};
 use crate::core::{
-    Color, Fill, GlyphContent, GradientUnits, NodeId, PositionedGlyph, Shape, ShapeDrawOptions,
+    BundleDrawOptions, Color, Fill, GlyphContent, GradientUnits, NodeId, PositionedGlyph, Shape,
     TextSource, TransformInstance,
 };
 use crate::scene::tests::TestBackend;
@@ -75,8 +75,9 @@ fn shape_ids(scene: &Scene<TestBackend>, root: NodeId) -> Vec<NodeId> {
     let mut shapes = Vec::new();
     while let Some(node_id) = pending.pop() {
         let children = scene.state.draw_tree.children(node_id);
-        let is_color_glyph_root = scene.state.is_text_glyph(node_id) && !children.is_empty();
-        if !is_color_glyph_root
+        let is_bundle_root =
+            (node_id == root.0 || scene.state.is_text_glyph(node_id)) && !children.is_empty();
+        if !is_bundle_root
             && matches!(
                 scene.state.draw_tree.get(node_id),
                 Some(DrawTreeNode::CachedShape(_))
@@ -100,8 +101,8 @@ fn mixed_text_places_colr_glyphs_in_order_and_reuses_their_content() {
         .add_text(
             &mut source,
             None,
-            ShapeDrawOptions::new()
-                .fill(fill.clone())
+            BundleDrawOptions::new()
+                .default_fill(fill.clone())
                 .transform(transform),
         )
         .unwrap();
@@ -148,7 +149,7 @@ fn colr_cache_is_shared_across_paints_and_released_after_the_last_placement() {
         .add_text(
             MixedGlyphs::new(&[GlyphKey::Colr(1), GlyphKey::Colr(1)]),
             None,
-            ShapeDrawOptions::new().color(Color::BLACK),
+            BundleDrawOptions::new().default_color(Color::BLACK),
         )
         .unwrap();
     let first_shape = shape_ids(&first, text)[0];
@@ -158,7 +159,7 @@ fn colr_cache_is_shared_across_paints_and_released_after_the_last_placement() {
         .add_text(
             &mut source,
             None,
-            ShapeDrawOptions::new().color(Color::WHITE),
+            BundleDrawOptions::new().default_color(Color::WHITE),
         )
         .unwrap();
     assert!(source.extractions.is_empty());
@@ -327,7 +328,12 @@ fn clearing_caches_releases_nested_colr_lods_and_preserves_selected_geometry() {
         .unwrap();
     assert!(source.extractions.is_empty());
     scene
-        .replace_with_shape(text, Shape::rect([(0.0, 0.0), (4.0, 4.0)]), None, options())
+        .replace_with_shape(
+            text,
+            Shape::rect([(0.0, 0.0), (4.0, 4.0)]),
+            None,
+            Default::default(),
+        )
         .unwrap();
     context.clear_caches();
     source.cursor = 0;

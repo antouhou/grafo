@@ -45,7 +45,7 @@ fn discarded_glyphs_unload_at_frame_end_without_unloading_explicit_shapes() {
     }
 
     scene
-        .add_cached_shape(ShapeKey(1), None, options())
+        .add_cached_shape(ShapeKey(1), None, Default::default())
         .unwrap();
 }
 
@@ -110,7 +110,12 @@ fn reinserting_a_glyph_before_frame_end_cancels_its_unload() {
     scene.render(&mut surface).unwrap();
     assert!(original[0].1.upgrade().is_none());
     scene
-        .replace_with_shape(text, Shape::rect([(0.0, 0.0), (8.0, 8.0)]), None, options())
+        .replace_with_shape(
+            text,
+            Shape::rect([(0.0, 0.0), (8.0, 8.0)]),
+            None,
+            Default::default(),
+        )
         .unwrap();
     scene.render(&mut surface).unwrap();
     scene.render(&mut surface).unwrap();
@@ -210,7 +215,9 @@ fn explicit_shapes_and_glyphs_with_the_same_key_have_independent_lifetimes() {
     scene.render(&mut target).unwrap();
     scene.render(&mut target).unwrap();
     assert!(retained[0].1.upgrade().is_none());
-    let explicit = scene.add_cached_shape(cache_key, None, options()).unwrap();
+    let explicit = scene
+        .add_cached_shape(cache_key, None, Default::default())
+        .unwrap();
     assert_eq!(
         scene.state.shape(explicit.0).unwrap().local_bounds(),
         [(0.0, 0.0), (8.0, 8.0)]

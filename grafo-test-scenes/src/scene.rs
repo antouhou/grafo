@@ -85,6 +85,7 @@ pub fn tile_origin(tile_number: u32) -> (f32, f32) {
 }
 
 struct RepeatedOutline<'a> {
+    bounds: Box2D,
     key: &'static str,
     events: &'a [PathEvent],
     positions: slice::Iter<'a, (f32, f32)>,
@@ -99,6 +100,10 @@ struct BitmapGlyphs<'a> {
 
 impl TextSource for BitmapGlyphs<'_> {
     type GlyphKey = &'static str;
+
+    fn bounds(&self) -> Option<Box2D> {
+        Some(Box2D::new((0.0, 0.0).into(), (44.0, 20.0).into()))
+    }
 
     fn next_glyph(&mut self) -> Option<PositionedGlyph<Self::GlyphKey>> {
         Some(PositionedGlyph {
@@ -124,6 +129,7 @@ enum VectorGlyphKind {
 }
 
 struct VectorGlyphs<'a> {
+    bounds: Box2D,
     key: &'static str,
     events: &'a [PathEvent],
     commands: &'a [PaintCommand],
@@ -132,6 +138,10 @@ struct VectorGlyphs<'a> {
 
 impl TextSource for VectorGlyphs<'_> {
     type GlyphKey = (&'static str, VectorGlyphKind);
+
+    fn bounds(&self) -> Option<Box2D> {
+        Some(self.bounds)
+    }
 
     fn next_glyph(&mut self) -> Option<PositionedGlyph<Self::GlyphKey>> {
         let glyph = self.glyphs.next()?;
@@ -154,6 +164,10 @@ impl TextSource for VectorGlyphs<'_> {
 
 impl TextSource for RepeatedOutline<'_> {
     type GlyphKey = &'static str;
+
+    fn bounds(&self) -> Option<Box2D> {
+        Some(self.bounds)
+    }
 
     fn next_glyph(&mut self) -> Option<PositionedGlyph<Self::GlyphKey>> {
         Some(PositionedGlyph {
@@ -208,10 +222,11 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
             RepeatedOutline {
                 key: "visual-regression-ring",
                 events: &events,
+                bounds: Box2D::new((6.0, 6.0).into(), (70.0, 35.0).into()),
                 positions: first_positions.iter(),
             },
-            ShapeDrawOptions::new()
-                .color(Color::rgb(255, 0, 0))
+            BundleDrawOptions::new()
+                .default_color(Color::rgb(255, 0, 0))
                 .transform(transform),
         )
         .unwrap();
@@ -262,10 +277,11 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
             RepeatedOutline {
                 key: "visual-regression-ring",
                 events: &events,
+                bounds: Box2D::new((6.0, 42.0).into(), (70.0, 71.0).into()),
                 positions: second_positions.iter(),
             },
             Some(container),
-            ShapeDrawOptions::new().transform(transform),
+            BundleDrawOptions::new().transform(transform),
         )
         .unwrap();
     scene
@@ -291,15 +307,19 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
         (
             50,
             12,
-            [255, 255, 255],
+            [170, 170, 170],
             "t91_text_replacement_removes_child",
         ),
-        (16, 18, [220, 220, 220], "t91_glyph_counter_shadow"),
-        (23, 24, [207, 207, 207], "t91_glyph_blurred_shadow"),
-        (43, 24, [207, 207, 207], "t91_repeated_glyph_blurred_shadow"),
+        (16, 18, [170, 170, 170], "t91_rectangle_shadow_in_counter"),
+        (
+            27,
+            24,
+            [170, 170, 170],
+            "t91_rectangle_shadow_between_glyphs",
+        ),
         (12, 48, [0, 255, 0], "t91_first_glyph_backdrop"),
         (32, 48, [0, 255, 0], "t91_repeated_glyph_backdrop"),
-        (16, 54, [255, 0, 0], "t91_backdrop_preserves_counter"),
+        (16, 54, [0, 255, 0], "t91_backdrop_covers_counter"),
         (63, 48, [0, 255, 0], "t91_glyph_inside_clip"),
         (68, 48, [255, 255, 255], "t91_glyph_outside_clip"),
     ]
@@ -10104,12 +10124,12 @@ fn tile_131_colr_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
                     key: "colr-clipped-rings",
                     events: &events,
                     commands: &commands,
+                    bounds: Box2D::new((0.0, 0.0).into(), (40.0, 60.0).into()),
                     glyphs: glyphs.iter(),
                 },
                 None,
-                ShapeDrawOptions::new()
-                    .color(color)
-                    .clips_children(false)
+                BundleDrawOptions::new()
+                    .default_color(color)
                     .transform(TransformInstance::translation(x + left, y + 17.0)),
             )
             .unwrap();
@@ -10561,12 +10581,12 @@ fn tile_133_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
                 key: "mixed-colr-text",
                 events: &events,
                 commands: &commands,
+                bounds: Box2D::new((0.0, 0.0).into(), (80.0, 32.0).into()),
                 glyphs: first_glyphs.iter(),
             },
             Some(parent),
-            ShapeDrawOptions::new()
-                .fill(gradient.into())
-                .clips_children(false)
+            BundleDrawOptions::new()
+                .default_fill(gradient.into())
                 .transform(TransformInstance::translation(x, y)),
         )
         .unwrap();
@@ -10590,11 +10610,12 @@ fn tile_133_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
                 key: "mixed-colr-text",
                 events: &events,
                 commands: &commands,
+                bounds: Box2D::new((0.0, 0.0).into(), (48.0, 20.0).into()),
                 glyphs: second_glyphs.iter(),
             },
             Some(parent),
-            ShapeDrawOptions::new()
-                .color(Color::rgb(255, 0, 255))
+            BundleDrawOptions::new()
+                .default_color(Color::rgb(255, 0, 255))
                 .transform(
                     TransformInstance::scale(1.5, 1.0)
                         .then(&TransformInstance::translation(x + 6.0, y + 50.0)),
@@ -10657,8 +10678,8 @@ fn tile_134_cosmic_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
         .add_text(
             CosmicText::new(&buffer, &mut fonts, None),
             None,
-            ShapeDrawOptions::new()
-                .color(Color::rgb(0, 0, 255))
+            BundleDrawOptions::new()
+                .default_color(Color::rgb(0, 0, 255))
                 .transform(TransformInstance::translation(x + 8.0, y + 12.0)),
         )
         .unwrap();
@@ -10674,8 +10695,8 @@ fn tile_134_cosmic_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
         .add_text(
             CosmicText::new(&buffer, &mut fonts, None),
             Some(parent),
-            ShapeDrawOptions::new()
-                .color(Color::rgb(0, 255, 0))
+            BundleDrawOptions::new()
+                .default_color(Color::rgb(0, 255, 0))
                 .transform(
                     TransformInstance::rotation_z_deg(-8.0)
                         .then(&TransformInstance::translation(x + 10.0, y + 45.0)),
@@ -10703,11 +10724,7 @@ fn tile_135_bitmap_text(scene: &mut Scene) -> Vec<PixelExpectation> {
     let positions = [(2.0, 18.0), (26.0, 18.0)];
     let rgba = [255, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 255, 0, 0, 188, 128];
     let bgra = [0, 0, 255, 255, 0, 0, 0, 0, 0, 255, 0, 255, 128, 0, 0, 128];
-    let options = ShapeDrawOptions::new()
-        .color(Color::rgb(255, 0, 255))
-        .draw_mode(DrawMode::Stroke)
-        .foreground_texture_id(SOLID_GREEN_TEXTURE_ID)
-        .texture_fit_mode(ShapeTextureFitMode::OriginalSize);
+    let options = BundleDrawOptions::new().default_color(Color::rgb(255, 0, 255));
     scene
         .add_shape(
             Shape::rect([(x + 8.0, y + 16.0), (x + 52.0, y + 36.0)]),

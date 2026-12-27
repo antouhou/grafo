@@ -5,7 +5,7 @@ use crate::interface::{self, APPS_PER_PAGE, MARGIN};
 use crate::statistics::Statistics;
 use crate::BenchmarkError;
 use grafo::cosmic_text::{Align, Buffer, FontSystem};
-use grafo::{Color, CosmicText, NodeId, Scene, ShapeDrawOptions};
+use grafo::{BundleDrawOptions, Color, CosmicText, NodeId, Scene};
 use std::fmt::Write;
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ struct OverlayText {
     buffer: Buffer,
     node: NodeId,
     text: String,
-    options: ShapeDrawOptions,
+    options: BundleDrawOptions,
     alignment: Option<Align>,
 }
 
@@ -59,11 +59,10 @@ impl Overlay {
                     13.0,
                 )
             };
-            let options = interface::shape_options(
+            let options = interface::text_options(
                 [MARGIN + 16.0 + table as f32 * 588.0 + offset, y],
                 Color::rgb(205, 221, 239),
-            )
-            .clips_children(false);
+            );
             let mut buffer = font::shape(fonts, "", size, 20.0);
             buffer.set_size(Some(width), None);
             labels.push(OverlayText {
