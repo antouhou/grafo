@@ -51,11 +51,11 @@ pub use crate::core::{
     GradientStopOffset, GradientStopPositions, GradientStops, GradientUnits,
     HueInterpolationMethod, LineCap, LineJoin, LinearGradientDesc, LinearGradientLine, MathRect,
     NodeId, PaintOptions, PathShape, PhysicalRect, PositionedGlyph, RadialGradientDesc,
-    RadialGradientSize, RectShape, Shape, ShapeBuilder, ShapeDrawOptions, ShapeKey,
-    ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, Size, SpreadMode,
-    StrokeGeometryError, StrokeGeometryOptions, SubtreeEffectConfig, TextSource, TextureId,
-    TextureMipmapMode, TextureSampling, TextureSamplingError, TextureUvTransform,
-    TransformInstance, UnsignedPhysicalPoint, UnsignedPhysicalRect, Vertex, Viewport,
+    RadialGradientSize, Shape, ShapeBuilder, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
+    ShapeTextureFitMode, ShapeTextureOptions, Size, SpreadMode, StrokeGeometryError,
+    StrokeGeometryOptions, SubtreeEffectConfig, TextSource, TextureId, TextureMipmapMode,
+    TextureSampling, TextureSamplingError, TextureUvTransform, TransformInstance,
+    UnsignedPhysicalPoint, UnsignedPhysicalRect, Vertex, Viewport,
 };
 #[cfg(feature = "cosmic-text")]
 pub use cosmic_text;
