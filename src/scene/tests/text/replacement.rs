@@ -1,13 +1,56 @@
 use super::{glyph_ids, options, scene, surface, Glyphs, Scene, TestBackend};
 use crate::core::{
     Bundle, BundleDrawOptions, BundleKey, Color, DrawMode, EffectId, NodeId, Shape,
-    ShapeDrawOptions, ShapeKey, StrokeGeometryOptions, SubtreeEffectConfig,
+    ShapeDrawOptions, ShapeKey, StrokeGeometryOptions, SubtreeEffectConfig, TransformInstance,
 };
 use crate::scene::tests::path_with_nan_positions;
 use crate::scene::DrawCommandError;
 use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::SceneError;
 use std::sync::Arc;
+
+#[test]
+fn text_and_bundle_roots_reject_all_public_insertions() {
+    let mut scene = scene();
+    let bounds = [(0.0, 0.0), (4.0, 4.0)];
+    let shape = Shape::rect(bounds);
+    let mut bundle = Bundle::new_with_bounds((4.0, 4.0));
+    bundle
+        .add_shape(shape.clone(), bundle.root(), None, ShapeDrawOptions::new())
+        .unwrap();
+    scene.load_bundle(bundle, BundleKey(1)).unwrap();
+    scene.load_shape(&shape, ShapeKey(1), None).unwrap();
+    let root = scene
+        .add_cached_bundle(BundleKey(1), None, options())
+        .unwrap();
+    let empty_text = scene
+        .add_text(Glyphs::new(&[]), None, Default::default())
+        .unwrap();
+    let text = scene.add_text(Glyphs::new(&[10]), None, options()).unwrap();
+    scene.render(&mut surface()).unwrap();
+    let registered = scene.backend.registered_shapes.clone();
+    let next_id = scene.state.next_node_id();
+    for id in [root, empty_text, text] {
+        let parent = Some(id);
+        let mut source = Glyphs::new(&[10]);
+        for result in [
+            scene.add_shape(&shape, parent, None, ShapeDrawOptions::new()),
+            scene.add_cached_shape(ShapeKey(1), parent, ShapeDrawOptions::new()),
+            scene.add_clipping_rect(bounds, parent, None::<TransformInstance>, true),
+            scene.add_text(&mut source, parent, options()),
+            scene.add_cached_bundle(BundleKey(1), parent, options()),
+        ] {
+            assert!(
+                matches!(result, Err(DrawCommandError::Scene(SceneError::UnsupportedNodeOperation(node, _))) if node == id),
+                "{result:?}"
+            );
+        }
+        assert_eq!(source.cursor, 0);
+        assert_eq!(scene.state.next_node_id(), next_id);
+        assert_eq!(scene.backend.registered_shapes, registered);
+        assert!(scene.dirty_bounds.is_none());
+    }
+}
 
 #[test]
 fn empty_text_replaces_a_bundle_and_preserves_its_root() {
@@ -122,7 +165,7 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
 }
 
 #[test]
-fn text_to_stroke_replacement_discards_only_generated_children_after_registration() {
+fn text_to_stroke_replacement_discards_glyphs_after_registration() {
     for is_cached in [false, true] {
         let mut scene = scene();
         let mut target = surface();

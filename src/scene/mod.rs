@@ -21,7 +21,7 @@ use crate::scene_state::{
     SceneError, SceneState, SceneStateContext, TextureUpdateTarget, SCENE_ROOT,
 };
 use ahash::{HashMap, HashSet};
-use bundles::BundleScratch;
+use bundles::BundleBranch;
 use damage::{mark_dirty, mark_physical_dirty, mark_shape_mask_effect_dirty, PendingDamage};
 use draw_commands::{DrawCommand, NodeTarget};
 use effects::{analyze_effect_passes, LoadedEffect};
@@ -99,7 +99,7 @@ pub struct Scene<B: RenderBackend> {
     loaded_effects: HashMap<EffectId, LoadedEffect>,
     removed_shape_ids: Vec<ShapeDrawId>,
     subtree_roots: Vec<usize>,
-    bundle_scratch: BundleScratch,
+    bundle_branch_scratch: Vec<BundleBranch>,
     dirty_bounds: Option<UnsignedPhysicalRect>,
     pending_damage: PendingDamage,
     updated_texture_targets: HashSet<TextureUpdateTarget>,
@@ -119,7 +119,7 @@ impl<B: RenderBackend> Scene<B> {
             loaded_effects: HashMap::default(),
             removed_shape_ids: Vec::new(),
             subtree_roots: Vec::new(),
-            bundle_scratch: BundleScratch::default(),
+            bundle_branch_scratch: Vec::new(),
             pending_damage: PendingDamage::default(),
             updated_texture_targets: HashSet::default(),
             invalidated_mask_result_keys: Vec::new(),
@@ -238,6 +238,7 @@ impl<B: RenderBackend> Scene<B> {
 
     /// Adds a loaded bundle and returns its root ID.
     /// Subtree effects on the returned ID process the composited bundle.
+    /// You cannot use this ID as a parent. Add members to the [`Bundle`] before loading it.
     /// Errors leave the scene unchanged.
     pub fn add_cached_bundle(
         &mut self,
@@ -283,6 +284,7 @@ impl<B: RenderBackend> Scene<B> {
 
     /// Adds the positioned glyphs from `source` as one text node. Use the returned ID
     /// to replace the text or apply a [subtree effect](Self::set_subtree_effect) to the whole run.
+    /// You cannot use this ID as a parent.
     ///
     /// Set the text color with [`BundleDrawOptions::default_color`] or use
     /// [`BundleDrawOptions::default_fill`] for a gradient across the run.
@@ -481,7 +483,7 @@ impl<B: RenderBackend> Scene<B> {
         self.planner.clear_caches();
         self.removed_shape_ids.shrink_to_fit();
         self.subtree_roots.shrink_to_fit();
-        self.bundle_scratch = BundleScratch::default();
+        self.bundle_branch_scratch.shrink_to_fit();
         self.pending_damage.clear_caches();
         self.updated_texture_targets.clear();
         self.updated_texture_targets.shrink_to_fit();

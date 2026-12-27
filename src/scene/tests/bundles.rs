@@ -601,6 +601,10 @@ fn failed_replacements_preserve_the_bundle_root_and_its_effects() {
         assert_eq!(scene.backend.registered_shapes, registrations);
         assert!(scene.dirty_bounds.is_none());
         scene.backend.registration_failure = None;
+        assert!(matches!(
+            scene.add_shape(square(), Some(bundle_root), None, Default::default()),
+            Err(DrawCommandError::Scene(SceneError::UnsupportedNodeOperation(id, _))) if id == bundle_root
+        ));
         scene.clear_caches();
         scene.render(&mut target).unwrap();
         assert_eq!(target.resource().effects, [EffectId(7)]);
@@ -610,6 +614,8 @@ fn failed_replacements_preserve_the_bundle_root_and_its_effects() {
             .unwrap();
         scene.render(&mut target).unwrap();
         assert!(scene.state.shape(bundle_root.0).unwrap().fill.is_none());
+        let child = add_square(&mut scene, Some(bundle_root));
+        assert_eq!(scene.state.draw_tree.children(bundle_root.0), [child.0]);
     }
 }
 

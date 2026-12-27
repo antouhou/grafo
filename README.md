@@ -178,7 +178,8 @@ let stroke = scene.add_cached_shape(
 
 Pass `None` as the parent to add an independent top-level node. Top-level
 nodes draw in insertion order. To add a child, pass `Some(parent)` using the
-`NodeId` returned when you added its parent. Use each ID only in the scene
+`NodeId` of a filled shape or clipping rectangle. Stroke draws, text runs and
+placed bundles cannot be parents. Use each ID only in the scene
 that returned it. Removing a node or clearing the scene frees its ID for reuse.
 
 By default, parents clip their children:

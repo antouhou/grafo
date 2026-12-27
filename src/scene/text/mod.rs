@@ -63,22 +63,21 @@ impl<B: RenderBackend> Scene<B> {
             };
             let offset = TransformInstance::translation(glyph.position.0, glyph.position.1);
             let transform = placement.map_or(offset, |transform| offset.then(&transform));
-            let target = NodeTarget::Insert { parent: Some(root) };
             let result = match handle {
-                GlyphHandle::Outline(shape_handle) => self.queue_draw_command(
-                    target,
+                GlyphHandle::Outline(shape_handle) => self.insert_bundle_member(
+                    root,
                     DrawCommand::CachedShape {
                         shape: shape_handle,
                         options: ShapeDrawOptions::new().transform(transform),
                     },
                 ),
                 GlyphHandle::Colr(bundle_handle) => self.queue_prepared_bundle(
-                    target,
+                    NodeTarget::Insert { parent: Some(root) },
                     bundle_handle,
                     BundleDrawOptions::new().transform(transform),
                 ),
-                GlyphHandle::Bitmap(bitmap) => self.queue_draw_command(
-                    target,
+                GlyphHandle::Bitmap(bitmap) => self.insert_bundle_member(
+                    root,
                     DrawCommand::CachedShape {
                         shape: bitmap.shape,
                         options: ShapeDrawOptions::new()
