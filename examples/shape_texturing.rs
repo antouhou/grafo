@@ -1,6 +1,8 @@
 use futures::executor::block_on;
 use grafo::core::color;
-use grafo::{BorderRadii, Scene, Shape, SurfaceOptions, TextureId, TextureManager, TextureMipmaps};
+use grafo::{
+    BorderRadii, Msaa, Scene, Shape, SurfaceOptions, TextureId, TextureManager, TextureMipmaps,
+};
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
 use image::ImageReader;
@@ -66,7 +68,8 @@ impl ApplicationHandler for App {
             SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
-        let scene = Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");
+        let scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+            .expect("create scene");
         scene
             .texture_manager()
             .allocate_texture_with_data(

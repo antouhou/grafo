@@ -11,7 +11,9 @@ use crate::core::{
 };
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
-use crate::render_backend::{MaskEffectOutputCacheKey, RenderBackend, RenderContext};
+use crate::render_backend::{
+    MaskEffectOutputCacheKey, Msaa, RenderBackend, RenderContext, UnsupportedMsaa,
+};
 use crate::scene_state::effects::EffectAttachmentKind;
 use crate::scene_state::text::GlyphLoadError;
 use crate::scene_state::types::DrawTreeNode;
@@ -169,11 +171,28 @@ impl<B: RenderBackend> Scene<B> {
         self.update_backend_viewport();
     }
 
-    pub fn set_msaa_samples(&mut self, samples: u32) {
-        self.backend.set_msaa_samples(samples);
-        self.dirty_bounds = Some(UnsignedPhysicalRect::from_size(
-            self.state.viewport().physical_size.into(),
-        ));
+    /// Sets the maximum MSAA level. An unsupported request preserves the previous setting.
+    /// Each target uses the highest supported mode at or below this limit.
+    pub fn set_msaa(&mut self, requested: Msaa) -> Result<(), UnsupportedMsaa> {
+        let previous = self.effective_msaa();
+        self.backend.set_msaa(requested)?;
+        if self.effective_msaa() != previous {
+            self.dirty_bounds = Some(UnsignedPhysicalRect::from_size(
+                self.state.viewport().physical_size.into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The requested limit, preserved across target changes.
+    pub fn requested_msaa(&self) -> Msaa {
+        self.backend.requested_msaa()
+    }
+
+    /// The mode selected for the current render format. Before the first render,
+    /// WGPU uses the initial BGRA8 sRGB format.
+    pub fn effective_msaa(&self) -> Msaa {
+        self.backend.effective_msaa()
     }
 
     /// Tessellates the fill and optional stroke and stores the shape under `cache_key`

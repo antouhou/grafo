@@ -1,7 +1,7 @@
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use futures::executor::block_on;
 use grafo::{
-    BorderRadii, Color, GeometryId, NodeId, Pixmap, PixmapFormat, Scene, SceneContext, Shape,
+    BorderRadii, Color, GeometryId, Msaa, NodeId, Pixmap, PixmapFormat, Scene, SceneContext, Shape,
     ShapeDrawOptions, ShapeKey, TransformInstance,
 };
 
@@ -117,8 +117,8 @@ fn benchmark_paths(criterion: &mut Criterion) {
     for workload in workloads {
         let context =
             block_on(SceneContext::try_new()).expect("path benchmark requires a GPU adapter");
-        let mut scene =
-            Scene::try_new(context, workload.size, 1.0, 1).expect("create benchmark scene");
+        let mut scene = Scene::try_new(context, workload.size, 1.0, Msaa::Disabled)
+            .expect("create benchmark scene");
         let geometry_count = if workload.should_use_distinct_geometry {
             workload.count
         } else {

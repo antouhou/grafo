@@ -6,6 +6,7 @@ use wgpu::{
 };
 
 mod context;
+mod msaa;
 mod pipeline_compilation;
 mod render_target;
 

@@ -5,7 +5,7 @@ use crate::commands::{RenderCommand, ShapeDrawId};
 use crate::core::shape::ShapeInstance;
 use crate::core::{EffectId, EffectPass, TextureId, Viewport};
 use crate::render_backend::render_target::PixmapFormat;
-use crate::render_backend::{MaskEffectOutputCacheKey, RenderBackend};
+use crate::render_backend::{MaskEffectOutputCacheKey, Msaa, RenderBackend, UnsupportedMsaa};
 use crate::UnsignedPhysicalRect;
 use wgpu::TextureFormat;
 
@@ -126,8 +126,18 @@ impl RenderBackend for WgpuBackend {
         self.resize(viewport);
     }
 
-    fn set_msaa_samples(&mut self, samples: u32) {
-        self.set_msaa_samples(samples);
+    fn set_msaa(&mut self, requested: Msaa) -> Result<(), UnsupportedMsaa> {
+        self.context.msaa.validate(requested)?;
+        self.configure_rendering(self.render_format, requested);
+        Ok(())
+    }
+
+    fn requested_msaa(&self) -> Msaa {
+        self.requested_msaa
+    }
+
+    fn effective_msaa(&self) -> Msaa {
+        self.effective_msaa
     }
 
     fn set_dirty_region_overlay_enabled(&mut self, enabled: bool) {

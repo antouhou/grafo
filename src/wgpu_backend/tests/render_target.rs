@@ -7,8 +7,8 @@ use crate::wgpu_backend::gradient::GradientCache;
 use crate::wgpu_backend::retained_output::RetainedOutput;
 use crate::wgpu_backend::WgpuContext;
 use crate::{
-    Color, Gradient, GradientStop, LinearGradientDesc, LinearGradientLine, Pixmap, PixmapFormat,
-    ReadbackError, RenderBackend, Scene, SceneContext, Shape, ShapeDrawOptions,
+    Color, Gradient, GradientStop, LinearGradientDesc, LinearGradientLine, Msaa, Pixmap,
+    PixmapFormat, ReadbackError, RenderBackend, Scene, SceneContext, Shape, ShapeDrawOptions,
     SurfaceFormatConfig, TransformInstance, UnsignedPhysicalRect, Viewport, WgpuBackend,
     WgpuBackendError,
 };
@@ -35,7 +35,7 @@ fn noop_context() -> SceneContext {
     }
 }
 
-fn texture_descriptor(format: TextureFormat) -> TextureDescriptor<'static> {
+pub(super) fn texture_descriptor(format: TextureFormat) -> TextureDescriptor<'static> {
     TextureDescriptor {
         label: None,
         size: Extent3d {
@@ -60,10 +60,10 @@ fn scene_attachments_use_the_render_target_size_on_a_supplied_device() {
         .create_texture(&texture_descriptor(TextureFormat::Bgra8UnormSrgb))
         .create_view(&Default::default());
     let oversized = (device.limits().max_texture_dimension_2d + 1, 8);
-    let mut scene = Scene::try_new(context, (0, 0), 1.0, 1).unwrap();
+    let mut scene = Scene::try_new(context, (0, 0), 1.0, Msaa::Disabled).unwrap();
     scene.render(&view).unwrap();
     scene.resize(oversized);
-    scene.set_msaa_samples(4);
+    scene.set_msaa(Msaa::X4).unwrap();
     assert!(scene.backend().retained_output.is_none());
     assert!(scene.backend().depth_stencil_view.is_none());
     assert!(scene.backend().msaa_color_texture_view.is_none());
@@ -86,7 +86,7 @@ fn scene_attachments_use_the_render_target_size_on_a_supplied_device() {
 #[test]
 fn switching_view_format_waits_for_the_target_size_before_allocating_msaa() {
     let context = noop_context();
-    let mut backend = WgpuBackend::new(context.backend, (128, 64), 1.0, 4).unwrap();
+    let mut backend = WgpuBackend::new(context.backend, (128, 64), 1.0, Msaa::X4).unwrap();
     let draw = |backend: &mut WgpuBackend| {
         let region = UnsignedPhysicalRect::from_size(backend.viewport().physical_size.into());
         backend.update_retained_output(Some(region), iter::empty(), None);
@@ -154,7 +154,7 @@ fn unchanged_view_skips_submission_on_the_supplied_queue_until_damage_or_a_view_
     let (instance, adapter, device, queue) = noop_device(&device_descriptor());
     let validation = device.push_error_scope(ErrorFilter::Validation);
     let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
-    let mut scene = Scene::try_new(context, (16, 8), 1.0, 1).unwrap();
+    let mut scene = Scene::try_new(context, (16, 8), 1.0, Msaa::Disabled).unwrap();
     let texture = device.create_texture(&texture_descriptor(TextureFormat::Rgba8Unorm));
     let view = texture.create_view(&Default::default());
     scene.render(&view).unwrap();
@@ -195,7 +195,7 @@ fn path_coverage(scene: &Scene, id: NodeId) -> &PathCoverage {
 
 #[test]
 fn offscreen_replacements_release_coverage_without_submitting_work() {
-    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, 1).unwrap();
+    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, Msaa::Disabled).unwrap();
     let device = Arc::clone(&scene.backend().device);
     let view = device
         .create_texture(&texture_descriptor(TextureFormat::Rgba8Unorm))
@@ -231,7 +231,7 @@ fn offscreen_replacements_release_coverage_without_submitting_work() {
 
 #[test]
 fn repeated_clears_without_rendering_keep_one_release_per_coverage_key() {
-    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, 1).unwrap();
+    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, Msaa::Disabled).unwrap();
     let view = scene
         .backend()
         .device
@@ -266,7 +266,7 @@ fn repeated_clears_without_rendering_keep_one_release_per_coverage_key() {
 
 #[test]
 fn shared_offscreen_coverage_survives_until_the_last_draw_is_removed() {
-    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, 1).unwrap();
+    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, Msaa::Disabled).unwrap();
     let view = scene
         .backend()
         .device
@@ -319,7 +319,7 @@ fn gradient_cache(scene: &Scene) -> &GradientCache {
 
 #[test]
 fn offscreen_gradient_replacements_upload_only_the_first_visible_material() {
-    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, 1).unwrap();
+    let mut scene = Scene::try_new(noop_context(), (16, 8), 1.0, Msaa::Disabled).unwrap();
     let device = Arc::clone(&scene.backend().device);
     let mut descriptor = texture_descriptor(TextureFormat::Rgba8Unorm);
     let view = device
@@ -379,7 +379,7 @@ fn offscreen_gradient_replacements_upload_only_the_first_visible_material() {
 
 #[test]
 fn fresh_texture_views_reuse_the_retained_image_for_unchanged_frames() {
-    let mut scene = Scene::try_new(noop_context(), (8, 8), 1.0, 1).unwrap();
+    let mut scene = Scene::try_new(noop_context(), (8, 8), 1.0, Msaa::Disabled).unwrap();
     let device = Arc::clone(&scene.backend().device);
     let validation = device.push_error_scope(ErrorFilter::Validation);
     scene
@@ -390,14 +390,14 @@ fn fresh_texture_views_reuse_the_retained_image_for_unchanged_frames() {
             ShapeDrawOptions::new(),
         )
         .unwrap();
-    for (format, samples) in [
-        (TextureFormat::Rgba8UnormSrgb, 1),
-        (TextureFormat::Bgra8UnormSrgb, 4),
-        (TextureFormat::Rgba8Unorm, 4),
-        (TextureFormat::Bgra8Unorm, 1),
-        (TextureFormat::Rgba16Float, 4),
+    for (format, msaa) in [
+        (TextureFormat::Rgba8UnormSrgb, Msaa::Disabled),
+        (TextureFormat::Bgra8UnormSrgb, Msaa::X4),
+        (TextureFormat::Rgba8Unorm, Msaa::X4),
+        (TextureFormat::Bgra8Unorm, Msaa::Disabled),
+        (TextureFormat::Rgba16Float, Msaa::X4),
     ] {
-        scene.set_msaa_samples(samples);
+        scene.set_msaa(msaa).unwrap();
         let view = || {
             device
                 .create_texture(&texture_descriptor(format))
@@ -432,7 +432,7 @@ fn oversized_pixmap_readback_preserves_the_scene_and_pixels() {
     descriptor.required_limits.max_texture_dimension_2d = height;
     let (instance, adapter, device, queue) = noop_device(&descriptor);
     let context = SceneContext::try_from_device(&instance, &adapter, &device, &queue).unwrap();
-    let mut scene = Scene::try_new(context, (8, 8), 1.0, 1).unwrap();
+    let mut scene = Scene::try_new(context, (8, 8), 1.0, Msaa::Disabled).unwrap();
     let original_format = scene.backend().render_format;
     let mut pixels = Pixmap::new((1, height), PixmapFormat::Rgba8).unwrap();
     pixels.pixels_mut().fill(42);
@@ -450,7 +450,7 @@ fn oversized_pixmap_readback_preserves_the_scene_and_pixels() {
 
 #[test]
 fn invalid_texture_targets_preserve_the_scene_size() {
-    let mut scene = Scene::try_new(noop_context(), (8, 8), 1.0, 1).unwrap();
+    let mut scene = Scene::try_new(noop_context(), (8, 8), 1.0, Msaa::Disabled).unwrap();
     let device = Arc::clone(&scene.backend().device);
     let validation = device.push_error_scope(ErrorFilter::Validation);
     let mut descriptor = texture_descriptor(TextureFormat::Rgba8Unorm);

@@ -1,7 +1,7 @@
-//! Press Space to toggle 4x MSAA and compare straight, diagonal, and curved edges.
+//! Press Space to cycle through supported MSAA modes and compare straight, diagonal, and curved edges.
 
 use futures::executor::block_on;
-use grafo::{BorderRadii, Scene, Shape, SurfaceOptions};
+use grafo::{BorderRadii, Msaa, Scene, Shape, SurfaceOptions};
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -13,37 +13,25 @@ use winit::window::{Window, WindowId};
 
 mod window_rendering;
 
+#[derive(Default)]
 struct App {
     window: Option<Arc<Window>>,
     scene: Option<Scene>,
     surface: Option<Surface>,
-    msaa_enabled: bool,
-}
-
-impl Default for App {
-    fn default() -> Self {
-        Self {
-            window: None,
-            scene: None,
-            surface: None,
-            msaa_enabled: true,
-        }
-    }
+    modes: Vec<Msaa>,
 }
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         let window = Arc::new(
             event_loop
-                .create_window(Window::default_attributes().with_title("Press SPACE to toggle"))
+                .create_window(Window::default_attributes().with_title("Press SPACE to cycle MSAA"))
                 .unwrap(),
         );
 
         let window_size = window.inner_size();
         let scale_factor = window.scale_factor();
         let physical_size = (window_size.width, window_size.height);
-
-        let msaa_samples = if self.msaa_enabled { 4 } else { 1 };
 
         let (context, surface) = block_on(SceneContext::try_new_with_surface(
             event_loop.owned_display_handle(),
@@ -52,7 +40,8 @@ impl ApplicationHandler for App {
             SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
-        let scene = Scene::try_new(context, physical_size, scale_factor, msaa_samples)
+        self.modes = context.supported_msaa_modes().to_vec();
+        let scene = Scene::try_new(context, physical_size, scale_factor, self.modes[0])
             .expect("create scene");
 
         self.window = Some(window);
@@ -95,14 +84,10 @@ impl ApplicationHandler for App {
                     },
                 ..
             } => {
-                self.msaa_enabled = !self.msaa_enabled;
-                let new_samples = if self.msaa_enabled { 4 } else { 1 };
-                scene.set_msaa_samples(new_samples);
-                println!(
-                    "MSAA: {} (sample count: {})",
-                    if self.msaa_enabled { "ON" } else { "OFF" },
-                    new_samples
-                );
+                self.modes.rotate_left(1);
+                scene
+                    .set_msaa(self.modes[0])
+                    .expect("select supported MSAA mode");
                 window.request_redraw();
             }
             WindowEvent::RedrawRequested => {
@@ -168,6 +153,11 @@ impl ApplicationHandler for App {
                     .unwrap();
 
                 window_rendering::render(scene, surface, window, event_loop);
+                window.set_title(&format!(
+                    "MSAA requested {:?}, effective {:?} (Space to cycle)",
+                    scene.requested_msaa(),
+                    scene.effective_msaa()
+                ));
             }
             _ => {}
         }
@@ -176,7 +166,7 @@ impl ApplicationHandler for App {
 
 pub fn main() {
     env_logger::init();
-    println!("MSAA Demo: Press SPACE to toggle MSAA on/off");
+    println!("MSAA Demo: Press SPACE to cycle MSAA");
     let event_loop = EventLoop::new().expect("To create the event loop");
 
     let mut app = App::default();

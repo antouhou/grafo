@@ -3,8 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BackdropEffectConfig, BorderRadii, EffectId, EffectInput, EffectInputSource, EffectPass, Scene,
-    Shape, SurfaceOptions,
+    BackdropEffectConfig, BorderRadii, EffectId, EffectInput, EffectInputSource, EffectPass, Msaa,
+    Scene, Shape, SurfaceOptions,
 };
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
@@ -45,8 +45,8 @@ impl ApplicationHandler for App {
             SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
-        let mut scene =
-            Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");
+        let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+            .expect("create scene");
 
         scene
             .load_effect(

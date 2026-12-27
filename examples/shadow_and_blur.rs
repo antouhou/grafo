@@ -4,7 +4,8 @@
 use futures::executor::block_on;
 use grafo::{
     BackdropEffectConfig, BorderRadii, Color, EffectId, EffectInput, EffectInputSource, EffectPass,
-    Scene, SceneContext, Shape, ShapeDrawOptions, SubtreeEffectConfig, Surface, SurfaceOptions,
+    Msaa, Scene, SceneContext, Shape, ShapeDrawOptions, SubtreeEffectConfig, Surface,
+    SurfaceOptions,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -111,8 +112,8 @@ impl ApplicationHandler for App {
             SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
-        let mut scene =
-            Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");
+        let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+            .expect("create scene");
 
         scene
             .load_effect(

@@ -5,7 +5,7 @@ use artwork::TigerArtwork;
 use camera::Camera;
 use futures::executor::block_on;
 use grafo::{
-    BundleDrawOptions, BundleError, BundleKey, Color, DrawCommandError, NodeId, Scene,
+    BundleDrawOptions, BundleError, BundleKey, Color, DrawCommandError, Msaa, NodeId, Scene,
     SceneContext, SceneCreationError, SceneError, Shape, ShapeDrawOptions, ShapeKey, Surface,
     SurfaceError, SurfaceOptions, TransformInstance, WgpuBackendError,
 };
@@ -193,7 +193,7 @@ impl TigerWindow {
             physical_size,
             SurfaceOptions::default().with_vsync(false),
         ))?;
-        let mut scene = Scene::try_new(context, physical_size, scale_factor, 1)?;
+        let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)?;
         scene.load_shape(
             Shape::rect([(0.0, 0.0), (1.0, 1.0)]),
             BACKGROUND_CACHE_KEY,

@@ -3,7 +3,7 @@
 
 use futures::executor::block_on;
 use grafo::{
-    Color, EffectId, EffectInput, EffectInputSource, EffectPass, Scene, SceneContext, Shape,
+    Color, EffectId, EffectInput, EffectInputSource, EffectPass, Msaa, Scene, SceneContext, Shape,
     ShapeDrawOptions, SubtreeEffectConfig, Surface, SurfaceOptions,
 };
 use std::sync::Arc;
@@ -42,8 +42,8 @@ impl ApplicationHandler for App {
             SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
-        let mut scene =
-            Scene::try_new(context, physical_size, scale_factor, 1).expect("create scene");
+        let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+            .expect("create scene");
 
         let opacity_wgsl = r#"
             struct Params {
