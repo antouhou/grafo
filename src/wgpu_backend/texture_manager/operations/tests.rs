@@ -217,7 +217,7 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
         .get_or_create_shape_bind_group(&layout, TextureId(43), TextureSamplerKey::default())
         .unwrap();
     assert_ne!(cached_view(&manager, TextureId(43)), Some(sampling_view));
-    manager.clear();
+    manager.remove_texture(TextureId(43));
     let counts = manager.resource_counts();
     assert_eq!(counts.texture_count, 0);
     assert_eq!(counts.cached_bind_group_count, 0);
@@ -225,56 +225,49 @@ fn sampler_bindings_follow_texture_replacement_removal_and_pixel_updates() {
 
 #[test]
 fn cancelled_streams_do_not_publish_changes_or_release_reused_ids() {
-    for should_clear in [false, true] {
-        let manager = texture_manager();
-        manager
-            .allocate_texture(TextureId(42), (2, 2), TextureMipmaps::Generate)
-            .unwrap();
-        let layout = TextureUploadLayout::rgba8_srgb((1, 1), AlphaMode::Opaque);
-        let (resume, resumed) = oneshot::channel();
-        let source = stream::once(async {
-            resumed.await.unwrap();
-            Ok::<_, ()>([255_u8; 4])
-        });
-        let mut upload =
-            pin!(manager.stream_data_into_texture(TextureId(42), (0, 0), layout, source));
-        let (sender, receiver) = mpsc::channel();
-        let waker = Waker::from(Arc::new(CancellationWake(sender)));
-        assert!(upload
-            .as_mut()
-            .poll(&mut Context::from_waker(&waker))
-            .is_pending());
+    let manager = texture_manager();
+    manager
+        .allocate_texture(TextureId(42), (2, 2), TextureMipmaps::Generate)
+        .unwrap();
+    let layout = TextureUploadLayout::rgba8_srgb((1, 1), AlphaMode::Opaque);
+    let (resume, resumed) = oneshot::channel();
+    let source = stream::once(async {
+        resumed.await.unwrap();
+        Ok::<_, ()>([255_u8; 4])
+    });
+    let mut upload = pin!(manager.stream_data_into_texture(TextureId(42), (0, 0), layout, source));
+    let (sender, receiver) = mpsc::channel();
+    let waker = Waker::from(Arc::new(CancellationWake(sender)));
+    assert!(upload
+        .as_mut()
+        .poll(&mut Context::from_waker(&waker))
+        .is_pending());
 
-        if should_clear {
-            manager.clear();
-        } else {
-            manager.remove_texture(TextureId(42));
-        }
-        receiver.recv_timeout(Duration::from_secs(5)).unwrap();
-        manager
-            .allocate_texture(TextureId(42), (1, 1), TextureMipmaps::None)
-            .unwrap();
-        let replacement_operation = manager.operations.begin(TextureId(42)).unwrap();
-        let mut changes = manager.updates.subscribe();
-        resume.send(()).unwrap();
-        assert!(matches!(
-            block_on(upload),
-            Err(TextureStreamError::Backend(WgpuBackendError::Texture(
-                TextureManagerError::UploadCancelled
-            )))
-        ));
+    manager.remove_texture(TextureId(42));
+    receiver.recv_timeout(Duration::from_secs(5)).unwrap();
+    manager
+        .allocate_texture(TextureId(42), (1, 1), TextureMipmaps::None)
+        .unwrap();
+    let replacement_operation = manager.operations.begin(TextureId(42)).unwrap();
+    let mut changes = manager.updates.subscribe();
+    resume.send(()).unwrap();
+    assert!(matches!(
+        block_on(upload),
+        Err(TextureStreamError::Backend(WgpuBackendError::Texture(
+            TextureManagerError::UploadCancelled
+        )))
+    ));
 
-        let mut changed_ids = Vec::new();
-        changes.drain_into(&mut changed_ids);
-        assert!(changed_ids.is_empty());
-        assert!(manager.is_texture_loaded(TextureId(42)));
-        assert!(matches!(
-            manager.operations.begin(TextureId(42)),
-            Err(TextureManagerError::TextureBusy(TextureId(42)))
-        ));
-        drop(replacement_operation);
-        assert!(manager.operations.begin(TextureId(42)).is_ok());
-    }
+    let mut changed_ids = Vec::new();
+    changes.drain_into(&mut changed_ids);
+    assert!(changed_ids.is_empty());
+    assert!(manager.is_texture_loaded(TextureId(42)));
+    assert!(matches!(
+        manager.operations.begin(TextureId(42)),
+        Err(TextureManagerError::TextureBusy(TextureId(42)))
+    ));
+    drop(replacement_operation);
+    assert!(manager.operations.begin(TextureId(42)).is_ok());
 }
 
 #[test]

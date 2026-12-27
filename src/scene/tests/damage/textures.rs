@@ -118,10 +118,10 @@ fn texture_mutations_damage_current_users_and_survive_failed_rendering() {
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((8, 8), (48, 24)));
-    manager.clear();
+    manager.remove_texture(TextureId(11));
+    manager.remove_texture(TextureId(12));
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((8, 8), (108, 72)));
-    manager.clear();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, None);
 }

@@ -160,7 +160,7 @@ pub struct TextureResourceCounts {
 /// For concurrent uploads on a single-threaded executor, await the streaming methods
 /// so earlier uploads can resume.
 /// Successful uploads are available to subsequent rendering. GPU execution may still be in progress.
-/// Only one upload can target an ID at a time. Removing or clearing textures cancels pending uploads.
+/// Only one upload can target an ID at a time. Removing a texture cancels its pending upload.
 ///
 /// # Examples
 ///

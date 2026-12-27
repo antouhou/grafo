@@ -1251,7 +1251,6 @@ enum TextureMutation {
     Allocate([u8; 4]),
     Upload([u8; 4]),
     Remove,
-    Clear,
 }
 
 fn fitted_texture_data(fit_mode: ShapeTextureFitMode, size: (u32, u32)) -> Vec<u8> {
@@ -1504,7 +1503,7 @@ fn retained_texture_fits_follow_allocation_dimensions_and_scene_scale() {
         ] {
             for is_foreground in [false, true] {
                 scene.clear();
-                manager.clear();
+                manager.remove_texture(texture_id);
                 scene.change_scale_factor(1.0).unwrap();
                 let root = scene
                     .add_clipping_rect(
@@ -1674,7 +1673,7 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
                 TextureMutation::Allocate([255, 0, 0, 255]),
                 [255, 0, 0, 255],
             ),
-            (TextureMutation::Clear, [255; 4]),
+            (TextureMutation::Remove, [255; 4]),
         ] {
             match mutation {
                 TextureMutation::Allocate(data) => {
@@ -1692,7 +1691,6 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
                         .unwrap();
                 }
                 TextureMutation::Remove => manager.remove_texture(texture_id),
-                TextureMutation::Clear => manager.clear(),
             }
             render_bgra(&mut scene, &mut pixels).unwrap();
             for (x, y) in [(16, 16), (16, 44), (56, 16)] {
