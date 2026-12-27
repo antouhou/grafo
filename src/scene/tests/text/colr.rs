@@ -74,14 +74,17 @@ fn shape_ids(scene: &Scene<TestBackend>, root: NodeId) -> Vec<NodeId> {
     let mut pending = vec![root.0];
     let mut shapes = Vec::new();
     while let Some(node_id) = pending.pop() {
-        if matches!(
-            scene.state.draw_tree.get(node_id),
-            Some(DrawTreeNode::CachedShape(_))
-        ) && scene.state.bundle_group(node_id).is_none()
+        let children = scene.state.draw_tree.children(node_id);
+        let is_color_glyph_root = scene.state.is_text_glyph(node_id) && !children.is_empty();
+        if !is_color_glyph_root
+            && matches!(
+                scene.state.draw_tree.get(node_id),
+                Some(DrawTreeNode::CachedShape(_))
+            )
         {
             shapes.push(NodeId(node_id));
         }
-        pending.extend(scene.state.draw_tree.children(node_id).iter().rev());
+        pending.extend(children.iter().rev());
     }
     shapes
 }

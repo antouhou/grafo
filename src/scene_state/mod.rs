@@ -22,6 +22,7 @@ use effects::{
     GroupEffectIndex, ShapeMaskEffectInstance,
 };
 pub use errors::SceneError;
+use paint::GroupFill;
 use std::sync::{Arc, RwLock};
 use text::GlyphCache;
 use texture_index::TextureIndex;
@@ -105,8 +106,7 @@ pub(crate) struct SceneState {
     detached_mask_effect_keys: HashSet<MaskEffectOutputCacheKey>,
     text_glyphs: HashMap<usize, u64>,
     bundle_members: HashSet<usize>,
-    bundle_roots: HashSet<usize>,
-    bundle_removal_scratch: Vec<usize>,
+    bundle_fills: HashMap<usize, GroupFill>,
     group_effect_source_scratch: Vec<usize>,
     group_effect_index: GroupEffectIndex,
     has_pending_fill_changes: bool,
@@ -138,8 +138,7 @@ impl SceneState {
             detached_mask_effect_keys: HashSet::default(),
             text_glyphs: HashMap::default(),
             bundle_members: HashSet::default(),
-            bundle_roots: HashSet::default(),
-            bundle_removal_scratch: Vec::new(),
+            bundle_fills: HashMap::default(),
             group_effect_source_scratch: Vec::new(),
             group_effect_index: GroupEffectIndex::default(),
             has_pending_fill_changes: false,
@@ -180,8 +179,7 @@ impl SceneState {
         self.detached_mask_effect_keys.shrink_to_fit();
         self.text_glyphs.shrink_to_fit();
         self.bundle_members.shrink_to_fit();
-        self.bundle_roots.shrink_to_fit();
-        self.bundle_removal_scratch.shrink_to_fit();
+        self.bundle_fills.shrink_to_fit();
         self.group_effect_source_scratch.clear();
         self.group_effect_source_scratch.shrink_to_fit();
         self.group_effect_index.clear_caches();
@@ -353,16 +351,16 @@ impl SceneState {
         self.is_text_glyph(node_id) || self.is_bundle_member(node_id)
     }
 
-    /// Temporarily install the new group so incoming members inherit the right
+    /// Temporarily install the new root so incoming members inherit the right
     /// effects, even when the old node is a stroke. Keep its resources until commit.
-    pub(crate) fn stage_generated_group(
+    pub(crate) fn stage_generated_root(
         &mut self,
         node_id: usize,
-        group: GroupDrawData,
+        node: DrawTreeNode,
     ) -> DrawTreeNode {
         let previous = self
             .draw_tree
-            .replace(node_id, DrawTreeNode::Group(group))
+            .replace(node_id, node)
             .expect("validated replacement target");
         self.refresh_node_group_effect_sources(node_id);
         previous
@@ -418,6 +416,7 @@ impl SceneState {
             .draw_tree
             .replace(node_id, node)
             .expect("replacement node was validated before resource preparation");
+        self.bundle_fills.remove(&node_id);
         if let Some(glyph_key) = self.text_glyphs.remove(&node_id) {
             self.context
                 .glyph_cache
@@ -477,7 +476,7 @@ impl SceneState {
         let node_ids = node_ids.into_iter().filter(|&id| id != SCENE_ROOT);
         self.draw_tree.remove_subtrees_with(node_ids, |id, node| {
             self.bundle_members.remove(&id);
-            self.bundle_roots.remove(&id);
+            self.bundle_fills.remove(&id);
             self.group_effect_index
                 .replace(id, node.group_effects(), EffectAttachments::default());
             if let DrawTreeNode::Group(group) = &node {

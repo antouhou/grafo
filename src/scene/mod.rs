@@ -6,9 +6,8 @@ use crate::core::effect::{
 use crate::core::shape::{Shape, ShapeDrawOptions};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    Bundle, BundleDrawOptions, BundleKey, EffectId, EffectPass, GeometryId,
-    GroupDrawCommandOptions, NodeId, ShapeKey, TextSource, TextureId, TextureSamplingError,
-    UnsignedPhysicalRect,
+    Bundle, BundleDrawOptions, BundleKey, EffectId, EffectPass, GeometryId, NodeId, ShapeKey,
+    TextSource, TextureId, TextureSamplingError, UnsignedPhysicalRect,
 };
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
@@ -16,9 +15,8 @@ use crate::render_backend::{MaskEffectOutputCacheKey, RenderBackend, RenderConte
 use crate::scene_state::effects::{
     EffectAttachment, EffectAttachmentKind, EffectAttachments, EffectConfig,
 };
-use crate::scene_state::paint::GroupFill;
 use crate::scene_state::text::GlyphLoadError;
-use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
+use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::{
     SceneError, SceneState, SceneStateContext, TextureUpdateTarget, SCENE_ROOT,
 };
@@ -237,7 +235,7 @@ impl<B: RenderBackend> Scene<B> {
         self.queue_bundle(NodeTarget::Insert { parent }, cache_key, options)
     }
 
-    /// Replaces a node or bundle with a loaded bundle and returns its new root ID.
+    /// Replaces a node and all its descendants with a loaded bundle, preserving its ID.
     /// Removes the previous contents and their effects. Errors leave the scene unchanged.
     pub fn replace_with_cached_bundle(
         &mut self,
@@ -246,45 +244,6 @@ impl<B: RenderBackend> Scene<B> {
         options: BundleDrawOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_bundle(NodeTarget::Replace { node_id }, cache_key, options)
-    }
-
-    /// Note: This is a convenience helper for internal purposes only for now - used to group text
-    /// glyphs. Since the scene is a tree already, you don't need to do anything to group members or
-    /// attach effects to the subtree - adding children to a node already creates a subtree.
-    ///
-    /// Going to keep it private until I come up with a better API.
-    ///
-    /// Adds a structural group. Doesn't draw or clip anything by itself, but will propagate effects
-    /// set to it to all its descendants. Individual group members can override effects. If you are
-    /// looking for an effect over the composited result of a subtree, set it on the root of the
-    /// subtree, not on the group itself. Groups are purely structural for convenience.
-    /// Individual member overrides survive changes to or removal of the group's effect.
-    /// The group fill is inherited by descendants without an explicit fill. Its paint transform
-    /// applies only to that inherited fill. Invalid local-gradient paint transforms are rejected.
-    pub(crate) fn add_group(
-        &mut self,
-        parent: Option<NodeId>,
-        options: GroupDrawCommandOptions,
-    ) -> Result<NodeId, SceneError> {
-        let parent = parent.map(|id| id.0);
-        self.state.validate_parent(parent)?;
-        self.insert_validated_group(parent, options)
-    }
-
-    fn insert_validated_group(
-        &mut self,
-        parent: Option<usize>,
-        options: GroupDrawCommandOptions,
-    ) -> Result<NodeId, SceneError> {
-        let group = GroupDrawData {
-            fill: GroupFill::new(options)?,
-            ..Default::default()
-        };
-        Ok(NodeId(self.state.insert_node(
-            DrawTreeNode::Group(group),
-            parent,
-            self.backend.maximum_texture_dimension(),
-        )))
     }
 
     /// Queues a shape without retaining it in the loaded-shape cache.
@@ -361,7 +320,7 @@ impl<B: RenderBackend> Scene<B> {
     /// Replaces one command with a shape and returns its unchanged ID.
     /// Equal geometry IDs must identify identical fill and stroke geometry.
     /// Preserves the parent, attached effects and children added separately by the caller.
-    /// Replacing a bundle or text removes its generated members.
+    /// Replacing a bundle or text removes its generated members and default fill.
     /// Stroke draws must be leaves. Without [`Shape::with_stroke`], a stroke draw
     /// returns [`SceneError::MissingStrokeGeometry`] and preserves the original node.
     /// Replacing a group moves its effects onto the shape. Descendants keep their own
@@ -402,7 +361,7 @@ impl<B: RenderBackend> Scene<B> {
 
     /// Replaces one command with a loaded shape and returns its unchanged ID.
     /// Preserves the parent, attached effects and children added separately by the caller.
-    /// Replacing a bundle or text removes its generated members.
+    /// Replacing a bundle or text removes its generated members and default fill.
     /// Stroke draws must be leaves. If the loaded shape lacks stroke geometry,
     /// a stroke draw returns [`SceneError::MissingStrokeGeometry`] and preserves the original node.
     /// Group effects follow the same rules as [`Scene::replace_with_shape`].
@@ -417,7 +376,7 @@ impl<B: RenderBackend> Scene<B> {
 
     /// Replaces one command with a clip rectangle and returns its unchanged ID.
     /// Preserves children added separately by the caller. Replacing a bundle or text
-    /// removes its generated members.
+    /// removes its generated members and default fill.
     /// Effects attached to this node are removed. Children without their own effect
     /// of the same kind inherit effects from parent groups after replacement.
     pub fn replace_with_clipping_rect(
@@ -487,11 +446,9 @@ impl<B: RenderBackend> Scene<B> {
         node_ids: impl IntoIterator<Item = NodeId>,
         mut removed: impl FnMut(NodeId),
     ) {
-        let roots = self
-            .state
-            .bundle_removal_roots(node_ids.into_iter().map(|id| id.0));
-        self.remove_queued_subtrees(roots.iter().copied(), |id| removed(NodeId(id)));
-        self.state.recycle_bundle_removal_roots(roots);
+        self.remove_queued_subtrees(node_ids.into_iter().map(|id| id.0), |id| {
+            removed(NodeId(id))
+        });
     }
 
     /// Removes all groups, shapes, clipping rectangles, and attached effects from the scene.
@@ -596,6 +553,18 @@ impl<B: RenderBackend> Scene<B> {
         self.backend
             .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
+        self.attach_subtree_effect(node_id, effect_id, params, texture_ids, config)?;
+        Ok(())
+    }
+
+    fn attach_subtree_effect(
+        &mut self,
+        node_id: usize,
+        effect_id: EffectId,
+        params: &[u8],
+        texture_ids: &[TextureId],
+        config: SubtreeEffectConfig,
+    ) -> Result<(), SceneError> {
         let had_capture = self.has_content_capture(node_id);
         let previous_output = self.state.content_capture_output(node_id);
         self.state.set_subtree_effect(
@@ -676,6 +645,18 @@ impl<B: RenderBackend> Scene<B> {
         self.backend
             .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
+        self.attach_backdrop_effect(node_id, effect_id, params, texture_ids, config)?;
+        Ok(())
+    }
+
+    fn attach_backdrop_effect(
+        &mut self,
+        node_id: usize,
+        effect_id: EffectId,
+        params: &[u8],
+        texture_ids: &[TextureId],
+        config: BackdropEffectConfig,
+    ) -> Result<(), SceneError> {
         self.state.set_backdrop_effect(
             node_id,
             effect_id,
@@ -738,6 +719,18 @@ impl<B: RenderBackend> Scene<B> {
         self.backend
             .validate_effect_arguments(effect_id, params, texture_ids)
             .map_err(EffectError::Backend)?;
+        self.attach_shape_mask_effect(node_id, effect_id, params, texture_ids, config)?;
+        Ok(())
+    }
+
+    fn attach_shape_mask_effect(
+        &mut self,
+        node_id: usize,
+        effect_id: EffectId,
+        params: &[u8],
+        texture_ids: &[TextureId],
+        config: ShapeMaskEffectConfig,
+    ) -> Result<(), SceneError> {
         let old_bounds = self
             .state
             .shape_mask_effects
@@ -988,6 +981,18 @@ impl<B: RenderBackend> Scene<B> {
         }
     }
 
+    fn copy_effect_arguments(
+        &self,
+        attachment: &EffectAttachment,
+        parameters: &mut Vec<u8>,
+        texture_ids: &mut Vec<TextureId>,
+    ) {
+        parameters.clear();
+        parameters.extend_from_slice(self.effect_parameters(attachment));
+        texture_ids.clear();
+        texture_ids.extend_from_slice(self.effect_texture_ids(attachment));
+    }
+
     fn apply_stored_effect(
         &mut self,
         node_id: usize,
@@ -995,10 +1000,7 @@ impl<B: RenderBackend> Scene<B> {
         parameters: &mut Vec<u8>,
         texture_ids: &mut Vec<TextureId>,
     ) -> Result<(), EffectError<B::Error>> {
-        parameters.clear();
-        parameters.extend_from_slice(self.effect_parameters(&attachment));
-        texture_ids.clear();
-        texture_ids.extend_from_slice(self.effect_texture_ids(&attachment));
+        self.copy_effect_arguments(&attachment, parameters, texture_ids);
         self.set_effect(
             NodeId(node_id),
             attachment.instance.effect_id,

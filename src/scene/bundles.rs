@@ -1,13 +1,14 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
 use crate::core::{
-    BundleDrawOptions, BundleKey, Color, CompositingOptions, GroupDrawCommandOptions, NodeId,
-    ShapeDrawOptions, TransformInstance,
+    BundleDrawOptions, BundleKey, Color, GroupDrawCommandOptions, NodeId, ShapeDrawOptions,
+    TransformInstance,
 };
 use crate::render_backend::RenderBackend;
 use crate::scene_state::bundles::{CachedBundleHandle, CachedBundleNode};
 use crate::scene_state::paint::GroupFill;
-use crate::scene_state::types::GroupDrawData;
+use crate::scene_state::types::DrawTreeNode;
+use crate::scene_state::SceneError;
 use std::mem;
 
 fn compose_transform(
@@ -17,14 +18,6 @@ fn compose_transform(
     match (local, placement) {
         (Some(local), Some(placement)) => Some(local.then(&placement)),
         _ => local.or(placement),
-    }
-}
-
-fn group_options(options: BundleDrawOptions) -> GroupDrawCommandOptions {
-    GroupDrawCommandOptions {
-        fill: options.default_fill,
-        paint_to_scene_transform: options.compositing.transform,
-        ..Default::default()
     }
 }
 
@@ -42,27 +35,26 @@ pub(super) struct BundleScratch {
 }
 
 impl<B: RenderBackend> Scene<B> {
-    fn insert_bundle_root(
+    fn prepare_bundle_root(
         &mut self,
         bundle: &CachedBundleHandle,
-        group: NodeId,
-        compositing: CompositingOptions,
-    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+        options: BundleDrawOptions,
+    ) -> Result<(DrawTreeNode, Option<GroupFill>), SceneError> {
         let CachedBundleNode::Root(shape) = bundle.tree.get_unchecked(0) else {
             unreachable!("a cached bundle root contains its rectangle");
         };
-        let bundle_root = self.queue_draw_command(
-            NodeTarget::Insert {
-                parent: Some(group),
-            },
-            DrawCommand::CachedShape {
-                shape: shape.clone(),
-                options: ShapeDrawOptions::new()
-                    .color(Color::TRANSPARENT)
-                    .compositing(compositing),
-            },
+        let fill = GroupFill::new(GroupDrawCommandOptions {
+            fill: options.default_fill,
+            paint_to_scene_transform: options.compositing.transform,
+            ..Default::default()
+        })?;
+        let root = self.state.prepare_shape_draw(
+            shape.clone(),
+            ShapeDrawOptions::new()
+                .color(Color::TRANSPARENT)
+                .compositing(options.compositing),
         )?;
-        Ok(bundle_root)
+        Ok((root, fill))
     }
 
     fn queue_bundle_branch(
@@ -104,9 +96,9 @@ impl<B: RenderBackend> Scene<B> {
                     let mut options = options.clone();
                     transform = compose_transform(options.compositing.transform, transform);
                     options.compositing.transform = transform;
-                    let compositing = options.compositing.clone();
-                    let group = self.add_group(parent, group_options(options))?;
-                    let bundle_root = self.insert_bundle_root(bundle, group, compositing)?;
+                    let (root, fill) = self.prepare_bundle_root(bundle, options)?;
+                    let bundle_root = self.insert_draw_node(parent, root)?;
+                    self.state.set_bundle_fill(bundle_root.0, fill);
                     bundle_roots.push(bundle_root);
                     bundle_root
                 }
@@ -135,7 +127,6 @@ impl<B: RenderBackend> Scene<B> {
     fn expand_bundle(&mut self, root: BundleBranch) -> Result<(), DrawCommandError<B::Error>> {
         let mut pending = mem::take(&mut self.bundle_scratch.branches);
         let mut bundle_roots = mem::take(&mut self.bundle_scratch.roots);
-        bundle_roots.push(root.scene_parent);
         pending.push(root);
         let result = loop {
             let Some(branch) = pending.pop() else {
@@ -151,9 +142,7 @@ impl<B: RenderBackend> Scene<B> {
                 self.state.register_bundle_members(bundle_root.0);
             }
         }
-        if result.is_err() {
-            bundle_roots.clear();
-        }
+        bundle_roots.clear();
         self.bundle_scratch.branches = pending;
         self.bundle_scratch.roots = bundle_roots;
         result
@@ -166,27 +155,9 @@ impl<B: RenderBackend> Scene<B> {
         bundle: CachedBundleHandle,
         options: BundleDrawOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
-        let target = match target {
-            NodeTarget::Replace { node_id } => {
-                let group = self
-                    .state
-                    .bundle_group(node_id.0)
-                    .map(NodeId)
-                    .unwrap_or(node_id);
-                NodeTarget::Replace { node_id: group }
-            }
-            _ => target,
-        };
-        let compositing = options.compositing.clone();
-        let transform = compositing.transform;
-        let group = GroupDrawData {
-            fill: GroupFill::new(group_options(options))?,
-            ..Default::default()
-        };
-        let mut bundle_root = None;
-        self.queue_generated_group(target, group, |scene, group| {
-            let root = scene.insert_bundle_root(&bundle, group, compositing)?;
-            bundle_root = Some(root);
+        let transform = options.compositing.transform;
+        let (node, fill) = self.prepare_bundle_root(&bundle, options)?;
+        let root = self.queue_generated_subtree(target, node, |scene, root| {
             scene.expand_bundle(BundleBranch {
                 bundle,
                 bundle_parent: 0,
@@ -194,13 +165,9 @@ impl<B: RenderBackend> Scene<B> {
                 transform,
             })
         })?;
-        let mut bundle_roots = mem::take(&mut self.bundle_scratch.roots);
-        for &bundle_root in &bundle_roots {
-            self.state.register_bundle_root(bundle_root.0);
-        }
-        bundle_roots.clear();
-        self.bundle_scratch.roots = bundle_roots;
-        Ok(bundle_root.expect("successful population creates the bundle root"))
+        self.state.set_bundle_fill(root.0, fill);
+        self.state.register_bundle_members(root.0);
+        Ok(root)
     }
 
     pub(super) fn queue_bundle(
