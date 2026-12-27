@@ -1,7 +1,7 @@
-use super::{queue_shape, scene, surface, Scene, TestBackend};
+use super::{attach_effects, queue_shape, scene, surface, Scene, TestBackend};
 use crate::core::{
     BackdropEffectConfig, BundleDrawOptions, Color, EffectId, GlyphContent, MathRect, NodeId,
-    PositionedGlyph, ShapeMaskEffectConfig, SubtreeEffectConfig, TextSource, TransformInstance,
+    PositionedGlyph, SubtreeEffectConfig, TextSource, TransformInstance,
 };
 use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::SceneStateContext;
@@ -153,33 +153,7 @@ fn text_replacement_commits_new_glyphs_and_removes_root_effects_together() {
     let mut source = Glyphs::new(&[10, 11]);
     source.bounds = Some(MathRect::new((0.0, 0.0).into(), (12.0, 10.0).into()));
     let text = scene.add_text(source, None, options()).unwrap();
-    scene
-        .set_subtree_effect(
-            text,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
-            SubtreeEffectConfig::default(),
-        )
-        .unwrap();
-    scene
-        .set_backdrop_effect(
-            text,
-            EffectId(9),
-            &[1, 2, 3, 4],
-            &[],
-            BackdropEffectConfig::default(),
-        )
-        .unwrap();
-    scene
-        .set_shape_mask_effect(
-            text,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
-            ShapeMaskEffectConfig::default(),
-        )
-        .unwrap();
+    attach_effects(&mut scene, text);
     let previous = glyph_ids(&scene, text);
     let mut target = surface();
     scene.render(&mut target).unwrap();
@@ -191,7 +165,9 @@ fn text_replacement_commits_new_glyphs_and_removes_root_effects_together() {
         .replace_with_text(text, Glyphs::new(&[12]), options())
         .is_err());
     assert_eq!(glyph_ids(&scene, text), previous);
-    assert_eq!(scene.state.node_effects(text.0).iter().count(), 3);
+    assert!(scene.state.content_captures[&text.0].effect.is_some());
+    assert!(scene.state.backdrop_effects.contains_key(&text.0));
+    assert!(scene.state.shape_mask_effects.contains_key(&text.0));
     assert!(scene.dirty_bounds.is_none());
 
     scene.backend.registration_failure = None;
@@ -204,7 +180,9 @@ fn text_replacement_commits_new_glyphs_and_removes_root_effects_together() {
     assert!(previous
         .iter()
         .all(|id| !scene.backend.registered_shapes.contains(id)));
-    assert!(scene.state.node_effects(text.0).iter().next().is_none());
+    assert!(scene.state.content_captures.is_empty());
+    assert!(scene.state.backdrop_effects.is_empty());
+    assert!(scene.state.shape_mask_effects.is_empty());
     scene.render(&mut target).unwrap();
     assert!(target.resource().effects.is_empty());
     assert_eq!(target.resource().draws, glyph_ids(&scene, text));
