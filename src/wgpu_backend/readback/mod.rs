@@ -13,7 +13,7 @@ use crate::UnsignedPhysicalRect;
 use mapping::ReadbackMapping;
 use std::iter;
 #[cfg(feature = "render_metrics")]
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use thiserror::Error;
 use wgpu::{
     BindGroup, BindGroupLayout, Buffer, BufferAsyncError, BufferDescriptor, BufferUsages,
@@ -255,7 +255,6 @@ impl WgpuBackend {
                 .saturating_duration_since(preparation_finished_at),
             present_or_readback: readback_finished_at
                 .saturating_duration_since(submission_finished_at),
-            gpu_wait: Duration::ZERO, // GPU wait is included in readback time.
             total: readback_finished_at.saturating_duration_since(render_started_at),
         };
     }

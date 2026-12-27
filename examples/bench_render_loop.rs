@@ -273,7 +273,6 @@ fn print_phase_breakdown(
     phase_prepare: &mut [Duration],
     phase_encode_submit: &mut [Duration],
     phase_present: &mut [Duration],
-    phase_gpu_wait: &mut [Duration],
 ) {
     fn summarize(label: &str, durations: &mut [Duration]) {
         durations.sort();
@@ -295,7 +294,6 @@ fn print_phase_breakdown(
     summarize("prepare:", phase_prepare);
     summarize("encode+submit:", phase_encode_submit);
     summarize("present:", phase_present);
-    summarize("gpu_wait:", phase_gpu_wait);
 }
 
 #[cfg(feature = "render_metrics")]
@@ -332,8 +330,6 @@ struct Measurement {
     phase_encode_submit: Vec<Duration>,
     #[cfg(feature = "render_metrics")]
     phase_present: Vec<Duration>,
-    #[cfg(feature = "render_metrics")]
-    phase_gpu_wait: Vec<Duration>,
 }
 
 impl Measurement {
@@ -348,8 +344,6 @@ impl Measurement {
             phase_encode_submit: samples(),
             #[cfg(feature = "render_metrics")]
             phase_present: samples(),
-            #[cfg(feature = "render_metrics")]
-            phase_gpu_wait: samples(),
             started_at: Instant::now(),
         }
     }
@@ -376,7 +370,6 @@ impl Measurement {
             &mut self.phase_prepare,
             &mut self.phase_encode_submit,
             &mut self.phase_present,
-            &mut self.phase_gpu_wait,
         );
     }
 }
@@ -464,7 +457,6 @@ impl BenchApp {
                         .phase_encode_submit
                         .push(timings.encode_and_submit);
                     measurement.phase_present.push(timings.present_or_readback);
-                    measurement.phase_gpu_wait.push(timings.gpu_wait);
                 }
                 if measurement.frame_times.len() == BENCH_FRAMES as usize {
                     measurement.print(self.benchmark);

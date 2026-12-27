@@ -14,8 +14,6 @@ use crate::wgpu_backend::types::BackdropContext;
 use std::iter;
 #[cfg(feature = "render_metrics")]
 use std::time::Instant;
-#[cfg(feature = "render_metrics")]
-use wgpu::PollType;
 use wgpu::{
     CommandEncoder, CommandEncoderDescriptor, CurrentSurfaceTexture, TextureView,
     TextureViewDescriptor,
@@ -289,21 +287,11 @@ impl WgpuBackend {
         #[cfg(feature = "render_metrics")]
         {
             let after_present = Instant::now();
-            // Measure the remaining wait for GPU work after presentation.
-            let _ = self.device.poll(PollType::wait_indefinitely());
-            let after_gpu_wait = Instant::now();
-
-            let prepare_dur = after_prepare.saturating_duration_since(frame_render_loop_started_at);
-            let encode_submit_dur = after_submit.saturating_duration_since(after_prepare);
-            let present_dur = after_present.saturating_duration_since(after_submit);
-            let gpu_wait_dur = after_gpu_wait.saturating_duration_since(after_present);
-            let total_dur = after_gpu_wait.saturating_duration_since(frame_render_loop_started_at);
             self.last_phase_timings = PhaseTimings {
-                prepare: prepare_dur,
-                encode_and_submit: encode_submit_dur,
-                present_or_readback: present_dur,
-                gpu_wait: gpu_wait_dur,
-                total: total_dur,
+                prepare: after_prepare.duration_since(frame_render_loop_started_at),
+                encode_and_submit: after_submit.duration_since(after_prepare),
+                present_or_readback: after_present.duration_since(after_submit),
+                total: after_present.duration_since(frame_render_loop_started_at),
             };
         }
         Ok(())
