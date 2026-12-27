@@ -14,8 +14,9 @@ pub use geometry::{
 pub use gradient::errors::GradientError;
 pub use gradient::types::{
     ColorInterpolation, ConicGradientDesc, Fill, Gradient, GradientCommonDesc, GradientDesc,
-    GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod,
-    LinearGradientDesc, LinearGradientLine, RadialGradientDesc, RadialGradientSize, SpreadMode,
+    GradientStop, GradientStopOffset, GradientStopPositions, GradientStops, GradientUnits,
+    HueInterpolationMethod, LinearGradientDesc, LinearGradientLine, RadialGradientDesc,
+    RadialGradientSize, SpreadMode,
 };
 pub use resource_ids::{BundleKey, EffectId, GeometryId, NodeId, ShapeKey, TextureId};
 pub use shape::*;
