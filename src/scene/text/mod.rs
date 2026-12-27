@@ -1,13 +1,11 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
 use crate::core::{
-    geometry, BundleDrawOptions, Color, GroupDrawCommandOptions, MathRect, NodeId,
-    ShapeDrawOptions, ShapeTextureOptions, Size, TextSource, TransformInstance,
+    geometry, BundleDrawOptions, Color, MathRect, NodeId, Shape, ShapeDrawOptions,
+    ShapeTextureOptions, Size, TextSource, TransformInstance,
 };
 use crate::render_backend::RenderBackend;
-use crate::scene_state::paint::GroupFill;
 use crate::scene_state::text::{GlyphHandle, LoadedGlyph};
-use crate::scene_state::types::{DrawTreeNode, GroupDrawData};
 
 impl<B: RenderBackend> Scene<B> {
     fn text_visible_bounds(
@@ -52,9 +50,9 @@ impl<B: RenderBackend> Scene<B> {
 
     fn queue_glyphs(
         &mut self,
-        group_id: NodeId,
+        root: NodeId,
         source: &mut impl TextSource,
-        options: ShapeDrawOptions,
+        placement: Option<TransformInstance>,
     ) -> Result<(), DrawCommandError<B::Error>> {
         while let Some(glyph) = source.next_glyph() {
             let Some(LoadedGlyph { cache_key, handle }) =
@@ -64,37 +62,26 @@ impl<B: RenderBackend> Scene<B> {
                 continue;
             };
             let offset = TransformInstance::translation(glyph.position.0, glyph.position.1);
-            let transform = options
-                .compositing
-                .transform
-                .map_or(offset, |transform| offset.then(&transform));
-            let target = NodeTarget::Insert {
-                parent: Some(group_id),
-            };
+            let transform = placement.map_or(offset, |transform| offset.then(&transform));
+            let target = NodeTarget::Insert { parent: Some(root) };
             let result = match handle {
                 GlyphHandle::Outline(shape_handle) => self.queue_draw_command(
                     target,
                     DrawCommand::CachedShape {
                         shape: shape_handle,
-                        options: options.clone().transform(transform),
+                        options: ShapeDrawOptions::new().transform(transform),
                     },
                 ),
-                GlyphHandle::Colr(bundle_handle) => {
-                    // Internal glyph clips must survive caller child-clipping options
-                    self.queue_prepared_bundle(
-                        target,
-                        bundle_handle,
-                        BundleDrawOptions::new()
-                            .blend_mode(options.compositing.blend_mode)
-                            .transform(transform),
-                    )
-                }
+                GlyphHandle::Colr(bundle_handle) => self.queue_prepared_bundle(
+                    target,
+                    bundle_handle,
+                    BundleDrawOptions::new().transform(transform),
+                ),
                 GlyphHandle::Bitmap(bitmap) => self.queue_draw_command(
                     target,
                     DrawCommand::CachedShape {
                         shape: bitmap.shape,
                         options: ShapeDrawOptions::new()
-                            .compositing(options.compositing.clone())
                             .transform(transform)
                             .color(Color::TRANSPARENT)
                             .background_texture(ShapeTextureOptions::new(bitmap.texture_id)),
@@ -117,22 +104,17 @@ impl<B: RenderBackend> Scene<B> {
         &mut self,
         target: NodeTarget,
         mut source: impl TextSource,
-        mut options: ShapeDrawOptions,
+        options: BundleDrawOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.validate_draw_target(&target)?;
-        options.paint.background_texture.validate()?;
-        options.paint.foreground_texture.validate()?;
-        let group = GroupDrawData {
-            fill: GroupFill::new(GroupDrawCommandOptions {
-                fill: options.paint.fill.take(),
-                paint_to_scene_transform: options.compositing.transform,
-                ..Default::default()
-            })?,
-            ..Default::default()
-        };
-        source.set_visible_bounds(self.text_visible_bounds(&target, options.compositing.transform));
-        self.queue_generated_subtree(target, DrawTreeNode::Group(group), |scene, root| {
-            scene.queue_glyphs(root, &mut source, options)
+        let bounds = source.bounds().unwrap_or_else(MathRect::zero);
+        let rectangle = Shape::rect([bounds.min.into(), bounds.max.into()]);
+        let shape = self.state.tessellate(&rectangle, None)?;
+        let placement = options.compositing.transform;
+        let visible = self.text_visible_bounds(&target, placement);
+        self.queue_bundle_contents(target, shape, options, |scene, root| {
+            source.set_visible_bounds(visible);
+            scene.queue_glyphs(root, &mut source, placement)
         })
     }
 }

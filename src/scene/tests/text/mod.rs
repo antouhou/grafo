@@ -1,13 +1,8 @@
 use super::{queue_shape, scene, surface, Scene, TestBackend};
-use crate::commands::RenderOperation;
-use crate::core::UnsignedPhysicalRect;
 use crate::core::{
-    BackdropEffectConfig, Color, EffectId, GlyphContent, MathRect, NodeId, PositionedGlyph, Shape,
-    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig, TextSource,
-    TransformInstance,
+    BackdropEffectConfig, BundleDrawOptions, Color, EffectId, GlyphContent, MathRect, NodeId,
+    PositionedGlyph, ShapeMaskEffectConfig, SubtreeEffectConfig, TextSource, TransformInstance,
 };
-use crate::scene::draw_commands::{DrawCommand, NodeTarget};
-use crate::scene_state::effects::EffectConfig;
 use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::SceneStateContext;
 use lyon::path::{Path, PathEvent};
@@ -25,6 +20,7 @@ struct Glyphs {
     outline_override: Option<(u64, Vec<PathEvent>)>,
     cursor: usize,
     extractions: Vec<u64>,
+    bounds: Option<MathRect>,
     visible_bounds: Option<MathRect>,
 }
 
@@ -50,6 +46,7 @@ impl Glyphs {
             outline_override: None,
             cursor: 0,
             extractions: Vec::new(),
+            bounds: None,
             visible_bounds: None,
         }
     }
@@ -57,6 +54,10 @@ impl Glyphs {
 
 impl TextSource for Glyphs {
     type GlyphKey = u64;
+
+    fn bounds(&self) -> Option<MathRect> {
+        self.bounds
+    }
 
     fn set_visible_bounds(&mut self, bounds: Option<MathRect>) {
         self.visible_bounds = bounds;
@@ -78,15 +79,15 @@ impl TextSource for Glyphs {
     }
 }
 
-fn options() -> ShapeDrawOptions {
-    ShapeDrawOptions::new().color(Color::BLACK)
+fn options() -> BundleDrawOptions {
+    BundleDrawOptions::new().default_color(Color::BLACK)
 }
 
-fn glyph_ids(scene: &Scene<TestBackend>, group: NodeId) -> Vec<NodeId> {
+fn glyph_ids(scene: &Scene<TestBackend>, root: NodeId) -> Vec<NodeId> {
     scene
         .state
         .draw_tree
-        .children(group.0)
+        .children(root.0)
         .iter()
         .copied()
         .filter(|&id| scene.state.is_text_glyph(id))
@@ -94,30 +95,21 @@ fn glyph_ids(scene: &Scene<TestBackend>, group: NodeId) -> Vec<NodeId> {
         .collect()
 }
 
-fn planned_effect_ids(scene: &mut Scene<TestBackend>) -> Vec<EffectId> {
-    let damage = Some(UnsignedPhysicalRect::from_size(
-        scene.state.viewport().physical_size.into(),
-    ));
-    scene
-        .planner
-        .plan(&scene.state, 4096, damage)
-        .filter_map(|command| match command.operation {
-            RenderOperation::ApplyEffect(effect) => Some(effect.effect_id),
-            _ => None,
-        })
-        .collect()
-}
-
 #[test]
 fn combined_text_effects_draw_each_glyph_once() {
-    let glyph_counts = [16, 32, 64, 128];
-    let mut command_counts = Vec::new();
-    let mut draw_counts = Vec::new();
-    for glyph_count in glyph_counts {
+    for glyph_count in [16, 32, 64, 128] {
         let mut scene = scene();
         scene.resize((4096, 32));
         let keys = vec![10; glyph_count];
-        let text = scene.add_text(Glyphs::new(&keys), None, options()).unwrap();
+        let mut source = Glyphs::new(&keys);
+        let bounds = MathRect::new((-2.0, 1.0).into(), (800.0, 12.0).into());
+        source.bounds = Some(bounds);
+        let text = scene
+            .add_text(source, None, options().clips_children(true))
+            .unwrap();
+        let root = scene.state.draw_tree.get_unchecked(text.0);
+        assert_eq!(root.logical_screen_bounds(), bounds);
+        assert!(root.has_child_clip());
         scene
             .set_subtree_effect(
                 text,
@@ -136,99 +128,86 @@ fn combined_text_effects_draw_each_glyph_once() {
                 BackdropEffectConfig::default(),
             )
             .unwrap();
-        let commands: Vec<_> = scene
-            .planner
-            .plan(
-                &scene.state,
-                4096,
-                Some(UnsignedPhysicalRect::from_size(
-                    scene.state.viewport().physical_size.into(),
-                )),
-            )
+        let glyphs = glyph_ids(&scene, text);
+        assert_eq!(glyphs.len(), glyph_count);
+        let mut target = surface();
+        target.resize((4096, 32));
+        scene.render(&mut target).unwrap();
+        let mut effects = target.resource().effects.clone();
+        effects.sort_by_key(|id| id.0);
+        assert_eq!(effects, [EffectId(8), EffectId(9)]);
+        let draws: Vec<_> = target
+            .resource()
+            .draws
+            .iter()
+            .copied()
+            .filter(|&id| id != text)
             .collect();
-        command_counts.push(commands.len());
-        draw_counts.push(
-            commands
-                .iter()
-                .filter(|command| matches!(command.operation, RenderOperation::DrawShape(_)))
-                .count(),
-        );
+        assert_eq!(draws, glyphs);
     }
-    assert_eq!(draw_counts, glyph_counts, "commands {command_counts:?}");
-    assert!(
-        command_counts
-            .windows(2)
-            .all(|counts| counts[1] <= counts[0] * 2 + 2),
-        "commands {command_counts:?}"
-    );
 }
 
 #[test]
-fn text_replacement_removes_explicit_effects_and_inherits_ancestor_effects() {
-    for config in [
-        EffectConfig::Subtree(SubtreeEffectConfig::default()),
-        EffectConfig::Backdrop(BackdropEffectConfig::default()),
-        EffectConfig::ShapeMask(ShapeMaskEffectConfig::default()),
-    ] {
-        for (has_explicit_effect, is_initially_empty) in
-            [(false, false), (false, true), (true, false), (true, true)]
-        {
-            let mut scene = scene();
-            let parent = scene.add_group(None, Default::default()).unwrap();
-            scene
-                .set_effect(parent, EffectId(8), &[1, 2, 3, 4], &[], config)
-                .unwrap();
-            let child = scene
-                .add_shape(
-                    Shape::rect([(0.0, 0.0), (16.0, 16.0)]),
-                    Some(parent),
-                    None,
-                    options(),
-                )
-                .unwrap();
-            if has_explicit_effect {
-                scene
-                    .set_effect(child, EffectId(9), &[1, 2, 3, 4], &[], config)
-                    .unwrap();
-            }
-            let glyph_keys: &[u64] = if is_initially_empty { &[] } else { &[10, 11] };
-            scene
-                .replace_with_text(child, Glyphs::new(glyph_keys), options())
-                .unwrap();
-            let mut surface = surface();
-            scene.render(&mut surface).unwrap();
+fn text_replacement_commits_new_glyphs_and_removes_root_effects_together() {
+    let mut scene = scene();
+    let mut source = Glyphs::new(&[10, 11]);
+    source.bounds = Some(MathRect::new((0.0, 0.0).into(), (12.0, 10.0).into()));
+    let text = scene.add_text(source, None, options()).unwrap();
+    scene
+        .set_subtree_effect(
+            text,
+            EffectId(8),
+            &[1, 2, 3, 4],
+            &[],
+            SubtreeEffectConfig::default(),
+        )
+        .unwrap();
+    scene
+        .set_backdrop_effect(
+            text,
+            EffectId(9),
+            &[1, 2, 3, 4],
+            &[],
+            BackdropEffectConfig::default(),
+        )
+        .unwrap();
+    scene
+        .set_shape_mask_effect(
+            text,
+            EffectId(7),
+            &[1, 2, 3, 4],
+            &[],
+            ShapeMaskEffectConfig::default(),
+        )
+        .unwrap();
+    let previous = glyph_ids(&scene, text);
+    let mut target = surface();
+    scene.render(&mut target).unwrap();
+    assert_eq!(target.resource().shape_masks, 1);
+    assert_eq!(target.resource().effects.len(), 3);
 
-            scene
-                .set_effect(parent, EffectId(10), &[1, 2, 3, 4], &[], config)
-                .unwrap();
-            if is_initially_empty {
-                scene
-                    .replace_with_text(child, Glyphs::new(&[10, 11]), options())
-                    .unwrap();
-            }
-            scene.render(&mut surface).unwrap();
-            assert_eq!(
-                surface.resource().effects,
-                [EffectId(10); 2],
-                "{config:?}, explicit effect: {has_explicit_effect}, initially empty: {is_initially_empty}"
-            );
-            assert_eq!(planned_effect_ids(&mut scene), [EffectId(10); 2]);
+    scene.backend.registration_failure = Some(text);
+    assert!(scene
+        .replace_with_text(text, Glyphs::new(&[12]), options())
+        .is_err());
+    assert_eq!(glyph_ids(&scene, text), previous);
+    assert_eq!(scene.state.node_effects(text.0).iter().count(), 3);
+    assert!(scene.dirty_bounds.is_none());
 
-            scene
-                .replace_with_text(child, Glyphs::new(&[10, 11]), options())
-                .unwrap();
-            scene.render(&mut surface).unwrap();
-            assert_eq!(surface.resource().effects, [EffectId(10); 2]);
-            match config {
-                EffectConfig::Subtree(_) => scene.remove_subtree_effect(parent),
-                EffectConfig::Backdrop(_) => scene.remove_backdrop_effect(parent),
-                EffectConfig::ShapeMask(_) => scene.remove_shape_mask_effect(parent),
-            }
-            scene.render(&mut surface).unwrap();
-            assert!(surface.resource().effects.is_empty());
-            assert!(planned_effect_ids(&mut scene).is_empty());
-        }
-    }
+    scene.backend.registration_failure = None;
+    assert_eq!(
+        scene
+            .replace_with_text(text, Glyphs::new(&[12]), options())
+            .unwrap(),
+        text
+    );
+    assert!(previous
+        .iter()
+        .all(|id| !scene.backend.registered_shapes.contains(id)));
+    assert!(scene.state.node_effects(text.0).iter().next().is_none());
+    scene.render(&mut target).unwrap();
+    assert!(target.resource().effects.is_empty());
+    assert_eq!(target.resource().draws, glyph_ids(&scene, text));
 }
 
 #[test]
@@ -265,8 +244,21 @@ fn glyph_geometry_is_reused_across_positions_replacements_clears_and_scenes() {
         .unwrap();
     assert!(matches!(
         scene.state.draw_tree.get(text.0),
-        Some(DrawTreeNode::Group(_))
+        Some(DrawTreeNode::CachedShape(_))
     ));
+    assert!(scene
+        .state
+        .draw_tree
+        .get_unchecked(text.0)
+        .logical_screen_bounds()
+        .is_empty());
+    assert_eq!(
+        scene.state.shape(text.0).unwrap().local_bounds(),
+        [(0.0, 0.0); 2]
+    );
+    assert!(source
+        .visible_bounds
+        .is_some_and(|bounds| !bounds.is_empty()));
     assert_eq!(source.extractions, [10, 11, 0, 0]);
     let glyphs = glyph_ids(&scene, text);
     assert_eq!(glyphs.len(), 3);
@@ -327,232 +319,7 @@ fn glyph_geometry_is_reused_across_positions_replacements_clears_and_scenes() {
 }
 
 #[test]
-fn ordinary_replacement_removes_only_text_owned_glyphs() {
-    let shape = Shape::rect([(0.0, 0.0), (24.0, 24.0)]);
-    let mut scene = scene();
-    scene.load_shape(&shape, ShapeKey(1), None).unwrap();
-    for command in [
-        DrawCommand::Shape {
-            shape: &shape,
-            geometry_id: None,
-            options: options().clips_children(false),
-        },
-        DrawCommand::CachedShape {
-            shape: scene.state.loaded_shape(ShapeKey(1)).unwrap(),
-            options: options().clips_children(false),
-        },
-        DrawCommand::ClippingRect {
-            rect_bounds: [(0.0, 0.0), (24.0, 24.0)],
-            transform: None,
-            clips_children: false,
-        },
-    ] {
-        scene.clear();
-        let root = scene.add_group(None, Default::default()).unwrap();
-        let text = scene
-            .add_text(Glyphs::new(&[10, 11]), Some(root), options())
-            .unwrap();
-        let glyphs = glyph_ids(&scene, text);
-        let child = scene
-            .add_shape(&shape, Some(text), None, options())
-            .unwrap();
-        let nested_text = scene
-            .add_text(Glyphs::new(&[12]), Some(text), options())
-            .unwrap();
-        let nested_glyphs = glyph_ids(&scene, nested_text);
-        scene
-            .set_subtree_effect(
-                text,
-                EffectId(8),
-                &[1, 2, 3, 4],
-                &[],
-                SubtreeEffectConfig::default(),
-            )
-            .unwrap();
-        scene
-            .set_shape_mask_effect(
-                text,
-                EffectId(7),
-                &[1, 2, 3, 4],
-                &[],
-                ShapeMaskEffectConfig::default(),
-            )
-            .unwrap();
-        scene
-            .set_backdrop_effect(
-                text,
-                EffectId(9),
-                &[1, 2, 3, 4],
-                &[],
-                BackdropEffectConfig::default(),
-            )
-            .unwrap();
-        let mut surface = surface();
-        scene.render(&mut surface).unwrap();
-
-        assert_eq!(
-            scene
-                .queue_draw_command(NodeTarget::Replace { node_id: text }, command)
-                .unwrap(),
-            text
-        );
-
-        assert_eq!(scene.state.draw_tree.children(root.0), &[text.0]);
-        assert_eq!(
-            scene.state.draw_tree.children(text.0),
-            &[child.0, nested_text.0]
-        );
-        assert_eq!(glyph_ids(&scene, nested_text), nested_glyphs);
-        for &glyph in &glyphs {
-            assert!(scene.state.draw_tree.get(glyph.0).is_none());
-            assert!(!scene.state.is_text_glyph(glyph.0));
-            assert!(!scene.state.content_captures.contains_key(&glyph.0));
-            assert!(!scene.state.shape_mask_effects.contains_key(&glyph.0));
-            assert!(!scene.state.backdrop_effects.contains_key(&glyph.0));
-            assert!(!scene.backend.registered_shapes.contains(&glyph));
-        }
-        scene.render(&mut surface).unwrap();
-        assert!(surface.resource().draws.contains(&child));
-        assert!(nested_glyphs
-            .iter()
-            .all(|id| surface.resource().draws.contains(id)));
-        assert!(glyphs
-            .iter()
-            .all(|id| !surface.resource().draws.contains(id)));
-    }
-}
-
-#[test]
-fn failed_shape_replacement_preserves_text_glyphs_and_other_children() {
-    let mut scene = scene();
-    let text = scene
-        .add_text(Glyphs::new(&[10, 11]), None, options())
-        .unwrap();
-    let shape = Shape::rect([(0.0, 0.0), (24.0, 24.0)]);
-    let child = scene
-        .add_shape(&shape, Some(text), None, options())
-        .unwrap();
-    let glyphs = glyph_ids(&scene, text);
-    let mut surface = surface();
-    scene.render(&mut surface).unwrap();
-    let registered_shapes = scene.backend.registered_shapes.clone();
-    scene.backend.registration_failure = Some(text);
-
-    assert!(scene
-        .replace_with_shape(text, shape, None, options())
-        .is_err());
-
-    assert!(matches!(
-        scene.state.draw_tree.get(text.0),
-        Some(DrawTreeNode::Group(_))
-    ));
-    assert_eq!(glyph_ids(&scene, text), glyphs);
-    assert_eq!(
-        scene.state.draw_tree.children(text.0).last(),
-        Some(&child.0)
-    );
-    assert_eq!(scene.backend.registered_shapes, registered_shapes);
-    assert!(scene.dirty_bounds.is_none());
-}
-
-#[test]
-fn ancestor_text_effects_apply_to_each_glyph_and_survive_empty_replacements() {
-    let mut scene = scene();
-    let parent = scene.add_group(None, Default::default()).unwrap();
-    let text = scene
-        .add_text(Glyphs::new(&[]), Some(parent), options())
-        .unwrap();
-    scene
-        .set_subtree_effect(
-            parent,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
-            SubtreeEffectConfig::default(),
-        )
-        .unwrap();
-    scene
-        .set_shape_mask_effect(
-            parent,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
-            ShapeMaskEffectConfig::default(),
-        )
-        .unwrap();
-    scene
-        .set_backdrop_effect(
-            parent,
-            EffectId(9),
-            &[1, 2, 3, 4],
-            &[],
-            BackdropEffectConfig::default(),
-        )
-        .unwrap();
-    let mut surface = surface();
-    scene.render(&mut surface).unwrap();
-    scene
-        .replace_with_text(text, Glyphs::new(&[10, 10]), options())
-        .unwrap();
-    scene.render(&mut surface).unwrap();
-    assert_eq!(surface.resource().shape_masks, 2);
-    for effect in [EffectId(7), EffectId(8), EffectId(9)] {
-        assert_eq!(
-            surface
-                .resource()
-                .effects
-                .iter()
-                .filter(|&&id| id == effect)
-                .count(),
-            2
-        );
-    }
-    let glyphs = glyph_ids(&scene, text);
-    scene
-        .set_subtree_effect(
-            parent,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
-            SubtreeEffectConfig::default(),
-        )
-        .unwrap();
-    scene
-        .set_backdrop_effect(
-            parent,
-            EffectId(9),
-            &[1, 2, 3, 4],
-            &[],
-            BackdropEffectConfig::default(),
-        )
-        .unwrap();
-    scene.remove_subtree_effect(parent);
-    scene.remove_backdrop_effect(parent);
-    scene.remove_shape_mask_effect(parent);
-    for id in glyphs {
-        assert!(!scene.state.content_captures.contains_key(&id.0));
-        assert!(!scene.state.backdrop_effects.contains_key(&id.0));
-        assert!(!scene.state.shape_mask_effects.contains_key(&id.0));
-    }
-    scene
-        .set_shape_mask_effect(
-            parent,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
-            ShapeMaskEffectConfig::default(),
-        )
-        .unwrap();
-    scene.unload_effect(EffectId(7));
-    scene
-        .replace_with_text(text, Glyphs::new(&[10]), options())
-        .unwrap();
-    scene.render(&mut surface).unwrap();
-    assert!(surface.resource().effects.is_empty());
-}
-
-#[test]
-fn failed_text_insertion_removes_partial_glyphs_and_the_group() {
+fn failed_text_insertion_removes_partial_glyphs_and_the_root() {
     let mut scene = scene();
     let root = queue_shape(&mut scene, false);
     scene.backend.registration_failure = Some(NodeId(scene.state.next_node_id() + 2));

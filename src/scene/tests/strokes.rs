@@ -167,7 +167,7 @@ fn stroke_parents_are_rejected_by_every_insertion_api() {
             None::<TransformInstance>,
             true,
         ),
-        scene.add_text(EmptyText, parent, ShapeDrawOptions::new()),
+        scene.add_text(EmptyText, parent, Default::default()),
         scene.add_cached_bundle(BundleKey(1), parent, Default::default()),
     ] {
         assert!(
@@ -329,9 +329,7 @@ fn a_top_level_clip_only_affects_explicit_children() {
     let child = scene
         .add_shape(&shape, Some(clip), None, options.clone())
         .unwrap();
-    let text = scene
-        .add_text(EmptyText, None, ShapeDrawOptions::new())
-        .unwrap();
+    let text = scene.add_text(EmptyText, None, Default::default()).unwrap();
     scene
         .load_bundle(Bundle::new_with_bounds((4.0, 4.0)), BundleKey(1))
         .unwrap();

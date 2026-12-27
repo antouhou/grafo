@@ -1,8 +1,8 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
 use crate::core::{
-    BundleDrawOptions, BundleKey, Color, GroupDrawCommandOptions, NodeId, ShapeDrawOptions,
-    TransformInstance,
+    BundleDrawOptions, BundleKey, CachedShapeHandle, Color, GroupDrawCommandOptions, NodeId,
+    ShapeDrawOptions, TransformInstance,
 };
 use crate::render_backend::RenderBackend;
 use crate::scene_state::bundles::{CachedBundleHandle, CachedBundleNode};
@@ -34,22 +34,26 @@ pub(super) struct BundleScratch {
     roots: Vec<NodeId>,
 }
 
+fn bundle_root_shape(bundle: &CachedBundleHandle) -> CachedShapeHandle {
+    let CachedBundleNode::Root(shape) = bundle.tree.get_unchecked(0) else {
+        unreachable!("a cached bundle root contains its rectangle");
+    };
+    shape.clone()
+}
+
 impl<B: RenderBackend> Scene<B> {
     fn prepare_bundle_root(
         &mut self,
-        bundle: &CachedBundleHandle,
+        shape: CachedShapeHandle,
         options: BundleDrawOptions,
     ) -> Result<(DrawTreeNode, Option<GroupFill>), SceneError> {
-        let CachedBundleNode::Root(shape) = bundle.tree.get_unchecked(0) else {
-            unreachable!("a cached bundle root contains its rectangle");
-        };
         let fill = GroupFill::new(GroupDrawCommandOptions {
             fill: options.default_fill,
             paint_to_scene_transform: options.compositing.transform,
             ..Default::default()
         })?;
         let root = self.state.prepare_shape_draw(
-            shape.clone(),
+            shape,
             ShapeDrawOptions::new()
                 .color(Color::TRANSPARENT)
                 .compositing(options.compositing),
@@ -96,7 +100,8 @@ impl<B: RenderBackend> Scene<B> {
                     let mut options = options.clone();
                     transform = compose_transform(options.compositing.transform, transform);
                     options.compositing.transform = transform;
-                    let (root, fill) = self.prepare_bundle_root(bundle, options)?;
+                    let (root, fill) =
+                        self.prepare_bundle_root(bundle_root_shape(bundle), options)?;
                     let bundle_root = self.insert_draw_node(parent, root)?;
                     self.state.set_bundle_fill(bundle_root.0, fill);
                     bundle_roots.push(bundle_root);
@@ -156,17 +161,34 @@ impl<B: RenderBackend> Scene<B> {
         options: BundleDrawOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let transform = options.compositing.transform;
-        let (node, fill) = self.prepare_bundle_root(&bundle, options)?;
-        let root = self.queue_generated_subtree(target, node, |scene, root| {
-            scene.expand_bundle(BundleBranch {
-                bundle,
-                bundle_parent: 0,
-                scene_parent: root,
-                transform,
-            })
-        })?;
-        self.state.set_bundle_fill(root.0, fill);
+        let root = self.queue_bundle_contents(
+            target,
+            bundle_root_shape(&bundle),
+            options,
+            |scene, root| {
+                scene.expand_bundle(BundleBranch {
+                    bundle,
+                    bundle_parent: 0,
+                    scene_parent: root,
+                    transform,
+                })
+            },
+        )?;
         self.state.register_bundle_members(root.0);
+        Ok(root)
+    }
+
+    /// The target must be validated. Population may only append children.
+    pub(super) fn queue_bundle_contents(
+        &mut self,
+        target: NodeTarget,
+        shape: CachedShapeHandle,
+        options: BundleDrawOptions,
+        populate: impl FnOnce(&mut Self, NodeId) -> Result<(), DrawCommandError<B::Error>>,
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+        let (node, fill) = self.prepare_bundle_root(shape, options)?;
+        let root = self.queue_generated_subtree(target, node, populate)?;
+        self.state.set_bundle_fill(root.0, fill);
         Ok(root)
     }
 

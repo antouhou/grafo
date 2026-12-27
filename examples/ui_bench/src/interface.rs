@@ -6,8 +6,9 @@ use crate::settings::Settings;
 use crate::BenchmarkError;
 use grafo::cosmic_text::{Buffer, FontSystem};
 use grafo::{
-    Color, CosmicText, Fill, Gradient, GradientCommonDesc, GradientStop, LinearGradientDesc,
-    LinearGradientLine, NodeId, Scene, Shape, ShapeDrawOptions, ShapeKey, TransformInstance,
+    BundleDrawOptions, Color, CosmicText, Fill, Gradient, GradientCommonDesc, GradientStop,
+    LinearGradientDesc, LinearGradientLine, NodeId, Scene, Shape, ShapeDrawOptions, ShapeKey,
+    TransformInstance,
 };
 
 pub const WIDTH: f32 = 1280.0;
@@ -33,12 +34,10 @@ fn gradient(start: Color, end: Color, size: [f32; 2]) -> Fill {
     )
 }
 
-fn translated_options(options: &ShapeDrawOptions, offset: &TransformInstance) -> ShapeDrawOptions {
-    let base = options
-        .compositing
-        .transform
-        .unwrap_or_else(TransformInstance::identity);
-    options.clone().transform(base.then(offset))
+pub fn text_options([x, y]: [f32; 2], color: Color) -> BundleDrawOptions {
+    BundleDrawOptions::new()
+        .default_color(color)
+        .transform(TransformInstance::translation(x, y))
 }
 
 pub fn shape_options([x, y]: [f32; 2], color: Color) -> ShapeDrawOptions {
@@ -56,7 +55,7 @@ struct MovingShape {
 struct MovingLabel {
     id: NodeId,
     buffer: Buffer,
-    options: ShapeDrawOptions,
+    options: BundleDrawOptions,
 }
 
 #[derive(Default)]
@@ -77,18 +76,26 @@ impl Layer {
             return Ok(());
         }
         let offset = TransformInstance::translation(translation[0], translation[1]);
+        let translate =
+            |base: Option<TransformInstance>| base.map_or(offset, |base| base.then(&offset));
         for shape in &self.shapes {
             scene.replace_with_cached_shape(
                 shape.id,
                 shape.key,
-                translated_options(&shape.options, &offset),
+                shape
+                    .options
+                    .clone()
+                    .transform(translate(shape.options.compositing.transform)),
             )?;
         }
         for label in &self.labels {
             scene.replace_with_text(
                 label.id,
                 CosmicText::new(&label.buffer, fonts, None),
-                translated_options(&label.options, &offset),
+                label
+                    .options
+                    .clone()
+                    .transform(translate(label.options.compositing.transform)),
             )?;
         }
         self.translation = translation;
@@ -139,7 +146,7 @@ impl<'a> LayerBuilder<'a> {
         position: [f32; 2],
         color: Color,
     ) -> Result<(), BenchmarkError> {
-        let options = shape_options(position, color).clips_children(false);
+        let options = text_options(position, color);
         let id = self.scene.add_text(
             CosmicText::new(&buffer, self.fonts, None),
             parent,

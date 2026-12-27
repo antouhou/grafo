@@ -268,21 +268,24 @@ impl<B: RenderBackend> Scene<B> {
         )
     }
 
-    /// Adds a text from a source to the scene. Text node can do everything a shape or a rect can -
-    /// you apply to it a gradient fill, backdrop filters, mask effects, etc. This method supplies
-    /// the current visible bounds to the text source. If you want to change the size of the parent
-    /// node, call `Scene::replace_with_text` to update the bounds. While text is a node like any
-    /// other, don't try to manually add children to it. This can mess up both children and text -
-    /// create a proper container instead.
-    /// Local gradients use text-source coordinates across the whole run. An unset fill inherits
-    /// the enclosing group's fill and paint coordinates.
-    /// Drawing outline glyphs in stroke mode returns [`SceneError::MissingStrokeGeometry`].
-    /// Bitmap and color glyphs keep their own paint.
+    /// Adds the positioned glyphs from `source` as one text node. Use the returned ID
+    /// to replace the text or apply a [subtree effect](Self::set_subtree_effect) to the whole run.
+    ///
+    /// Set the text color with [`BundleDrawOptions::default_color`] or use
+    /// [`BundleDrawOptions::default_fill`] for a gradient across the run.
+    /// Glyphs with their own colors keep them.
+    ///
+    /// Glyphs can extend beyond [`TextSource::bounds`] by default. Provide bounds
+    /// if you enable `clips_children(true)`, choose a non-default blend mode, or
+    /// apply effects.
+    ///
+    /// If the source skips offscreen glyphs, call [`Self::replace_with_text`] when
+    /// resizing the scene or a parent reveals more text.
     pub fn add_text(
         &mut self,
         source: impl TextSource,
         parent: Option<NodeId>,
-        options: ShapeDrawOptions,
+        options: BundleDrawOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_text(NodeTarget::Insert { parent }, source, options)
     }
@@ -345,16 +348,12 @@ impl<B: RenderBackend> Scene<B> {
     /// Replaces a node and all its descendants with text, preserving its ID and parent.
     /// Removes the previous contents and their effects. An empty source leaves no children.
     /// Errors preserve the original subtree.
-    /// Drawing outline glyphs in stroke mode returns [`SceneError::MissingStrokeGeometry`].
-    /// Supplies the current visible bounds to the source. Call after changing the source or
-    /// resizing a parent node. Resize the scene first when the target dimensions change.
-    /// While text is a node like any other, don't try to manually add children to it. This can mess
-    /// up both children and text - create a proper container instead.
+    /// Uses the same bounds, visibility hint and paint rules as [`Self::add_text`].
     pub fn replace_with_text(
         &mut self,
         node_id: NodeId,
         source: impl TextSource,
-        options: ShapeDrawOptions,
+        options: BundleDrawOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_text(NodeTarget::Replace { node_id }, source, options)
     }

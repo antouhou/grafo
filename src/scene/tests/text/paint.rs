@@ -1,6 +1,6 @@
 use super::{glyph_ids, scene, surface, Glyphs};
 use crate::core::{
-    Color, Fill, Gradient, GradientStop, GradientUnits, GroupDrawCommandOptions,
+    BundleDrawOptions, Color, Fill, Gradient, GradientStop, GradientUnits, GroupDrawCommandOptions,
     LinearGradientDesc, LinearGradientLine, NodeId, Shape, ShapeDrawOptions, ShapeInstance,
     TransformInstance,
 };
@@ -86,7 +86,7 @@ fn group_fill_ownership_survives_overrides_and_container_replacement() {
         .add_text(
             Glyphs::new(&[10, 10]),
             Some(container),
-            ShapeDrawOptions::new().transform(TransformInstance::translation(4.0, 6.0)),
+            BundleDrawOptions::new().transform(TransformInstance::translation(4.0, 6.0)),
         )
         .unwrap();
     let glyphs = glyph_ids(&scene, text);
@@ -127,7 +127,11 @@ fn group_fill_ownership_survives_overrides_and_container_replacement() {
         )
         .unwrap();
     let nested_text = scene
-        .add_text(Glyphs::new(&[10]), Some(nested), options.clone())
+        .add_text(
+            Glyphs::new(&[10]),
+            Some(nested),
+            BundleDrawOptions::new().transform(TransformInstance::translation(8.0, 8.0)),
+        )
         .unwrap();
     let nested_glyph = glyph_ids(&scene, nested_text)[0];
 
@@ -224,8 +228,8 @@ fn text_gradients_share_coordinates_and_cached_geometry_across_replacements() {
     transform.col1[3] = -0.001;
     // A singular unused z axis must not invalidate the projected paint plane.
     transform.col2 = [0.0; 4];
-    let options = ShapeDrawOptions::new()
-        .fill(fill.clone())
+    let options = BundleDrawOptions::new()
+        .default_fill(fill.clone())
         .transform(transform);
     let text = scene
         .add_text(
@@ -265,7 +269,7 @@ fn text_gradients_share_coordinates_and_cached_geometry_across_replacements() {
     }
 
     scene
-        .replace_with_text(text, Glyphs::new(&[10]), ShapeDrawOptions::new())
+        .replace_with_text(text, Glyphs::new(&[10]), BundleDrawOptions::new())
         .unwrap();
     scene.render(&mut target).unwrap();
     let shape = instance(&scene, glyph_ids(&scene, text)[0]);
@@ -311,8 +315,8 @@ fn constant_divisors_preserve_inherited_group_and_text_paint_coordinates() {
                 .add_text(
                     Glyphs::new(&[10, 10]),
                     None,
-                    ShapeDrawOptions::new()
-                        .fill(fill)
+                    BundleDrawOptions::new()
+                        .default_fill(fill)
                         .transform(shape_transform),
                 )
                 .unwrap();
@@ -338,7 +342,7 @@ fn invalid_text_paint_transform_preserves_existing_scene() {
         .add_text(
             Glyphs::new(&[10, 10]),
             None,
-            ShapeDrawOptions::new().fill(fill.clone()),
+            BundleDrawOptions::new().default_fill(fill.clone()),
         )
         .unwrap();
     scene.render(&mut target).unwrap();
@@ -351,8 +355,8 @@ fn invalid_text_paint_transform_preserves_existing_scene() {
         let result = scene.replace_with_text(
             text,
             Glyphs::new(&[11]),
-            ShapeDrawOptions::new()
-                .fill(fill.clone())
+            BundleDrawOptions::new()
+                .default_fill(fill.clone())
                 .transform(transform),
         );
         assert!(matches!(
@@ -368,7 +372,7 @@ fn invalid_text_paint_transform_preserves_existing_scene() {
         .replace_with_text(
             text,
             Glyphs::new(&[11, 11]),
-            ShapeDrawOptions::new().color(Color::WHITE)
+            BundleDrawOptions::new().default_color(Color::WHITE)
         )
         .is_err());
     scene.backend.registration_failure = None;
@@ -390,7 +394,7 @@ fn invalid_text_paint_transform_preserves_existing_scene() {
         )
         .unwrap();
     let canvas_text = scene
-        .add_text(Glyphs::new(&[10]), Some(group), ShapeDrawOptions::new())
+        .add_text(Glyphs::new(&[10]), Some(group), BundleDrawOptions::new())
         .unwrap();
     scene.render(&mut target).unwrap();
     let shape = instance(&scene, glyph_ids(&scene, canvas_text)[0]);
