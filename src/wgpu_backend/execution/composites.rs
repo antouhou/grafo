@@ -8,7 +8,7 @@ use crate::core::BlendMode;
 use crate::wgpu_backend::texture_sampling::{
     ShapeTextureBinding, ShapeTextureSamplingModes, TextureSamplingMode,
 };
-use crate::wgpu_backend::vertex::{InstanceColor, InstanceMetadata};
+use crate::wgpu_backend::vertex::{self, InstanceColor, InstanceMetadata};
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{Buffer, BufferUsages, Device, IndexFormat, Queue};
@@ -95,7 +95,7 @@ impl DrawPass<'_, '_> {
             .set_vertex_buffer(0, quad.vertices.slice(..));
         self.render_pass
             .set_index_buffer(quad.indices.slice(..), IndexFormat::Uint16);
-        let color_offset = InstanceTransform::STRIDE;
+        let color_offset = vertex::TRANSFORM_STRIDE;
         let metadata_offset = color_offset + InstanceColor::STRIDE;
         self.render_pass
             .set_vertex_buffer(1, buffer.slice(..color_offset));

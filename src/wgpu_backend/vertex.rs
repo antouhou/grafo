@@ -2,7 +2,10 @@ use crate::core::vertex::{CustomVertex, InstanceTransform, TextureUvTransform};
 use bytemuck::{Pod, Zeroable};
 use lyon::geom::euclid::default::Transform3D;
 use std::{mem, ops::Range};
-use wgpu::{BufferAddress, VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode};
+use wgpu::{
+    vertex_attr_array, BufferAddress, VertexAttribute, VertexBufferLayout, VertexFormat,
+    VertexStepMode,
+};
 
 pub(crate) fn encode_paint_transform(transform: Transform3D<f32>) -> [[f32; 3]; 3] {
     let columns = transform.to_arrays();
@@ -24,37 +27,36 @@ impl GeometryBufferRange {
     }
 }
 
-impl CustomVertex {
-    pub(crate) const STRIDE: BufferAddress = mem::size_of::<Self>() as BufferAddress;
+pub(super) const CUSTOM_VERTEX_STRIDE: BufferAddress =
+    mem::size_of::<CustomVertex>() as BufferAddress;
+pub(super) const TRANSFORM_STRIDE: BufferAddress =
+    mem::size_of::<InstanceTransform>() as BufferAddress;
 
-    const ATTRIBUTES: [VertexAttribute; 2] = [
-        // Position
-        VertexAttribute {
-            format: VertexFormat::Float32x2,
-            offset: 0,
-            shader_location: 0,
-        },
-        // Tex Coords
-        VertexAttribute {
-            format: VertexFormat::Float32x2,
-            offset: mem::size_of::<[f32; 2]>() as BufferAddress,
-            shader_location: 2,
-        },
-    ];
+const CUSTOM_VERTEX_ATTRIBUTES: [VertexAttribute; 2] =
+    vertex_attr_array![0 => Float32x2, 2 => Float32x2];
+const TRANSFORM_ATTRIBUTES: [VertexAttribute; 4] =
+    vertex_attr_array![3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4];
 
-    pub fn desc<'a>() -> VertexBufferLayout<'a> {
-        VertexBufferLayout {
-            array_stride: Self::STRIDE,
-            step_mode: VertexStepMode::Vertex,
-            attributes: &Self::ATTRIBUTES,
-        }
+pub(super) fn custom_vertex_layout() -> VertexBufferLayout<'static> {
+    VertexBufferLayout {
+        array_stride: CUSTOM_VERTEX_STRIDE,
+        step_mode: VertexStepMode::Vertex,
+        attributes: &CUSTOM_VERTEX_ATTRIBUTES,
     }
+}
 
-    pub(crate) fn solid_desc<'a>() -> VertexBufferLayout<'a> {
-        VertexBufferLayout {
-            attributes: &Self::ATTRIBUTES[..1],
-            ..Self::desc()
-        }
+pub(super) fn solid_vertex_layout() -> VertexBufferLayout<'static> {
+    VertexBufferLayout {
+        attributes: &CUSTOM_VERTEX_ATTRIBUTES[..1],
+        ..custom_vertex_layout()
+    }
+}
+
+pub(super) fn transform_layout() -> VertexBufferLayout<'static> {
+    VertexBufferLayout {
+        array_stride: TRANSFORM_STRIDE,
+        step_mode: VertexStepMode::Instance,
+        attributes: &TRANSFORM_ATTRIBUTES,
     }
 }
 
@@ -73,41 +75,6 @@ impl InstanceColor {
         offset: 0,
         shader_location: 1,
     }];
-
-    pub fn desc<'a>() -> VertexBufferLayout<'a> {
-        VertexBufferLayout {
-            array_stride: Self::STRIDE,
-            step_mode: VertexStepMode::Instance,
-            attributes: &Self::ATTRIBUTES,
-        }
-    }
-}
-
-impl InstanceTransform {
-    pub(crate) const STRIDE: BufferAddress = mem::size_of::<Self>() as BufferAddress;
-
-    const ATTRIBUTES: [VertexAttribute; 4] = [
-        VertexAttribute {
-            format: VertexFormat::Float32x4,
-            offset: 0,
-            shader_location: 3,
-        },
-        VertexAttribute {
-            format: VertexFormat::Float32x4,
-            offset: 16,
-            shader_location: 4,
-        },
-        VertexAttribute {
-            format: VertexFormat::Float32x4,
-            offset: 32,
-            shader_location: 5,
-        },
-        VertexAttribute {
-            format: VertexFormat::Float32x4,
-            offset: 48,
-            shader_location: 6,
-        },
-    ];
 
     pub fn desc<'a>() -> VertexBufferLayout<'a> {
         VertexBufferLayout {

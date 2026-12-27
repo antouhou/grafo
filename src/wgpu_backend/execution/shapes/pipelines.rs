@@ -1,8 +1,7 @@
-use crate::core::vertex::{CustomVertex, InstanceTransform};
 use crate::wgpu_backend::pipeline;
 use crate::wgpu_backend::resources::ShapePipelines;
 use crate::wgpu_backend::texture_sampling::{ShapeTextureSamplingModes, TextureSamplingMode};
-use crate::wgpu_backend::vertex::{InstanceColor, InstanceMetadata};
+use crate::wgpu_backend::vertex::{self, InstanceColor, InstanceMetadata};
 use smallvec::{smallvec, SmallVec};
 use std::sync::{Arc, OnceLock};
 use wgpu::{
@@ -177,11 +176,11 @@ fn vertex_buffer_layouts(
     }
     let mut layouts = smallvec![
         Some(if is_solid {
-            CustomVertex::solid_desc()
+            vertex::solid_vertex_layout()
         } else {
-            CustomVertex::desc()
+            vertex::custom_vertex_layout()
         }),
-        Some(InstanceTransform::desc()),
+        Some(vertex::transform_layout()),
         Some(InstanceColor::desc()),
     ];
     if !is_solid {

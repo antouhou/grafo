@@ -1,7 +1,6 @@
 //! WGPU pipelines, stencil states, and buffer helpers.
-use crate::core::vertex::CustomVertex;
 use crate::wgpu_backend::execution::render_pass::RenderPass;
-use crate::wgpu_backend::vertex::GeometryBufferRange;
+use crate::wgpu_backend::vertex::{self, GeometryBufferRange};
 use std::ops::Range;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{
@@ -334,7 +333,7 @@ pub(crate) fn draw_indexed_geometry(
     let base_vertex = if supports_base_vertex {
         geometry_range.vertex_start
     } else {
-        let vertex_offset = geometry_range.vertex_start as u64 * CustomVertex::STRIDE;
+        let vertex_offset = geometry_range.vertex_start as u64 * vertex::CUSTOM_VERTEX_STRIDE;
         render_pass.set_vertex_buffer(0, vertex_buffer.slice(vertex_offset..));
         0
     };

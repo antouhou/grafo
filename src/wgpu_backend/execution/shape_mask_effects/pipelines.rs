@@ -1,5 +1,4 @@
-use crate::core::vertex::CustomVertex;
-use crate::wgpu_backend::pipeline;
+use crate::wgpu_backend::{pipeline, vertex};
 use wgpu::{
     BindGroupLayout, BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingType,
     BufferBindingType, ColorTargetState, ColorWrites, Device, FragmentState, MultisampleState,
@@ -50,7 +49,7 @@ fn create_mask_pipeline(
         immediate_size: 0,
     });
 
-    let vertex_buffers = [Some(CustomVertex::desc())];
+    let vertex_buffers = [Some(vertex::custom_vertex_layout())];
     device.create_render_pipeline(&RenderPipelineDescriptor {
         label: Some("shape_mask_pipeline"),
         layout: Some(&pipeline_layout),
