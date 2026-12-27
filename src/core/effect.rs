@@ -76,8 +76,9 @@ pub struct EffectInput<'a> {
 ///
 /// ```
 /// use grafo::{
-///     EffectError, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId, Scene,
-///     SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps,
+///     AlphaMode, EffectError, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId,
+///     Scene, SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps, TexturePixels,
+///     TextureStorageFormat,
 /// };
 /// # fn example(scene: &mut Scene, left: NodeId, right: NodeId) -> Result<(), EffectError> {
 ///
@@ -119,10 +120,20 @@ pub struct EffectInput<'a> {
 /// let black_to_white = [0, 0, 0, 255, 255, 255, 255, 255];
 /// let white_to_black = [255, 255, 255, 255, 0, 0, 0, 255];
 /// texture_manager
-///     .allocate_texture_with_data(left_mask, (2, 1), TextureMipmaps::None, &black_to_white)
+///     .allocate_texture_with_pixels(
+///         left_mask,
+///         TextureStorageFormat::Rgba8Srgb,
+///         TextureMipmaps::None,
+///         TexturePixels::rgba8_srgb(&black_to_white, (2, 1), AlphaMode::Opaque),
+///     )
 ///     .map_err(EffectError::Backend)?;
 /// texture_manager
-///     .allocate_texture_with_data(right_mask, (2, 1), TextureMipmaps::None, &white_to_black)
+///     .allocate_texture_with_pixels(
+///         right_mask,
+///         TextureStorageFormat::Rgba8Srgb,
+///         TextureMipmaps::None,
+///         TexturePixels::rgba8_srgb(&white_to_black, (2, 1), AlphaMode::Opaque),
+///     )
 ///     .map_err(EffectError::Backend)?;
 ///
 /// scene.set_subtree_effect(left, effect_id, &[], &[left_mask], SubtreeEffectConfig::new())?;

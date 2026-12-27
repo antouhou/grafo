@@ -289,7 +289,12 @@ fn external_registrations_remain_available_after_upload_worker_failure() {
     assert_eq!(ids, [TextureId(1), TextureId(2)]);
 
     assert!(matches!(
-        manager.allocate_texture_with_data(TextureId(2), (1, 1), TextureMipmaps::None, &[255; 4]),
+        manager.allocate_texture_with_pixels(
+            TextureId(2),
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            TexturePixels::rgba8_srgb(&[255; 4], (1, 1), AlphaMode::Opaque),
+        ),
         Err(WgpuBackendError::Texture(TextureManagerError::Transfer(
             TextureTransferError::WorkerStopped
         )))

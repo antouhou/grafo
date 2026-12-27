@@ -2,9 +2,10 @@ use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
 use grafo::{
-    BackdropEffectConfig, BlendMode, BorderRadii, Color, EffectId, EffectInput, EffectInputSource,
-    EffectPass, NodeId, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SubtreeEffectConfig,
-    TextureId, TextureManager, TextureMipmaps, TransformInstance,
+    AlphaMode, BackdropEffectConfig, BlendMode, BorderRadii, Color, EffectId, EffectInput,
+    EffectInputSource, EffectPass, NodeId, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps, TexturePixels,
+    TextureStorageFormat, TransformInstance,
 };
 use reference::{EXPECTED, MODES, SAMPLES};
 
@@ -428,11 +429,11 @@ pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
         .unwrap();
     scene
         .texture_manager()
-        .allocate_texture_with_data(
+        .allocate_texture_with_pixels(
             FOREGROUND_TEXTURE,
-            (1, 1),
+            TextureStorageFormat::Rgba8Srgb,
             TextureMipmaps::None,
-            &[0, 255, 0, 255],
+            TexturePixels::rgba8_srgb(&[0, 255, 0, 255], (1, 1), AlphaMode::Opaque),
         )
         .unwrap();
     let mut expectations = Vec::new();

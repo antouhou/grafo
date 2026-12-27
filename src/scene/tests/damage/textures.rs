@@ -7,7 +7,7 @@ use crate::core::{
 };
 use crate::render_backend::render_target::Surface;
 use crate::render_backend::texture_manager::{
-    AlphaMode, TextureManager, TextureMipmaps, TexturePixels,
+    AlphaMode, TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
 };
 use crate::render_backend::MaskEffectOutputCacheKey;
 use crate::scene_state::SceneStateContext;
@@ -63,7 +63,12 @@ fn texture_mutations_damage_current_users_and_survive_failed_rendering() {
     let manager = TestTextureManager::default();
     let (mut scene, mut surface, _) = scene(manager.clone());
     manager
-        .allocate_texture_with_data(TextureId(11), (1, 1), TextureMipmaps::None, &[255; 4])
+        .allocate_texture_with_pixels(
+            TextureId(11),
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            WHITE_PIXEL,
+        )
         .unwrap();
     manager
         .allocate_texture(TextureId(12), (1, 1), TextureMipmaps::None)
@@ -71,10 +76,20 @@ fn texture_mutations_damage_current_users_and_survive_failed_rendering() {
     scene.render(&mut surface).unwrap();
 
     manager
-        .allocate_texture_with_data(TextureId(11), (1, 1), TextureMipmaps::None, &[0; 4])
+        .allocate_texture_with_pixels(
+            TextureId(11),
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            TRANSPARENT_PIXEL,
+        )
         .unwrap();
     manager
-        .allocate_texture_with_data(TextureId(11), (1, 1), TextureMipmaps::None, &[255; 4])
+        .allocate_texture_with_pixels(
+            TextureId(11),
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            WHITE_PIXEL,
+        )
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((8, 8), (48, 24)));
@@ -82,7 +97,12 @@ fn texture_mutations_damage_current_users_and_survive_failed_rendering() {
         .allocate_texture(TextureId(12), (1, 0), TextureMipmaps::None)
         .is_err());
     assert!(manager
-        .allocate_texture_with_data(TextureId(11), (1, 1), TextureMipmaps::None, &[0; 3])
+        .allocate_texture_with_pixels(
+            TextureId(11),
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            TexturePixels::rgba8_srgb(&[0; 3], (1, 1), AlphaMode::PremultipliedInLinearSpace),
+        )
         .is_err());
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, None);
@@ -464,7 +484,12 @@ fn texture_damage_is_expanded_through_chained_backdrop_captures() {
     }
     scene.render(&mut surface).unwrap();
     manager
-        .allocate_texture_with_data(TextureId(11), (1, 1), TextureMipmaps::None, &[255; 4])
+        .allocate_texture_with_pixels(
+            TextureId(11),
+            TextureStorageFormat::Rgba8Srgb,
+            TextureMipmaps::None,
+            WHITE_PIXEL,
+        )
         .unwrap();
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((0, 0), (88, 32)));

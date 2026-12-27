@@ -415,7 +415,10 @@ impl Shape {
     /// let rect = Shape::rect([(0.0, 0.0), (100.0, 50.0)]);
     /// ```
     pub fn rect(rect: [(f32, f32); 2]) -> Shape {
-        RectShape::new(rect).into()
+        Self {
+            geometry: ShapeGeometry::Rect(RectShape { rect }),
+            stroke: None,
+        }
     }
 
     /// Creates a rounded rectangle from its top-left and bottom-right coordinates.
@@ -524,35 +527,16 @@ impl From<PathShape> for Shape {
     }
 }
 
-impl From<RectShape> for Shape {
-    fn from(value: RectShape) -> Self {
-        Self {
-            geometry: ShapeGeometry::Rect(value),
-            stroke: None,
-        }
-    }
-}
-
 impl AsRef<Shape> for Shape {
     fn as_ref(&self) -> &Shape {
         self
     }
 }
 
-/// A rectangle's coordinates. Set its fill with [`ShapeDrawOptions`].
-///
-/// Use [`Shape::rect`] to construct a shape directly from rectangle coordinates.
 #[derive(Debug, Clone)]
-pub struct RectShape {
+struct RectShape {
     /// Top-left and bottom-right coordinates.
-    pub(crate) rect: [(f32, f32); 2],
-}
-
-impl RectShape {
-    /// Creates a rectangle from its top-left and bottom-right coordinates.
-    pub fn new(rect: [(f32, f32); 2]) -> Self {
-        Self { rect }
-    }
+    rect: [(f32, f32); 2],
 }
 
 /// A custom path. Set its fill with [`ShapeDrawOptions`].

@@ -165,14 +165,23 @@ pub struct TextureResourceCounts {
 /// # Examples
 ///
 /// ```rust,no_run
-/// use grafo::{AlphaMode, Scene, TextureId, TextureManager, TextureMipmaps, TexturePixels, WgpuBackendError};
+/// use grafo::{
+///     AlphaMode, Scene, TextureId, TextureManager, TextureMipmaps, TexturePixels,
+///     TextureStorageFormat, WgpuBackendError,
+/// };
 /// # fn example(scene: &Scene) -> Result<(), WgpuBackendError> {
 /// let texture_manager = scene.texture_manager();
 /// let texture_id = TextureId(42);
 /// let texture_dimensions = (256, 256);
 /// let mut data = vec![255u8; 256 * 256 * 4];
 ///
-/// texture_manager.allocate_texture_with_data(texture_id, texture_dimensions, TextureMipmaps::None, &data)?;
+/// let pixels = TexturePixels::rgba8_srgb(&data, texture_dimensions, AlphaMode::Opaque);
+/// texture_manager.allocate_texture_with_pixels(
+///     texture_id,
+///     TextureStorageFormat::Rgba8Srgb,
+///     TextureMipmaps::None,
+///     pixels,
+/// )?;
 ///
 /// data.fill(128);
 /// let pixels = TexturePixels::rgba8_srgb(&data, texture_dimensions, AlphaMode::Straight);

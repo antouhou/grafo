@@ -84,25 +84,6 @@ pub trait TextureManager {
         )
     }
 
-    /// Allocates an RGBA8 sRGB texture and fills it from tightly packed rows.
-    /// RGB must be premultiplied in linear space, then encoded as sRGB. For straight-alpha
-    /// input, use [`premultiply_rgba8_srgb_inplace`](crate::core::color::premultiply_rgba8_srgb_inplace).
-    fn allocate_texture_with_data(
-        &self,
-        texture_id: TextureId,
-        size: (u32, u32),
-        mipmaps: TextureMipmaps,
-        bytes: &[u8],
-    ) -> Result<(), Self::Error> {
-        let pixels = TexturePixels::rgba8_srgb(bytes, size, AlphaMode::PremultipliedInLinearSpace);
-        self.allocate_texture_with_pixels(
-            texture_id,
-            TextureStorageFormat::Rgba8Srgb,
-            mipmaps,
-            pixels,
-        )
-    }
-
     /// Writes `pixels` at the given top-left destination in pixel coordinates.
     /// The rectangle must fit inside the allocated texture.
     /// Regenerates the mipmaps when allocated with [`TextureMipmaps::Generate`].

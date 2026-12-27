@@ -1,10 +1,9 @@
 //! Composites a background texture and a foreground texture on one shape.
 //! Run with `cargo run --example multi_texture`.
 
-use grafo::core::color;
 use grafo::{
-    Color, Msaa, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TextureId, TextureManager,
-    TextureMipmaps,
+    AlphaMode, Color, Msaa, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TextureId,
+    TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
 };
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -59,7 +58,7 @@ impl ApplicationHandler for App {
 
         let w = 256u32;
         let h = 256u32;
-        // Premultiplied checkerboard background.
+        // Opaque checkerboard background.
         let mut bg = vec![0u8; (w * h * 4) as usize];
         for y in 0..h {
             for x in 0..w {
@@ -73,7 +72,12 @@ impl ApplicationHandler for App {
             }
         }
         tex_mgr
-            .allocate_texture_with_data(self.bg_tex_id, (w, h), TextureMipmaps::None, &bg)
+            .allocate_texture_with_pixels(
+                self.bg_tex_id,
+                TextureStorageFormat::Rgba8Srgb,
+                TextureMipmaps::None,
+                TexturePixels::rgba8_srgb(&bg, (w, h), AlphaMode::Opaque),
+            )
             .expect("allocate checkerboard texture");
 
         // White circle with a soft edge on a transparent foreground.
@@ -97,9 +101,13 @@ impl ApplicationHandler for App {
                 }
             }
         }
-        color::premultiply_rgba8_srgb_inplace(&mut fg);
         tex_mgr
-            .allocate_texture_with_data(self.fg_tex_id, (w, h), TextureMipmaps::None, &fg)
+            .allocate_texture_with_pixels(
+                self.fg_tex_id,
+                TextureStorageFormat::Rgba8Srgb,
+                TextureMipmaps::None,
+                TexturePixels::rgba8_srgb(&fg, (w, h), AlphaMode::Straight),
+            )
             .expect("allocate circle texture");
 
         scene

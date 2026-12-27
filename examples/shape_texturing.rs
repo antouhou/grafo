@@ -1,11 +1,11 @@
 use futures::executor::block_on;
-use grafo::core::color;
 use grafo::{
-    BorderRadii, Msaa, Scene, Shape, SurfaceOptions, TextureId, TextureManager, TextureMipmaps,
+    AlphaMode, BorderRadii, Msaa, Scene, Shape, SurfaceOptions, TextureId, TextureManager,
+    TextureMipmaps, TexturePixels, TextureStorageFormat,
 };
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
-use image::ImageReader;
+use image::{ImageReader, RgbaImage};
 use std::sync::Arc;
 use std::time::Instant;
 use tracing::warn;
@@ -22,29 +22,24 @@ struct App {
     window: Option<Arc<Window>>,
     scene: Option<Scene>,
     surface: Option<Surface>,
-    rust_logo_png_bytes: Vec<u8>,
-    rust_logo_png_dimensions: (u32, u32),
+    rust_logo: RgbaImage,
 }
 
 impl Default for App {
     fn default() -> Self {
         let rust_logo_png_bytes = include_bytes!("assets/rust-logo-256x256-blk.png");
-        let rust_logo_png = ImageReader::new(std::io::Cursor::new(rust_logo_png_bytes))
+        let rust_logo = ImageReader::new(std::io::Cursor::new(rust_logo_png_bytes))
             .with_guessed_format()
             .unwrap()
             .decode()
-            .unwrap();
-        let rust_logo_rgba = rust_logo_png.as_rgba8().unwrap();
-        let rust_logo_png_dimensions = rust_logo_rgba.dimensions();
-        let mut rust_logo_png_bytes = rust_logo_rgba.to_vec();
-        color::premultiply_rgba8_srgb_inplace(&mut rust_logo_png_bytes);
+            .unwrap()
+            .into_rgba8();
 
         Self {
             window: None,
             scene: None,
             surface: None,
-            rust_logo_png_bytes,
-            rust_logo_png_dimensions,
+            rust_logo,
         }
     }
 }
@@ -72,11 +67,15 @@ impl ApplicationHandler for App {
             .expect("create scene");
         scene
             .texture_manager()
-            .allocate_texture_with_data(
+            .allocate_texture_with_pixels(
                 RUST_LOGO_TEXTURE_ID,
-                self.rust_logo_png_dimensions,
+                TextureStorageFormat::Rgba8Srgb,
                 TextureMipmaps::None,
-                &self.rust_logo_png_bytes,
+                TexturePixels::rgba8_srgb(
+                    &self.rust_logo,
+                    self.rust_logo.dimensions(),
+                    AlphaMode::Straight,
+                ),
             )
             .expect("allocate Rust logo texture");
 
