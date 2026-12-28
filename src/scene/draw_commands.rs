@@ -43,13 +43,13 @@ impl<B: RenderBackend> Scene<B> {
                 geometry_id,
                 options,
             } => {
-                if !shape.supports_draw_mode(options.paint.draw_mode) {
+                if !shape.supports_draw_mode(options.draw_mode) {
                     return Err(SceneError::MissingStrokeGeometry);
                 }
                 (self.state.tessellate(shape, geometry_id)?, options)
             }
             DrawCommand::CachedShape { shape, options } => {
-                if !shape.source().supports_draw_mode(options.paint.draw_mode) {
+                if !shape.source().supports_draw_mode(options.draw_mode) {
                     return Err(SceneError::MissingStrokeGeometry);
                 }
                 (shape, options)

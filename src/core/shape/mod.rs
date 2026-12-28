@@ -202,21 +202,20 @@ impl ShapeInstance {
         scale_factor: f64,
         shape_resources: &mut ShapeResources,
     ) -> Result<Self, ShapeTessellationError> {
-        let tessellation = match cached_shape.tessellations(options.paint.draw_mode) {
+        let tessellation = match cached_shape.tessellations(options.draw_mode) {
             Some(tessellations) => {
                 let lod = tessellations.lod_for_draw(&options, scale_factor);
-                Some(tessellations.get_or_create(lod, options.paint.draw_mode, shape_resources)?)
+                Some(tessellations.get_or_create(lod, options.draw_mode, shape_resources)?)
             }
             None => None,
         };
         let tessellation = tessellation.filter(|tessellation| {
-            options.paint.draw_mode == DrawMode::Fill
-                || !tessellation.vertex_buffers.indices.is_empty()
+            options.draw_mode == DrawMode::Fill || !tessellation.vertex_buffers.indices.is_empty()
         });
         Ok(Self {
             cached_shape,
             tessellation,
-            draw_mode: options.paint.draw_mode,
+            draw_mode: options.draw_mode,
             transform: options.compositing.transform,
             textures: [
                 options.paint.background_texture,
@@ -784,9 +783,6 @@ impl StrokeGeometryOptions {
 /// Paint applied to the fill or stroke geometry of one shape draw.
 #[derive(Clone, Debug, Default)]
 pub struct PaintOptions {
-    /// Selects fill or stroke geometry. Defaults to [`DrawMode::Fill`].
-    /// [`DrawMode::Stroke`] requires [`Shape::with_stroke`].
-    pub draw_mode: DrawMode,
     pub background_texture: ShapeTextureOptions,
     pub foreground_texture: ShapeTextureOptions,
     /// `None` inherits the nearest bundle fill, or is transparent if no bundle supplies one.
@@ -797,11 +793,6 @@ pub struct PaintOptions {
 impl PaintOptions {
     pub fn new() -> Self {
         Self::default()
-    }
-
-    pub fn draw_mode(mut self, draw_mode: DrawMode) -> Self {
-        self.draw_mode = draw_mode;
-        self
     }
 
     pub fn background_texture(mut self, background_texture: ShapeTextureOptions) -> Self {
@@ -923,8 +914,8 @@ impl CompositingOptions {
     }
 }
 
-/// Paint and compositing settings for one shape draw.
-/// Configure either group directly or use the fluent helpers on this type.
+/// Geometry selection, paint and compositing settings for one shape draw.
+/// Replacing the paint leaves the draw mode unchanged.
 ///
 /// ```
 /// use grafo::{BlendMode, Color, CompositingOptions, PaintOptions, ShapeDrawOptions};
@@ -939,6 +930,9 @@ impl CompositingOptions {
 /// ```
 #[derive(Clone, Debug, Default)]
 pub struct ShapeDrawOptions {
+    /// Selects fill or stroke geometry. Defaults to [`DrawMode::Fill`].
+    /// [`DrawMode::Stroke`] requires [`Shape::with_stroke`].
+    pub draw_mode: DrawMode,
     pub paint: PaintOptions,
     pub compositing: CompositingOptions,
 }
@@ -959,7 +953,7 @@ impl ShapeDrawOptions {
     }
 
     pub fn draw_mode(mut self, draw_mode: DrawMode) -> Self {
-        self.paint = self.paint.draw_mode(draw_mode);
+        self.draw_mode = draw_mode;
         self
     }
 
