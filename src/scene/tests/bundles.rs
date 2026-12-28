@@ -2,8 +2,8 @@ use super::{attach_effects, path_with_nan_positions, scene, surface, Scene, Test
 use crate::commands::RenderOperation;
 use crate::core::{
     BlendMode, Bundle, BundleDrawOptions, BundleError, BundleKey, BundleNodeId, CachedShapeHandle,
-    Color, DrawMode, EffectId, GeometryId, NodeId, Shape, ShapeDrawOptions, ShapeKey,
-    StrokeGeometryOptions, TransformInstance, UnsignedPhysicalRect,
+    Color, DrawMode, EffectArguments, EffectId, GeometryId, NodeId, Shape, ShapeDrawOptions,
+    ShapeKey, StrokeGeometryOptions, TransformInstance, UnsignedPhysicalRect,
 };
 use crate::scene::DrawCommandError;
 use crate::scene_state::{SceneError, SceneStateContext};
@@ -92,7 +92,11 @@ fn add_square(scene: &mut Scene<TestBackend>, parent: Option<NodeId>) -> NodeId 
 
 fn set_effect(scene: &mut Scene<TestBackend>, root: NodeId, effect: EffectId) {
     scene
-        .set_subtree_effect(root, effect, &[1, 2, 3, 4], &[], Default::default())
+        .set_subtree_effect(
+            root,
+            EffectArguments::new(effect).params(&[1, 2, 3, 4]),
+            Default::default(),
+        )
         .unwrap();
 }
 

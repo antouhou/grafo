@@ -1,9 +1,9 @@
 use super::{scene, surface, Scene, TestBackend};
 use crate::commands::{RenderOperation, Target};
 use crate::core::{
-    BlendMode, Color, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId, PhysicalRect,
-    Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig,
-    TransformInstance, UnsignedPhysicalRect,
+    BlendMode, Color, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass,
+    NodeId, PhysicalRect, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
+    SubtreeEffectConfig, TransformInstance, UnsignedPhysicalRect,
 };
 use crate::scene_state::types::DrawTreeNode;
 
@@ -172,18 +172,14 @@ fn subtree_effect_removal_preserves_blending_and_surviving_parameters() {
             scene
                 .set_subtree_effect(
                     node,
-                    EffectId(8),
-                    &[1, 2, 3, 4],
-                    &[],
+                    EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
                     SubtreeEffectConfig::new().outset(3.0),
                 )
                 .unwrap();
             scene
                 .set_subtree_effect(
                     survivor,
-                    EffectId(9),
-                    &[1, 2, 3, 4],
-                    &[],
+                    EffectArguments::new(EffectId(9)).params(&[1, 2, 3, 4]),
                     SubtreeEffectConfig::default(),
                 )
                 .unwrap();
@@ -195,7 +191,11 @@ fn subtree_effect_removal_preserves_blending_and_surviving_parameters() {
                 (&[0; 4][..], SubtreeEffectConfig::new().outset(-1.0)),
             ] {
                 assert!(scene
-                    .set_subtree_effect(node, EffectId(8), parameters, &[], config)
+                    .set_subtree_effect(
+                        node,
+                        EffectArguments::new(EffectId(8)).params(parameters),
+                        config
+                    )
                     .is_err());
                 assert_eq!(
                     scene.state.content_captures[&node.0].output_bounds,
@@ -265,18 +265,14 @@ fn shared_effect_unload_and_replacement_refresh_content_captures() {
     scene
         .set_shape_mask_effect(
             node,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
             ShapeMaskEffectConfig::new().outset(2.0),
         )
         .unwrap();
     scene
         .set_subtree_effect(
             node,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
             SubtreeEffectConfig::new().outset(2.0),
         )
         .unwrap();
@@ -305,9 +301,7 @@ fn shared_effect_unload_and_replacement_refresh_content_captures() {
     scene
         .set_subtree_effect(
             node,
-            EffectId(9),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(9)).params(&[1, 2, 3, 4]),
             SubtreeEffectConfig::default(),
         )
         .unwrap();
@@ -353,18 +347,14 @@ fn removing_effects_restores_mask_and_overflow_damage() {
             scene
                 .set_shape_mask_effect(
                     node,
-                    EffectId(7),
-                    &[1, 2, 3, 4],
-                    &[],
+                    EffectArguments::new(EffectId(7)).params(&[1, 2, 3, 4]),
                     ShapeMaskEffectConfig::new().outset(5.0),
                 )
                 .unwrap();
             scene
                 .set_subtree_effect(
                     node,
-                    EffectId(8),
-                    &[1, 2, 3, 4],
-                    &[],
+                    EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
                     SubtreeEffectConfig::new().outsets(0.0, 0.0, 400.0, 0.0),
                 )
                 .unwrap();
@@ -391,9 +381,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
             scene
                 .set_subtree_effect(
                     child,
-                    EffectId(9),
-                    &[1, 2, 3, 4],
-                    &[],
+                    EffectArguments::new(EffectId(9)).params(&[1, 2, 3, 4]),
                     SubtreeEffectConfig::new().outset(2.0),
                 )
                 .unwrap();
@@ -412,9 +400,7 @@ fn removing_effects_restores_mask_and_overflow_damage() {
             scene
                 .set_subtree_effect(
                     node,
-                    EffectId(8),
-                    &[1, 2, 3, 4],
-                    &[],
+                    EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
                     SubtreeEffectConfig::default(),
                 )
                 .unwrap();

@@ -7,8 +7,8 @@ use crate::core::shape::{Shape, ShapeDrawOptions};
 use crate::core::util::empty;
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    Bundle, BundleDrawOptions, BundleKey, EffectId, EffectPass, GeometryId, NodeId, ShapeKey,
-    TextSource, TextureId, TextureSamplingError, UnsignedPhysicalRect,
+    Bundle, BundleDrawOptions, BundleKey, EffectArguments, EffectId, EffectPass, GeometryId,
+    NodeId, ShapeKey, TextSource, TextureSamplingError, UnsignedPhysicalRect,
 };
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
@@ -547,26 +547,20 @@ impl<B: RenderBackend> Scene<B> {
     pub fn set_subtree_effect(
         &mut self,
         node_id: NodeId,
-        effect_id: EffectId,
-        params: &[u8],
-        texture_ids: &[TextureId],
+        arguments: EffectArguments<'_>,
         config: SubtreeEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         let node_id = node_id.0;
-        self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::Subtree)?;
-        self.state.shape(node_id)?;
-        self.backend
-            .validate_effect_arguments(effect_id, params, texture_ids)
-            .map_err(EffectError::Backend)?;
+        let needs_backdrop = self
+            .validate_effect_attachment(node_id, arguments, EffectAttachmentKind::Subtree)?
+            .needs_backdrop;
         let had_capture = self.has_content_capture(node_id);
         let previous_output = self.state.content_capture_output(node_id);
         self.state.set_subtree_effect(
             node_id,
-            effect_id,
-            params,
-            texture_ids,
+            arguments,
             config,
-            self.loaded_effects[&effect_id].needs_backdrop,
+            needs_backdrop,
             self.backend.maximum_texture_dimension(),
         )?;
         mark_physical_dirty(&mut self.dirty_bounds, previous_output);
@@ -608,22 +602,14 @@ impl<B: RenderBackend> Scene<B> {
     pub fn set_backdrop_effect(
         &mut self,
         node_id: NodeId,
-        effect_id: EffectId,
-        params: &[u8],
-        texture_ids: &[TextureId],
+        arguments: EffectArguments<'_>,
         config: BackdropEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         let node_id = node_id.0;
-        self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::Backdrop)?;
-        self.state.shape(node_id)?;
-        self.backend
-            .validate_effect_arguments(effect_id, params, texture_ids)
-            .map_err(EffectError::Backend)?;
+        self.validate_effect_attachment(node_id, arguments, EffectAttachmentKind::Backdrop)?;
         self.state.set_backdrop_effect(
             node_id,
-            effect_id,
-            params,
-            texture_ids,
+            arguments,
             config,
             self.backend.maximum_texture_dimension(),
         )?;
@@ -651,17 +637,11 @@ impl<B: RenderBackend> Scene<B> {
     pub fn set_shape_mask_effect(
         &mut self,
         node_id: NodeId,
-        effect_id: EffectId,
-        params: &[u8],
-        texture_ids: &[TextureId],
+        arguments: EffectArguments<'_>,
         config: ShapeMaskEffectConfig,
     ) -> Result<(), EffectError<B::Error>> {
         let node_id = node_id.0;
-        self.validate_effect_target(node_id, effect_id, EffectAttachmentKind::ShapeMask)?;
-        self.state.shape(node_id)?;
-        self.backend
-            .validate_effect_arguments(effect_id, params, texture_ids)
-            .map_err(EffectError::Backend)?;
+        self.validate_effect_attachment(node_id, arguments, EffectAttachmentKind::ShapeMask)?;
         let old_bounds = self
             .state
             .shape_mask_effects
@@ -670,9 +650,7 @@ impl<B: RenderBackend> Scene<B> {
         let previous_content_output = self.state.content_capture_output(node_id);
         self.state.set_shape_mask_effect(
             node_id,
-            effect_id,
-            params,
-            texture_ids,
+            arguments,
             config,
             self.backend.maximum_texture_dimension(),
         )?;
@@ -832,21 +810,26 @@ impl<B: RenderBackend> Scene<B> {
 }
 
 impl<B: RenderBackend> Scene<B> {
-    fn validate_effect_target(
+    fn validate_effect_attachment(
         &self,
         node_id: usize,
-        effect_id: EffectId,
+        arguments: EffectArguments<'_>,
         attachment: EffectAttachmentKind,
-    ) -> Result<(), SceneError> {
+    ) -> Result<&LoadedEffect, EffectError<B::Error>> {
         SceneState::validate_user_node_id(node_id)?;
+        let effect_id = arguments.effect_id;
         let effect = self
             .loaded_effects
             .get(&effect_id)
             .ok_or(SceneError::EffectNotLoaded(effect_id))?;
         if !effect.is_allowed(attachment) {
-            return Err(SceneError::EffectNotAllowed(effect_id));
+            return Err(SceneError::EffectNotAllowed(effect_id).into());
         }
-        Ok(())
+        self.state.shape(node_id)?;
+        self.backend
+            .validate_effect_arguments(arguments)
+            .map_err(EffectError::Backend)?;
+        Ok(effect)
     }
 
     fn has_content_capture(&self, node_id: usize) -> bool {

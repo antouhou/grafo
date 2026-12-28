@@ -4,7 +4,7 @@ use crate::commands::{
     IntermediateTextureId, RenderCommand, RenderOperation, ShapeDrawId,
 };
 use crate::core::{
-    BackdropEffectConfig, Color, EffectId, GeometryId, Shape, ShapeDrawOptions,
+    BackdropEffectConfig, Color, EffectArguments, EffectId, GeometryId, Shape, ShapeDrawOptions,
     ShapeMaskEffectConfig, SubtreeEffectConfig, TextureId, UnsignedPhysicalRect, Viewport,
 };
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
@@ -152,9 +152,9 @@ fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
     scene
         .set_shape_mask_effect(
             node,
-            SHAPE_MASK_EFFECT_ID,
-            parameters,
-            &[TextureId(node as u64), TextureId(17), TextureId(17)],
+            EffectArguments::new(SHAPE_MASK_EFFECT_ID)
+                .params(parameters)
+                .textures(&[TextureId(node as u64), TextureId(17), TextureId(17)]),
             ShapeMaskEffectConfig::default(),
             4096,
         )
@@ -162,9 +162,9 @@ fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
     scene
         .set_subtree_effect(
             node,
-            SUBTREE_EFFECT_ID,
-            parameters,
-            &[TextureId(18), TextureId(node as u64), TextureId(18)],
+            EffectArguments::new(SUBTREE_EFFECT_ID)
+                .params(parameters)
+                .textures(&[TextureId(18), TextureId(node as u64), TextureId(18)]),
             SubtreeEffectConfig::default(),
             false,
             4096,
@@ -173,9 +173,9 @@ fn attach_effects(scene: &mut SceneState, node: usize, parameters: &[u8]) {
     scene
         .set_backdrop_effect(
             node,
-            BACKDROP_EFFECT_ID,
-            parameters,
-            &[TextureId(u64::MAX), TextureId(node as u64), TextureId(19)],
+            EffectArguments::new(BACKDROP_EFFECT_ID)
+                .params(parameters)
+                .textures(&[TextureId(u64::MAX), TextureId(node as u64), TextureId(19)]),
             BackdropEffectConfig::default(),
             4096,
         )
@@ -191,9 +191,7 @@ fn mask_texture_hash_tracks_ordered_ids_across_replacements() {
         scene
             .set_shape_mask_effect(
                 node,
-                SHAPE_MASK_EFFECT_ID,
-                &[],
-                texture_ids,
+                EffectArguments::new(SHAPE_MASK_EFFECT_ID).textures(texture_ids),
                 ShapeMaskEffectConfig::default(),
                 4096,
             )
@@ -240,9 +238,9 @@ fn parameter_compaction_preserves_replanned_effects() {
     scene
         .set_subtree_effect(
             root,
-            SUBTREE_EFFECT_ID,
-            &[2; 4],
-            &[TextureId(22), TextureId(21), TextureId(22)],
+            EffectArguments::new(SUBTREE_EFFECT_ID)
+                .params(&[2; 4])
+                .textures(&[TextureId(22), TextureId(21), TextureId(22)]),
             SubtreeEffectConfig::default(),
             false,
             4096,
@@ -251,9 +249,9 @@ fn parameter_compaction_preserves_replanned_effects() {
     scene
         .set_backdrop_effect(
             root,
-            BACKDROP_EFFECT_ID,
-            &[3; 4],
-            &[TextureId(u64::MAX)],
+            EffectArguments::new(BACKDROP_EFFECT_ID)
+                .params(&[3; 4])
+                .textures(&[TextureId(u64::MAX)]),
             BackdropEffectConfig::default(),
             4096,
         )
@@ -449,9 +447,7 @@ fn damage_in_effect_padding_retains_mask_and_subtree_outputs() {
             scene
                 .set_shape_mask_effect(
                     node,
-                    EffectId(22),
-                    &[],
-                    &[],
+                    EffectArguments::new(EffectId(22)),
                     ShapeMaskEffectConfig::default(),
                     4096,
                 )
@@ -459,9 +455,7 @@ fn damage_in_effect_padding_retains_mask_and_subtree_outputs() {
             scene
                 .set_subtree_effect(
                     node,
-                    SUBTREE_EFFECT_ID,
-                    &[],
-                    &[],
+                    EffectArguments::new(SUBTREE_EFFECT_ID),
                     SubtreeEffectConfig::new().outset(4.0),
                     false,
                     4096,
@@ -471,9 +465,7 @@ fn damage_in_effect_padding_retains_mask_and_subtree_outputs() {
             scene
                 .set_shape_mask_effect(
                     child,
-                    EffectId(23),
-                    &[],
-                    &[],
+                    EffectArguments::new(EffectId(23)),
                     ShapeMaskEffectConfig::new().outset(0.5),
                     4096,
                 )
@@ -483,9 +475,7 @@ fn damage_in_effect_padding_retains_mask_and_subtree_outputs() {
             scene
                 .set_shape_mask_effect(
                     node,
-                    SHAPE_MASK_EFFECT_ID,
-                    &[],
-                    &[],
+                    EffectArguments::new(SHAPE_MASK_EFFECT_ID),
                     ShapeMaskEffectConfig::new().outset(4.0),
                     4096,
                 )
@@ -585,9 +575,7 @@ fn visible_masks_are_prepared_before_main_draws() {
         scene
             .set_shape_mask_effect(
                 node,
-                SHAPE_MASK_EFFECT_ID,
-                &[],
-                &[],
+                EffectArguments::new(SHAPE_MASK_EFFECT_ID),
                 ShapeMaskEffectConfig::default(),
                 4096,
             )

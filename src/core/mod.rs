@@ -5,8 +5,8 @@ pub use bundle::{Bundle, BundleDrawOptions, BundleError, BundleNodeId};
 pub use cache::{CachedTessellationData, Tessellation};
 pub use color::Color;
 pub use effect::{
-    BackdropCaptureArea, BackdropEffectConfig, EffectInput, EffectInputSource, EffectPass,
-    ShapeMaskEffectConfig, SubtreeEffectConfig,
+    BackdropCaptureArea, BackdropEffectConfig, EffectArguments, EffectInput, EffectInputSource,
+    EffectPass, ShapeMaskEffectConfig, SubtreeEffectConfig,
 };
 pub use geometry::{
     MathRect, PhysicalRect, Size, UnsignedPhysicalPoint, UnsignedPhysicalRect, Viewport,

@@ -1,8 +1,9 @@
 use super::{attach_effects, queue_shape, scene, surface};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropEffectConfig, BundleDrawOptions, BundleKey, Color, EffectId, GeometryId, NodeId, Shape,
-    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig,
+    BackdropEffectConfig, BundleDrawOptions, BundleKey, Color, EffectArguments, EffectId,
+    GeometryId, NodeId, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
+    SubtreeEffectConfig,
 };
 use crate::scene::{DrawCommandError, EffectError};
 use crate::scene_state::{SceneError, SCENE_ROOT};
@@ -270,27 +271,21 @@ fn replacements_and_subtree_removals_preserve_surviving_parameters() {
         scene
             .set_subtree_effect(
                 survivor,
-                EffectId(8),
-                &[5; 4],
-                &[],
+                EffectArguments::new(EffectId(8)).params(&[5; 4]),
                 SubtreeEffectConfig::default(),
             )
             .unwrap();
         scene
             .set_backdrop_effect(
                 survivor,
-                EffectId(9),
-                &[6; 4],
-                &[],
+                EffectArguments::new(EffectId(9)).params(&[6; 4]),
                 BackdropEffectConfig::default(),
             )
             .unwrap();
         scene
             .set_shape_mask_effect(
                 survivor,
-                EffectId(7),
-                &[7; 4],
-                &[],
+                EffectArguments::new(EffectId(7)).params(&[7; 4]),
                 ShapeMaskEffectConfig::default(),
             )
             .unwrap();
@@ -345,13 +340,25 @@ fn reserved_root_rejects_mutation_and_survives_clear_and_cache_release() {
     }
     for error in [
         scene
-            .set_subtree_effect(reserved_root, EffectId(8), &[1; 4], &[], Default::default())
+            .set_subtree_effect(
+                reserved_root,
+                EffectArguments::new(EffectId(8)).params(&[1; 4]),
+                Default::default(),
+            )
             .unwrap_err(),
         scene
-            .set_backdrop_effect(reserved_root, EffectId(9), &[1; 4], &[], Default::default())
+            .set_backdrop_effect(
+                reserved_root,
+                EffectArguments::new(EffectId(9)).params(&[1; 4]),
+                Default::default(),
+            )
             .unwrap_err(),
         scene
-            .set_shape_mask_effect(reserved_root, EffectId(7), &[1; 4], &[], Default::default())
+            .set_shape_mask_effect(
+                reserved_root,
+                EffectArguments::new(EffectId(7)).params(&[1; 4]),
+                Default::default(),
+            )
             .unwrap_err(),
     ] {
         assert!(

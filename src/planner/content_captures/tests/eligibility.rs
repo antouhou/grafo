@@ -1,7 +1,7 @@
 use super::validate_dependencies;
 use crate::commands::{CaptureSource, RenderOperation, ShapeDrawId, Target};
 use crate::core::{
-    BackdropEffectConfig, BlendMode, Color, EffectId, Shape, ShapeDrawOptions,
+    BackdropEffectConfig, BlendMode, Color, EffectArguments, EffectId, Shape, ShapeDrawOptions,
     ShapeMaskEffectConfig, SubtreeEffectConfig, UnsignedPhysicalRect, Viewport,
 };
 use crate::planner::tests::RecordedCommands;
@@ -67,9 +67,7 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
                 scene
                     .set_subtree_effect(
                         node,
-                        effect_id,
-                        &[],
-                        &[],
+                        EffectArguments::new(effect_id),
                         SubtreeEffectConfig::default(),
                         false,
                         4096,
@@ -80,9 +78,7 @@ fn nested_captures_forward_each_shape_mode_without_changing_mask_composites() {
         scene
             .set_shape_mask_effect(
                 child,
-                EffectId(17),
-                &[1, 2, 3, 4],
-                &[],
+                EffectArguments::new(EffectId(17)).params(&[1, 2, 3, 4]),
                 ShapeMaskEffectConfig::default(),
                 4096,
             )
@@ -204,9 +200,7 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
         scene
             .set_subtree_effect(
                 outer,
-                EffectId(31),
-                &[],
-                &[],
+                EffectArguments::new(EffectId(31)),
                 Default::default(),
                 false,
                 4096,
@@ -222,9 +216,7 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
             scene
                 .set_subtree_effect(
                     inner,
-                    EffectId(37),
-                    &[],
-                    &[],
+                    EffectArguments::new(EffectId(37)),
                     Default::default(),
                     true,
                     4096,
@@ -234,9 +226,7 @@ fn nested_blends_restore_the_active_parent_after_layered_backdrop_capture() {
         scene
             .set_backdrop_effect(
                 inner,
-                EffectId(41),
-                &[],
-                &[],
+                EffectArguments::new(EffectId(41)),
                 BackdropEffectConfig::default(),
                 4096,
             )
@@ -342,9 +332,7 @@ fn captures_without_effects_prepare_child_masks_outside_surface_damage() {
         scene
             .set_shape_mask_effect(
                 child,
-                EffectId(17),
-                &[1, 2, 3, 4],
-                &[],
+                EffectArguments::new(EffectId(17)).params(&[1, 2, 3, 4]),
                 ShapeMaskEffectConfig::default(),
                 4096,
             )

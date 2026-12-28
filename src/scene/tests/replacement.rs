@@ -4,8 +4,8 @@ use super::{
 };
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, EffectId, EffectInput, EffectInputSource,
-    EffectPass, GeometryId, LineJoin, NodeId, Shape, ShapeDrawOptions, ShapeKey,
+    BackdropCaptureArea, BackdropEffectConfig, EffectArguments, EffectId, EffectInput,
+    EffectInputSource, EffectPass, GeometryId, LineJoin, NodeId, Shape, ShapeDrawOptions, ShapeKey,
     StrokeGeometryError, StrokeGeometryOptions, SubtreeEffectConfig, UnsignedPhysicalRect,
 };
 use crate::scene_state::SceneError;
@@ -169,9 +169,7 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     scene
         .set_subtree_effect(
             first,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
             SubtreeEffectConfig::default(),
         )
         .unwrap();
@@ -190,9 +188,7 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     scene
         .set_backdrop_effect(
             parent,
-            BACKDROP_EFFECT_ID,
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(BACKDROP_EFFECT_ID).params(&[1, 2, 3, 4]),
             BackdropEffectConfig::default(),
         )
         .unwrap();
@@ -363,9 +359,7 @@ fn clip_damage_is_bounded_and_deferred_before_backdrop_expansion_and_planning() 
     scene
         .set_backdrop_effect(
             backdrop,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(7)).params(&[1, 2, 3, 4]),
             BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect([
                 (20.0, 20.0),
                 (24.0, 24.0),

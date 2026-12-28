@@ -1,7 +1,8 @@
 use super::{glyph_ids, options, scene, surface, Glyphs, Scene, TestBackend};
 use crate::core::{
-    Bundle, BundleDrawOptions, BundleKey, Color, DrawMode, EffectId, NodeId, Shape,
-    ShapeDrawOptions, ShapeKey, StrokeGeometryOptions, SubtreeEffectConfig, TransformInstance,
+    Bundle, BundleDrawOptions, BundleKey, Color, DrawMode, EffectArguments, EffectId, NodeId,
+    Shape, ShapeDrawOptions, ShapeKey, StrokeGeometryOptions, SubtreeEffectConfig,
+    TransformInstance,
 };
 use crate::scene::tests::path_with_nan_positions;
 use crate::scene::DrawCommandError;
@@ -97,9 +98,7 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
         scene
             .set_subtree_effect(
                 stroke,
-                EffectId(8),
-                &[1, 2, 3, 4],
-                &[],
+                EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
                 SubtreeEffectConfig::default(),
             )
             .unwrap();
@@ -175,9 +174,7 @@ fn text_to_stroke_replacement_discards_glyphs_after_registration() {
         scene
             .set_subtree_effect(
                 text,
-                EffectId(8),
-                &[1, 2, 3, 4],
-                &[],
+                EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
                 SubtreeEffectConfig::default(),
             )
             .unwrap();

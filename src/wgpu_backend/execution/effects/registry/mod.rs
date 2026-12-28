@@ -1,6 +1,6 @@
 use super::bindings::create_effect_input_bind_group_layout;
 use super::shaders::{compile_effect, LoadedEffect};
-use crate::core::{EffectId, EffectPass, TextureId};
+use crate::core::{EffectArguments, EffectId, EffectPass};
 use crate::wgpu_backend::errors::EffectResourceError;
 use ahash::{HashMap, HashMapExt};
 use naga::valid::{Capabilities, ValidationFlags, Validator};
@@ -103,19 +103,22 @@ impl EffectRegistry {
 
     pub(crate) fn validate_arguments(
         &self,
-        effect_id: EffectId,
-        params: &[u8],
-        texture_ids: &[TextureId],
+        arguments: EffectArguments<'_>,
     ) -> Result<(), EffectResourceError> {
+        let EffectArguments {
+            effect_id,
+            params,
+            textures,
+        } = arguments;
         let effect = self
             .loaded
             .get(&effect_id)
             .ok_or(EffectResourceError::EffectNotLoaded(effect_id))?;
-        if texture_ids.len() != effect.texture_input_count {
+        if textures.len() != effect.texture_input_count {
             return Err(EffectResourceError::InvalidTextureInputCount {
                 effect_id,
                 expected: effect.texture_input_count,
-                provided: texture_ids.len(),
+                provided: textures.len(),
             });
         }
         let expected = effect

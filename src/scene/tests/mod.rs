@@ -3,9 +3,9 @@ use crate::commands::{
     ClipDraw, ClipGeometry, RenderCommand, RenderOperation, ShapeDrawId, Target,
 };
 use crate::core::{
-    Color, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryId, NodeId, Shape,
-    ShapeDrawOptions, ShapeInstance, ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig,
-    TextureId, UnsignedPhysicalRect, Viewport,
+    Color, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryId,
+    NodeId, Shape, ShapeDrawOptions, ShapeInstance, ShapeKey, ShapeMaskEffectConfig,
+    SubtreeEffectConfig, TextureId, UnsignedPhysicalRect, Viewport,
 };
 use crate::render_backend::render_target::{
     Pixmap, PixmapFormat, PixmapLayout, PixmapMut, RenderTarget, RenderTargetError, Surface,
@@ -330,16 +330,14 @@ impl RenderBackend for TestBackend {
 
     fn validate_effect_arguments(
         &self,
-        effect_id: EffectId,
-        params: &[u8],
-        texture_ids: &[TextureId],
+        arguments: EffectArguments<'_>,
     ) -> Result<(), TestBackendError> {
         let expected = self
             .texture_input_counts
             .iter()
-            .find(|(id, _)| *id == effect_id)
+            .find(|(id, _)| *id == arguments.effect_id)
             .map_or(0, |(_, count)| *count);
-        if params.len() == 4 && texture_ids.len() == expected {
+        if arguments.params.len() == 4 && arguments.textures.len() == expected {
             Ok(())
         } else {
             Err(TestBackendError)
@@ -513,18 +511,14 @@ fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> NodeId {
         scene
             .set_subtree_effect(
                 id,
-                EffectId(8),
-                &[1, 2, 3, 4],
-                &[],
+                EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
                 SubtreeEffectConfig::default(),
             )
             .unwrap();
         scene
             .set_shape_mask_effect(
                 id,
-                EffectId(7),
-                &[1, 2, 3, 4],
-                &[],
+                EffectArguments::new(EffectId(7)).params(&[1, 2, 3, 4]),
                 ShapeMaskEffectConfig::default(),
             )
             .unwrap();
@@ -545,13 +539,25 @@ fn load_fixture_effects(scene: &mut Scene<TestBackend>) {
 fn attach_effects(scene: &mut Scene<TestBackend>, node: NodeId) {
     let params = &[1, 2, 3, 4];
     scene
-        .set_subtree_effect(node, EffectId(8), params, &[], Default::default())
+        .set_subtree_effect(
+            node,
+            EffectArguments::new(EffectId(8)).params(params),
+            Default::default(),
+        )
         .unwrap();
     scene
-        .set_shape_mask_effect(node, EffectId(7), params, &[], Default::default())
+        .set_shape_mask_effect(
+            node,
+            EffectArguments::new(EffectId(7)).params(params),
+            Default::default(),
+        )
         .unwrap();
     scene
-        .set_backdrop_effect(node, EffectId(9), params, &[], Default::default())
+        .set_backdrop_effect(
+            node,
+            EffectArguments::new(EffectId(9)).params(params),
+            Default::default(),
+        )
         .unwrap();
 }
 

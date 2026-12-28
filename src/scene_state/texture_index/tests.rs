@@ -1,7 +1,7 @@
 use super::{TextureIndex, TextureUpdateTarget};
 use crate::core::{
-    BackdropEffectConfig, EffectId, GeometryId, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
-    TextureId, Viewport,
+    BackdropEffectConfig, EffectArguments, EffectId, GeometryId, Shape, ShapeDrawOptions,
+    ShapeMaskEffectConfig, TextureId, Viewport,
 };
 use crate::scene_state::effects::EffectAttachmentKind;
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
@@ -70,36 +70,15 @@ fn paint_and_each_effect_track_shared_inputs_independently() {
     );
     let node_id = scene.insert_node(node, None, 4096);
     let inputs = &[TextureId(11), TextureId(12), TextureId(11)];
+    let arguments = EffectArguments::new(EffectId(7)).textures(inputs);
     scene
-        .set_subtree_effect(
-            node_id,
-            EffectId(7),
-            &[],
-            inputs,
-            Default::default(),
-            false,
-            4096,
-        )
+        .set_subtree_effect(node_id, arguments, Default::default(), false, 4096)
         .unwrap();
     scene
-        .set_backdrop_effect(
-            node_id,
-            EffectId(7),
-            &[],
-            inputs,
-            BackdropEffectConfig::new(),
-            4096,
-        )
+        .set_backdrop_effect(node_id, arguments, BackdropEffectConfig::new(), 4096)
         .unwrap();
     scene
-        .set_shape_mask_effect(
-            node_id,
-            EffectId(7),
-            &[],
-            inputs,
-            ShapeMaskEffectConfig::new(),
-            4096,
-        )
+        .set_shape_mask_effect(node_id, arguments, ShapeMaskEffectConfig::new(), 4096)
         .unwrap();
     let subtree = TextureUpdateTarget::EffectOutput {
         node_id,
@@ -120,9 +99,7 @@ fn paint_and_each_effect_track_shared_inputs_independently() {
     scene
         .set_subtree_effect(
             node_id,
-            EffectId(8),
-            &[],
-            &[TextureId(13)],
+            EffectArguments::new(EffectId(8)).textures(&[TextureId(13)]),
             Default::default(),
             false,
             4096,
@@ -270,9 +247,7 @@ fn subtree_removal_clears_descendants_and_keeps_reused_ids_free_of_old_textures(
     scene
         .set_subtree_effect(
             child,
-            EffectId(8),
-            &[],
-            &[TextureId(1), TextureId(4)],
+            EffectArguments::new(EffectId(8)).textures(&[TextureId(1), TextureId(4)]),
             Default::default(),
             false,
             4096,
@@ -281,9 +256,7 @@ fn subtree_removal_clears_descendants_and_keeps_reused_ids_free_of_old_textures(
     scene
         .set_backdrop_effect(
             child,
-            EffectId(7),
-            &[],
-            &[TextureId(2), TextureId(4)],
+            EffectArguments::new(EffectId(7)).textures(&[TextureId(2), TextureId(4)]),
             BackdropEffectConfig::default(),
             4096,
         )
@@ -296,9 +269,7 @@ fn subtree_removal_clears_descendants_and_keeps_reused_ids_free_of_old_textures(
     scene
         .set_shape_mask_effect(
             descendant,
-            EffectId(7),
-            &[],
-            &[TextureId(4)],
+            EffectArguments::new(EffectId(7)).textures(&[TextureId(4)]),
             ShapeMaskEffectConfig::default(),
             4096,
         )
