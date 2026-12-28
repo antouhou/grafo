@@ -1,7 +1,7 @@
 //! Contracts shared by the scene coordinator and backend implementations.
 
 use crate::commands::{RenderCommand, ShapeDrawId};
-use crate::core::{EffectId, EffectPass, ShapeInstance, TextureId, Viewport};
+use crate::core::{EffectArguments, EffectId, EffectPass, ShapeInstance, TextureId, Viewport};
 use crate::UnsignedPhysicalRect;
 pub use msaa::{Msaa, UnsupportedMsaa};
 pub use pixel_buffer::PixelBufferError;
@@ -73,12 +73,7 @@ pub trait RenderBackend {
 
     /// Checks the parameters and number of texture IDs before changing an attachment.
     /// Texture IDs may refer to textures that are not currently loaded.
-    fn validate_effect_arguments(
-        &self,
-        effect_id: EffectId,
-        params: &[u8],
-        texture_ids: &[TextureId],
-    ) -> Result<(), Self::Error>;
+    fn validate_effect_arguments(&self, arguments: EffectArguments<'_>) -> Result<(), Self::Error>;
 
     fn unload_effect(&mut self, effect_id: EffectId);
 

@@ -3,8 +3,8 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BackdropEffectConfig, BorderRadii, EffectId, EffectInput, EffectInputSource, EffectPass, Msaa,
-    Scene, Shape, SurfaceOptions,
+    BackdropEffectConfig, BorderRadii, EffectArguments, EffectId, EffectInput, EffectInputSource,
+    EffectPass, Msaa, Scene, Shape, SurfaceOptions,
 };
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
@@ -182,9 +182,7 @@ impl ApplicationHandler for App {
                 scene
                     .set_backdrop_effect(
                         panel_id,
-                        BLUR_EFFECT,
-                        bytemuck::bytes_of(&blur_params),
-                        &[],
+                        EffectArguments::new(BLUR_EFFECT).params(bytemuck::bytes_of(&blur_params)),
                         BackdropEffectConfig::default().padding(blur_params.radius),
                     )
                     .expect("Failed to set backdrop effect");
@@ -204,9 +202,7 @@ impl ApplicationHandler for App {
                 scene
                     .set_backdrop_effect(
                         panel2_id,
-                        BLUR_EFFECT,
-                        bytemuck::bytes_of(&blur_params2),
-                        &[],
+                        EffectArguments::new(BLUR_EFFECT).params(bytemuck::bytes_of(&blur_params2)),
                         BackdropEffectConfig::default().padding(blur_params2.radius),
                     )
                     .expect("Failed to set backdrop effect");

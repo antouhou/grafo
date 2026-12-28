@@ -3,9 +3,9 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BackdropEffectConfig, BorderRadii, Color, EffectId, EffectInput, EffectInputSource, EffectPass,
-    Msaa, Scene, SceneContext, Shape, ShapeDrawOptions, SubtreeEffectConfig, Surface,
-    SurfaceOptions,
+    BackdropEffectConfig, BorderRadii, Color, EffectArguments, EffectId, EffectInput,
+    EffectInputSource, EffectPass, Msaa, Scene, SceneContext, Shape, ShapeDrawOptions,
+    SubtreeEffectConfig, Surface, SurfaceOptions,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -278,9 +278,8 @@ impl ApplicationHandler for App {
                 scene
                     .set_subtree_effect(
                         panel,
-                        BOX_SHADOW_EFFECT,
-                        bytemuck::bytes_of(&shadow_params),
-                        &[],
+                        EffectArguments::new(BOX_SHADOW_EFFECT)
+                            .params(bytemuck::bytes_of(&shadow_params)),
                         SubtreeEffectConfig::new().outset(shadow_padding),
                     )
                     .expect("Failed to set box shadow effect");
@@ -304,9 +303,7 @@ impl ApplicationHandler for App {
                 scene
                     .set_backdrop_effect(
                         glass,
-                        BLUR_EFFECT,
-                        bytemuck::bytes_of(&blur_params),
-                        &[],
+                        EffectArguments::new(BLUR_EFFECT).params(bytemuck::bytes_of(&blur_params)),
                         BackdropEffectConfig::default().padding(blur_params.radius),
                     )
                     .expect("Failed to set backdrop blur effect");

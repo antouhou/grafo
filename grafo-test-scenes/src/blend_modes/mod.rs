@@ -2,10 +2,10 @@ use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
 use grafo::{
-    AlphaMode, BackdropEffectConfig, BlendMode, BorderRadii, Color, EffectId, EffectInput,
-    EffectInputSource, EffectPass, NodeId, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
-    SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps, TexturePixels,
-    TextureStorageFormat, TransformInstance,
+    AlphaMode, BackdropEffectConfig, BlendMode, BorderRadii, Color, EffectArguments, EffectId,
+    EffectInput, EffectInputSource, EffectPass, NodeId, Scene, Shape, ShapeDrawOptions,
+    ShapeMaskEffectConfig, SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps,
+    TexturePixels, TextureStorageFormat, TransformInstance,
 };
 use reference::{EXPECTED, MODES, SAMPLES};
 
@@ -107,9 +107,7 @@ fn add_blend_mode_grid(scene: &mut Scene, expectations: &mut Vec<PixelExpectatio
                 scene
                     .set_subtree_effect(
                         source,
-                        SUBTREE_PASSTHROUGH_EFFECT,
-                        &[],
-                        &[],
+                        EffectArguments::new(SUBTREE_PASSTHROUGH_EFFECT),
                         SubtreeEffectConfig::new().downsample(0.5),
                     )
                     .unwrap();
@@ -186,9 +184,7 @@ fn add_padded_source_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_subtree_effect(
             source,
-            SUBTREE_PASSTHROUGH_EFFECT,
-            &[],
-            &[],
+            EffectArguments::new(SUBTREE_PASSTHROUGH_EFFECT),
             SubtreeEffectConfig::new().outset(8.0).downsample(0.5),
         )
         .unwrap();
@@ -242,7 +238,11 @@ fn add_nested_targets_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
         ),
     ] {
         scene
-            .set_subtree_effect(node, SUBTREE_PASSTHROUGH_EFFECT, &[], &[], config)
+            .set_subtree_effect(
+                node,
+                EffectArguments::new(SUBTREE_PASSTHROUGH_EFFECT),
+                config,
+            )
             .unwrap();
     }
     vec![
@@ -274,18 +274,14 @@ fn add_masked_backdrop_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
     scene
         .set_shape_mask_effect(
             source,
-            MASK_EFFECT,
-            &[],
-            &[],
+            EffectArguments::new(MASK_EFFECT),
             ShapeMaskEffectConfig::new().outset(12.0),
         )
         .unwrap();
     scene
         .set_backdrop_effect(
             source,
-            BACKDROP_PASSTHROUGH_EFFECT,
-            &[],
-            &[],
+            EffectArguments::new(BACKDROP_PASSTHROUGH_EFFECT),
             BackdropEffectConfig::default(),
         )
         .unwrap();

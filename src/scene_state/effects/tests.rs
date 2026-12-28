@@ -1,7 +1,7 @@
 use crate::core::effect::{
     BackdropCaptureArea, BackdropEffectConfig, ShapeMaskEffectConfig, SubtreeEffectConfig,
 };
-use crate::core::{EffectId, Shape, ShapeDrawOptions, TextureId, Viewport};
+use crate::core::{EffectArguments, EffectId, Shape, ShapeDrawOptions, TextureId, Viewport};
 use crate::scene_state::effects::{self, backdrops};
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
 use crate::scene_state::{SceneState, SceneStateContext};
@@ -30,37 +30,17 @@ fn attach_textured_effects(
     effect_id: EffectId,
     texture_ids: &[TextureId],
 ) {
-    let params = &[1, 2, 3, 4];
+    let arguments = EffectArguments::new(effect_id)
+        .params(&[1, 2, 3, 4])
+        .textures(texture_ids);
     scene
-        .set_subtree_effect(
-            node_id,
-            effect_id,
-            params,
-            texture_ids,
-            Default::default(),
-            false,
-            4096,
-        )
+        .set_subtree_effect(node_id, arguments, Default::default(), false, 4096)
         .unwrap();
     scene
-        .set_backdrop_effect(
-            node_id,
-            effect_id,
-            params,
-            texture_ids,
-            Default::default(),
-            4096,
-        )
+        .set_backdrop_effect(node_id, arguments, Default::default(), 4096)
         .unwrap();
     scene
-        .set_shape_mask_effect(
-            node_id,
-            effect_id,
-            params,
-            texture_ids,
-            Default::default(),
-            4096,
-        )
+        .set_shape_mask_effect(node_id, arguments, Default::default(), 4096)
         .unwrap();
 }
 
@@ -159,9 +139,9 @@ fn changing_parameter_length_only_compacts_abandoned_bytes() {
         scene
             .set_subtree_effect(
                 shape,
-                effect_id,
-                parameters,
-                &[TextureId(11), TextureId(12)],
+                EffectArguments::new(effect_id)
+                    .params(parameters)
+                    .textures(&[TextureId(11), TextureId(12)]),
                 config,
                 false,
                 4096,
@@ -200,14 +180,18 @@ fn removing_effects_only_compacts_discarded_arguments() {
     let textured = add_shape(&mut scene, Some(root));
     let config = SubtreeEffectConfig::default();
     scene
-        .set_subtree_effect(shape, EffectId(2), &[1; 4], &[], config, false, 4096)
+        .set_subtree_effect(
+            shape,
+            EffectArguments::new(EffectId(2)).params(&[1; 4]),
+            config,
+            false,
+            4096,
+        )
         .unwrap();
     scene
         .set_subtree_effect(
             textured,
-            EffectId(3),
-            &[],
-            &[TextureId(13)],
+            EffectArguments::new(EffectId(3)).textures(&[TextureId(13)]),
             config,
             false,
             4096,
@@ -222,9 +206,7 @@ fn removing_effects_only_compacts_discarded_arguments() {
     scene
         .set_backdrop_effect(
             textured,
-            EffectId(2),
-            &[2; 4],
-            &[],
+            EffectArguments::new(EffectId(2)).params(&[2; 4]),
             BackdropEffectConfig::default(),
             4096,
         )

@@ -1,7 +1,8 @@
 use super::{scene, surface, Scene, TestBackend};
 use crate::core::{
-    BlendMode, Color, EffectId, EffectPass, NodeId, PhysicalRect, Shape, ShapeDrawOptions,
-    ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig, TransformInstance, UnsignedPhysicalRect,
+    BlendMode, Color, EffectArguments, EffectId, EffectPass, NodeId, PhysicalRect, Shape,
+    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig, TransformInstance,
+    UnsignedPhysicalRect,
 };
 use crate::scene_state::types::DrawTreeNode;
 
@@ -104,9 +105,7 @@ fn blend_only_shape_commands_create_and_replace_content_captures() {
     scene
         .set_subtree_effect(
             direct,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
             SubtreeEffectConfig::new().outset(2.0),
         )
         .unwrap();
@@ -151,9 +150,7 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
     scene
         .set_shape_mask_effect(
             node,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(7)).params(&[1, 2, 3, 4]),
             ShapeMaskEffectConfig::new().outset(2.0),
         )
         .unwrap();
@@ -173,9 +170,7 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
     scene
         .set_shape_mask_effect(
             node,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(7)).params(&[1, 2, 3, 4]),
             ShapeMaskEffectConfig::new().outset(2.0),
         )
         .unwrap();
@@ -219,9 +214,7 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
     assert!(scene
         .set_shape_mask_effect(
             node,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(7)).params(&[1, 2, 3, 4]),
             ShapeMaskEffectConfig::new().outset(-1.0)
         )
         .is_err());
@@ -282,9 +275,7 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_capture_data() {
     scene
         .set_subtree_effect(
             child,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
             SubtreeEffectConfig::new().outset(1.0),
         )
         .unwrap();

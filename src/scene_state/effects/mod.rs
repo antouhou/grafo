@@ -5,7 +5,7 @@ use super::{SceneError, SceneState};
 use crate::core::effect::{
     self, BackdropEffectConfig, ShapeMaskEffectBounds, ShapeMaskEffectConfig, SubtreeEffectConfig,
 };
-use crate::core::{geometry, EffectId, NodeId, TextureId, Viewport};
+use crate::core::{geometry, EffectArguments, EffectId, NodeId, TextureId, Viewport};
 use crate::render_backend::MaskEffectOutputCacheKey;
 use argument_storage::EffectArgumentHandle;
 pub(super) use attachments::release_effect_arguments;
@@ -142,13 +142,10 @@ impl SceneState {
             .ok_or(SceneError::NodeNotFound(NodeId(node_id)))
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn set_subtree_effect(
         &mut self,
         node_id: usize,
-        effect_id: EffectId,
-        parameters: &[u8],
-        texture_ids: &[TextureId],
+        arguments: EffectArguments<'_>,
         config: SubtreeEffectConfig,
         needs_backdrop: bool,
         maximum_texture_dimension: u32,
@@ -165,15 +162,15 @@ impl SceneState {
             .and_then(|capture| capture.effect);
         let parameters = self
             .effect_parameters_storage
-            .replace(previous.map(|effect| effect.parameters), parameters);
+            .replace(previous.map(|effect| effect.parameters), arguments.params);
         let textures = self.update_shape_effect_bindings(
             node_id,
             EffectAttachmentKind::Subtree,
             previous.map(|effect| effect.textures),
-            texture_ids,
+            arguments.textures,
         );
         let effect = SubtreeEffectInstance {
-            effect_id,
+            effect_id: arguments.effect_id,
             parameters,
             textures,
             config,
@@ -226,9 +223,7 @@ impl SceneState {
     pub(crate) fn set_backdrop_effect(
         &mut self,
         node_id: usize,
-        effect_id: EffectId,
-        parameters: &[u8],
-        texture_ids: &[TextureId],
+        arguments: EffectArguments<'_>,
         config: BackdropEffectConfig,
         maximum_texture_dimension: u32,
     ) -> Result<(), SceneError> {
@@ -240,15 +235,15 @@ impl SceneState {
             .map(|backdrop| backdrop.effect);
         let parameters = self
             .effect_parameters_storage
-            .replace(previous.map(|effect| effect.parameters), parameters);
+            .replace(previous.map(|effect| effect.parameters), arguments.params);
         let textures = self.update_shape_effect_bindings(
             node_id,
             EffectAttachmentKind::Backdrop,
             previous.map(|effect| effect.textures),
-            texture_ids,
+            arguments.textures,
         );
         let effect = EffectInstance {
-            effect_id,
+            effect_id: arguments.effect_id,
             parameters,
             textures,
         };
@@ -305,9 +300,7 @@ impl SceneState {
     pub(crate) fn set_shape_mask_effect(
         &mut self,
         node_id: usize,
-        effect_id: EffectId,
-        parameters: &[u8],
-        texture_ids: &[TextureId],
+        arguments: EffectArguments<'_>,
         config: ShapeMaskEffectConfig,
         maximum_texture_dimension: u32,
     ) -> Result<(), SceneError> {
@@ -323,15 +316,15 @@ impl SceneState {
         let previous = self.shape_mask_effects.get(&node_id).copied();
         let parameters = self
             .effect_parameters_storage
-            .replace(previous.map(|effect| effect.parameters), parameters);
+            .replace(previous.map(|effect| effect.parameters), arguments.params);
         let textures = self.update_shape_effect_bindings(
             node_id,
             EffectAttachmentKind::ShapeMask,
             previous.map(|effect| effect.textures),
-            texture_ids,
+            arguments.textures,
         );
         let effect = ShapeMaskEffectInstance {
-            effect_id,
+            effect_id: arguments.effect_id,
             parameters,
             textures,
             config,

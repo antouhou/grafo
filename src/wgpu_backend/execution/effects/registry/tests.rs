@@ -1,5 +1,7 @@
 use super::EffectRegistry;
-use crate::core::{EffectId, EffectInput, EffectInputSource, EffectPass, TextureId};
+use crate::core::{
+    EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, TextureId,
+};
 use crate::wgpu_backend::errors::EffectResourceError;
 use wgpu::{
     Backend, BackendOptions, Backends, Device, DeviceDescriptor, Instance, InstanceDescriptor,
@@ -58,9 +60,11 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
     };
     assert!(load(&mut registry, &inputs).unwrap());
     assert_eq!(registry.loaded[&EffectId(7)].texture_input_count, 0);
-    registry.validate_arguments(EffectId(7), &[], &[]).unwrap();
+    registry
+        .validate_arguments(EffectArguments::new(EffectId(7)))
+        .unwrap();
     assert!(matches!(
-        registry.validate_arguments(EffectId(7), &[], &[TextureId(42)]),
+        registry.validate_arguments(EffectArguments::new(EffectId(7)).textures(&[TextureId(42)])),
         Err(EffectResourceError::InvalidTextureInputCount {
             expected: 0,
             provided: 1,
@@ -116,14 +120,16 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
     assert!(!load(&mut registry, &valid).unwrap());
     assert_eq!(registry.loaded[&EffectId(7)].texture_input_count, 2);
     registry
-        .validate_arguments(EffectId(7), &[], &[TextureId(42), TextureId(42)])
+        .validate_arguments(
+            EffectArguments::new(EffectId(7)).textures(&[TextureId(42), TextureId(42)]),
+        )
         .unwrap();
     for ids in [
         &[TextureId(42)][..],
         &[TextureId(42), TextureId(43), TextureId(44)],
     ] {
         assert!(matches!(
-            registry.validate_arguments(EffectId(7), &[], ids),
+            registry.validate_arguments(EffectArguments::new(EffectId(7)).textures(ids)),
             Err(EffectResourceError::InvalidTextureInputCount {
                 effect_id: EffectId(7),
                 expected: 2,
@@ -132,7 +138,11 @@ fn effect_loading_compares_names_connections_and_order_and_preserves_failed_repl
         ));
     }
     assert!(matches!(
-        registry.validate_arguments(EffectId(7), &[1, 2, 3, 4], &[TextureId(42), TextureId(43)]),
+        registry.validate_arguments(
+            EffectArguments::new(EffectId(7))
+                .params(&[1, 2, 3, 4])
+                .textures(&[TextureId(42), TextureId(43)])
+        ),
         Err(EffectResourceError::InvalidParams(_))
     ));
 }
@@ -197,12 +207,13 @@ fn attachments_require_the_largest_padded_uniform_across_passes() {
     assert!(!loaded[0].has_params);
     assert!(loaded[1].has_params && loaded[2].has_params);
     registry
-        .validate_arguments(EffectId(7), &[0; 32], &[])
+        .validate_arguments(EffectArguments::new(EffectId(7)).params(&[0; 32]))
         .unwrap();
     for size in [0, 4, 16, 28, 31, 33, 36] {
         assert!(
             matches!(
-                registry.validate_arguments(EffectId(7), &[0; 36][..size], &[]),
+                registry
+                    .validate_arguments(EffectArguments::new(EffectId(7)).params(&[0; 36][..size])),
                 Err(EffectResourceError::InvalidParams(_))
             ),
             "accepted {size} bytes"
@@ -211,10 +222,10 @@ fn attachments_require_the_largest_padded_uniform_across_passes() {
 
     assert!(load(&mut registry, &passes[2..]).unwrap());
     registry
-        .validate_arguments(EffectId(7), &[0; 4], &[])
+        .validate_arguments(EffectArguments::new(EffectId(7)).params(&[0; 4]))
         .unwrap();
     assert!(registry
-        .validate_arguments(EffectId(7), &[0; 32], &[])
+        .validate_arguments(EffectArguments::new(EffectId(7)).params(&[0; 32]))
         .is_err());
 }
 
@@ -246,6 +257,6 @@ fn oversized_parameter_uniform_preserves_previous_registration() {
     ));
     assert!(!load(&mut registry, maximum / 16).unwrap());
     registry
-        .validate_arguments(EffectId(7), &vec![0; maximum as usize], &[])
+        .validate_arguments(EffectArguments::new(EffectId(7)).params(&vec![0; maximum as usize]))
         .unwrap();
 }

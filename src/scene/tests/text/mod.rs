@@ -1,7 +1,7 @@
 use super::{attach_effects, queue_shape, scene, surface, Scene, TestBackend};
 use crate::core::{
-    BackdropEffectConfig, BundleDrawOptions, Color, EffectId, GlyphContent, MathRect, NodeId,
-    PositionedGlyph, SubtreeEffectConfig, TextSource, TransformInstance,
+    BackdropEffectConfig, BundleDrawOptions, Color, EffectArguments, EffectId, GlyphContent,
+    MathRect, NodeId, PositionedGlyph, SubtreeEffectConfig, TextSource, TransformInstance,
 };
 use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::SceneStateContext;
@@ -113,18 +113,14 @@ fn combined_text_effects_draw_each_glyph_once() {
         scene
             .set_subtree_effect(
                 text,
-                EffectId(8),
-                &[1, 2, 3, 4],
-                &[],
+                EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
                 SubtreeEffectConfig::default(),
             )
             .unwrap();
         scene
             .set_backdrop_effect(
                 text,
-                EffectId(9),
-                &[1, 2, 3, 4],
-                &[],
+                EffectArguments::new(EffectId(9)).params(&[1, 2, 3, 4]),
                 BackdropEffectConfig::default(),
             )
             .unwrap();

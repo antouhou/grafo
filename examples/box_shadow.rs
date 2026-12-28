@@ -4,8 +4,9 @@
 
 use futures::executor::block_on;
 use grafo::{
-    BorderRadii, Color, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryId, Msaa,
-    NodeId, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SurfaceOptions,
+    BorderRadii, Color, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass,
+    GeometryId, Msaa, NodeId, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    SurfaceOptions,
 };
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -81,9 +82,7 @@ fn draw_card(scene: &mut Scene, card_spec: CardSpec) -> NodeId {
     scene
         .set_shape_mask_effect(
             card,
-            BOX_SHADOW_EFFECT,
-            bytemuck::bytes_of(&params),
-            &[],
+            EffectArguments::new(BOX_SHADOW_EFFECT).params(bytemuck::bytes_of(&params)),
             ShapeMaskEffectConfig::new().outsets(
                 blur_outset + (-card_spec.shadow_offset[0]).max(0.0),
                 blur_outset + (-card_spec.shadow_offset[1]).max(0.0),

@@ -13,12 +13,12 @@
 //!
 //! `Scene::load_effect()` loads an effect definition.
 //! `set_subtree_effect()`, `set_backdrop_effect()`, and `set_shape_mask_effect()`
-//! attach a loaded effect to a draw tree node. Each attachment supplies its own parameters
-//! and texture IDs.
+//! attach a loaded effect to a draw tree node. Each attachment supplies its own
+//! [`EffectArguments`].
 
 use crate::core::geometry;
 use crate::core::vertex::InstanceTransform;
-use crate::core::{MathRect, Size};
+use crate::core::{EffectId, MathRect, Size, TextureId};
 pub(crate) use content::content_capture_output_bounds;
 pub use content::SubtreeEffectConfig;
 use thiserror::Error;
@@ -37,7 +37,7 @@ pub enum EffectInputSource {
     Content,
     /// The output of an earlier pass, indexed from zero.
     PassOutput(usize),
-    /// A managed texture, indexed from zero in the attachment's `texture_ids` slice.
+    /// A managed texture, indexed from zero in [`EffectArguments::textures()`].
     /// An unloaded ID samples a transparent 1x1 texture.
     Texture(usize),
 }
@@ -62,8 +62,8 @@ pub struct EffectInput<'a> {
 /// An attachment is rejected unless it supplies exactly one ID per distinct index.
 /// Repeating a source under distinct names is allowed.
 ///
-/// All passes share `params`. Its length must equal the size of the largest uniform
-/// declared at `@group(1) @binding(0)`, including WGSL padding. Use `&[]` if none is declared.
+/// All passes share [`EffectArguments::params()`]. Its length must equal the size of the largest
+/// uniform declared at `@group(1) @binding(0)`, including WGSL padding.
 ///
 /// # Example
 ///
@@ -71,14 +71,14 @@ pub struct EffectInput<'a> {
 /// pass produces a grayscale image. The second blends it with the original using
 /// a black-to-white mask. Reversing the mask reverses the fade.
 ///
-/// `Texture(0)` selects the first ID in each attachment's `texture_ids` slice,
+/// `Texture(0)` selects the first ID in each attachment's `textures` slice,
 /// so the same shader reads texture 42 on the left node and 43 on the right.
 ///
 /// ```
 /// use grafo::{
-///     AlphaMode, EffectError, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId,
-///     Scene, SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps, TexturePixels,
-///     TextureStorageFormat,
+///     AlphaMode, EffectArguments, EffectError, EffectId, EffectInput, EffectInputSource,
+///     EffectPass, NodeId, Scene, SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps,
+///     TexturePixels, TextureStorageFormat,
 /// };
 /// # fn example(scene: &mut Scene, left: NodeId, right: NodeId) -> Result<(), EffectError> {
 ///
@@ -136,8 +136,9 @@ pub struct EffectInput<'a> {
 ///     )
 ///     .map_err(EffectError::Backend)?;
 ///
-/// scene.set_subtree_effect(left, effect_id, &[], &[left_mask], SubtreeEffectConfig::new())?;
-/// scene.set_subtree_effect(right, effect_id, &[], &[right_mask], SubtreeEffectConfig::new())?;
+/// let effect = EffectArguments::new(effect_id);
+/// scene.set_subtree_effect(left, effect.textures(&[left_mask]), SubtreeEffectConfig::new())?;
+/// scene.set_subtree_effect(right, effect.textures(&[right_mask]), SubtreeEffectConfig::new())?;
 /// # Ok(())
 /// # }
 /// ```
@@ -146,6 +147,37 @@ pub struct EffectPass<'a> {
     /// WGSL fragment shader with an `effect_main` entry point.
     pub source: &'a str,
     pub inputs: &'a [EffectInput<'a>],
+}
+
+/// An effect id and its inputs for one attachment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EffectArguments<'a> {
+    pub effect_id: EffectId,
+    /// Uniform bytes shared by all passes, including WGSL padding.
+    pub params: &'a [u8],
+    /// Texture IDs in [`EffectInputSource::Texture`] index order.
+    pub textures: &'a [TextureId],
+}
+
+impl<'a> EffectArguments<'a> {
+    /// Starts with no uniform bytes or texture IDs.
+    pub fn new(effect_id: EffectId) -> Self {
+        Self {
+            effect_id,
+            params: &[],
+            textures: &[],
+        }
+    }
+
+    pub fn params(mut self, params: &'a [u8]) -> Self {
+        self.params = params;
+        self
+    }
+
+    pub fn textures(mut self, textures: &'a [TextureId]) -> Self {
+        self.textures = textures;
+        self
+    }
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]

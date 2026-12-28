@@ -1,6 +1,7 @@
 use crate::BenchmarkError;
 use grafo::{
-    EffectId, EffectInput, EffectInputSource, EffectPass, NodeId, Scene, ShapeMaskEffectConfig,
+    EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId, Scene,
+    ShapeMaskEffectConfig,
 };
 
 const EFFECT: EffectId = EffectId(1);
@@ -39,9 +40,7 @@ pub fn attach(scene: &mut Scene, node: NodeId, width: f32) -> Result<(), Benchma
     ];
     scene.set_shape_mask_effect(
         node,
-        EFFECT,
-        bytemuck::bytes_of(&parameters),
-        &[],
+        EffectArguments::new(EFFECT).params(bytemuck::bytes_of(&parameters)),
         ShapeMaskEffectConfig::new().outsets(0.0, 0.0, OFFSET[0], OFFSET[1]),
     )?;
     Ok(())

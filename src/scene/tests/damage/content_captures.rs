@@ -1,9 +1,9 @@
 use super::super::{load_fixture_effects, Scene, TestBackend, TestSurface};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, EffectId, EffectInput, EffectInputSource,
-    EffectPass, NodeId, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SubtreeEffectConfig,
-    UnsignedPhysicalRect,
+    BackdropCaptureArea, BackdropEffectConfig, EffectArguments, EffectId, EffectInput,
+    EffectInputSource, EffectPass, NodeId, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    SubtreeEffectConfig, UnsignedPhysicalRect,
 };
 use crate::render_backend::render_target::Surface;
 use crate::scene_state::SceneStateContext;
@@ -41,9 +41,7 @@ fn attach_subtree_effect(scene: &mut Scene<TestBackend>, node: NodeId, outset: f
     scene
         .set_subtree_effect(
             node,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
             SubtreeEffectConfig::new().outset(outset),
         )
         .unwrap();
@@ -63,9 +61,7 @@ fn child_damage_reaches_capture_output_backdrop_and_another_capture_on_the_same_
     scene
         .set_backdrop_effect(
             second,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(7)).params(&[1, 2, 3, 4]),
             BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect([
                 (45.0, 20.0),
                 (50.0, 30.0),
@@ -105,7 +101,11 @@ fn subtree_effect_updates_clear_old_outputs_and_rejected_updates_preserve_damage
         (&[1, 2, 3, 4][..], SubtreeEffectConfig::new().outset(-1.0)),
     ] {
         assert!(scene
-            .set_subtree_effect(node, EffectId(8), params, &[], config)
+            .set_subtree_effect(
+                node,
+                EffectArguments::new(EffectId(8)).params(params),
+                config
+            )
             .is_err());
         assert_eq!(
             scene.state.content_captures[&node.0]
@@ -128,30 +128,19 @@ fn subtree_effect_updates_clear_old_outputs_and_rejected_updates_preserve_damage
 
 #[test]
 fn shape_mask_effect_changes_clear_the_old_padded_capture_output() {
+    let arguments = EffectArguments::new(EffectId(7)).params(&[1, 2, 3, 4]);
     for unload in [false, true] {
         let (mut scene, mut surface) = scene();
         let node = shape(&mut scene, None, [(20.0, 20.0), (40.0, 40.0)]);
         attach_subtree_effect(&mut scene, node, 3.0);
         scene.render(&mut surface).unwrap();
         scene
-            .set_shape_mask_effect(
-                node,
-                EffectId(7),
-                &[1, 2, 3, 4],
-                &[],
-                ShapeMaskEffectConfig::new().outset(4.0),
-            )
+            .set_shape_mask_effect(node, arguments, ShapeMaskEffectConfig::new().outset(4.0))
             .unwrap();
         scene.render(&mut surface).unwrap();
         assert_eq!(scene.backend.root_scissor, rect((12, 12), (48, 48)));
         scene
-            .set_shape_mask_effect(
-                node,
-                EffectId(7),
-                &[1, 2, 3, 4],
-                &[],
-                ShapeMaskEffectConfig::new().outset(1.0),
-            )
+            .set_shape_mask_effect(node, arguments, ShapeMaskEffectConfig::new().outset(1.0))
             .unwrap();
         scene.render(&mut surface).unwrap();
         assert_eq!(scene.backend.root_scissor, rect((12, 12), (48, 48)));
@@ -273,9 +262,7 @@ fn redrawing_subtree_padding_restores_a_nested_backdrop_source() {
     scene
         .set_backdrop_effect(
             child,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(7)).params(&[1, 2, 3, 4]),
             BackdropEffectConfig::new().capture_area(BackdropCaptureArea::ScreenRect([
                 (70.0, 70.0),
                 (80.0, 80.0),
@@ -297,9 +284,7 @@ fn viewport_changes_refresh_capture_input_and_full_resolution_output() {
     scene
         .set_subtree_effect(
             node,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
             SubtreeEffectConfig::new().outset(5.0).downsample(0.25),
         )
         .unwrap();
@@ -331,9 +316,7 @@ fn cached_content_inputs_follow_masks_replacements_and_viewport_clipping() {
     scene
         .set_shape_mask_effect(
             node,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(7)).params(&[1, 2, 3, 4]),
             ShapeMaskEffectConfig::new().outset(4.0),
         )
         .unwrap();
@@ -402,9 +385,7 @@ fn shape_mask_effect_changes_refresh_capture_damage_when_allocation_is_skipped_o
     scene
         .set_subtree_effect(
             node,
-            EffectId(8),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(8)).params(&[1, 2, 3, 4]),
             SubtreeEffectConfig::new().outsets(0.0, 0.0, 240.0, 0.0),
         )
         .unwrap();
@@ -412,9 +393,7 @@ fn shape_mask_effect_changes_refresh_capture_damage_when_allocation_is_skipped_o
     scene
         .set_shape_mask_effect(
             node,
-            EffectId(7),
-            &[1, 2, 3, 4],
-            &[],
+            EffectArguments::new(EffectId(7)).params(&[1, 2, 3, 4]),
             ShapeMaskEffectConfig::new().outset(71.0),
         )
         .unwrap();

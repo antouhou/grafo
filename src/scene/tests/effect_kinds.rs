@@ -2,8 +2,8 @@ use super::{scene, TestBackend, TestBackendError};
 use crate::commands::CaptureSource;
 use crate::commands::RenderOperation::{ApplyEffect, Capture, EndTarget};
 use crate::core::{
-    BlendMode, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId, Shape,
-    ShapeDrawOptions, Size, SubtreeEffectConfig, TextureId, UnsignedPhysicalRect,
+    BlendMode, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId,
+    Shape, ShapeDrawOptions, Size, SubtreeEffectConfig, TextureId, UnsignedPhysicalRect,
 };
 use crate::scene::{EffectError, Scene};
 use crate::scene_state::effects::EffectAttachmentKind;
@@ -21,10 +21,13 @@ fn try_attach_effects(
     effect: EffectId,
     textures: &[TextureId],
 ) -> [Result<(), EffectError<TestBackendError>>; 3] {
+    let arguments = EffectArguments::new(effect)
+        .params(&[1; 4])
+        .textures(textures);
     [
-        scene.set_shape_mask_effect(node, effect, &[1; 4], textures, Default::default()),
-        scene.set_backdrop_effect(node, effect, &[1; 4], textures, Default::default()),
-        scene.set_subtree_effect(node, effect, &[1; 4], textures, Default::default()),
+        scene.set_shape_mask_effect(node, arguments, Default::default()),
+        scene.set_backdrop_effect(node, arguments, Default::default()),
+        scene.set_subtree_effect(node, arguments, Default::default()),
     ]
 }
 
@@ -133,9 +136,9 @@ fn nested_subtree_reads_the_parent_backdrop_after_its_content_target_closes() {
     scene
         .set_subtree_effect(
             child,
-            EFFECT_ID,
-            &[1, 2, 3, 4],
-            &[DETAIL_TEXTURE_ID],
+            EffectArguments::new(EFFECT_ID)
+                .params(&[1, 2, 3, 4])
+                .textures(&[DETAIL_TEXTURE_ID]),
             SubtreeEffectConfig::new().outset(4.0).downsample(0.5),
         )
         .unwrap();
@@ -190,9 +193,9 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
     scene
         .set_subtree_effect(
             node,
-            EFFECT_ID,
-            &[1; 4],
-            &[DETAIL_TEXTURE_ID],
+            EffectArguments::new(EFFECT_ID)
+                .params(&[1; 4])
+                .textures(&[DETAIL_TEXTURE_ID]),
             SubtreeEffectConfig::default(),
         )
         .unwrap();
@@ -220,9 +223,9 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
     scene
         .set_subtree_effect(
             node,
-            EFFECT_ID,
-            &[1; 4],
-            &[DETAIL_TEXTURE_ID],
+            EffectArguments::new(EFFECT_ID)
+                .params(&[1; 4])
+                .textures(&[DETAIL_TEXTURE_ID]),
             SubtreeEffectConfig::default(),
         )
         .unwrap();
@@ -231,9 +234,9 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
     scene
         .set_subtree_effect(
             node,
-            EFFECT_ID,
-            &[1; 4],
-            &[DETAIL_TEXTURE_ID],
+            EffectArguments::new(EFFECT_ID)
+                .params(&[1; 4])
+                .textures(&[DETAIL_TEXTURE_ID]),
             SubtreeEffectConfig::default(),
         )
         .unwrap();
@@ -243,9 +246,9 @@ fn rejected_loads_preserve_allowed_kinds_until_the_effect_is_unloaded() {
     assert!(matches!(
         scene.set_subtree_effect(
             node,
-            EFFECT_ID,
-            &[1; 4],
-            &[DETAIL_TEXTURE_ID],
+            EffectArguments::new(EFFECT_ID)
+                .params(&[1; 4])
+                .textures(&[DETAIL_TEXTURE_ID]),
             SubtreeEffectConfig::default(),
         ),
         Err(EffectError::Scene(SceneError::EffectNotLoaded(EFFECT_ID)))
