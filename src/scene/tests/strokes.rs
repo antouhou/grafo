@@ -1,8 +1,9 @@
 use super::{attach_effects, scene, surface, DrawCommandError};
 use crate::commands::{RenderOperation, ShapeDrawId};
 use crate::core::{
-    Bundle, BundleKey, Color, DrawMode, EffectId, GeometryId, GlyphContent, PositionedGlyph, Shape,
-    ShapeDrawOptions, ShapeKey, StrokeGeometryOptions, TextSource, TransformInstance,
+    Bundle, BundleKey, Color, DrawMode, EffectId, Fill, GeometryId, GlyphContent, PaintOptions,
+    PositionedGlyph, Shape, ShapeDrawOptions, ShapeKey, StrokeGeometryOptions, TextSource,
+    TransformInstance,
 };
 use crate::scene_state::SceneError;
 use std::sync::Arc;
@@ -25,6 +26,19 @@ fn stroke_options() -> ShapeDrawOptions {
     ShapeDrawOptions::new()
         .draw_mode(DrawMode::Stroke)
         .color(Color::BLACK)
+}
+
+#[test]
+fn replacing_paint_preserves_stroke_geometry() {
+    let mut scene = scene();
+    let shape =
+        Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0));
+    let options = stroke_options().paint(PaintOptions::new().color(Color::WHITE));
+    let stroke = scene.add_shape(shape, None, None, options).unwrap();
+    let instance = scene.state.shape(stroke.0).unwrap();
+
+    assert_eq!(instance.local_bounds(), [(2.0, 2.0), (30.0, 30.0)]);
+    assert!(matches!(instance.fill, Some(Fill::Solid(color)) if color == Color::WHITE));
 }
 
 #[test]

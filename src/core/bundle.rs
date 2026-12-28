@@ -205,9 +205,7 @@ impl Bundle {
     ) -> Result<BundleNodeId, BundleError> {
         match self.tree.get(parent.0) {
             None => return Err(BundleError::NodeNotFound(parent)),
-            Some(BundleNode::Shape { options, .. })
-                if options.paint.draw_mode == DrawMode::Stroke =>
-            {
+            Some(BundleNode::Shape { options, .. }) if options.draw_mode == DrawMode::Stroke => {
                 return Err(BundleError::StrokeDrawMustBeLeaf(parent));
             }
             _ => {}
@@ -227,7 +225,7 @@ impl Bundle {
         geometry_id: Option<GeometryId>,
         options: ShapeDrawOptions,
     ) -> Result<BundleNodeId, BundleError> {
-        if !shape.supports_draw_mode(options.paint.draw_mode) {
+        if !shape.supports_draw_mode(options.draw_mode) {
             return Err(BundleError::MissingStrokeGeometry);
         }
         let source = Arc::new(ShapeSource::new(shape, geometry_id));

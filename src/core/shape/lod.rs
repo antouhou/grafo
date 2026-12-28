@@ -30,7 +30,7 @@ impl Shape {
         if let Some(scale) = geometry::affine_scale(&projection) {
             return scale;
         }
-        geometry::perspective_scale(&projection, self.projection_bounds(options.paint.draw_mode))
+        geometry::perspective_scale(&projection, self.projection_bounds(options.draw_mode))
     }
 }
 
