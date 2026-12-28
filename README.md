@@ -225,9 +225,23 @@ scene
         ShapeDrawOptions::new().color(Color::rgb(220, 80, 80)),
     )
     .unwrap();
+```
 
-// The same call works for ids returned by `add_clipping_rect`, so clip rectangles
-// can also be used as non-clipping containers.
+A clipping rectangle clips its children without drawing a visible shape.
+Use `clips_children(false)` to let children extend past the rectangle while
+keeping any ancestor clips.
+
+```rust
+use grafo::{ClipRectOptions, TransformInstance};
+
+let bounds = [(0.0, 0.0), (120.0, 80.0)];
+let clip = scene.add_clipping_rect(bounds, None, ClipRectOptions::new())?;
+
+scene.replace_with_clipping_rect(
+    clip,
+    bounds,
+    ClipRectOptions::new().transform(TransformInstance::translation(20.0, 0.0)),
+)?;
 ```
 
 ## Examples

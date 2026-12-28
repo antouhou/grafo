@@ -1,8 +1,8 @@
 use super::{glyph_ids, options, scene, surface, Glyphs, Scene, TestBackend};
 use crate::core::{
-    Bundle, BundleDrawOptions, BundleKey, Color, DrawMode, EffectArguments, EffectId, NodeId,
-    Shape, ShapeDrawOptions, ShapeKey, StrokeGeometryOptions, SubtreeEffectConfig,
-    TransformInstance,
+    Bundle, BundleDrawOptions, BundleKey, ClipRectOptions, Color, DrawMode, EffectArguments,
+    EffectId, NodeId, Shape, ShapeDrawOptions, ShapeKey, StrokeGeometryOptions,
+    SubtreeEffectConfig,
 };
 use crate::scene::tests::path_with_nan_positions;
 use crate::scene::DrawCommandError;
@@ -37,7 +37,7 @@ fn text_and_bundle_roots_reject_all_public_insertions() {
         for result in [
             scene.add_shape(&shape, parent, None, ShapeDrawOptions::new()),
             scene.add_cached_shape(ShapeKey(1), parent, ShapeDrawOptions::new()),
-            scene.add_clipping_rect(bounds, parent, None::<TransformInstance>, true),
+            scene.add_clipping_rect(bounds, parent, ClipRectOptions::new()),
             scene.add_text(&mut source, parent, options()),
             scene.add_cached_bundle(BundleKey(1), parent, options()),
         ] {

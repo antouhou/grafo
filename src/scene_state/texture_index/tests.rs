@@ -1,7 +1,7 @@
 use super::{TextureIndex, TextureUpdateTarget};
 use crate::core::{
-    BackdropEffectConfig, EffectArguments, EffectId, GeometryId, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, TextureId, Viewport,
+    BackdropEffectConfig, ClipRectOptions, EffectArguments, EffectId, GeometryId, Shape,
+    ShapeDrawOptions, ShapeMaskEffectConfig, TextureId, Viewport,
 };
 use crate::scene_state::effects::EffectAttachmentKind;
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
@@ -169,7 +169,9 @@ fn insertion_indexes_shared_textures_and_deduplicates_layers_per_instance() {
     let foreground_only = scene.insert_node(node, Some(first), 4096);
     let node = shape(&mut scene, ShapeDrawOptions::new());
     scene.insert_node(node, Some(first), 4096);
-    let clip = SceneState::prepare_clipping_rect([(0.0, 0.0), (16.0, 16.0)], None, true).unwrap();
+    let clip =
+        SceneState::prepare_clipping_rect([(0.0, 0.0), (16.0, 16.0)], ClipRectOptions::new())
+            .unwrap();
     scene.insert_node(clip, Some(first), 4096);
 
     assert_paint_texture_users(&scene, TextureId(0), &[first]);
@@ -211,7 +213,9 @@ fn replacements_update_only_the_shapes_texture_associations() {
         assert_paint_texture_users(&scene, TextureId(3), &[parent]);
     }
 
-    let clip = SceneState::prepare_clipping_rect([(0.0, 0.0), (16.0, 16.0)], None, true).unwrap();
+    let clip =
+        SceneState::prepare_clipping_rect([(0.0, 0.0), (16.0, 16.0)], ClipRectOptions::new())
+            .unwrap();
     scene.replace_node(parent, clip, None, 4096);
     assert_paint_texture_users(&scene, TextureId(1), &[child]);
     assert_paint_texture_users(&scene, TextureId(2), &[]);
@@ -233,9 +237,13 @@ fn replacements_update_only_the_shapes_texture_associations() {
 #[test]
 fn subtree_removal_clears_descendants_and_keeps_reused_ids_free_of_old_textures() {
     let mut scene = scene();
-    let root = SceneState::prepare_clipping_rect([(0.0, 0.0), (32.0, 32.0)], None, true).unwrap();
+    let root =
+        SceneState::prepare_clipping_rect([(0.0, 0.0), (32.0, 32.0)], ClipRectOptions::new())
+            .unwrap();
     let root = scene.insert_node(root, None, 4096);
-    let branch = SceneState::prepare_clipping_rect([(0.0, 0.0), (16.0, 16.0)], None, true).unwrap();
+    let branch =
+        SceneState::prepare_clipping_rect([(0.0, 0.0), (16.0, 16.0)], ClipRectOptions::new())
+            .unwrap();
     let branch = scene.insert_node(branch, Some(root), 4096);
     let node = shape(
         &mut scene,

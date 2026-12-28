@@ -3,9 +3,9 @@ use crate::commands::RenderOperation;
 use crate::commands::{ClipDraw, ClipGeometry};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropEffectConfig, Color, EffectArguments, EffectId, EffectInput, EffectInputSource,
-    EffectPass, MathRect, NodeId, PhysicalRect, Shape, ShapeDrawOptions, ShapeKey,
-    UnsignedPhysicalRect,
+    BackdropEffectConfig, ClipRectOptions, Color, EffectArguments, EffectId, EffectInput,
+    EffectInputSource, EffectPass, MathRect, NodeId, PhysicalRect, Shape, ShapeDrawOptions,
+    ShapeKey, UnsignedPhysicalRect,
 };
 
 #[test]
@@ -117,8 +117,7 @@ fn subtree_replacement_accumulates_bounds_until_a_successful_render() {
         .add_clipping_rect(
             [(0.0, 0.0), (16.0, 16.0)],
             None,
-            None::<InstanceTransform>,
-            false,
+            ClipRectOptions::new().clips_children(false),
         )
         .unwrap();
     scene
@@ -190,8 +189,7 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
         .add_clipping_rect(
             [(0.0, 0.0), (20.0, 20.0)],
             None,
-            Some(InstanceTransform::translation(5.0, 4.0)),
-            true,
+            ClipRectOptions::new().transform(InstanceTransform::translation(5.0, 4.0)),
         )
         .unwrap();
     scene

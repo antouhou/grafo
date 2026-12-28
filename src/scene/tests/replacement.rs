@@ -2,11 +2,11 @@ use super::{
     path_with_nan_positions, queue_shape, scene, surface, DrawCommandError, Scene, TestBackend,
     TestBackendError,
 };
-use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, EffectArguments, EffectId, EffectInput,
-    EffectInputSource, EffectPass, GeometryId, LineJoin, NodeId, Shape, ShapeDrawOptions, ShapeKey,
-    StrokeGeometryError, StrokeGeometryOptions, SubtreeEffectConfig, UnsignedPhysicalRect,
+    BackdropCaptureArea, BackdropEffectConfig, ClipRectOptions, EffectArguments, EffectId,
+    EffectInput, EffectInputSource, EffectPass, GeometryId, LineJoin, NodeId, Shape,
+    ShapeDrawOptions, ShapeKey, StrokeGeometryError, StrokeGeometryOptions, SubtreeEffectConfig,
+    UnsignedPhysicalRect,
 };
 use crate::scene_state::SceneError;
 use lyon::tessellation::{TessellationError, UnsupportedParamater};
@@ -30,8 +30,7 @@ fn clip(scene: &mut Scene<TestBackend>, node_id: NodeId, clips_children: bool) {
         .replace_with_clipping_rect(
             node_id,
             [(10.0, 10.0), (18.0, 18.0)],
-            None::<InstanceTransform>,
-            clips_children,
+            ClipRectOptions::new().clips_children(clips_children),
         )
         .unwrap();
 }
@@ -324,16 +323,14 @@ fn clip_damage_is_bounded_and_deferred_before_backdrop_expansion_and_planning() 
         .add_clipping_rect(
             [(0.0, 0.0), (32.0, 32.0)],
             None,
-            None::<InstanceTransform>,
-            false,
+            ClipRectOptions::new().clips_children(false),
         )
         .unwrap();
     let parent = scene
         .add_clipping_rect(
             [(8.0, 8.0), (16.0, 16.0)],
             Some(root),
-            None::<InstanceTransform>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     shape(&mut scene, [(20.0, 20.0), (24.0, 24.0)], parent);

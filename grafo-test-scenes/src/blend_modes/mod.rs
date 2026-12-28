@@ -2,10 +2,10 @@ use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
 use grafo::{
-    AlphaMode, BackdropEffectConfig, BlendMode, BorderRadii, Color, EffectArguments, EffectId,
-    EffectInput, EffectInputSource, EffectPass, NodeId, Scene, Shape, ShapeDrawOptions,
-    ShapeMaskEffectConfig, SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps,
-    TexturePixels, TextureStorageFormat, TransformInstance,
+    AlphaMode, BackdropEffectConfig, BlendMode, BorderRadii, ClipRectOptions, Color,
+    EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId, Scene, Shape,
+    ShapeDrawOptions, ShapeMaskEffectConfig, SubtreeEffectConfig, TextureId, TextureManager,
+    TextureMipmaps, TexturePixels, TextureStorageFormat, TransformInstance,
 };
 use reference::{EXPECTED, MODES, SAMPLES};
 
@@ -211,8 +211,7 @@ fn add_nested_targets_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
         .add_clipping_rect(
             [(308.0, 416.0), (460.0, 480.0)],
             Some(outer),
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     let inner = add_rectangle(

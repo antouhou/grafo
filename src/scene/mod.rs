@@ -5,10 +5,9 @@ use crate::core::effect::{
 };
 use crate::core::shape::{Shape, ShapeDrawOptions};
 use crate::core::util::empty;
-use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    Bundle, BundleDrawOptions, BundleKey, EffectArguments, EffectId, EffectPass, GeometryId,
-    NodeId, ShapeKey, TextSource, TextureSamplingError, UnsignedPhysicalRect,
+    Bundle, BundleDrawOptions, BundleKey, ClipRectOptions, EffectArguments, EffectId, EffectPass,
+    GeometryId, NodeId, ShapeKey, TextSource, TextureSamplingError, UnsignedPhysicalRect,
 };
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
@@ -324,15 +323,13 @@ impl<B: RenderBackend> Scene<B> {
         &mut self,
         rect_bounds: [(f32, f32); 2],
         parent: Option<NodeId>,
-        transform: Option<impl Into<InstanceTransform>>,
-        clips_children: bool,
+        options: ClipRectOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_draw_command(
             NodeTarget::Insert { parent },
             DrawCommand::ClippingRect {
                 rect_bounds,
-                transform: transform.map(Into::into),
-                clips_children,
+                options,
             },
         )
     }
@@ -398,15 +395,13 @@ impl<B: RenderBackend> Scene<B> {
         &mut self,
         node_id: NodeId,
         rect_bounds: [(f32, f32); 2],
-        transform: Option<impl Into<InstanceTransform>>,
-        clips_children: bool,
+        options: ClipRectOptions,
     ) -> Result<(), DrawCommandError<B::Error>> {
         self.queue_draw_command(
             NodeTarget::Replace { node_id },
             DrawCommand::ClippingRect {
                 rect_bounds,
-                transform: transform.map(Into::into),
-                clips_children,
+                options,
             },
         )
         .map(empty)

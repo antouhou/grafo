@@ -1,9 +1,9 @@
 use super::{attach_effects, scene, surface, DrawCommandError};
 use crate::commands::{RenderOperation, ShapeDrawId};
 use crate::core::{
-    Bundle, BundleKey, Color, DrawMode, EffectId, Fill, GeometryId, GlyphContent, PaintOptions,
-    PositionedGlyph, Shape, ShapeDrawOptions, ShapeKey, StrokeGeometryOptions, TextSource,
-    TransformInstance,
+    Bundle, BundleKey, ClipRectOptions, Color, DrawMode, EffectId, Fill, GeometryId, GlyphContent,
+    PaintOptions, PositionedGlyph, Shape, ShapeDrawOptions, ShapeKey, StrokeGeometryOptions,
+    TextSource,
 };
 use crate::scene_state::SceneError;
 use std::sync::Arc;
@@ -149,12 +149,7 @@ fn stroke_parents_are_rejected_by_every_insertion_api() {
     for result in [
         scene.add_shape(&shape, parent, None, ShapeDrawOptions::new()),
         scene.add_cached_shape(ShapeKey(1), parent, ShapeDrawOptions::new()),
-        scene.add_clipping_rect(
-            [(0.0, 0.0), (16.0, 16.0)],
-            parent,
-            None::<TransformInstance>,
-            true,
-        ),
+        scene.add_clipping_rect([(0.0, 0.0), (16.0, 16.0)], parent, ClipRectOptions::new()),
         scene.add_text(EmptyText, parent, Default::default()),
         scene.add_cached_bundle(BundleKey(1), parent, Default::default()),
     ] {
@@ -178,12 +173,7 @@ fn stroke_replacement_preserves_non_leaf_nodes_on_rejection() {
             scene.load_shape(&shape, ShapeKey(1), None).unwrap();
             let parent = if is_clip {
                 scene
-                    .add_clipping_rect(
-                        [(0.0, 0.0), (32.0, 32.0)],
-                        None,
-                        None::<TransformInstance>,
-                        true,
-                    )
+                    .add_clipping_rect([(0.0, 0.0), (32.0, 32.0)], None, ClipRectOptions::new())
                     .unwrap()
             } else {
                 scene
@@ -318,12 +308,7 @@ fn top_level_draws_after_a_stroke_remain_independent_and_in_order() {
 fn a_top_level_clip_only_affects_explicit_children() {
     let mut scene = scene();
     let clip = scene
-        .add_clipping_rect(
-            [(0.0, 0.0), (4.0, 4.0)],
-            None,
-            None::<TransformInstance>,
-            true,
-        )
+        .add_clipping_rect([(0.0, 0.0), (4.0, 4.0)], None, ClipRectOptions::new())
         .unwrap();
     let shape = Shape::rect([(2.0, 2.0), (20.0, 20.0)]);
     let options = ShapeDrawOptions::new().color(Color::WHITE);

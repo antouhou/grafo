@@ -3,6 +3,7 @@
 pub use blend::BlendMode;
 pub use bundle::{Bundle, BundleDrawOptions, BundleError, BundleNodeId};
 pub use cache::{CachedTessellationData, Tessellation};
+pub use clip_rect::ClipRectOptions;
 pub use color::Color;
 pub use effect::{
     BackdropCaptureArea, BackdropEffectConfig, EffectArguments, EffectInput, EffectInputSource,
@@ -30,6 +31,7 @@ pub use vertex::{TextureUvTransform, Vertex};
 mod blend;
 pub(crate) mod bundle;
 pub(crate) mod cache;
+mod clip_rect;
 pub mod color;
 pub mod colr;
 pub(crate) mod effect;

@@ -77,18 +77,17 @@ impl<B: RenderBackend> Scene<B> {
                         },
                     )?
                 }
-                CachedBundleNode::ClipRect {
-                    bounds,
-                    transform: local,
-                    clips_children,
-                } => self.insert_bundle_member(
-                    parent,
-                    DrawCommand::ClippingRect {
-                        rect_bounds: *bounds,
-                        transform: compose_transform(*local, transform),
-                        clips_children: *clips_children,
-                    },
-                )?,
+                CachedBundleNode::ClipRect { bounds, options } => {
+                    let mut options = *options;
+                    options.transform = compose_transform(options.transform, transform);
+                    self.insert_bundle_member(
+                        parent,
+                        DrawCommand::ClippingRect {
+                            rect_bounds: *bounds,
+                            options,
+                        },
+                    )?
+                }
                 CachedBundleNode::Bundle(bundle, options) => {
                     let mut options = options.clone();
                     transform = compose_transform(options.compositing.transform, transform);

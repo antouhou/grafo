@@ -2,8 +2,8 @@ use super::{attach_effects, path_with_nan_positions, scene, surface, Scene, Test
 use crate::commands::RenderOperation;
 use crate::core::{
     BlendMode, Bundle, BundleDrawOptions, BundleError, BundleKey, BundleNodeId, CachedShapeHandle,
-    Color, DrawMode, EffectArguments, EffectId, GeometryId, NodeId, Shape, ShapeDrawOptions,
-    ShapeKey, StrokeGeometryOptions, TransformInstance, UnsignedPhysicalRect,
+    ClipRectOptions, Color, DrawMode, EffectArguments, EffectId, GeometryId, NodeId, Shape,
+    ShapeDrawOptions, ShapeKey, StrokeGeometryOptions, TransformInstance, UnsignedPhysicalRect,
 };
 use crate::scene::DrawCommandError;
 use crate::scene_state::{SceneError, SceneStateContext};
@@ -148,7 +148,11 @@ fn concurrent_clones_share_unkeyed_geometry_but_keep_their_own_paint() {
 fn cloned_bundles_reuse_scene_geometry_or_the_original_prepared_shape() {
     let mut icon = Bundle::new((8.0, 8.0));
     let clip = icon
-        .add_clipping_rect([(0.0, 0.0), (8.0, 8.0)], icon.root(), None, true)
+        .add_clipping_rect(
+            [(0.0, 0.0), (8.0, 8.0)],
+            icon.root(),
+            ClipRectOptions::new(),
+        )
         .unwrap();
     icon.add_shape(
         stroked_square(),
@@ -241,8 +245,7 @@ fn failed_loads_preserve_the_previous_snapshot() {
         .add_clipping_rect(
             [(0.0, 0.0), (4.0, 4.0)],
             bundle.root(),
-            Some(TransformInstance::rotation_z_deg(30.0)),
-            true,
+            ClipRectOptions::new().transform(TransformInstance::rotation_z_deg(30.0)),
         )
         .unwrap();
     assert!(matches!(
@@ -553,12 +556,7 @@ fn bundle_replacement_keeps_the_rectangle_and_its_sibling_order() {
     scene.load_bundle(two_squares(), BundleKey(1)).unwrap();
     let first = add_square(&mut scene, None);
     let root = scene
-        .add_clipping_rect(
-            [(0.0, 0.0), (8.0, 8.0)],
-            None,
-            None::<TransformInstance>,
-            true,
-        )
+        .add_clipping_rect([(0.0, 0.0), (8.0, 8.0)], None, ClipRectOptions::new())
         .unwrap();
     let last = add_square(&mut scene, None);
     for color in [Color::BLACK, Color::WHITE] {
@@ -671,7 +669,11 @@ fn failed_placements_restore_scene_and_registration_state() {
         .add_shape(square(), bundle.root(), None, Default::default())
         .unwrap();
     bundle
-        .add_clipping_rect([(0.0, 0.0), (8.0, 8.0)], bundle.root(), None, true)
+        .add_clipping_rect(
+            [(0.0, 0.0), (8.0, 8.0)],
+            bundle.root(),
+            ClipRectOptions::new(),
+        )
         .unwrap();
     scene.load_bundle(bundle, BundleKey(1)).unwrap();
     let root = add_square(&mut scene, None);
@@ -743,7 +745,7 @@ fn replacement_discards_old_effects_and_keeps_ancestor_effects() {
     }
     let bounds = [(0.0, 0.0), (20.0, 20.0)];
     scene
-        .replace_with_clipping_rect(root, bounds, None::<TransformInstance>, true)
+        .replace_with_clipping_rect(root, bounds, ClipRectOptions::new())
         .unwrap();
     assert!(scene.state.draw_tree.children(root.0).is_empty());
     assert_eq!(scene.backend.registered_shapes, [ancestor]);

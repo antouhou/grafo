@@ -1,9 +1,8 @@
 use super::super::{load_fixture_effects, Scene, TestBackend, TestSurface};
-use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropCaptureArea, BackdropEffectConfig, EffectArguments, EffectId, EffectInput,
-    EffectInputSource, EffectPass, NodeId, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
-    SubtreeEffectConfig, UnsignedPhysicalRect,
+    BackdropCaptureArea, BackdropEffectConfig, ClipRectOptions, EffectArguments, EffectId,
+    EffectInput, EffectInputSource, EffectPass, NodeId, Shape, ShapeDrawOptions,
+    ShapeMaskEffectConfig, SubtreeEffectConfig, UnsignedPhysicalRect,
 };
 use crate::render_backend::render_target::Surface;
 use crate::scene_state::SceneStateContext;
@@ -216,8 +215,7 @@ fn replacing_a_node_marks_old_new_and_removed_capture_outputs() {
         .replace_with_clipping_rect(
             node,
             [(60.0, 60.0), (80.0, 80.0)],
-            None::<InstanceTransform>,
-            false,
+            ClipRectOptions::new().clips_children(false),
         )
         .unwrap();
     scene.render(&mut surface).unwrap();

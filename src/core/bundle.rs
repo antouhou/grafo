@@ -1,6 +1,6 @@
 use super::{
-    BlendMode, CachedShapeHandle, Color, CompositingOptions, DrawMode, Fill, GeometryId, Shape,
-    ShapeDrawOptions, TransformInstance,
+    BlendMode, CachedShapeHandle, ClipRectOptions, Color, CompositingOptions, DrawMode, Fill,
+    GeometryId, Shape, ShapeDrawOptions, TransformInstance,
 };
 use easy_tree::Tree;
 use std::sync::{Arc, Mutex};
@@ -107,8 +107,7 @@ pub(crate) enum BundleNode {
     },
     ClipRect {
         bounds: [(f32, f32); 2],
-        transform: Option<TransformInstance>,
-        clips_children: bool,
+        options: ClipRectOptions,
     },
     Bundle(Arc<Bundle>, BundleDrawOptions),
 }
@@ -237,17 +236,9 @@ impl Bundle {
         &mut self,
         bounds: [(f32, f32); 2],
         parent: BundleNodeId,
-        transform: Option<TransformInstance>,
-        clips_children: bool,
+        options: ClipRectOptions,
     ) -> Result<BundleNodeId, BundleError> {
-        self.insert(
-            parent,
-            BundleNode::ClipRect {
-                bounds,
-                transform,
-                clips_children,
-            },
-        )
+        self.insert(parent, BundleNode::ClipRect { bounds, options })
     }
 
     pub fn add_bundle(
@@ -297,9 +288,7 @@ impl Bundle {
             BundleNode::Root { .. } => return Err(BundleError::RootTransformationIsNotAllowed),
             BundleNode::Shape { options, .. } => options.compositing.transform = transform,
             BundleNode::Bundle(_, options) => options.compositing.transform = transform,
-            BundleNode::ClipRect {
-                transform: current, ..
-            } => *current = transform,
+            BundleNode::ClipRect { options, .. } => options.transform = transform,
         }
         Ok(())
     }

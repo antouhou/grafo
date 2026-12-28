@@ -7,14 +7,14 @@ use grafo::wgpu::{
     TextureFormat, TextureUsages, TextureView, TextureViewDescriptor, TextureViewDimension,
 };
 use grafo::{
-    AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Color,
-    ColorInterpolation, DrawCommandError, EffectArguments, EffectError, EffectId, EffectInput,
-    EffectInputSource, EffectPass, EffectResourceError, Fill, GeometryId, Gradient, GradientStop,
-    GradientStopOffset, LinearGradientDesc, LinearGradientLine, Msaa, Pixmap, PixmapFormat,
-    PixmapLayout, PixmapMut, Scene, SceneContext, SceneCreationError, SceneError, Shape,
-    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions,
-    SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps, TexturePixels,
-    TextureStorageFormat, TransformInstance, WgpuBackendError,
+    AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, ClipRectOptions,
+    Color, ColorInterpolation, DrawCommandError, EffectArguments, EffectError, EffectId,
+    EffectInput, EffectInputSource, EffectPass, EffectResourceError, Fill, GeometryId, Gradient,
+    GradientStop, GradientStopOffset, LinearGradientDesc, LinearGradientLine, Msaa, Pixmap,
+    PixmapFormat, PixmapLayout, PixmapMut, Scene, SceneContext, SceneCreationError, SceneError,
+    Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, ShapeTextureFitMode,
+    ShapeTextureOptions, SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps,
+    TexturePixels, TextureStorageFormat, TransformInstance, WgpuBackendError,
 };
 use grafo_test_scenes::scene::{tile_origin, CITY_TEXTURE_ID, FISHEYE_MAP_ID, HEART_APERTURE_ID};
 use grafo_test_scenes::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
@@ -881,8 +881,7 @@ fn assert_scene_restored_after_overlay_removal(
         .add_clipping_rect(
             [(0.0, 0.0), (CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32)],
             None,
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     let overlay_shape = scene
@@ -1171,12 +1170,7 @@ fn dirty_subtree_addition_and_removal_preserve_retained_pixels() {
         scene.clear();
         scene.set_msaa(msaa).unwrap();
         let root = scene
-            .add_clipping_rect(
-                [(0.0, 0.0), (64.0, 64.0)],
-                None,
-                None::<TransformInstance>,
-                true,
-            )
+            .add_clipping_rect([(0.0, 0.0), (64.0, 64.0)], None, ClipRectOptions::new())
             .unwrap();
         scene
             .add_shape(
@@ -1192,8 +1186,7 @@ fn dirty_subtree_addition_and_removal_preserve_retained_pixels() {
             .add_clipping_rect(
                 [(8.0, 8.0), (60.0, 60.0)],
                 Some(root),
-                None::<TransformInstance>,
-                true,
+                ClipRectOptions::new(),
             )
             .unwrap();
         scene
@@ -1510,8 +1503,7 @@ fn retained_texture_fits_follow_allocation_dimensions_and_scene_scale() {
                     .add_clipping_rect(
                         [(0.0, 0.0), (96.0, 96.0)],
                         None,
-                        None::<TransformInstance>,
-                        false,
+                        ClipRectOptions::new().clips_children(false),
                     )
                     .unwrap();
                 let discarded = scene
@@ -1821,8 +1813,7 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
             .replace_with_clipping_rect(
                 parent,
                 [(80.0, 10.0), (86.0, 18.0)],
-                None::<TransformInstance>,
-                true,
+                ClipRectOptions::new(),
             )
             .unwrap();
         render_bgra(&mut scene, &mut pixels).unwrap();
@@ -2130,12 +2121,7 @@ fn clipping_rect_clips_child_without_visible_surface() {
     };
 
     let clip_rect_id = scene
-        .add_clipping_rect(
-            [(20.0, 20.0), (80.0, 80.0)],
-            None,
-            None::<TransformInstance>,
-            true,
-        )
+        .add_clipping_rect([(20.0, 20.0), (80.0, 80.0)], None, ClipRectOptions::new())
         .unwrap();
     let child = Shape::rect([(0.0, 0.0), (100.0, 100.0)]);
     scene
@@ -2278,12 +2264,7 @@ fn standalone_clipping_rect_does_not_panic() {
     };
 
     scene
-        .add_clipping_rect(
-            [(20.0, 20.0), (80.0, 80.0)],
-            None,
-            None::<TransformInstance>,
-            true,
-        )
+        .add_clipping_rect([(20.0, 20.0), (80.0, 80.0)], None, ClipRectOptions::new())
         .unwrap();
 
     let mut pixel_buffer: Vec<u8> = Vec::new();
@@ -2302,19 +2283,13 @@ fn clipping_rect_rejects_non_axis_aligned_transform() {
     };
 
     let clip_rect_id = scene
-        .add_clipping_rect(
-            [(20.0, 20.0), (80.0, 80.0)],
-            None,
-            None::<TransformInstance>,
-            true,
-        )
+        .add_clipping_rect([(20.0, 20.0), (80.0, 80.0)], None, ClipRectOptions::new())
         .unwrap();
     assert!(matches!(
         scene.add_clipping_rect(
             [(20.0, 20.0), (80.0, 80.0)],
             None,
-            Some(TransformInstance::rotation_z_deg(45.0)),
-            true,
+            ClipRectOptions::new().transform(TransformInstance::rotation_z_deg(45.0)),
         ),
         Err(DrawCommandError::Scene(
             SceneError::UnsupportedClipRectTransform
