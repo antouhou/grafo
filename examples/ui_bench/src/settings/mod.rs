@@ -6,7 +6,9 @@ use crate::artwork::{Artwork, Icon};
 use crate::interface::{self, Layer, LayerBuilder, MUTED, TEXT};
 use crate::{font, shadow, BenchmarkError};
 use grafo::cosmic_text::FontSystem;
-use grafo::{BorderRadii, Color, NodeId, Scene, Shape, ShapeDrawOptions, TransformInstance};
+use grafo::{
+    BorderRadii, ClipRectOptions, Color, NodeId, Scene, Shape, ShapeDrawOptions, TransformInstance,
+};
 
 const X: f32 = 858.0;
 const Y: f32 = 96.0;
@@ -128,8 +130,7 @@ impl MainMenu {
         let viewport = scene.add_clipping_rect(
             [(X, SCROLL_TOP), (X + WIDTH, SCROLL_BOTTOM)],
             Some(root),
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )?;
         let mut tiles = Layer::default();
         let mut builder = LayerBuilder::new(scene, fonts, &mut tiles);
@@ -200,8 +201,7 @@ impl MainMenu {
                     (X + offset, SCROLL_TOP),
                     (X + WIDTH + offset, SCROLL_BOTTOM),
                 ],
-                None::<TransformInstance>,
-                true,
+                ClipRectOptions::new(),
             )?;
             self.offset = Some(offset);
         }
@@ -306,8 +306,7 @@ impl Settings {
         let interface_clip = scene.add_clipping_rect(
             [(0.0, 0.0), (interface::WIDTH, interface::HEIGHT)],
             None,
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )?;
         let panel = scene.add_cached_shape(
             assets.panel,
@@ -318,8 +317,7 @@ impl Settings {
         let viewport = scene.add_clipping_rect(
             [(X, Y), (X + WIDTH, Y + HEIGHT)],
             Some(panel),
-            None::<TransformInstance>,
-            false,
+            ClipRectOptions::new().clips_children(false),
         )?;
         let main = Some(MainMenu::new(scene, fonts, &assets, viewport)?);
         Ok(Self {
@@ -362,8 +360,7 @@ impl Settings {
             scene.replace_with_clipping_rect(
                 self.viewport,
                 [(X + offset, Y), (X + WIDTH + offset, Y + height)],
-                None::<TransformInstance>,
-                is_switching,
+                ClipRectOptions::new().clips_children(is_switching),
             )?;
         }
         // Keep both menus during a slide; remove the outgoing menu at the endpoint.

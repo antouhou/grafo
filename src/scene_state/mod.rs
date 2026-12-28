@@ -3,9 +3,9 @@ use crate::core::effect::ShapeMaskEffectBounds;
 use crate::core::shape::{
     CachedShapeHandle, Shape, ShapeDrawOptions, ShapeInstance, ShapeResources,
 };
-use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    geometry, BundleKey, GeometryId, NodeId, ShapeKey, TextureId, UnsignedPhysicalRect, Viewport,
+    geometry, BundleKey, ClipRectOptions, GeometryId, NodeId, ShapeKey, TextureId,
+    UnsignedPhysicalRect, Viewport,
 };
 use crate::render_backend::texture_manager::{
     TextureManager, TextureUpdatePublisher, TextureUpdateSubscription,
@@ -308,16 +308,15 @@ impl SceneState {
 
     pub(crate) fn prepare_clipping_rect(
         rect_bounds: [(f32, f32); 2],
-        transform: Option<InstanceTransform>,
-        clips_children: bool,
+        options: ClipRectOptions,
     ) -> Result<DrawTreeNode, SceneError> {
-        if !geometry::is_axis_aligned_rect_transform(transform) {
+        if !geometry::is_axis_aligned_rect_transform(options.transform) {
             return Err(SceneError::UnsupportedClipRectTransform);
         }
         Ok(DrawTreeNode::ClipRect(ClipRectDrawData::new(
             rect_bounds,
-            transform,
-            clips_children,
+            options.transform,
+            options.clips_children,
         )))
     }
 

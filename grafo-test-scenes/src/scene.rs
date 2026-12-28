@@ -18,9 +18,9 @@ use grafo::lyon::math::Box2D;
 use grafo::lyon::path::{FillRule, Path, PathEvent, Winding};
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Bundle,
-    BundleDrawOptions, BundleKey, Color, ColorInterpolation, ConicGradientDesc, CosmicText,
-    DrawMode, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, Fill,
-    GeometryId, GlyphBitmap, GlyphBitmapFormat, GlyphContent, Gradient, GradientCommonDesc,
+    BundleDrawOptions, BundleKey, ClipRectOptions, Color, ColorInterpolation, ConicGradientDesc,
+    CosmicText, DrawMode, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass,
+    Fill, GeometryId, GlyphBitmap, GlyphBitmapFormat, GlyphContent, Gradient, GradientCommonDesc,
     GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod,
     LineCap, LinearGradientDesc, LinearGradientLine, NodeId, PositionedGlyph, RadialGradientDesc,
     RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeKey,
@@ -194,7 +194,11 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
     let events: Vec<_> = path.build().iter().collect();
     let transform = TransformInstance::translation(origin_x, origin_y);
     let parent = scene
-        .add_clipping_rect([(6.0, 6.0), (65.0, 71.0)], None, Some(transform), true)
+        .add_clipping_rect(
+            [(6.0, 6.0), (65.0, 71.0)],
+            None,
+            ClipRectOptions::new().transform(transform),
+        )
         .unwrap();
     let first_positions = [(10.0, 10.0), (30.0, 10.0), (58.0, 10.0)];
     let text = scene
@@ -292,8 +296,7 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
         .replace_with_clipping_rect(
             container,
             [(6.0, 42.0), (65.0, 71.0)],
-            Some(transform),
-            true,
+            ClipRectOptions::new().transform(transform),
         )
         .unwrap();
     [
@@ -794,8 +797,8 @@ fn tile_89_rectangle_coverage_effects(scene: &mut Scene) -> Vec<PixelExpectation
 
 fn tile_84_mixed_command_replacement(scene: &mut Scene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(84);
-    let options =
-        ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
+    let transform = TransformInstance::translation(origin_x, origin_y);
+    let options = ShapeDrawOptions::new().transform(transform);
     let initial = Shape::rect([(5.0, 5.0), (30.0, 30.0)]);
     let parent = scene
         .add_shape(&initial, None, None, options.clone())
@@ -826,8 +829,7 @@ fn tile_84_mixed_command_replacement(scene: &mut Scene) -> Vec<PixelExpectation>
         .replace_with_clipping_rect(
             parent,
             [(10.0, 5.0), (50.0, 35.0)],
-            options.compositing.transform,
-            true,
+            ClipRectOptions::new().transform(transform),
         )
         .unwrap();
     scene
@@ -953,8 +955,7 @@ fn tile_86_negative_w_shapes_and_effects(scene: &mut Scene) -> Vec<PixelExpectat
         .add_clipping_rect(
             [(5.0, 5.0), (70.0, 70.0)],
             None,
-            Some(TransformInstance::translation(origin_x, origin_y)),
-            true,
+            ClipRectOptions::new().transform(TransformInstance::translation(origin_x, origin_y)),
         )
         .unwrap();
     let mut transform = TransformInstance::translation(origin_x, origin_y);
@@ -1044,8 +1045,7 @@ fn tile_74_backdrop_stencil_ordering(scene: &mut Scene) -> Vec<PixelExpectation>
                 (origin_x + 70.0, origin_y + 70.0),
             ],
             Some(outer_id),
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     let mut expectations = Vec::new();
@@ -4770,8 +4770,7 @@ fn tile_51_clip_rect_overflow_visible_container(scene: &mut Scene) -> Vec<PixelE
         .add_clipping_rect(
             [(ox + 25.0, oy + 25.0), (ox + 55.0, oy + 55.0)],
             Some(outer_id),
-            None::<TransformInstance>,
-            false,
+            ClipRectOptions::new().clips_children(false),
         )
         .unwrap();
 
@@ -6628,8 +6627,7 @@ fn tile_consecutive_captures_under_inherited_clips(
                 (origin_x + 70.0, origin_y + 70.0),
             ],
             Some(stencil_parent),
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     let inner_scissor = scene
@@ -6639,8 +6637,7 @@ fn tile_consecutive_captures_under_inherited_clips(
                 (origin_x + 64.0, origin_y + 60.0),
             ],
             Some(outer_scissor),
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
 
@@ -6971,8 +6968,7 @@ fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpe
         .add_clipping_rect(
             bounds(12.0, 8.0, 65.0, 64.0),
             Some(outer),
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     let group = scene
@@ -7120,8 +7116,7 @@ fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelEx
                 (origin_x + 68.0, origin_y + 68.0),
             ],
             Some(outer),
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     let group = scene
@@ -7511,8 +7506,7 @@ fn tile_83_nested_target_restoration(scene: &mut Scene) -> Vec<PixelExpectation>
         .add_clipping_rect(
             bounds(8.0, 8.0, 72.0, 61.0),
             Some(parent),
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     let outer = scene
@@ -8745,7 +8739,11 @@ fn clipped_blend_tile(
             )
             .unwrap();
         scene
-            .add_clipping_rect(bounds, None, Some(TransformInstance::identity()), true)
+            .add_clipping_rect(
+                bounds,
+                None,
+                ClipRectOptions::new().transform(TransformInstance::identity()),
+            )
             .unwrap()
     } else {
         let layer = add_blend_layer_over_checkerboard(scene, origin_x, origin_y);
@@ -8840,7 +8838,11 @@ fn msaa_clip_tile(
         )
         .unwrap();
     let clip = scene
-        .add_clipping_rect(bounds, None, Some(TransformInstance::identity()), true)
+        .add_clipping_rect(
+            bounds,
+            None,
+            ClipRectOptions::new().transform(TransformInstance::identity()),
+        )
         .unwrap();
     let parent = scene
         .add_shape(
@@ -10421,8 +10423,7 @@ fn tile_133_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
         .add_clipping_rect(
             [(x + 8.0, y + 12.0), (x + 64.0, y + 70.0)],
             None,
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     let first_glyphs = [
@@ -10547,8 +10548,7 @@ fn tile_134_cosmic_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
         .add_clipping_rect(
             [(x + 8.0, y + 46.0), (x + 40.0, y + 73.0)],
             None,
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     scene
@@ -10612,8 +10612,7 @@ fn tile_135_bitmap_text(scene: &mut Scene) -> Vec<PixelExpectation> {
         .add_clipping_rect(
             [(x + 8.0, y + 42.0), (x + 46.0, y + 74.0)],
             None,
-            None::<TransformInstance>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     let text = scene

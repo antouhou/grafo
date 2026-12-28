@@ -3,9 +3,9 @@ use crate::commands::RenderOperation;
 use crate::core::effect::{ShapeMaskEffectBounds, SubtreeEffectConfig};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropEffectConfig, Color, EffectArguments, EffectId, EffectInput, EffectInputSource,
-    EffectPass, MathRect, NodeId, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
-    UnsignedPhysicalRect,
+    BackdropEffectConfig, ClipRectOptions, Color, EffectArguments, EffectId, EffectInput,
+    EffectInputSource, EffectPass, MathRect, NodeId, Shape, ShapeDrawOptions,
+    ShapeMaskEffectConfig, UnsignedPhysicalRect,
 };
 use crate::scene::Scene;
 use crate::scene_state::effects::ShapeMaskEffectInstance;
@@ -425,8 +425,7 @@ fn removing_effect_subtrees_clears_shadow_pixels_and_allows_id_reuse() {
         .add_clipping_rect(
             [(0.0, 0.0), (32.0, 32.0)],
             None,
-            None::<InstanceTransform>,
-            false,
+            ClipRectOptions::new().clips_children(false),
         )
         .unwrap();
     let node = scene

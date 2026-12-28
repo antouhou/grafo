@@ -3,8 +3,8 @@ use super::{SceneError, SceneState, SceneStateContext};
 use crate::core::bundle::{self, BundleNode, ShapeSource};
 use crate::core::cache::Cache;
 use crate::core::{
-    geometry, Bundle, BundleDrawOptions, BundleKey, CachedShapeHandle, Shape, ShapeDrawOptions,
-    TransformInstance,
+    geometry, Bundle, BundleDrawOptions, BundleKey, CachedShapeHandle, ClipRectOptions, Shape,
+    ShapeDrawOptions,
 };
 use ahash::{HashMap, HashSet};
 use easy_tree::Tree;
@@ -16,8 +16,7 @@ pub(crate) enum CachedBundleNode {
     Shape(CachedShapeHandle, ShapeDrawOptions),
     ClipRect {
         bounds: [(f32, f32); 2],
-        transform: Option<TransformInstance>,
-        clips_children: bool,
+        options: ClipRectOptions,
     },
     Bundle(CachedBundleHandle, BundleDrawOptions),
 }
@@ -103,8 +102,8 @@ fn validate_bundle_sources(sources: &[&Bundle]) -> Result<(), SceneError> {
                 options.paint.background_texture.validate()?;
                 options.paint.foreground_texture.validate()?;
             }
-            BundleNode::ClipRect { transform, .. }
-                if !geometry::is_axis_aligned_rect_transform(*transform) =>
+            BundleNode::ClipRect { options, .. }
+                if !geometry::is_axis_aligned_rect_transform(options.transform) =>
             {
                 return Err(SceneError::UnsupportedClipRectTransform);
             }
@@ -208,14 +207,9 @@ impl SceneState {
             BundleNode::Shape { source, options } => {
                 CachedBundleNode::Shape(self.prepare_bundle_shape(source)?, options.clone())
             }
-            BundleNode::ClipRect {
-                bounds,
-                transform,
-                clips_children,
-            } => CachedBundleNode::ClipRect {
+            BundleNode::ClipRect { bounds, options } => CachedBundleNode::ClipRect {
                 bounds: *bounds,
-                transform: *transform,
-                clips_children: *clips_children,
+                options: *options,
             },
             BundleNode::Bundle(child, options) => CachedBundleNode::Bundle(
                 prepared_bundles[&Arc::as_ptr(child)].clone(),

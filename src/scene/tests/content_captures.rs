@@ -1,9 +1,9 @@
 use super::{scene, surface, Scene, TestBackend};
 use crate::commands::{RenderOperation, Target};
 use crate::core::{
-    BlendMode, Color, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass,
-    NodeId, PhysicalRect, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
-    SubtreeEffectConfig, TransformInstance, UnsignedPhysicalRect,
+    BlendMode, ClipRectOptions, Color, EffectArguments, EffectId, EffectInput, EffectInputSource,
+    EffectPass, NodeId, PhysicalRect, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
+    SubtreeEffectConfig, UnsignedPhysicalRect,
 };
 use crate::scene_state::types::DrawTreeNode;
 
@@ -326,8 +326,7 @@ fn shared_effect_unload_and_replacement_refresh_content_captures() {
         .replace_with_clipping_rect(
             node,
             [(10.0, 10.0), (18.0, 18.0)],
-            None::<TransformInstance>,
-            false,
+            ClipRectOptions::new().clips_children(false),
         )
         .unwrap();
     assert!(!scene.state.content_captures.contains_key(&node.0));

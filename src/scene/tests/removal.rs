@@ -1,8 +1,8 @@
 use super::{attach_effects, queue_shape, scene, surface};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    BackdropEffectConfig, BundleDrawOptions, BundleKey, Color, EffectArguments, EffectId,
-    GeometryId, NodeId, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
+    BackdropEffectConfig, BundleDrawOptions, BundleKey, ClipRectOptions, Color, EffectArguments,
+    EffectId, GeometryId, NodeId, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
     SubtreeEffectConfig,
 };
 use crate::scene::{DrawCommandError, EffectError};
@@ -34,8 +34,7 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
         .add_clipping_rect(
             [(0.0, 0.0), (16.0, 16.0)],
             Some(root),
-            None::<InstanceTransform>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     let clipped_descendant = scene
@@ -118,19 +117,13 @@ fn removing_clip_subtrees_and_the_root_preserves_loaded_shapes() {
     let mut scene = scene();
     let mut surface = surface();
     let root = scene
-        .add_clipping_rect(
-            [(0.0, 0.0), (32.0, 32.0)],
-            None,
-            None::<InstanceTransform>,
-            true,
-        )
+        .add_clipping_rect([(0.0, 0.0), (32.0, 32.0)], None, ClipRectOptions::new())
         .unwrap();
     let clip = scene
         .add_clipping_rect(
             [(0.0, 0.0), (16.0, 16.0)],
             Some(root),
-            None::<InstanceTransform>,
-            true,
+            ClipRectOptions::new(),
         )
         .unwrap();
     scene
@@ -210,7 +203,11 @@ fn removed_parents_are_rejected_before_resource_and_clip_preparation() {
         ),
         scene.add_cached_shape(ShapeKey(999), Some(removed), ShapeDrawOptions::new()),
         scene.add_cached_bundle(BundleKey(999), Some(removed), BundleDrawOptions::new()),
-        scene.add_clipping_rect(bounds, Some(removed), Some(transform), true),
+        scene.add_clipping_rect(
+            bounds,
+            Some(removed),
+            ClipRectOptions::new().transform(transform),
+        ),
     ] {
         assert!(matches!(
             result,
@@ -244,7 +241,11 @@ fn removed_parents_are_rejected_before_resource_and_clip_preparation() {
         Err(DrawCommandError::Scene(SceneError::NodeNotFound(id))) if id == removed
     ));
     assert!(matches!(
-        scene.add_clipping_rect(bounds, Some(root), Some(transform), true),
+        scene.add_clipping_rect(
+            bounds,
+            Some(root),
+            ClipRectOptions::new().transform(transform)
+        ),
         Err(DrawCommandError::Scene(
             SceneError::UnsupportedClipRectTransform
         ))
@@ -294,8 +295,7 @@ fn replacements_and_subtree_removals_preserve_surviving_parameters() {
             .replace_with_clipping_rect(
                 converted,
                 [(0.0, 0.0), (16.0, 16.0)],
-                None::<InstanceTransform>,
-                true,
+                ClipRectOptions::new(),
             )
             .unwrap();
         scene.remove_subtrees([converted], |_| {});

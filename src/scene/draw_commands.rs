@@ -3,8 +3,7 @@ use super::{DrawCommandError, Scene};
 use crate::commands::ShapeDrawId;
 use crate::core::effect::ShapeMaskEffectBounds;
 use crate::core::shape::{CachedShapeHandle, Shape, ShapeDrawOptions};
-use crate::core::vertex::InstanceTransform;
-use crate::core::{GeometryId, NodeId, ShapeKey};
+use crate::core::{ClipRectOptions, GeometryId, NodeId, ShapeKey};
 use crate::render_backend::RenderBackend;
 use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::{SceneError, SceneState};
@@ -22,8 +21,7 @@ pub(super) enum DrawCommand<'shape> {
     },
     ClippingRect {
         rect_bounds: [(f32, f32); 2],
-        transform: Option<InstanceTransform>,
-        clips_children: bool,
+        options: ClipRectOptions,
     },
 }
 
@@ -56,9 +54,10 @@ impl<B: RenderBackend> Scene<B> {
             }
             DrawCommand::ClippingRect {
                 rect_bounds,
-                transform,
-                clips_children,
-            } => return SceneState::prepare_clipping_rect(rect_bounds, transform, clips_children),
+                options,
+            } => {
+                return SceneState::prepare_clipping_rect(rect_bounds, options);
+            }
         };
         self.state
             .prepare_shape_draw(shape, options)

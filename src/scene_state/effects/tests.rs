@@ -1,7 +1,9 @@
 use crate::core::effect::{
     BackdropCaptureArea, BackdropEffectConfig, ShapeMaskEffectConfig, SubtreeEffectConfig,
 };
-use crate::core::{EffectArguments, EffectId, Shape, ShapeDrawOptions, TextureId, Viewport};
+use crate::core::{
+    ClipRectOptions, EffectArguments, EffectId, Shape, ShapeDrawOptions, TextureId, Viewport,
+};
 use crate::scene_state::effects::{self, backdrops};
 use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
 use crate::scene_state::{SceneState, SceneStateContext};
@@ -263,7 +265,9 @@ fn replacement_removal_and_cache_clearing_preserve_live_texture_ids() {
         &[TextureId(3), TextureId(3), TextureId(7)],
     );
 
-    let clip = SceneState::prepare_clipping_rect([(0.0, 0.0), (16.0, 16.0)], None, true).unwrap();
+    let clip =
+        SceneState::prepare_clipping_rect([(0.0, 0.0), (16.0, 16.0)], ClipRectOptions::new())
+            .unwrap();
     scene.replace_node(replaced, clip, None, 4096);
     scene.compact_effect_storage();
     assert_no_effects(&scene, replaced);
