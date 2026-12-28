@@ -216,18 +216,26 @@ fn missing_stroke_geometry_rejects_insertion_and_preserves_the_replaced_shape() 
     let next_id = scene.state.next_node_id();
     scene.backend.should_fail = true;
 
-    for result in [
-        scene.add_shape(&shape, None, None, stroke_options()),
-        scene.add_cached_shape(key, None, stroke_options()),
-        scene.replace_with_shape(fill, &shape, None, stroke_options()),
-        scene.replace_with_cached_shape(fill, key, stroke_options()),
+    for error in [
+        scene
+            .add_shape(&shape, None, None, stroke_options())
+            .unwrap_err(),
+        scene
+            .add_cached_shape(key, None, stroke_options())
+            .unwrap_err(),
+        scene
+            .replace_with_shape(fill, &shape, None, stroke_options())
+            .unwrap_err(),
+        scene
+            .replace_with_cached_shape(fill, key, stroke_options())
+            .unwrap_err(),
     ] {
         assert!(
             matches!(
-                result,
-                Err(DrawCommandError::Scene(SceneError::MissingStrokeGeometry))
+                error,
+                DrawCommandError::Scene(SceneError::MissingStrokeGeometry)
             ),
-            "{result:?}"
+            "{error:?}"
         );
     }
     assert_eq!(scene.state.next_node_id(), next_id);

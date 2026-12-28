@@ -559,12 +559,9 @@ fn bundle_replacement_keeps_the_rectangle_and_its_sibling_order() {
     let last = add_square(&mut scene, None);
     for color in [Color::BLACK, Color::WHITE] {
         let options = BundleDrawOptions::new().default_color(color);
-        assert_eq!(
-            scene
-                .replace_with_cached_bundle(root, BundleKey(1), options)
-                .unwrap(),
-            root
-        );
+        scene
+            .replace_with_cached_bundle(root, BundleKey(1), options)
+            .unwrap();
         assert_eq!(scene.state.draw_tree.children(0), [first.0, root.0, last.0]);
         assert_eq!(fill_color(&scene, root), Color::TRANSPARENT);
         let [before, left, right, after] = render_draws(&mut scene);
@@ -686,16 +683,21 @@ fn failed_placements_restore_scene_and_registration_state() {
     ));
     scene.backend.registration_failure = None;
     let rotated = BundleDrawOptions::new().transform(TransformInstance::rotation_z_deg(30.0));
-    for result in [
-        scene.add_cached_bundle(BundleKey(1), Some(root), rotated.clone()),
-        scene.replace_with_cached_bundle(root, BundleKey(1), rotated),
+    for error in [
+        scene
+            .add_cached_bundle(BundleKey(1), Some(root), rotated.clone())
+            .unwrap_err(),
+        scene
+            .replace_with_cached_bundle(root, BundleKey(1), rotated)
+            .unwrap_err(),
     ] {
-        assert!(matches!(
-            result,
-            Err(DrawCommandError::Scene(
-                SceneError::UnsupportedClipRectTransform
-            ))
-        ));
+        assert!(
+            matches!(
+                error,
+                DrawCommandError::Scene(SceneError::UnsupportedClipRectTransform)
+            ),
+            "{error:?}"
+        );
     }
     assert_eq!(scene.state.draw_tree.children(root.0), &[child.0]);
     assert_eq!(scene.backend.registered_shapes, [root, child]);
@@ -724,10 +726,9 @@ fn replacement_discards_old_effects_and_keeps_ancestor_effects() {
     scene.load_bundle(bundle, BundleKey(1)).unwrap();
     let mut target = surface();
     for _ in 0..2 {
-        let replacement = scene
+        scene
             .replace_with_cached_bundle(root, BundleKey(1), Default::default())
             .unwrap();
-        assert_eq!(replacement, root);
         assert_eq!(
             scene.state.draw_tree.parent_index_unchecked(root.0),
             Some(ancestor.0)
@@ -755,14 +756,13 @@ fn bundle_replacement_clears_effects_on_the_root_and_its_old_children() {
     // Replace a shape with a bundle, then replace the bundle itself.
     for _ in 0..2 {
         attach_effects(&mut scene, root);
-        let replacement = scene
+        scene
             .replace_with_cached_bundle(
                 root,
                 BundleKey(1),
                 BundleDrawOptions::new().default_color(Color::BLACK),
             )
             .unwrap();
-        assert_eq!(replacement, root);
         assert!(scene.state.content_captures.is_empty());
         assert!(scene.state.backdrop_effects.is_empty());
         assert!(scene.state.shape_mask_effects.is_empty());

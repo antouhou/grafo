@@ -68,12 +68,9 @@ fn empty_text_replaces_a_bundle_and_preserves_its_root() {
     let bundle_root = scene
         .add_cached_bundle(BundleKey(1), None, BundleDrawOptions::new())
         .unwrap();
-    assert_eq!(
-        scene
-            .replace_with_text(bundle_root, Glyphs::new(&[]), options())
-            .unwrap(),
-        bundle_root
-    );
+    scene
+        .replace_with_text(bundle_root, Glyphs::new(&[]), options())
+        .unwrap();
     assert!(matches!(
         scene.state.draw_tree.get(bundle_root.0),
         Some(DrawTreeNode::CachedShape(_))
@@ -148,7 +145,7 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
             );
             assert!(scene.dirty_bounds.is_none());
         } else {
-            assert_eq!(result.unwrap(), stroke);
+            result.unwrap();
             assert!(matches!(
                 scene.state.draw_tree.get(stroke.0),
                 Some(DrawTreeNode::CachedShape(_))
@@ -246,7 +243,7 @@ fn text_to_stroke_replacement_discards_glyphs_after_registration() {
         );
 
         scene.backend.registration_failure = None;
-        assert_eq!(replace(&mut scene).unwrap(), text);
+        replace(&mut scene).unwrap();
         assert_eq!(
             scene.state.shape(text.0).unwrap().draw_mode,
             DrawMode::Stroke
