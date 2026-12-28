@@ -5,3 +5,6 @@ pub fn to_logical(physical_size: (u32, u32), scale_factor: f64) -> (f32, f32) {
     let logical_height = physical_height as f64 / scale_factor;
     (logical_width as f32, logical_height as f32)
 }
+
+#[inline(always)]
+pub fn empty<T>(_arg: T) {}

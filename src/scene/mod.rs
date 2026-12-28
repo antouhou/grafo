@@ -4,6 +4,7 @@ use crate::core::effect::{
     BackdropEffectConfig, ShapeMaskEffectBounds, ShapeMaskEffectConfig, SubtreeEffectConfig,
 };
 use crate::core::shape::{Shape, ShapeDrawOptions};
+use crate::core::util::empty;
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
     Bundle, BundleDrawOptions, BundleKey, EffectId, EffectPass, GeometryId, NodeId, ShapeKey,
@@ -256,8 +257,9 @@ impl<B: RenderBackend> Scene<B> {
         node_id: NodeId,
         cache_key: BundleKey,
         options: BundleDrawOptions,
-    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+    ) -> Result<(), DrawCommandError<B::Error>> {
         self.queue_bundle(NodeTarget::Replace { node_id }, cache_key, options)
+            .map(empty)
     }
 
     /// Queues a shape without retaining it in the loaded-shape cache.
@@ -335,7 +337,7 @@ impl<B: RenderBackend> Scene<B> {
         )
     }
 
-    /// Replaces one command with a shape and returns its unchanged ID.
+    /// Replaces one command with a shape, preserving its ID.
     /// Equal geometry IDs must identify identical fill and stroke geometry.
     /// Preserves the parent, attached effects and children added separately by the caller.
     /// Replacing a bundle or text removes its generated members and default fill.
@@ -347,7 +349,7 @@ impl<B: RenderBackend> Scene<B> {
         shape: impl AsRef<Shape>,
         geometry_id: Option<GeometryId>,
         options: ShapeDrawOptions,
-    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+    ) -> Result<(), DrawCommandError<B::Error>> {
         self.queue_draw_command(
             NodeTarget::Replace { node_id },
             DrawCommand::Shape {
@@ -356,6 +358,7 @@ impl<B: RenderBackend> Scene<B> {
                 options,
             },
         )
+        .map(empty)
     }
 
     /// Replaces a node and all its descendants with text, preserving its ID and parent.
@@ -367,11 +370,12 @@ impl<B: RenderBackend> Scene<B> {
         node_id: NodeId,
         source: impl TextSource,
         options: BundleDrawOptions,
-    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+    ) -> Result<(), DrawCommandError<B::Error>> {
         self.queue_text(NodeTarget::Replace { node_id }, source, options)
+            .map(empty)
     }
 
-    /// Replaces one command with a loaded shape and returns its unchanged ID.
+    /// Replaces one command with a loaded shape, preserving its ID.
     /// Preserves the parent, attached effects and children added separately by the caller.
     /// Replacing a bundle or text removes its generated members and default fill.
     /// Stroke draws must be leaves. If the loaded shape lacks stroke geometry,
@@ -381,11 +385,12 @@ impl<B: RenderBackend> Scene<B> {
         node_id: NodeId,
         cache_key: ShapeKey,
         options: ShapeDrawOptions,
-    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+    ) -> Result<(), DrawCommandError<B::Error>> {
         self.queue_cached_shape(NodeTarget::Replace { node_id }, cache_key, options)
+            .map(empty)
     }
 
-    /// Replaces one command with a clip rectangle and returns its unchanged ID.
+    /// Replaces one command with a clip rectangle, preserving its ID.
     /// Preserves children added separately by the caller. Replacing a bundle or text
     /// removes its generated members and default fill.
     /// Effects attached to this node are removed.
@@ -395,7 +400,7 @@ impl<B: RenderBackend> Scene<B> {
         rect_bounds: [(f32, f32); 2],
         transform: Option<impl Into<InstanceTransform>>,
         clips_children: bool,
-    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+    ) -> Result<(), DrawCommandError<B::Error>> {
         self.queue_draw_command(
             NodeTarget::Replace { node_id },
             DrawCommand::ClippingRect {
@@ -404,6 +409,7 @@ impl<B: RenderBackend> Scene<B> {
                 clips_children,
             },
         )
+        .map(empty)
     }
 
     fn remove_queued_subtrees(
@@ -445,7 +451,9 @@ impl<B: RenderBackend> Scene<B> {
         self.removed_shape_ids.clear();
     }
 
-    /// Removes queued nodes and their descendants.
+    /// Removes queued nodes and their descendants. There's no singular `remove_subtree` method,
+    /// as removing siblings in separate calls can lead to quadratic time complexity. Scheduling
+    /// removals once a frame as a batch stays linear.
     ///
     /// Calls `removed` once per removed ID.
     /// Passing a bundle's root ID removes the whole bundle.

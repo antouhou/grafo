@@ -171,12 +171,9 @@ fn text_replacement_commits_new_glyphs_and_removes_root_effects_together() {
     assert!(scene.dirty_bounds.is_none());
 
     scene.backend.registration_failure = None;
-    assert_eq!(
-        scene
-            .replace_with_text(text, Glyphs::new(&[12]), options())
-            .unwrap(),
-        text
-    );
+    scene
+        .replace_with_text(text, Glyphs::new(&[12]), options())
+        .unwrap();
     assert!(previous
         .iter()
         .all(|id| !scene.backend.registered_shapes.contains(id)));

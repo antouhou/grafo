@@ -324,63 +324,46 @@ fn replacements_and_subtree_removals_preserve_surviving_parameters() {
 #[test]
 fn reserved_root_rejects_mutation_and_survives_clear_and_cache_release() {
     let mut scene = scene();
+    let reserved_root = NodeId(SCENE_ROOT);
     let first = queue_shape(&mut scene, true);
     let second = queue_shape(&mut scene, false);
-    for result in [
-        scene.add_cached_shape(
-            ShapeKey(1),
-            Some(NodeId(SCENE_ROOT)),
-            ShapeDrawOptions::new(),
-        ),
-        scene.replace_with_cached_shape(NodeId(SCENE_ROOT), ShapeKey(1), ShapeDrawOptions::new()),
-        scene.replace_with_cached_bundle(
-            NodeId(SCENE_ROOT),
-            BundleKey(999),
-            BundleDrawOptions::new(),
-        ),
+    for error in [
+        scene
+            .add_cached_shape(ShapeKey(1), Some(reserved_root), ShapeDrawOptions::new())
+            .unwrap_err(),
+        scene
+            .replace_with_cached_shape(reserved_root, ShapeKey(1), ShapeDrawOptions::new())
+            .unwrap_err(),
+        scene
+            .replace_with_cached_bundle(reserved_root, BundleKey(999), BundleDrawOptions::new())
+            .unwrap_err(),
     ] {
-        assert!(matches!(
-            result,
-            Err(DrawCommandError::Scene(SceneError::InvalidNodeId(NodeId(
-                SCENE_ROOT
-            ))))
-        ));
+        assert!(
+            matches!(error, DrawCommandError::Scene(SceneError::InvalidNodeId(id)) if id == reserved_root),
+            "{error:?}"
+        );
     }
-    for result in [
-        scene.set_subtree_effect(
-            NodeId(SCENE_ROOT),
-            EffectId(8),
-            &[1; 4],
-            &[],
-            Default::default(),
-        ),
-        scene.set_backdrop_effect(
-            NodeId(SCENE_ROOT),
-            EffectId(9),
-            &[1; 4],
-            &[],
-            Default::default(),
-        ),
-        scene.set_shape_mask_effect(
-            NodeId(SCENE_ROOT),
-            EffectId(7),
-            &[1; 4],
-            &[],
-            Default::default(),
-        ),
+    for error in [
+        scene
+            .set_subtree_effect(reserved_root, EffectId(8), &[1; 4], &[], Default::default())
+            .unwrap_err(),
+        scene
+            .set_backdrop_effect(reserved_root, EffectId(9), &[1; 4], &[], Default::default())
+            .unwrap_err(),
+        scene
+            .set_shape_mask_effect(reserved_root, EffectId(7), &[1; 4], &[], Default::default())
+            .unwrap_err(),
     ] {
-        assert!(matches!(
-            result,
-            Err(EffectError::Scene(SceneError::InvalidNodeId(NodeId(
-                SCENE_ROOT
-            ))))
-        ));
+        assert!(
+            matches!(error, EffectError::Scene(SceneError::InvalidNodeId(id)) if id == reserved_root),
+            "{error:?}"
+        );
     }
-    scene.remove_subtree_effect(NodeId(SCENE_ROOT));
-    scene.remove_backdrop_effect(NodeId(SCENE_ROOT));
-    scene.remove_shape_mask_effect(NodeId(SCENE_ROOT));
+    scene.remove_subtree_effect(reserved_root);
+    scene.remove_backdrop_effect(reserved_root);
+    scene.remove_shape_mask_effect(reserved_root);
     let mut removed = Vec::new();
-    scene.remove_subtrees([NodeId(SCENE_ROOT), second], |id| removed.push(id));
+    scene.remove_subtrees([reserved_root, second], |id| removed.push(id));
     assert_eq!(removed, [second]);
     let mut target = surface();
     scene.render(&mut target).unwrap();
@@ -393,7 +376,7 @@ fn reserved_root_rejects_mutation_and_survives_clear_and_cache_release() {
     assert!(scene.state.is_empty());
     assert!(scene.backend.registered_shapes.is_empty());
     let rebuilt = queue_shape(&mut scene, false);
-    assert_ne!(rebuilt, NodeId(SCENE_ROOT));
+    assert_ne!(rebuilt, reserved_root);
     scene.render(&mut target).unwrap();
     assert_eq!(target.resource().draws, [rebuilt]);
     assert!(target.resource().effects.is_empty());
