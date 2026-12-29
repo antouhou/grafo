@@ -4,7 +4,7 @@
 use futures::executor::block_on;
 use grafo::{
     BackdropEffectConfig, BorderRadii, EffectArguments, EffectId, EffectInput, EffectInputSource,
-    EffectPass, Msaa, Scene, Shape, SurfaceOptions,
+    EffectPass, GeometryKey, Msaa, Scene, Shape, SurfaceOptions,
 };
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
@@ -71,6 +71,49 @@ impl ApplicationHandler for App {
             .expect("Failed to compile blur effect");
 
         self.window = Some(window);
+        scene
+            .load_geometry(Shape::rect([(20.0, 20.0), (780.0, 580.0)]), GeometryKey(1))
+            .unwrap();
+        scene
+            .load_geometry(Shape::rect([(60.0, 80.0), (260.0, 260.0)]), GeometryKey(2))
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(180.0, 160.0), (420.0, 380.0)]),
+                GeometryKey(3),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(340.0, 100.0), (560.0, 300.0)]),
+                GeometryKey(4),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(100.0, 350.0), (700.0, 540.0)]),
+                GeometryKey(5),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(120.0, 120.0), (520.0, 460.0)]),
+                GeometryKey(6),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rounded_rect([(240.0, 240.0), (600.0, 540.0)], BorderRadii::new(100.0)),
+                GeometryKey(7),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(560.0, 200.0), (740.0, 400.0)]),
+                GeometryKey(8),
+            )
+            .unwrap();
+
         self.scene = Some(scene);
         self.surface = Some(surface);
     }
@@ -104,76 +147,61 @@ impl ApplicationHandler for App {
             WindowEvent::RedrawRequested => {
                 scene.clear();
                 // Shapes behind the panel
-                let bg = Shape::rect([(20.0, 20.0), (780.0, 580.0)]);
                 let bg_id = scene
                     .add_shape(
-                        bg,
-                        None,
+                        GeometryKey(1),
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(245, 245, 250)),
                     )
                     .unwrap();
 
                 // These rectangles remain visible through the blurred panel.
-                let r1 = Shape::rect([(60.0, 80.0), (260.0, 260.0)]);
                 scene
                     .add_shape(
-                        r1,
+                        GeometryKey(2),
                         Some(bg_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
                     )
                     .unwrap();
 
-                let r2 = Shape::rect([(180.0, 160.0), (420.0, 380.0)]);
                 scene
                     .add_shape(
-                        r2,
+                        GeometryKey(3),
                         Some(bg_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(50, 160, 50)),
                     )
                     .unwrap();
 
-                let r3 = Shape::rect([(340.0, 100.0), (560.0, 300.0)]);
                 scene
                     .add_shape(
-                        r3,
+                        GeometryKey(4),
                         Some(bg_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(50, 80, 220)),
                     )
                     .unwrap();
 
-                let r4 = Shape::rect([(100.0, 350.0), (700.0, 540.0)]);
                 scene
                     .add_shape(
-                        r4,
+                        GeometryKey(5),
                         Some(bg_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(200, 180, 50)),
                     )
                     .unwrap();
 
                 // The backdrop effect blurs the shapes already drawn behind this panel.
-                let panel = Shape::rect([(120.0, 120.0), (520.0, 460.0)]);
                 let panel_id = scene
                     .add_shape(
-                        panel,
-                        None,
+                        GeometryKey(6),
                         None,
                         ShapeDrawOptions::new().color(Color::rgba(255, 255, 255, 100)),
                     )
                     .unwrap();
 
                 // The panel clips this child.
-                let panel_content =
-                    Shape::rounded_rect([(240.0, 240.0), (600.0, 540.0)], BorderRadii::new(100.0));
                 scene
                     .add_shape(
-                        panel_content,
+                        GeometryKey(7),
                         Some(panel_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgba(200, 220, 255, 120)),
                     )
                     .unwrap();
@@ -188,11 +216,9 @@ impl ApplicationHandler for App {
                     .expect("Failed to set backdrop effect");
 
                 // A second, smaller frosted panel for comparison
-                let panel2 = Shape::rect([(560.0, 200.0), (740.0, 400.0)]);
                 let panel2_id = scene
                     .add_shape(
-                        panel2,
-                        None,
+                        GeometryKey(8),
                         None,
                         ShapeDrawOptions::new().color(Color::rgba(200, 220, 255, 120)),
                     )

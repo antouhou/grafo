@@ -38,7 +38,7 @@ impl Overlay {
         artwork: &mut Artwork,
     ) -> Result<Self, BenchmarkError> {
         let background = artwork.rounded(scene, [1176.0, 128.0], 18.0)?;
-        let background = scene.add_cached_shape(
+        let background = scene.add_shape(
             background,
             None,
             interface::shape_options([MARGIN, 580.0], Color::rgb(8, 14, 25)),

@@ -6,8 +6,8 @@ use crate::settings::Settings;
 use crate::BenchmarkError;
 use grafo::cosmic_text::{Buffer, FontSystem};
 use grafo::{
-    BundleDrawOptions, Color, CosmicText, Fill, Gradient, GradientCommonDesc, GradientStop,
-    LinearGradientDesc, LinearGradientLine, NodeId, Scene, Shape, ShapeDrawOptions, ShapeKey,
+    BundleDrawOptions, Color, CosmicText, Fill, GeometryKey, Gradient, GradientCommonDesc,
+    GradientStop, LinearGradientDesc, LinearGradientLine, NodeId, Scene, Shape, ShapeDrawOptions,
     TransformInstance,
 };
 
@@ -48,7 +48,7 @@ pub fn shape_options([x, y]: [f32; 2], color: Color) -> ShapeDrawOptions {
 
 struct MovingShape {
     id: NodeId,
-    key: ShapeKey,
+    key: GeometryKey,
     options: ShapeDrawOptions,
 }
 
@@ -79,7 +79,7 @@ impl Layer {
         let translate =
             |base: Option<TransformInstance>| base.map_or(offset, |base| base.then(&offset));
         for shape in &self.shapes {
-            scene.replace_with_cached_shape(
+            scene.replace_with_shape(
                 shape.id,
                 shape.key,
                 shape
@@ -120,18 +120,18 @@ impl<'a> LayerBuilder<'a> {
 
     pub fn add(
         &mut self,
-        key: ShapeKey,
+        key: GeometryKey,
         parent: Option<NodeId>,
         options: ShapeDrawOptions,
     ) -> Result<NodeId, BenchmarkError> {
-        let id = self.scene.add_cached_shape(key, parent, options.clone())?;
+        let id = self.scene.add_shape(key, parent, options.clone())?;
         self.layer.shapes.push(MovingShape { id, key, options });
         Ok(id)
     }
 
     pub fn shape(
         &mut self,
-        key: ShapeKey,
+        key: GeometryKey,
         parent: Option<NodeId>,
         position: [f32; 2],
         color: Color,

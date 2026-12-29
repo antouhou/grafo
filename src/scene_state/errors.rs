@@ -1,6 +1,6 @@
 use crate::core::colr::BundleConversionError;
 use crate::core::shape::{ShapeTessellationError, StrokeGeometryError};
-use crate::core::{BundleKey, EffectId, NodeId, ShapeKey, TextureSamplingError};
+use crate::core::{BundleKey, EffectId, GeometryKey, NodeId, TextureSamplingError};
 use lyon::tessellation::TessellationError;
 use thiserror::Error;
 
@@ -22,8 +22,8 @@ pub enum SceneError {
     InvalidNodeId(NodeId),
     #[error("Stroke draw {0} can't have any nodes attached to it")]
     StrokeDrawMustBeLeaf(NodeId),
-    #[error("Shape {0} is not loaded")]
-    ShapeNotLoaded(ShapeKey),
+    #[error("Geometry {0} is not loaded")]
+    GeometryNotLoaded(GeometryKey),
     #[error("Bundle {0} is not loaded")]
     BundleNotLoaded(BundleKey),
     #[error("Effect {0} is not loaded")]

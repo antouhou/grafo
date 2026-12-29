@@ -1,11 +1,12 @@
 use crate::caption_font;
 use crate::expectations::PixelExpectation;
 use crate::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
+use crate::FixtureScene;
 use grafo::{
     AlphaMode, BackdropEffectConfig, BlendMode, BorderRadii, ClipRectOptions, Color,
-    EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, NodeId, Scene, Shape,
-    ShapeDrawOptions, ShapeMaskEffectConfig, SubtreeEffectConfig, TextureId, TextureManager,
-    TextureMipmaps, TexturePixels, TextureStorageFormat, TransformInstance,
+    EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryKey, NodeId,
+    Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SubtreeEffectConfig, TextureId,
+    TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat, TransformInstance,
 };
 use reference::{EXPECTED, MODES, SAMPLES};
 
@@ -32,8 +33,7 @@ impl BlendModesScene {
         scene
             .replace_with_shape(
                 self.source_node,
-                Shape::rect(RETAINED_SOURCE_BOUNDS),
-                None,
+                GeometryKey(1),
                 ShapeDrawOptions::new().color(fill).blend_mode(mode),
             )
             .unwrap();
@@ -43,8 +43,7 @@ impl BlendModesScene {
         scene
             .replace_with_shape(
                 self.destination_node,
-                Shape::rect(RETAINED_DESTINATION_BOUNDS),
-                None,
+                GeometryKey(2),
                 ShapeDrawOptions::new().color(fill),
             )
             .unwrap();
@@ -56,27 +55,25 @@ fn color([red, green, blue, alpha]: [u8; 4]) -> Color {
 }
 
 fn add_rectangle(
-    scene: &mut Scene,
+    scene: &mut FixtureScene,
     parent: Option<NodeId>,
     bounds: [(f32, f32); 2],
     fill: Color,
     mode: BlendMode,
 ) -> NodeId {
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds),
             parent,
-            None,
             ShapeDrawOptions::new().color(fill).blend_mode(mode),
         )
         .unwrap()
 }
 
-fn add_caption(scene: &mut Scene, text: &str, x: f32, y: f32) {
+fn add_caption(scene: &mut FixtureScene, text: &str, x: f32, y: f32) {
     scene
-        .add_shape(
+        .add_test_shape(
             caption_font::shape(text),
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(180, 180, 180))
@@ -86,7 +83,7 @@ fn add_caption(scene: &mut Scene, text: &str, x: f32, y: f32) {
         .unwrap();
 }
 
-fn add_blend_mode_grid(scene: &mut Scene, expectations: &mut Vec<PixelExpectation>) {
+fn add_blend_mode_grid(scene: &mut FixtureScene, expectations: &mut Vec<PixelExpectation>) {
     for (mode_index, (mode, name)) in MODES.into_iter().enumerate() {
         let origin_x = (mode_index % 7) as f32 * 104.0;
         let origin_y = (mode_index / 7) as f32 * 96.0;
@@ -121,7 +118,7 @@ fn add_blend_mode_grid(scene: &mut Scene, expectations: &mut Vec<PixelExpectatio
     }
 }
 
-fn add_capture_rectangle_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn add_capture_rectangle_tile(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     add_caption(scene, "CAPTURE RECTANGLE", 4.0, 392.0);
     add_rectangle(
         scene,
@@ -132,9 +129,8 @@ fn add_capture_rectangle_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
     );
     for (mode, top) in [(BlendMode::Source, 416.0), (BlendMode::Clear, 456.0)] {
         let source = scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rounded_rect([(12.0, top), (132.0, top + 28.0)], BorderRadii::new(12.0)),
-                None,
                 None,
                 ShapeDrawOptions::new()
                     .color(Color::TRANSPARENT)
@@ -162,7 +158,7 @@ fn add_capture_rectangle_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn add_padded_source_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn add_padded_source_tile(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     add_caption(scene, "PADDED SOURCE", 148.0, 392.0);
     add_rectangle(
         scene,
@@ -172,9 +168,8 @@ fn add_padded_source_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
         BlendMode::SourceOver,
     );
     let source = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect([(172.0, 424.0), (260.0, 464.0)], BorderRadii::new(12.0)),
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(0, 0, 255))
@@ -197,12 +192,11 @@ fn add_padded_source_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn add_nested_targets_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn add_nested_targets_tile(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     add_caption(scene, "NESTED TARGET", 296.0, 392.0);
     let outer = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect([(296.0, 408.0), (472.0, 492.0)], BorderRadii::new(12.0)),
-            None,
             None,
             ShapeDrawOptions::new().color(color(SAMPLES[0].1)),
         )
@@ -222,10 +216,9 @@ fn add_nested_targets_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
         BlendMode::Multiply,
     );
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(324.0, 436.0), (352.0, 460.0)]),
             Some(inner),
-            None,
             ShapeDrawOptions::new().foreground_texture_id(FOREGROUND_TEXTURE),
         )
         .unwrap();
@@ -254,7 +247,7 @@ fn add_nested_targets_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn add_masked_backdrop_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn add_masked_backdrop_tile(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     add_caption(scene, "MASK BACKDROP", 488.0, 392.0);
     add_rectangle(
         scene,
@@ -291,7 +284,9 @@ fn add_masked_backdrop_tile(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn add_foreground_binding_tile(scene: &mut Scene) -> (Vec<PixelExpectation>, NodeId, NodeId) {
+fn add_foreground_binding_tile(
+    scene: &mut FixtureScene,
+) -> (Vec<PixelExpectation>, NodeId, NodeId) {
     add_caption(scene, "BINDINGS", 612.0, 392.0);
     let destination = add_rectangle(
         scene,
@@ -300,11 +295,10 @@ fn add_foreground_binding_tile(scene: &mut Scene) -> (Vec<PixelExpectation>, Nod
         color(SAMPLES[0].1),
         BlendMode::SourceOver,
     );
-    let add_foreground_rectangle = |scene: &mut Scene, bounds| {
+    let add_foreground_rectangle = |scene: &mut FixtureScene, bounds| {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect(bounds),
-                None,
                 None,
                 ShapeDrawOptions::new().foreground_texture_id(FOREGROUND_TEXTURE),
             )
@@ -330,7 +324,7 @@ fn add_foreground_binding_tile(scene: &mut Scene) -> (Vec<PixelExpectation>, Nod
     )
 }
 
-fn add_sampled_destination_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn add_sampled_destination_tiles(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let mut expectations = Vec::new();
     for (index, (caption, blend)) in [
         ("MSAA REFERENCE", None),
@@ -355,9 +349,8 @@ fn add_sampled_destination_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
             .close()
             .build();
         let parent = scene
-            .add_shape(
+            .add_test_shape(
                 triangle,
-                None,
                 None,
                 ShapeDrawOptions::new()
                     .color(Color::rgb(255, 0, 0))
@@ -393,6 +386,13 @@ fn add_sampled_destination_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
 }
 
 pub fn build_blend_modes_scene(scene: &mut Scene) -> BlendModesScene {
+    scene
+        .load_geometry(Shape::rect(RETAINED_SOURCE_BOUNDS), GeometryKey(1))
+        .unwrap();
+    scene
+        .load_geometry(Shape::rect(RETAINED_DESTINATION_BOUNDS), GeometryKey(2))
+        .unwrap();
+    let scene = &mut FixtureScene::new(scene);
     for (effect_id, input_source) in [
         (SUBTREE_PASSTHROUGH_EFFECT, EffectInputSource::Content),
         (BACKDROP_PASSTHROUGH_EFFECT, EffectInputSource::Backdrop),

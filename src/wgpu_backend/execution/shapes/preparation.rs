@@ -1,9 +1,11 @@
 use super::coverage::supports_projection;
-use super::{ShapeBufferLocation, ShapeDrawResources, ShapeExecutionResources};
+use super::{
+    ShapeBufferLocation, ShapeDrawResources, ShapeExecutionResources, TessellationIdentity,
+};
 use crate::commands::ShapeDrawId;
-use crate::core::shape::{DrawMode, ShapeInstance};
+use crate::core::shape::ShapeInstance;
 use crate::core::vertex::{InstanceTransform, TextureUvTransform, Vertex};
-use crate::core::{Fill, GeometryId, TextureId, Viewport};
+use crate::core::{Fill, TextureId, Viewport};
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 use crate::wgpu_backend::texture_sampling;
 use crate::wgpu_backend::types::GeometryBufferError;
@@ -12,6 +14,7 @@ use crate::wgpu_backend::vertex::{
 };
 use crate::ShapeTextureFitMode;
 use ahash::HashMap;
+use std::sync::Arc;
 
 /// Prepares linear premultiplied RGBA for instance color uploads.
 pub(super) fn prepare_solid_fill_color(fill: Option<&Fill>) -> [f32; 4] {
@@ -50,34 +53,29 @@ fn append_aggregated_geometry(
     }))
 }
 
-pub(crate) fn append_aggregated_geometry_for_shape(
+pub(super) fn append_aggregated_geometry_for_shape(
     cached_shape_data: &ShapeInstance,
     temp_vertices: &mut Vec<Vertex>,
     temp_indices: &mut Vec<u32>,
-    geometry_dedup_map: &mut HashMap<(GeometryId, DrawMode), GeometryBufferRange>,
+    geometry_dedup_map: &mut HashMap<TessellationIdentity, GeometryBufferRange>,
 ) -> Result<Option<GeometryBufferRange>, GeometryBufferError> {
-    let Some(vertex_buffers) = cached_shape_data.vertex_buffers() else {
+    let Some(tessellation) = cached_shape_data.tessellation() else {
         return Ok(None);
     };
-    let geometry_key = cached_shape_data
-        .cached_shape
-        .geometry_id
-        .map(|id| (id, cached_shape_data.draw_mode));
-    // Reuse geometry already referenced by another queued draw.
-    if let Some(&existing_range) = geometry_key.and_then(|key| geometry_dedup_map.get(&key)) {
-        Ok(Some(existing_range))
-    } else {
-        let range = append_aggregated_geometry(
-            temp_vertices,
-            temp_indices,
-            &vertex_buffers.vertices,
-            &vertex_buffers.indices,
-        )?;
-        if let (Some(key), Some(range)) = (geometry_key, range) {
-            geometry_dedup_map.insert(key, range);
-        }
-        Ok(range)
+    let key = TessellationIdentity(Arc::clone(tessellation));
+    if let Some(&range) = geometry_dedup_map.get(&key) {
+        return Ok(Some(range));
     }
+    let range = append_aggregated_geometry(
+        temp_vertices,
+        temp_indices,
+        &tessellation.vertex_buffers.vertices,
+        &tessellation.vertex_buffers.indices,
+    )?;
+    if let Some(range) = range {
+        geometry_dedup_map.insert(key, range);
+    }
+    Ok(range)
 }
 
 pub(crate) fn append_instance_data(

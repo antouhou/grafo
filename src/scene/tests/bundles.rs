@@ -2,8 +2,8 @@ use super::{attach_effects, path_with_nan_positions, scene, surface, Scene, Test
 use crate::commands::RenderOperation;
 use crate::core::{
     BlendMode, Bundle, BundleDrawOptions, BundleError, BundleKey, BundleNodeId, CachedShapeHandle,
-    ClipRectOptions, Color, DrawMode, EffectArguments, EffectId, GeometryId, NodeId, Shape,
-    ShapeDrawOptions, ShapeKey, StrokeGeometryOptions, TransformInstance, UnsignedPhysicalRect,
+    ClipRectOptions, Color, DrawMode, EffectArguments, EffectId, GeometryId, GeometryKey, NodeId,
+    Shape, ShapeDrawOptions, StrokeGeometryOptions, TransformInstance, UnsignedPhysicalRect,
 };
 use crate::scene::DrawCommandError;
 use crate::scene_state::{SceneError, SceneStateContext};
@@ -87,7 +87,7 @@ fn assert_shared_fill_and_stroke(first: &CachedShapeHandle, second: &CachedShape
 
 fn add_square(scene: &mut Scene<TestBackend>, parent: Option<NodeId>) -> NodeId {
     let options = ShapeDrawOptions::new().color(Color::WHITE);
-    scene.add_shape(square(), parent, None, options).unwrap()
+    scene.add_test_shape(square(), parent, options).unwrap()
 }
 
 fn set_effect(scene: &mut Scene<TestBackend>, root: NodeId, effect: EffectId) {
@@ -167,10 +167,10 @@ fn cloned_bundles_reuse_scene_geometry_or_the_original_prepared_shape() {
     let [original] = render_draws(&mut loader);
 
     let mut populated = scene();
-    populated
-        .load_shape(stroked_square(), ShapeKey(1), Some(GeometryId(100)))
+    let existing = populated
+        .state
+        .tessellate(&stroked_square(), Some(GeometryId(100)))
         .unwrap();
-    let existing = populated.state.loaded_shape(ShapeKey(1)).unwrap();
     let load = |mut scene: Scene<TestBackend>, expected: &CachedShapeHandle| {
         let mut edited = icon.clone();
         // Visit one new shape before the original and one after it.
@@ -185,10 +185,10 @@ fn cloned_bundles_reuse_scene_geometry_or_the_original_prepared_shape() {
                 .unwrap();
         }
         scene.load_bundle(edited, BundleKey(10)).unwrap();
-        for key in [ShapeKey(10), ShapeKey(100)] {
+        for key in [GeometryKey(10), GeometryKey(100)] {
             assert!(matches!(
-                scene.state.loaded_shape(key),
-                Err(SceneError::ShapeNotLoaded(_))
+                scene.state.loaded_geometry(key),
+                Err(SceneError::GeometryNotLoaded(_))
             ));
         }
         place_bundle(&mut scene, BundleKey(10));
@@ -261,10 +261,11 @@ fn nested_snapshots_retain_geometry_and_inherit_each_placements_fill() {
     let context = SceneStateContext::default();
     let mut loader = Scene::from_parts(TestBackend::default(), context.clone());
     let mut scene = Scene::from_parts(TestBackend::default(), context.clone());
-    loader
-        .load_shape(square(), ShapeKey(7), Some(GeometryId(100)))
+    loader.load_geometry(square(), GeometryKey(7)).unwrap();
+    let original = loader
+        .state
+        .tessellate(&square(), Some(GeometryId(100)))
         .unwrap();
-    let original = loader.state.loaded_shape(ShapeKey(7)).unwrap();
     let (icon, _) = bundle_with_shape(square(), Some(GeometryId(100)), ShapeDrawOptions::new());
     loader.load_bundle(&icon, BundleKey(7)).unwrap();
 
@@ -276,7 +277,7 @@ fn nested_snapshots_retain_geometry_and_inherit_each_placements_fill() {
     row.set_color(highlighted, Color::WHITE).unwrap();
     loader.load_bundle(row, BundleKey(8)).unwrap();
     loader
-        .load_shape(stroked_square(), ShapeKey(7), None)
+        .load_geometry(stroked_square(), GeometryKey(7))
         .unwrap();
     loader
         .load_bundle(
@@ -285,7 +286,7 @@ fn nested_snapshots_retain_geometry_and_inherit_each_placements_fill() {
         )
         .unwrap();
     loader.unload_bundle(BundleKey(7));
-    loader.unload_shape(ShapeKey(7));
+    loader.unload_geometry(GeometryKey(7));
     drop(loader);
     context.clear_caches();
 
@@ -544,7 +545,7 @@ fn removing_a_bundle_does_not_leave_its_default_fill_for_later_shapes() {
     let sibling = add_square(&mut scene, None);
     scene.remove_subtrees([bundle_root, sibling], |_| {});
     let shape = scene
-        .add_shape(square(), None, None, ShapeDrawOptions::new())
+        .add_test_shape(square(), None, ShapeDrawOptions::new())
         .unwrap();
     render_draws::<0>(&mut scene);
     assert!(scene.state.shape(shape.0).unwrap().fill.is_none());
@@ -601,7 +602,7 @@ fn failed_replacements_preserve_the_bundle_root_and_its_effects() {
         assert!(scene.dirty_bounds.is_none());
         scene.backend.registration_failure = None;
         assert!(matches!(
-            scene.add_shape(square(), Some(bundle_root), None, Default::default()),
+            scene.add_test_shape(square(), Some(bundle_root), Default::default()),
             Err(DrawCommandError::Scene(SceneError::UnsupportedNodeOperation(id, _))) if id == bundle_root
         ));
         scene.clear_caches();
@@ -609,7 +610,7 @@ fn failed_replacements_preserve_the_bundle_root_and_its_effects() {
         assert_eq!(target.resource().effects, [EffectId(7)]);
         assert_eq!(fill_color(&scene, NodeId(children[0])), Color::BLACK);
         scene
-            .replace_with_shape(bundle_root, square(), None, Default::default())
+            .replace_test_shape(bundle_root, square(), Default::default())
             .unwrap();
         scene.render(&mut target).unwrap();
         assert!(scene.state.shape(bundle_root.0).unwrap().fill.is_none());
@@ -624,7 +625,7 @@ fn replacing_a_bundle_with_a_stroke_discards_its_generated_members() {
     scene.load_bundle(two_squares(), BundleKey(1)).unwrap();
     let root = place_bundle(&mut scene, BundleKey(1));
     scene
-        .replace_with_shape(root, stroked_square(), None, stroke_options())
+        .replace_test_shape(root, stroked_square(), stroke_options())
         .unwrap();
     assert!(scene.state.draw_tree.children(root.0).is_empty());
     assert_eq!(scene.backend.registered_shapes, [root]);
@@ -720,7 +721,7 @@ fn replacement_discards_old_effects_and_keeps_ancestor_effects() {
     let mut scene = scene();
     let ancestor = add_square(&mut scene, None);
     let root = scene
-        .add_shape(stroked_square(), Some(ancestor), None, stroke_options())
+        .add_test_shape(stroked_square(), Some(ancestor), stroke_options())
         .unwrap();
     set_effect(&mut scene, ancestor, EffectId(7));
     set_effect(&mut scene, root, EffectId(8));

@@ -5,8 +5,8 @@ use artwork::TigerArtwork;
 use camera::Camera;
 use futures::executor::block_on;
 use grafo::{
-    BundleDrawOptions, BundleError, BundleKey, Color, DrawCommandError, Msaa, NodeId, Scene,
-    SceneContext, SceneCreationError, SceneError, Shape, ShapeDrawOptions, ShapeKey, Surface,
+    BundleDrawOptions, BundleError, BundleKey, Color, DrawCommandError, GeometryKey, Msaa, NodeId,
+    Scene, SceneContext, SceneCreationError, SceneError, Shape, ShapeDrawOptions, Surface,
     SurfaceError, SurfaceOptions, TransformInstance, WgpuBackendError,
 };
 use stats::{FrameStatistics, StatsOverlay};
@@ -27,7 +27,7 @@ mod artwork;
 mod camera;
 mod stats;
 
-const BACKGROUND_CACHE_KEY: ShapeKey = ShapeKey(u64::MAX);
+const BACKGROUND_CACHE_KEY: GeometryKey = GeometryKey(u64::MAX);
 const TIGER_CACHE_KEY: BundleKey = BundleKey(0);
 
 #[derive(Debug, Error)]
@@ -112,7 +112,7 @@ impl TigerWindow {
         }
         self.camera
             .resize(logical_size(size, self.window.scale_factor()));
-        self.scene.replace_with_cached_shape(
+        self.scene.replace_with_shape(
             self.background_id,
             BACKGROUND_CACHE_KEY,
             background_options(self.viewport()),
@@ -132,11 +132,9 @@ impl TigerWindow {
             let started = Instant::now();
             self.scene.clear();
             let viewport = self.viewport();
-            self.background_id = self.scene.add_cached_shape(
-                BACKGROUND_CACHE_KEY,
-                None,
-                background_options(viewport),
-            )?;
+            self.background_id =
+                self.scene
+                    .add_shape(BACKGROUND_CACHE_KEY, None, background_options(viewport))?;
             self.tiger_id = self.scene.add_cached_bundle(
                 TIGER_CACHE_KEY,
                 None,
@@ -194,11 +192,7 @@ impl TigerWindow {
             SurfaceOptions::default().with_vsync(false),
         ))?;
         let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)?;
-        scene.load_shape(
-            Shape::rect([(0.0, 0.0), (1.0, 1.0)]),
-            BACKGROUND_CACHE_KEY,
-            None,
-        )?;
+        scene.load_geometry(Shape::rect([(0.0, 0.0), (1.0, 1.0)]), BACKGROUND_CACHE_KEY)?;
         let artwork = TigerArtwork::load()?;
         scene.load_bundle(artwork.bundle, TIGER_CACHE_KEY)?;
         let camera = Camera::new(artwork.bounds, viewport);
@@ -206,7 +200,7 @@ impl TigerWindow {
         let mut overlay = StatsOverlay::new(&mut scene)?;
         overlay.update_text(&stats, false, camera.scale());
         let background_id =
-            scene.add_cached_shape(BACKGROUND_CACHE_KEY, None, background_options(viewport))?;
+            scene.add_shape(BACKGROUND_CACHE_KEY, None, background_options(viewport))?;
         let tiger_id = scene.add_cached_bundle(
             TIGER_CACHE_KEY,
             None,

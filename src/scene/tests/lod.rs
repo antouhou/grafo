@@ -1,7 +1,7 @@
 use super::{scene, Scene, TestBackend};
 use crate::core::{
-    DrawMode, GeometryId, LineCap, NodeId, Shape, ShapeDrawOptions, ShapeKey,
-    StrokeGeometryOptions, Tessellation, TransformInstance,
+    DrawMode, GeometryKey, LineCap, NodeId, Shape, ShapeDrawOptions, StrokeGeometryOptions,
+    Tessellation, TransformInstance,
 };
 use crate::scene_state::SceneStateContext;
 use std::sync::Arc;
@@ -34,14 +34,14 @@ fn mesh(scene: &Scene<TestBackend>, draw_id: NodeId) -> &Arc<Tessellation> {
 fn zoom_refines_cached_fills_and_strokes_without_changing_other_draws() {
     let mut scene = scene();
     scene
-        .load_shape(stroked_curve(), ShapeKey(1), None)
+        .load_geometry(stroked_curve(), GeometryKey(1))
         .unwrap();
     for draw_mode in [DrawMode::Fill, DrawMode::Stroke] {
         let base_draw = scene
-            .add_cached_shape(ShapeKey(1), None, draw_options(draw_mode, 1.0))
+            .add_shape(GeometryKey(1), None, draw_options(draw_mode, 1.0))
             .unwrap();
         let zoomed_draw = scene
-            .add_cached_shape(ShapeKey(1), None, draw_options(draw_mode, 64.0))
+            .add_shape(GeometryKey(1), None, draw_options(draw_mode, 64.0))
             .unwrap();
         let zoomed_mesh = Arc::clone(mesh(&scene, zoomed_draw));
         let base_mesh = mesh(&scene, base_draw);
@@ -50,62 +50,58 @@ fn zoom_refines_cached_fills_and_strokes_without_changing_other_draws() {
         );
         assert!(zoomed_mesh.boundary_edges.len() > base_mesh.boundary_edges.len());
         scene
-            .replace_with_cached_shape(zoomed_draw, ShapeKey(1), draw_options(draw_mode, 0.5))
+            .replace_with_shape(zoomed_draw, GeometryKey(1), draw_options(draw_mode, 0.5))
             .unwrap();
         assert!(Arc::ptr_eq(
             mesh(&scene, base_draw),
             mesh(&scene, zoomed_draw)
         ));
         scene
-            .replace_with_cached_shape(zoomed_draw, ShapeKey(1), draw_options(draw_mode, 40.0))
+            .replace_with_shape(zoomed_draw, GeometryKey(1), draw_options(draw_mode, 40.0))
             .unwrap();
         assert!(Arc::ptr_eq(&zoomed_mesh, mesh(&scene, zoomed_draw)));
     }
 }
 
 #[test]
-fn direct_and_cached_draws_share_tessellations_at_the_same_physical_scale() {
+fn scenes_share_tessellations_at_the_same_physical_scale() {
     let context = SceneStateContext::default();
-    let mut direct_scene = Scene::from_parts(TestBackend::default(), context.clone());
-    let mut cached_scene = Scene::from_parts(TestBackend::default(), context);
-    cached_scene.change_scale_factor(2.0).unwrap();
+    let mut first_scene = Scene::from_parts(TestBackend::default(), context.clone());
+    let mut second_scene = Scene::from_parts(TestBackend::default(), context);
+    second_scene.change_scale_factor(2.0).unwrap();
     let shape = stroked_curve();
-    direct_scene
-        .load_shape(&shape, ShapeKey(1), Some(GeometryId(2)))
+    first_scene.load_geometry(&shape, GeometryKey(1)).unwrap();
+    let first_draw = first_scene
+        .add_shape(GeometryKey(1), None, draw_options(DrawMode::Fill, 8.0))
         .unwrap();
-    let direct_draw = direct_scene
-        .add_shape(
-            &shape,
-            None,
-            Some(GeometryId(2)),
-            draw_options(DrawMode::Fill, 8.0),
-        )
-        .unwrap();
-    let cached_draw = cached_scene
-        .add_cached_shape(ShapeKey(1), None, draw_options(DrawMode::Fill, 4.0))
+    let second_draw = second_scene
+        .add_shape(GeometryKey(1), None, draw_options(DrawMode::Fill, 4.0))
         .unwrap();
     assert!(Arc::ptr_eq(
-        mesh(&direct_scene, direct_draw),
-        mesh(&cached_scene, cached_draw)
+        mesh(&first_scene, first_draw),
+        mesh(&second_scene, second_draw)
     ));
-    direct_scene
+    first_scene
         .replace_with_shape(
-            direct_draw,
-            &shape,
-            Some(GeometryId(2)),
+            first_draw,
+            GeometryKey(1),
             draw_options(DrawMode::Fill, 4.0),
         )
         .unwrap();
     assert!(!Arc::ptr_eq(
-        mesh(&direct_scene, direct_draw),
-        mesh(&cached_scene, cached_draw)
+        mesh(&first_scene, first_draw),
+        mesh(&second_scene, second_draw)
     ));
-    direct_scene
-        .replace_with_shape(direct_draw, &shape, None, draw_options(DrawMode::Fill, 8.0))
+    first_scene
+        .replace_with_shape(
+            first_draw,
+            GeometryKey(1),
+            draw_options(DrawMode::Fill, 8.0),
+        )
         .unwrap();
     assert_eq!(
-        mesh(&direct_scene, direct_draw).vertex_buffers.indices,
-        mesh(&cached_scene, cached_draw).vertex_buffers.indices
+        mesh(&first_scene, first_draw).vertex_buffers.indices,
+        mesh(&second_scene, second_draw).vertex_buffers.indices
     );
 }
 
@@ -113,7 +109,7 @@ fn direct_and_cached_draws_share_tessellations_at_the_same_physical_scale() {
 fn shear_and_perspective_select_levels_by_maximum_magnification() {
     let mut scene = scene();
     scene
-        .load_shape(stroked_curve(), ShapeKey(1), None)
+        .load_geometry(stroked_curve(), GeometryKey(1))
         .unwrap();
     let mut crosses_w_zero = TransformInstance::scale(64.0, 64.0);
     crosses_w_zero.col0[3] = -1.0;
@@ -132,14 +128,14 @@ fn shear_and_perspective_select_levels_by_maximum_magnification() {
         (TransformInstance::scale(1e20, 1.0), 1024.0),
     ] {
         let projected_draw = scene
-            .add_cached_shape(
-                ShapeKey(1),
+            .add_shape(
+                GeometryKey(1),
                 None,
                 ShapeDrawOptions::new().transform(transform),
             )
             .unwrap();
         let uniform_draw = scene
-            .add_cached_shape(ShapeKey(1), None, draw_options(DrawMode::Fill, scale))
+            .add_shape(GeometryKey(1), None, draw_options(DrawMode::Fill, scale))
             .unwrap();
         assert!(
             Arc::ptr_eq(mesh(&scene, projected_draw), mesh(&scene, uniform_draw)),
@@ -158,10 +154,10 @@ fn perspective_can_reveal_a_curve_missing_from_the_base_mesh() {
         .build();
     let mut transform = TransformInstance::translation(-100.0, 0.0);
     transform.col0[3] = -0.0099;
+    scene.load_geometry(curve, GeometryKey(1)).unwrap();
     let draw_id = scene
         .add_shape(
-            curve,
-            None,
+            GeometryKey(1),
             None,
             ShapeDrawOptions::new().transform(transform),
         )
@@ -173,22 +169,13 @@ fn perspective_can_reveal_a_curve_missing_from_the_base_mesh() {
 fn clearing_caches_preserves_selected_meshes_and_releases_unused_levels() {
     let mut scene = scene();
     let shape = stroked_curve();
+    scene.load_geometry(&shape, GeometryKey(1)).unwrap();
     let draw_id = scene
-        .add_shape(
-            &shape,
-            None,
-            Some(GeometryId(1)),
-            draw_options(DrawMode::Fill, 16.0),
-        )
+        .add_shape(GeometryKey(1), None, draw_options(DrawMode::Fill, 16.0))
         .unwrap();
     let previous_mesh = Arc::downgrade(mesh(&scene, draw_id));
     scene
-        .replace_with_shape(
-            draw_id,
-            &shape,
-            Some(GeometryId(1)),
-            draw_options(DrawMode::Fill, 4.0),
-        )
+        .replace_with_shape(draw_id, GeometryKey(1), draw_options(DrawMode::Fill, 4.0))
         .unwrap();
     let selected_mesh = Arc::clone(mesh(&scene, draw_id));
     assert!(previous_mesh.upgrade().is_some());
@@ -206,9 +193,9 @@ fn zoom_can_reveal_a_stroke_that_collapsed_at_base_tolerance() {
         .end()
         .build()
         .with_stroke(StrokeGeometryOptions::new(0.005));
-    scene.load_shape(path, ShapeKey(1), None).unwrap();
+    scene.load_geometry(path, GeometryKey(1)).unwrap();
     let draw_id = scene
-        .add_cached_shape(ShapeKey(1), None, draw_options(DrawMode::Stroke, 256.0))
+        .add_shape(GeometryKey(1), None, draw_options(DrawMode::Stroke, 256.0))
         .unwrap();
     assert!(!mesh(&scene, draw_id).vertex_buffers.indices.is_empty());
 }
@@ -222,8 +209,9 @@ fn zoom_preserves_representable_wide_round_strokes() {
         .end()
         .build()
         .with_stroke(StrokeGeometryOptions::new(1_000_000.0).line_cap(LineCap::Round));
+    scene.load_geometry(line, GeometryKey(1)).unwrap();
     let draw_id = scene
-        .add_shape(line, None, None, draw_options(DrawMode::Stroke, 64.0))
+        .add_shape(GeometryKey(1), None, draw_options(DrawMode::Stroke, 64.0))
         .unwrap();
     assert_eq!(
         mesh(&scene, draw_id).local_bounds,

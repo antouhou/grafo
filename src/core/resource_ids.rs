@@ -12,12 +12,12 @@ impl fmt::Display for NodeId {
     }
 }
 
-/// Key for a shape loaded in a shared scene context.
+/// Key for geometry loaded in a shared scene context.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ShapeKey(pub u64);
+pub struct GeometryKey(pub u64);
 
-impl fmt::Display for ShapeKey {
+impl fmt::Display for GeometryKey {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(formatter)
     }

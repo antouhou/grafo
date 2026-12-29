@@ -22,7 +22,7 @@ fn scene() -> (Scene<TestBackend>, Surface<TestSurface>) {
 
 fn shape(scene: &mut Scene<TestBackend>, bounds: [(f32, f32); 2]) -> NodeId {
     scene
-        .add_shape(Shape::rect(bounds), None, None, ShapeDrawOptions::new())
+        .add_test_shape(Shape::rect(bounds), None, ShapeDrawOptions::new())
         .unwrap()
 }
 

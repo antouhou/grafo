@@ -2,7 +2,7 @@
 //! Run with `cargo run --example multi_texture`.
 
 use grafo::{
-    AlphaMode, Color, Msaa, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TextureId,
+    AlphaMode, Color, GeometryKey, Msaa, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TextureId,
     TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
 };
 use grafo::{SceneContext, Surface};
@@ -111,9 +111,14 @@ impl ApplicationHandler for App {
             .expect("allocate circle texture");
 
         scene
-            .add_shape(
+            .load_geometry(
                 Shape::rect([(100.0, 100.0), (500.0, 400.0)]),
-                None,
+                GeometryKey(1),
+            )
+            .unwrap();
+        scene
+            .add_shape(
+                GeometryKey(1),
                 None,
                 ShapeDrawOptions::new()
                     .color(Color::rgb(200, 200, 200))

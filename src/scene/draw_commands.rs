@@ -2,19 +2,15 @@ use super::damage::{mark_dirty, mark_physical_dirty, mark_shape_mask_effect_dirt
 use super::{DrawCommandError, Scene};
 use crate::commands::ShapeDrawId;
 use crate::core::effect::ShapeMaskEffectBounds;
-use crate::core::shape::{CachedShapeHandle, Shape, ShapeDrawOptions};
-use crate::core::{ClipRectOptions, GeometryId, NodeId, ShapeKey};
+use crate::core::shape::{CachedShapeHandle, ShapeDrawOptions};
+use crate::core::{ClipRectOptions, GeometryKey, NodeId};
 use crate::render_backend::RenderBackend;
 use crate::scene_state::types::DrawTreeNode;
 use crate::scene_state::{SceneError, SceneState};
+use std::sync::Arc;
 
 #[derive(Debug)]
-pub(super) enum DrawCommand<'shape> {
-    Shape {
-        shape: &'shape Shape,
-        geometry_id: Option<GeometryId>,
-        options: ShapeDrawOptions,
-    },
+pub(super) enum DrawCommand {
     CachedShape {
         shape: CachedShapeHandle,
         options: ShapeDrawOptions,
@@ -31,27 +27,9 @@ pub(super) enum NodeTarget {
 }
 
 impl<B: RenderBackend> Scene<B> {
-    fn prepare_draw_command(
-        &mut self,
-        command: DrawCommand<'_>,
-    ) -> Result<DrawTreeNode, SceneError> {
+    fn prepare_draw_command(&mut self, command: DrawCommand) -> Result<DrawTreeNode, SceneError> {
         let (shape, options) = match command {
-            DrawCommand::Shape {
-                shape,
-                geometry_id,
-                options,
-            } => {
-                if !shape.supports_draw_mode(options.draw_mode) {
-                    return Err(SceneError::MissingStrokeGeometry);
-                }
-                (self.state.tessellate(shape, geometry_id)?, options)
-            }
-            DrawCommand::CachedShape { shape, options } => {
-                if !shape.source().supports_draw_mode(options.draw_mode) {
-                    return Err(SceneError::MissingStrokeGeometry);
-                }
-                (shape, options)
-            }
+            DrawCommand::CachedShape { shape, options } => (shape, options),
             DrawCommand::ClippingRect {
                 rect_bounds,
                 options,
@@ -144,42 +122,75 @@ impl<B: RenderBackend> Scene<B> {
         }
     }
 
-    pub(super) fn queue_cached_shape(
+    pub(super) fn queue_shape(
         &mut self,
         target: NodeTarget,
-        cache_key: ShapeKey,
+        geometry_key: GeometryKey,
         options: ShapeDrawOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let node_id = self.validate_draw_target(&target)?;
         options.paint.background_texture.validate()?;
         options.paint.foreground_texture.validate()?;
-        let shape = self.state.loaded_shape(cache_key)?;
-        self.queue_validated_draw_command(
-            target,
-            node_id,
-            DrawCommand::CachedShape { shape, options },
-        )
+        // Keep lookup and user registration together with respect to concurrent uploads.
+        let cache = self.state.geometry_cache();
+        let cache = cache.read().expect("geometry cache lock poisoned");
+        let shape = cache.get(geometry_key)?;
+        self.queue_geometry(target, node_id, geometry_key, shape, options)
+    }
+
+    fn queue_geometry(
+        &mut self,
+        target: NodeTarget,
+        node_id: usize,
+        key: GeometryKey,
+        shape: CachedShapeHandle,
+        options: ShapeDrawOptions,
+    ) -> Result<NodeId, DrawCommandError<B::Error>> {
+        let mut draw = self.state.prepare_shape_draw(shape, options)?;
+        draw.geometry_key = Some(key);
+        self.queue_prepared_node(target, node_id, DrawTreeNode::CachedShape(draw))
+    }
+
+    pub(super) fn process_geometry_updates(&mut self) -> Result<(), B::Error> {
+        self.state
+            .drain_geometry_updates(&mut self.geometry_updates);
+        while let Some((id, shape)) = self.geometry_updates.pop() {
+            let DrawTreeNode::CachedShape(previous) = self.state.draw_tree.get_unchecked(id) else {
+                unreachable!("geometry users are shape nodes");
+            };
+            // A draw queued after the upload already uses the latest mesh.
+            if Arc::ptr_eq(
+                &previous.instance.cached_shape.fill_tessellation,
+                &shape.fill_tessellation,
+            ) {
+                continue;
+            }
+            let key = previous.geometry_key.expect("indexed shape");
+            let target = NodeTarget::Replace {
+                node_id: NodeId(id),
+            };
+            match self.queue_geometry(target, id, key, shape.clone(), previous.draw_options()) {
+                Ok(_) => {}
+                Err(DrawCommandError::Backend(error)) => {
+                    self.geometry_updates.push((id, shape));
+                    self.state
+                        .retry_geometry_updates(&mut self.geometry_updates);
+                    return Err(error);
+                }
+                Err(DrawCommandError::Scene(error)) => {
+                    tracing::warn!("Keeping previous geometry for node {id}: {error}");
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn queue_draw_command(
         &mut self,
         target: NodeTarget,
-        command: DrawCommand<'_>,
+        command: DrawCommand,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let node_id = self.validate_draw_target(&target)?;
-        if let DrawCommand::Shape { options, .. } = &command {
-            options.paint.background_texture.validate()?;
-            options.paint.foreground_texture.validate()?;
-        }
-        self.queue_validated_draw_command(target, node_id, command)
-    }
-
-    fn queue_validated_draw_command(
-        &mut self,
-        target: NodeTarget,
-        node_id: usize,
-        command: DrawCommand<'_>,
-    ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let node = self.prepare_draw_command(command)?;
         self.queue_prepared_node(target, node_id, node)
     }
@@ -187,7 +198,7 @@ impl<B: RenderBackend> Scene<B> {
     pub(super) fn insert_bundle_member(
         &mut self,
         parent: NodeId,
-        command: DrawCommand<'_>,
+        command: DrawCommand,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let node = self.prepare_draw_command(command)?;
         self.insert_draw_node(Some(parent), node)

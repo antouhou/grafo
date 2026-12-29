@@ -1,5 +1,7 @@
 use futures::executor::block_on;
-use grafo::{BorderRadii, Color, Msaa, Scene, Shape, ShapeDrawOptions, SurfaceOptions};
+use grafo::{
+    BorderRadii, Color, GeometryKey, Msaa, Scene, Shape, ShapeDrawOptions, SurfaceOptions,
+};
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
 use std::time::Instant;
@@ -41,10 +43,23 @@ impl ApplicationHandler for App {
             SurfaceOptions::default().with_transparent(true),
         ))
         .expect("create window rendering context and surface");
-        let scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+        let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
             .expect("create scene");
 
         self.window = Some(window);
+        scene
+            .load_geometry(
+                Shape::rect([(100.0, 100.0), (300.0, 200.0)]),
+                GeometryKey(1),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rounded_rect([(350.0, 250.0), (450.0, 350.0)], BorderRadii::new(50.0)),
+                GeometryKey(2),
+            )
+            .unwrap();
+
         self.scene = Some(scene);
         self.surface = Some(surface);
     }
@@ -79,22 +94,17 @@ impl ApplicationHandler for App {
                 scene.clear();
                 let timer = Instant::now();
 
-                let rect = Shape::rect([(100.0, 100.0), (300.0, 200.0)]);
                 scene
                     .add_shape(
-                        rect,
-                        None,
+                        GeometryKey(1),
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(255, 100, 50)),
                     )
                     .unwrap();
 
-                let rounded_rect =
-                    Shape::rounded_rect([(350.0, 250.0), (450.0, 350.0)], BorderRadii::new(50.0));
                 scene
                     .add_shape(
-                        rounded_rect,
-                        None,
+                        GeometryKey(2),
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(100, 200, 255)),
                     )

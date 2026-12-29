@@ -33,10 +33,9 @@ fn try_attach_effects(
 
 fn add_shape(scene: &mut Scene<TestBackend>, parent: Option<NodeId>) -> NodeId {
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(2.0, 2.0), (8.0, 8.0)]),
             parent,
-            None,
             ShapeDrawOptions::new(),
         )
         .unwrap()
@@ -120,9 +119,8 @@ fn pass_inputs_determine_allowed_shape_attachments() {
 fn nested_subtree_reads_the_parent_backdrop_after_its_content_target_closes() {
     let mut scene = scene();
     let parent = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(0.0, 0.0), (32.0, 32.0)]),
-            None,
             None,
             ShapeDrawOptions::new().blend_mode(BlendMode::Multiply),
         )

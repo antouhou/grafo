@@ -1,9 +1,9 @@
 use euclid::{default::Transform3D, Angle};
 use futures::executor::block_on;
 use grafo::{
-    AlphaMode, Color, GeometryId, Msaa, Scene, SceneContext, Shape, ShapeDrawOptions, ShapeKey,
-    Surface, SurfaceOptions, TextureId, TextureManager, TextureMipmaps, TexturePixels,
-    TextureStorageFormat, TransformInstance,
+    AlphaMode, Color, GeometryKey, Msaa, Scene, SceneContext, Shape, ShapeDrawOptions, Surface,
+    SurfaceOptions, TextureId, TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat,
+    TransformInstance,
 };
 use lyon::algorithms::hit_test::hit_test_path;
 use lyon::algorithms::math::point as algo_point;
@@ -65,12 +65,12 @@ fn world_to_local_2d(transform: &Transform3D<f32>, world: (f32, f32)) -> Option<
     }
     Some((local_x / local_w, local_y / local_w))
 }
-const RED_SHAPE_CACHE_KEY: ShapeKey = ShapeKey(1);
-const GREEN_SHAPE_CACHE_KEY: ShapeKey = ShapeKey(2);
-const BLUE_SHAPE_CACHE_KEY: ShapeKey = ShapeKey(3);
-const JELLY_SHAPE_CACHE_KEY: ShapeKey = ShapeKey(4);
-const HEART_SHAPE_CACHE_KEY: ShapeKey = ShapeKey(5);
-const PERSPECTIVE_SHAPE_CACHE_KEY: ShapeKey = ShapeKey(6);
+const RED_SHAPE_CACHE_KEY: GeometryKey = GeometryKey(1);
+const GREEN_SHAPE_CACHE_KEY: GeometryKey = GeometryKey(2);
+const BLUE_SHAPE_CACHE_KEY: GeometryKey = GeometryKey(3);
+const JELLY_SHAPE_CACHE_KEY: GeometryKey = GeometryKey(4);
+const HEART_SHAPE_CACHE_KEY: GeometryKey = GeometryKey(5);
+const PERSPECTIVE_SHAPE_CACHE_KEY: GeometryKey = GeometryKey(6);
 
 fn build_rect_path(w: f32, h: f32) -> Path {
     let mut pb = Path::builder();
@@ -170,6 +170,9 @@ impl ApplicationHandler for App {
         .expect("create window rendering context and surface");
         let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
             .expect("create scene");
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (1.0, 1.0)]), GeometryKey(0))
+            .unwrap();
 
         let rust_logo_png_bytes = include_bytes!("assets/rust-logo-256x256-blk.png");
         let rust_logo_png = image::ImageReader::new(std::io::Cursor::new(rust_logo_png_bytes))
@@ -202,45 +205,24 @@ impl ApplicationHandler for App {
         self.perspective_path = build_perspective_demo_path();
 
         scene
-            .load_shape(
-                Shape::path(self.red_path.clone()),
-                RED_SHAPE_CACHE_KEY,
-                Some(GeometryId(RED_SHAPE_CACHE_KEY.0)),
-            )
+            .load_geometry(Shape::path(self.red_path.clone()), RED_SHAPE_CACHE_KEY)
             .expect("tessellate red path");
         scene
-            .load_shape(
-                Shape::path(self.green_path.clone()),
-                GREEN_SHAPE_CACHE_KEY,
-                Some(GeometryId(GREEN_SHAPE_CACHE_KEY.0)),
-            )
+            .load_geometry(Shape::path(self.green_path.clone()), GREEN_SHAPE_CACHE_KEY)
             .expect("tessellate green path");
         scene
-            .load_shape(
-                Shape::path(self.blue_path.clone()),
-                BLUE_SHAPE_CACHE_KEY,
-                Some(GeometryId(BLUE_SHAPE_CACHE_KEY.0)),
-            )
+            .load_geometry(Shape::path(self.blue_path.clone()), BLUE_SHAPE_CACHE_KEY)
             .expect("tessellate blue path");
         scene
-            .load_shape(
-                Shape::path(self.jelly_path.clone()),
-                JELLY_SHAPE_CACHE_KEY,
-                Some(GeometryId(JELLY_SHAPE_CACHE_KEY.0)),
-            )
+            .load_geometry(Shape::path(self.jelly_path.clone()), JELLY_SHAPE_CACHE_KEY)
             .expect("tessellate jelly path");
         scene
-            .load_shape(
-                Shape::path(self.heart_path.clone()),
-                HEART_SHAPE_CACHE_KEY,
-                Some(GeometryId(HEART_SHAPE_CACHE_KEY.0)),
-            )
+            .load_geometry(Shape::path(self.heart_path.clone()), HEART_SHAPE_CACHE_KEY)
             .expect("tessellate heart path");
         scene
-            .load_shape(
+            .load_geometry(
                 Shape::path(self.perspective_path.clone()),
                 PERSPECTIVE_SHAPE_CACHE_KEY,
-                Some(GeometryId(PERSPECTIVE_SHAPE_CACHE_KEY.0)),
             )
             .expect("tessellate perspective path");
 
@@ -375,13 +357,13 @@ impl ApplicationHandler for App {
                 // The scene uses logical canvas coordinates for the background
                 let logical_w = window.inner_size().width as f32 / self.scale_factor as f32;
                 let logical_h = window.inner_size().height as f32 / self.scale_factor as f32;
-                let background = Shape::rect([(0.0, 0.0), (logical_w, logical_h)]);
                 scene
                     .add_shape(
-                        background,
+                        GeometryKey(0),
                         None,
-                        None,
-                        ShapeDrawOptions::new().color(Color::BLACK),
+                        ShapeDrawOptions::new()
+                            .color(Color::BLACK)
+                            .transform(TransformInstance::scale(logical_w, logical_h)),
                     )
                     .unwrap();
 
@@ -488,7 +470,7 @@ impl ApplicationHandler for App {
                 let perspective_hover = is_hover(&self.perspective_path, &perspective_tx, mouse);
 
                 scene
-                    .add_cached_shape(
+                    .add_shape(
                         RED_SHAPE_CACHE_KEY,
                         None,
                         ShapeDrawOptions::new()
@@ -501,7 +483,7 @@ impl ApplicationHandler for App {
                     )
                     .unwrap();
                 scene
-                    .add_cached_shape(
+                    .add_shape(
                         GREEN_SHAPE_CACHE_KEY,
                         None,
                         ShapeDrawOptions::new()
@@ -514,7 +496,7 @@ impl ApplicationHandler for App {
                     )
                     .unwrap();
                 scene
-                    .add_cached_shape(
+                    .add_shape(
                         BLUE_SHAPE_CACHE_KEY,
                         None,
                         ShapeDrawOptions::new()
@@ -528,7 +510,7 @@ impl ApplicationHandler for App {
                     )
                     .unwrap();
                 scene
-                    .add_cached_shape(
+                    .add_shape(
                         JELLY_SHAPE_CACHE_KEY,
                         None,
                         ShapeDrawOptions::new()
@@ -541,7 +523,7 @@ impl ApplicationHandler for App {
                     )
                     .unwrap();
                 scene
-                    .add_cached_shape(
+                    .add_shape(
                         HEART_SHAPE_CACHE_KEY,
                         None,
                         ShapeDrawOptions::new()
@@ -554,7 +536,7 @@ impl ApplicationHandler for App {
                     )
                     .unwrap();
                 scene
-                    .add_cached_shape(
+                    .add_shape(
                         PERSPECTIVE_SHAPE_CACHE_KEY,
                         None,
                         ShapeDrawOptions::new()

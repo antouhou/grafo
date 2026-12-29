@@ -328,10 +328,9 @@ fn clearing_caches_releases_nested_colr_lods_and_preserves_selected_geometry() {
         .unwrap();
     assert!(source.extractions.is_empty());
     scene
-        .replace_with_shape(
+        .replace_test_shape(
             text,
             Shape::rect([(0.0, 0.0), (4.0, 4.0)]),
-            None,
             Default::default(),
         )
         .unwrap();

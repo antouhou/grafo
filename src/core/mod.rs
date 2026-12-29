@@ -19,7 +19,7 @@ pub use gradient::types::{
     HueInterpolationMethod, LinearGradientDesc, LinearGradientLine, RadialGradientDesc,
     RadialGradientSize, SpreadMode,
 };
-pub use resource_ids::{BundleKey, EffectId, GeometryId, NodeId, ShapeKey, TextureId};
+pub use resource_ids::{BundleKey, EffectId, GeometryId, GeometryKey, NodeId, TextureId};
 pub use shape::*;
 pub use text::*;
 pub use texture_sampling::{

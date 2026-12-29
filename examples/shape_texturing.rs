@@ -1,7 +1,7 @@
 use futures::executor::block_on;
 use grafo::{
-    AlphaMode, BorderRadii, Msaa, Scene, Shape, SurfaceOptions, TextureId, TextureManager,
-    TextureMipmaps, TexturePixels, TextureStorageFormat,
+    AlphaMode, BorderRadii, GeometryKey, Msaa, Scene, Shape, SurfaceOptions, TextureId,
+    TextureManager, TextureMipmaps, TexturePixels, TextureStorageFormat, TransformInstance,
 };
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
@@ -63,8 +63,11 @@ impl ApplicationHandler for App {
             SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
-        let scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+        let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
             .expect("create scene");
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (1.0, 1.0)]), GeometryKey(1))
+            .unwrap();
         scene
             .texture_manager()
             .allocate_texture_with_pixels(
@@ -80,6 +83,13 @@ impl ApplicationHandler for App {
             .expect("allocate Rust logo texture");
 
         self.window = Some(window);
+        scene
+            .load_geometry(
+                Shape::rounded_rect([(0.0, 0.0), (300.0, 300.0)], BorderRadii::new(20.0)),
+                GeometryKey(2),
+            )
+            .unwrap();
+
         self.scene = Some(scene);
         self.surface = Some(surface);
     }
@@ -115,27 +125,24 @@ impl ApplicationHandler for App {
                 let window_size = window.inner_size();
 
                 // Background
-                let background = Shape::rect([
-                    (0.0, 0.0),
-                    (window_size.width as f32, window_size.height as f32),
-                ]);
                 let background_id = scene
                     .add_shape(
-                        background,
+                        GeometryKey(1),
                         None,
-                        None,
-                        ShapeDrawOptions::new().color(Color::rgb(30, 30, 30)),
+                        ShapeDrawOptions::new()
+                            .color(Color::rgb(30, 30, 30))
+                            .transform(TransformInstance::scale(
+                                window_size.width as f32,
+                                window_size.height as f32,
+                            )),
                     )
                     .unwrap();
 
                 // A white rounded rect that we will texture
-                let textured_rect =
-                    Shape::rounded_rect([(0.0, 0.0), (300.0, 300.0)], BorderRadii::new(20.0));
                 scene
                     .add_shape(
-                        textured_rect,
+                        GeometryKey(2),
                         Some(background_id),
-                        None,
                         ShapeDrawOptions::new()
                             .color(Color::rgb(255, 255, 255))
                             .background_texture_id(RUST_LOGO_TEXTURE_ID)

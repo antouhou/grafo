@@ -1,5 +1,5 @@
 use super::{device_descriptor, noop_device, noop_instance};
-use crate::core::{GeometryId, NodeId, ShapeKey};
+use crate::core::{GeometryKey, NodeId};
 use crate::render_backend::texture_manager::TextureUpdatePublisher;
 use crate::scene_state::SceneStateContext;
 use crate::wgpu_backend::execution::shapes::coverage::PathCoverage;
@@ -167,12 +167,10 @@ fn unchanged_view_skips_submission_on_the_supplied_queue_until_damage_or_a_view_
     #[cfg(feature = "render_metrics")]
     assert_eq!(scene.successful_render_count(), 2);
     scene
-        .add_shape(
-            Shape::rect([(1.0, 1.0), (3.0, 3.0)]),
-            None,
-            None,
-            ShapeDrawOptions::new(),
-        )
+        .load_geometry(Shape::rect([(1.0, 1.0), (3.0, 3.0)]), GeometryKey(1))
+        .unwrap();
+    scene
+        .add_shape(GeometryKey(1), None, ShapeDrawOptions::new())
         .unwrap();
     scene.render(&view).unwrap();
     completion_receiver.try_recv().unwrap();
@@ -209,24 +207,25 @@ fn offscreen_replacements_release_coverage_without_submitting_work() {
     });
 
     let rectangle = |left| Shape::rect([(left, 1.0), (left + 4.0, 7.0)]);
+    scene
+        .load_geometry(rectangle(20.0), GeometryKey(1))
+        .unwrap();
     let id = scene
-        .add_shape(rectangle(20.0), None, None, ShapeDrawOptions::new())
+        .add_shape(GeometryKey(1), None, ShapeDrawOptions::new())
         .unwrap();
     for left in 21..=52 {
         let previous = path_coverage(&scene, id);
         let tessellation = Arc::downgrade(&previous.tessellation);
         let allocation = Arc::downgrade(&previous.allocation);
         scene
-            .replace_with_shape(id, rectangle(left as f32), None, ShapeDrawOptions::new())
+            .load_geometry(rectangle(left as f32), GeometryKey(1))
             .unwrap();
         scene.render(&view).unwrap();
         assert!(allocation.upgrade().is_none());
         assert!(tessellation.upgrade().is_none());
     }
     assert_eq!(completion_receiver.try_recv(), Err(TryRecvError::Empty));
-    scene
-        .replace_with_shape(id, rectangle(1.0), None, ShapeDrawOptions::new())
-        .unwrap();
+    scene.load_geometry(rectangle(1.0), GeometryKey(1)).unwrap();
     scene.render(&view).unwrap();
     completion_receiver.try_recv().unwrap();
 }
@@ -241,12 +240,12 @@ fn repeated_clears_without_rendering_keep_one_release_per_coverage_key() {
         .create_view(&Default::default());
     scene.render(&view).unwrap();
     scene
-        .load_shape(Shape::rect([(20.0, 1.0), (24.0, 7.0)]), ShapeKey(1), None)
+        .load_geometry(Shape::rect([(20.0, 1.0), (24.0, 7.0)]), GeometryKey(1))
         .unwrap();
 
     let queue_and_clear = |scene: &mut Scene, x| {
         let options = ShapeDrawOptions::new().transform(TransformInstance::translation(x, 0.0));
-        let id = scene.add_cached_shape(ShapeKey(1), None, options).unwrap();
+        let id = scene.add_shape(GeometryKey(1), None, options).unwrap();
         let coverage = path_coverage(scene, id);
         let tessellation = Arc::downgrade(&coverage.tessellation);
         let allocation = Arc::downgrade(&coverage.allocation);
@@ -275,18 +274,18 @@ fn shared_offscreen_coverage_survives_until_the_last_draw_is_removed() {
         .create_texture(&texture_descriptor(TextureFormat::Rgba8Unorm))
         .create_view(&Default::default());
     scene
-        .load_shape(Shape::rect([(20.0, 1.0), (24.0, 7.0)]), ShapeKey(1), None)
+        .load_geometry(Shape::rect([(20.0, 1.0), (24.0, 7.0)]), GeometryKey(1))
         .unwrap();
     let add_draw = |scene: &mut Scene| {
         scene
-            .add_cached_shape(ShapeKey(1), None, ShapeDrawOptions::new())
+            .add_shape(GeometryKey(1), None, ShapeDrawOptions::new())
             .unwrap()
     };
     let first = add_draw(&mut scene);
     scene.clear_caches();
     scene.render(&view).unwrap();
     scene
-        .replace_with_cached_shape(first, ShapeKey(1), ShapeDrawOptions::new())
+        .replace_with_shape(first, GeometryKey(1), ShapeDrawOptions::new())
         .unwrap();
     scene.render(&view).unwrap();
     let second = add_draw(&mut scene);
@@ -328,8 +327,9 @@ fn offscreen_gradient_replacements_upload_only_the_first_visible_material() {
         .create_texture(&descriptor)
         .create_view(&Default::default());
     let shape = Shape::rect([(20.0, 1.0), (28.0, 7.0)]);
+    scene.load_geometry(&shape, GeometryKey(1)).unwrap();
     let id = scene
-        .add_shape(&shape, None, Some(GeometryId(1)), ShapeDrawOptions::new())
+        .add_shape(GeometryKey(1), None, ShapeDrawOptions::new())
         .unwrap();
     scene.render(&view).unwrap();
 
@@ -354,8 +354,7 @@ fn offscreen_gradient_replacements_upload_only_the_first_visible_material() {
         scene
             .replace_with_shape(
                 id,
-                &shape,
-                Some(GeometryId(1)),
+                GeometryKey(1),
                 ShapeDrawOptions::new().fill(gradient(red).into()),
             )
             .unwrap();
@@ -385,12 +384,10 @@ fn fresh_texture_views_reuse_the_retained_image_for_unchanged_frames() {
     let device = Arc::clone(&scene.backend().device);
     let validation = device.push_error_scope(ErrorFilter::Validation);
     scene
-        .add_shape(
-            Shape::rect([(0.0, 0.0), (4.0, 4.0)]),
-            None,
-            None,
-            ShapeDrawOptions::new(),
-        )
+        .load_geometry(Shape::rect([(0.0, 0.0), (4.0, 4.0)]), GeometryKey(1))
+        .unwrap();
+    scene
+        .add_shape(GeometryKey(1), None, ShapeDrawOptions::new())
         .unwrap();
     for (format, msaa) in [
         (TextureFormat::Rgba8UnormSrgb, Msaa::Disabled),

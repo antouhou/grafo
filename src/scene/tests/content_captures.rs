@@ -2,7 +2,7 @@ use super::{scene, surface, Scene, TestBackend};
 use crate::commands::{RenderOperation, Target};
 use crate::core::{
     BlendMode, ClipRectOptions, Color, EffectArguments, EffectId, EffectInput, EffectInputSource,
-    EffectPass, NodeId, PhysicalRect, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
+    EffectPass, GeometryKey, NodeId, PhysicalRect, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
     SubtreeEffectConfig, UnsignedPhysicalRect,
 };
 use crate::scene_state::types::DrawTreeNode;
@@ -40,10 +40,9 @@ fn add_shape(
     blend_mode: BlendMode,
 ) -> NodeId {
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds),
             parent,
-            None,
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
                 .blend_mode(blend_mode)
@@ -253,11 +252,11 @@ fn shared_effect_unload_and_replacement_refresh_content_captures() {
     let mut scene = scene();
     let mut surface = surface();
     scene
-        .load_shape(Shape::rect([(10.0, 10.0), (18.0, 18.0)]), ShapeKey(1), None)
+        .load_geometry(Shape::rect([(10.0, 10.0), (18.0, 18.0)]), GeometryKey(1))
         .unwrap();
     let node = scene
-        .add_cached_shape(
-            ShapeKey(1),
+        .add_shape(
+            GeometryKey(1),
             None,
             ShapeDrawOptions::new().blend_mode(BlendMode::Multiply),
         )
@@ -293,7 +292,7 @@ fn shared_effect_unload_and_replacement_refresh_content_captures() {
     assert!(surface.resource().effects.is_empty());
 
     scene
-        .replace_with_cached_shape(node, ShapeKey(1), ShapeDrawOptions::new())
+        .replace_with_shape(node, GeometryKey(1), ShapeDrawOptions::new())
         .unwrap();
     assert_blend_mode(&scene, node, BlendMode::SourceOver);
     assert!(!scene.state.content_captures.contains_key(&node.0));
@@ -306,9 +305,9 @@ fn shared_effect_unload_and_replacement_refresh_content_captures() {
         )
         .unwrap();
     scene
-        .replace_with_cached_shape(
+        .replace_with_shape(
             node,
-            ShapeKey(1),
+            GeometryKey(1),
             ShapeDrawOptions::new().blend_mode(BlendMode::Multiply),
         )
         .unwrap();

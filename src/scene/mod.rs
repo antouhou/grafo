@@ -3,11 +3,11 @@ use crate::commands::ShapeDrawId;
 use crate::core::effect::{
     BackdropEffectConfig, ShapeMaskEffectBounds, ShapeMaskEffectConfig, SubtreeEffectConfig,
 };
-use crate::core::shape::{Shape, ShapeDrawOptions};
+use crate::core::shape::{CachedShapeHandle, Shape, ShapeDrawOptions};
 use crate::core::util::empty;
 use crate::core::{
     Bundle, BundleDrawOptions, BundleKey, ClipRectOptions, EffectArguments, EffectId, EffectPass,
-    GeometryId, NodeId, ShapeKey, TextSource, TextureSamplingError, UnsignedPhysicalRect,
+    GeometryKey, NodeId, TextSource, TextureSamplingError, UnsignedPhysicalRect,
 };
 use crate::planner::Planner;
 use crate::render_backend::render_target::RenderTarget;
@@ -97,6 +97,7 @@ pub struct Scene<B: RenderBackend> {
     planner: Planner,
     backend: B,
     loaded_effects: HashMap<EffectId, LoadedEffect>,
+    geometry_updates: Vec<(usize, CachedShapeHandle)>,
     removed_shape_ids: Vec<ShapeDrawId>,
     subtree_roots: Vec<usize>,
     bundle_branch_scratch: Vec<BundleBranch>,
@@ -110,13 +111,14 @@ pub struct Scene<B: RenderBackend> {
 
 impl<B: RenderBackend> Scene<B> {
     /// Creates an empty scene using the supplied backend.
-    /// Loaded shapes and bundles are shared through `context`.
+    /// Loaded geometry and bundles are shared through `context`.
     pub(crate) fn from_parts(backend: B, context: SceneStateContext) -> Self {
         let viewport = backend.viewport();
         Self {
             state: SceneState::new(context, viewport),
             planner: Planner::default(),
             loaded_effects: HashMap::default(),
+            geometry_updates: Vec::new(),
             removed_shape_ids: Vec::new(),
             subtree_roots: Vec::new(),
             bundle_branch_scratch: Vec::new(),
@@ -195,33 +197,25 @@ impl<B: RenderBackend> Scene<B> {
         self.backend.effective_msaa()
     }
 
-    /// Tessellates the fill and optional stroke and stores the shape under `cache_key`
-    /// in the shared [`SceneContext`]. A successful load replaces any entry with that key.
-    ///
-    /// An optional `geometry_id` enables tessellation reuse within the scene. Equal IDs
-    /// must identify identical fill and stroke geometry.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SceneError::Tessellation`] for a tessellation failure or
-    /// [`SceneError::InvalidStrokeGeometry`] for invalid stroke geometry.
-    /// Both errors preserve any existing entry under `cache_key`.
-    pub fn load_shape(
+    /// Loads fill and optional stroke geometry into the shared [`SceneContext`].
+    /// Each scene applies the latest upload to existing draws before its next render.
+    /// Invalid geometry or removing a stroke still in use leaves the previous geometry intact.
+    pub fn load_geometry(
         &mut self,
         shape: impl AsRef<Shape>,
-        cache_key: ShapeKey,
-        geometry_id: Option<GeometryId>,
+        key: GeometryKey,
     ) -> Result<(), SceneError> {
-        self.state.load_shape(shape, cache_key, geometry_id)
+        self.state.load_geometry(shape, key)
     }
 
-    /// Unloads a shape from the shared [`SceneContext`] without changing queued draws.
-    pub fn unload_shape(&mut self, cache_key: ShapeKey) {
-        self.state.unload_shape(cache_key);
+    /// Prevents new draws using this key. Existing draws keep their geometry and
+    /// follow future uploads under the same key.
+    pub fn unload_geometry(&mut self, key: GeometryKey) {
+        self.state.unload_geometry(key);
     }
 
     /// Loads a reusable copy of a bundle under `cache_key` in the shared [`SceneContext`].
-    /// Shape and bundle keys are independent.
+    /// Geometry and bundle keys are independent.
     /// Errors leave the previous bundle unchanged.
     pub fn load_bundle(
         &mut self,
@@ -261,28 +255,6 @@ impl<B: RenderBackend> Scene<B> {
             .map(empty)
     }
 
-    /// Queues a shape without retaining it in the loaded-shape cache.
-    /// Equal geometry IDs must identify identical fill and stroke geometry.
-    /// Children inherit clipping unless their parent uses `clips_children(false)`.
-    /// Stroke draws must be leaves. Without [`Shape::with_stroke`], a stroke draw
-    /// returns [`SceneError::MissingStrokeGeometry`].
-    pub fn add_shape(
-        &mut self,
-        shape: impl AsRef<Shape>,
-        parent: Option<NodeId>,
-        geometry_id: Option<GeometryId>,
-        options: ShapeDrawOptions,
-    ) -> Result<NodeId, DrawCommandError<B::Error>> {
-        self.queue_draw_command(
-            NodeTarget::Insert { parent },
-            DrawCommand::Shape {
-                shape: shape.as_ref(),
-                geometry_id,
-                options,
-            },
-        )
-    }
-
     /// Adds the positioned glyphs from `source` as one text node. Use the returned ID
     /// to replace the text or apply a [subtree effect](Self::set_subtree_effect) to the whole run.
     /// You cannot use this ID as a parent.
@@ -309,13 +281,13 @@ impl<B: RenderBackend> Scene<B> {
     /// Queues a loaded shape and prepares backend resources for this instance.
     /// Stroke draws must be leaves. If the loaded shape lacks stroke geometry,
     /// a stroke draw returns [`SceneError::MissingStrokeGeometry`].
-    pub fn add_cached_shape(
+    pub fn add_shape(
         &mut self,
-        cache_key: ShapeKey,
+        key: GeometryKey,
         parent: Option<NodeId>,
         options: ShapeDrawOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
-        self.queue_cached_shape(NodeTarget::Insert { parent }, cache_key, options)
+        self.queue_shape(NodeTarget::Insert { parent }, key, options)
     }
 
     /// Adds a scissor clip without geometry. Rotation, skew and perspective are rejected.
@@ -332,30 +304,6 @@ impl<B: RenderBackend> Scene<B> {
                 options,
             },
         )
-    }
-
-    /// Replaces one command with a shape, preserving its ID.
-    /// Equal geometry IDs must identify identical fill and stroke geometry.
-    /// Preserves the parent, attached effects and children added separately by the caller.
-    /// Replacing a bundle or text removes its generated members and default fill.
-    /// Stroke draws must be leaves. Without [`Shape::with_stroke`], a stroke draw
-    /// returns [`SceneError::MissingStrokeGeometry`] and preserves the original node.
-    pub fn replace_with_shape(
-        &mut self,
-        node_id: NodeId,
-        shape: impl AsRef<Shape>,
-        geometry_id: Option<GeometryId>,
-        options: ShapeDrawOptions,
-    ) -> Result<(), DrawCommandError<B::Error>> {
-        self.queue_draw_command(
-            NodeTarget::Replace { node_id },
-            DrawCommand::Shape {
-                shape: shape.as_ref(),
-                geometry_id,
-                options,
-            },
-        )
-        .map(empty)
     }
 
     /// Replaces a node and all its descendants with text, preserving its ID and parent.
@@ -377,13 +325,13 @@ impl<B: RenderBackend> Scene<B> {
     /// Replacing a bundle or text removes its generated members and default fill.
     /// Stroke draws must be leaves. If the loaded shape lacks stroke geometry,
     /// a stroke draw returns [`SceneError::MissingStrokeGeometry`] and preserves the original node.
-    pub fn replace_with_cached_shape(
+    pub fn replace_with_shape(
         &mut self,
         node_id: NodeId,
-        cache_key: ShapeKey,
+        key: GeometryKey,
         options: ShapeDrawOptions,
     ) -> Result<(), DrawCommandError<B::Error>> {
-        self.queue_cached_shape(NodeTarget::Replace { node_id }, cache_key, options)
+        self.queue_shape(NodeTarget::Replace { node_id }, key, options)
             .map(empty)
     }
 
@@ -453,7 +401,7 @@ impl<B: RenderBackend> Scene<B> {
     /// Calls `removed` once per removed ID.
     /// Passing a bundle's root ID removes the whole bundle.
     /// Remaining nodes keep their IDs and effects. New nodes may reuse removed IDs.
-    /// Loaded shapes, bundles and textures remain available.
+    /// Loaded geometry, bundles and textures remain available.
     pub fn remove_subtrees(
         &mut self,
         node_ids: impl IntoIterator<Item = NodeId>,
@@ -465,7 +413,7 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Removes all shapes, clipping rectangles, and attached effects from the scene.
-    /// Loaded shapes, bundles, textures and effect definitions remain available.
+    /// Loaded geometry, bundles, textures and effect definitions remain available.
     pub fn clear(&mut self) {
         let mut roots = mem::take(&mut self.subtree_roots);
         roots.extend_from_slice(self.state.draw_tree.children(SCENE_ROOT));
@@ -474,7 +422,7 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Releases disposable caches and spare capacity without changing scene contents or IDs.
-    /// Loaded shapes, bundles, textures and effect definitions remain available. The next render
+    /// Loaded geometry, bundles, textures and effect definitions remain available. The next render
     /// rebuilds discarded resources and redraws the scene. Call after a workload shrinks or
     /// when the application receives a memory-pressure notification.
     ///
@@ -484,6 +432,8 @@ impl<B: RenderBackend> Scene<B> {
         self.loaded_effects.shrink_to_fit();
         self.state.clear_caches();
         self.planner.clear_caches();
+        self.geometry_updates.clear();
+        self.geometry_updates.shrink_to_fit();
         self.removed_shape_ids.shrink_to_fit();
         self.subtree_roots.shrink_to_fit();
         self.bundle_branch_scratch.shrink_to_fit();
@@ -774,6 +724,7 @@ impl<B: RenderBackend> Scene<B> {
         } else if needs_full_redraw {
             self.dirty_bounds = Some(UnsignedPhysicalRect::from_size(size.into()));
         }
+        self.process_geometry_updates()?;
         self.state.compact_effect_storage();
         self.pending_damage
             .apply(&self.state, &mut self.dirty_bounds);

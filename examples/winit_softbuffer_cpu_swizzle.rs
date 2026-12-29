@@ -1,7 +1,7 @@
 use futures::executor::block_on;
 use grafo::PixmapMut;
 use grafo::Shape;
-use grafo::{Color, Msaa, Scene, SceneContext, ShapeDrawOptions};
+use grafo::{Color, GeometryKey, Msaa, Scene, SceneContext, ShapeDrawOptions, TransformInstance};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -34,8 +34,11 @@ impl ApplicationHandler for App {
         let physical_size = (window_size.width, window_size.height);
 
         let context = block_on(SceneContext::try_new()).expect("create scene context");
-        let scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+        let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
             .expect("create scene");
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (1.0, 1.0)]), GeometryKey(1))
+            .unwrap();
 
         let softbuffer_context = softbuffer::Context::new(window.clone()).unwrap();
         let mut softbuffer_surface =
@@ -48,6 +51,9 @@ impl ApplicationHandler for App {
             .unwrap();
 
         self.window = Some(window);
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (200.0, 200.0)]), GeometryKey(2))
+            .unwrap();
         self.scene = Some(scene);
         self.softbuffer_context = Some(softbuffer_context);
         self.softbuffer_surface = Some(softbuffer_surface);
@@ -93,23 +99,22 @@ impl ApplicationHandler for App {
                     return;
                 }
 
-                let background = Shape::rect([
-                    (0.0, 0.0),
-                    (window_size.width as f32, window_size.height as f32),
-                ]);
                 scene
                     .add_shape(
-                        background,
+                        GeometryKey(1),
                         None,
-                        None,
-                        ShapeDrawOptions::new().color(Color::rgb(255, 255, 200)),
+                        ShapeDrawOptions::new()
+                            .color(Color::rgb(255, 255, 200))
+                            .transform(TransformInstance::scale(
+                                window_size.width as f32,
+                                window_size.height as f32,
+                            )),
                     )
                     .unwrap();
 
                 scene
                     .add_shape(
-                        Shape::rect([(0.0, 0.0), (200.0, 200.0)]),
-                        None,
+                        GeometryKey(2),
                         None,
                         ShapeDrawOptions::new()
                             .color(Color::rgb(255, 0, 0))
@@ -119,8 +124,7 @@ impl ApplicationHandler for App {
 
                 scene
                     .add_shape(
-                        Shape::rect([(0.0, 0.0), (200.0, 200.0)]),
-                        None,
+                        GeometryKey(2),
                         None,
                         ShapeDrawOptions::new()
                             .color(Color::rgb(0, 0, 255))

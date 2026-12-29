@@ -1,13 +1,13 @@
 use super::{glyph_ids, options, scene, surface, Glyphs, Scene, TestBackend};
 use crate::core::{
     Bundle, BundleDrawOptions, BundleKey, ClipRectOptions, Color, DrawMode, EffectArguments,
-    EffectId, NodeId, Shape, ShapeDrawOptions, ShapeKey, StrokeGeometryOptions,
+    EffectId, GeometryKey, NodeId, Shape, ShapeDrawOptions, StrokeGeometryOptions,
     SubtreeEffectConfig,
 };
 use crate::scene::tests::path_with_nan_positions;
 use crate::scene::DrawCommandError;
 use crate::scene_state::types::DrawTreeNode;
-use crate::scene_state::SceneError;
+use crate::scene_state::{SceneError, SceneStateContext};
 use std::sync::Arc;
 
 #[test]
@@ -20,7 +20,7 @@ fn text_and_bundle_roots_reject_all_public_insertions() {
         .add_shape(shape.clone(), bundle.root(), None, ShapeDrawOptions::new())
         .unwrap();
     scene.load_bundle(bundle, BundleKey(1)).unwrap();
-    scene.load_shape(&shape, ShapeKey(1), None).unwrap();
+    scene.load_geometry(&shape, GeometryKey(1)).unwrap();
     let root = scene
         .add_cached_bundle(BundleKey(1), None, options())
         .unwrap();
@@ -35,8 +35,7 @@ fn text_and_bundle_roots_reject_all_public_insertions() {
         let parent = Some(id);
         let mut source = Glyphs::new(&[10]);
         for result in [
-            scene.add_shape(&shape, parent, None, ShapeDrawOptions::new()),
-            scene.add_cached_shape(ShapeKey(1), parent, ShapeDrawOptions::new()),
+            scene.add_shape(GeometryKey(1), parent, ShapeDrawOptions::new()),
             scene.add_clipping_rect(bounds, parent, ClipRectOptions::new()),
             scene.add_text(&mut source, parent, options()),
             scene.add_cached_bundle(BundleKey(1), parent, options()),
@@ -85,10 +84,9 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
     for should_fail in [false, true] {
         let mut scene = scene();
         let stroke = scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([(2.0, 2.0), (20.0, 20.0)])
                     .with_stroke(StrokeGeometryOptions::new(4.0)),
-                None,
                 None,
                 ShapeDrawOptions::new()
                     .draw_mode(DrawMode::Stroke)
@@ -167,7 +165,7 @@ fn text_to_stroke_replacement_discards_glyphs_after_registration() {
         let mut target = surface();
         let shape =
             Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0));
-        scene.load_shape(&shape, ShapeKey(1), None).unwrap();
+        scene.load_geometry(&shape, GeometryKey(1)).unwrap();
         let text = scene
             .add_text(Glyphs::new(&[10, 11]), None, options())
             .unwrap();
@@ -196,18 +194,17 @@ fn text_to_stroke_replacement_discards_glyphs_after_registration() {
         scene.render(&mut target).unwrap();
         let replace = |scene: &mut Scene<TestBackend>| {
             if is_cached {
-                scene.replace_with_cached_shape(
+                scene.replace_with_shape(
                     text,
-                    ShapeKey(1),
+                    GeometryKey(1),
                     ShapeDrawOptions::new()
                         .color(Color::BLACK)
                         .draw_mode(DrawMode::Stroke),
                 )
             } else {
-                scene.replace_with_shape(
+                scene.replace_test_shape(
                     text,
                     &shape,
-                    None,
                     ShapeDrawOptions::new()
                         .color(Color::BLACK)
                         .draw_mode(DrawMode::Stroke),
@@ -277,4 +274,39 @@ fn glyph_tessellation_error_preserves_the_previous_text() {
     assert_eq!(glyph_ids(&scene, text), previous_glyphs);
     assert_eq!(scene.backend.registered_shapes, [text, previous_glyphs[0]]);
     assert!(scene.dirty_bounds.is_none());
+}
+
+#[test]
+fn text_queued_after_a_shared_clip_grows_includes_newly_visible_glyphs() {
+    let context = SceneStateContext::default();
+    let mut loader = Scene::from_parts(TestBackend::default(), context.clone());
+    let mut scene = Scene::from_parts(TestBackend::default(), context);
+    let panel = GeometryKey(1);
+    loader
+        .load_geometry(Shape::rect([(0.0, 0.0), (8.0, 8.0)]), panel)
+        .unwrap();
+    let outer = scene
+        .add_clipping_rect([(0.0, 0.0), (24.0, 24.0)], None, ClipRectOptions::new())
+        .unwrap();
+    let parent = scene
+        .add_shape(panel, Some(outer), ShapeDrawOptions::new())
+        .unwrap();
+    let mut original = Glyphs::new(&[10]);
+    let text = scene
+        .add_text(&mut original, Some(parent), options())
+        .unwrap();
+    assert_eq!(original.visible_bounds.unwrap().max.x, 9.0);
+
+    loader
+        .load_geometry(Shape::rect([(0.0, 0.0), (20.0, 20.0)]), panel)
+        .unwrap();
+    let mut replacement = Glyphs::new(&[10, 11]);
+    scene
+        .replace_with_text(text, &mut replacement, options())
+        .unwrap();
+    assert_eq!(replacement.visible_bounds.unwrap().max.x, 25.0);
+    scene.render(&mut surface()).unwrap();
+    let mut added = Glyphs::new(&[10]);
+    scene.add_text(&mut added, Some(parent), options()).unwrap();
+    assert_eq!(added.visible_bounds.unwrap().max.x, 21.0);
 }

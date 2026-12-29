@@ -1,5 +1,5 @@
 use crate::BenchmarkError;
-use grafo::{BorderRadii, DrawMode, GeometryId, Scene, Shape, ShapeKey, StrokeGeometryOptions};
+use grafo::{BorderRadii, DrawMode, GeometryKey, Scene, Shape, StrokeGeometryOptions};
 
 pub const APP_NAMES: [&str; 9] = [
     "Cinema", "Music", "Photos", "Explorer", "Messages", "Calendar", "Weather", "Podcasts", "Maps",
@@ -7,15 +7,15 @@ pub const APP_NAMES: [&str; 9] = [
 
 #[derive(Clone, Copy, Default)]
 pub struct Icon {
-    pub key: ShapeKey,
+    pub key: GeometryKey,
     pub draw_mode: DrawMode,
 }
 
 pub struct Artwork {
     next_key: u64,
     pub symbols: [Icon; 6],
-    pub circle: ShapeKey,
-    pub ribbon: ShapeKey,
+    pub circle: GeometryKey,
+    pub ribbon: GeometryKey,
 }
 
 impl Artwork {
@@ -40,8 +40,8 @@ impl Artwork {
         let mut artwork = Self {
             next_key: 1,
             symbols: [Icon::default(); 6],
-            circle: ShapeKey(0),
-            ribbon: ShapeKey(0),
+            circle: GeometryKey(0),
+            ribbon: GeometryKey(0),
         };
         artwork.circle = artwork.rounded(scene, [80.0, 80.0], 40.0)?;
         artwork.ribbon = artwork.load(
@@ -120,11 +120,11 @@ impl Artwork {
         Ok(artwork)
     }
 
-    pub fn load(&mut self, scene: &mut Scene, shape: Shape) -> Result<ShapeKey, BenchmarkError> {
+    pub fn load(&mut self, scene: &mut Scene, shape: Shape) -> Result<GeometryKey, BenchmarkError> {
         let key = self.next_key;
         self.next_key += 1;
-        scene.load_shape(shape, ShapeKey(key), Some(GeometryId(key)))?;
-        Ok(ShapeKey(key))
+        scene.load_geometry(shape, GeometryKey(key))?;
+        Ok(GeometryKey(key))
     }
 
     pub fn rounded(
@@ -132,7 +132,7 @@ impl Artwork {
         scene: &mut Scene,
         size: [f32; 2],
         radius: f32,
-    ) -> Result<ShapeKey, BenchmarkError> {
+    ) -> Result<GeometryKey, BenchmarkError> {
         self.load(
             scene,
             Shape::rounded_rect([(0.0, 0.0), (size[0], size[1])], BorderRadii::new(radius)),

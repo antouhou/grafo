@@ -3,9 +3,9 @@ use crate::commands::{
     ClipDraw, ClipGeometry, RenderCommand, RenderOperation, ShapeDrawId, Target,
 };
 use crate::core::{
-    Color, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryId,
-    NodeId, Shape, ShapeDrawOptions, ShapeInstance, ShapeKey, ShapeMaskEffectConfig,
-    SubtreeEffectConfig, TextureId, UnsignedPhysicalRect, Viewport,
+    Color, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryKey,
+    NodeId, Shape, ShapeDrawOptions, ShapeInstance, ShapeMaskEffectConfig, SubtreeEffectConfig,
+    TextureId, UnsignedPhysicalRect, Viewport,
 };
 use crate::render_backend::render_target::{
     Pixmap, PixmapFormat, PixmapLayout, PixmapMut, RenderTarget, RenderTargetError, Surface,
@@ -15,7 +15,7 @@ use crate::render_backend::texture_manager::{
     TextureStreamError, TextureUpdatePublisher, TextureUploadLayout,
 };
 use crate::render_backend::{MaskEffectOutputCacheKey, Msaa, RenderContext, UnsupportedMsaa};
-use crate::scene_state::SceneStateContext;
+use crate::scene_state::{SceneError, SceneStateContext};
 use ahash::HashSet;
 use futures::StreamExt;
 use futures_core::Stream;
@@ -30,6 +30,7 @@ mod content_capture_lifecycle;
 mod content_captures;
 mod damage;
 mod effect_kinds;
+mod geometry;
 mod lod;
 mod removal;
 mod replacement;
@@ -251,6 +252,7 @@ struct TestBackend {
     texture_manager: TestTextureManager,
     root_scissor: Option<UnsignedPhysicalRect>,
     is_dirty_region_overlay_enabled: bool,
+    next_geometry: u64,
     registered_shapes: Vec<NodeId>,
     refreshed_uvs: Vec<NodeId>,
     refreshed_paints: Vec<NodeId>,
@@ -468,17 +470,42 @@ fn path_with_nan_positions() -> Path {
         .transformed(&Transform::translation(f32::NAN, f32::NAN))
 }
 
+impl Scene<TestBackend> {
+    fn load_test_geometry(&mut self, shape: impl AsRef<Shape>) -> Result<GeometryKey, SceneError> {
+        let key = GeometryKey(u64::MAX - self.backend.next_geometry);
+        self.backend.next_geometry += 1;
+        self.load_geometry(shape, key)?;
+        Ok(key)
+    }
+
+    fn add_test_shape(
+        &mut self,
+        shape: impl AsRef<Shape>,
+        parent: Option<NodeId>,
+        options: ShapeDrawOptions,
+    ) -> Result<NodeId, DrawCommandError<TestBackendError>> {
+        let key = self.load_test_geometry(shape)?;
+        self.add_shape(key, parent, options)
+    }
+
+    fn replace_test_shape(
+        &mut self,
+        node_id: NodeId,
+        shape: impl AsRef<Shape>,
+        options: ShapeDrawOptions,
+    ) -> Result<(), DrawCommandError<TestBackendError>> {
+        let key = self.load_test_geometry(shape)?;
+        self.replace_with_shape(node_id, key, options)
+    }
+}
+
 fn queue_shape(scene: &mut Scene<TestBackend>, with_effects: bool) -> NodeId {
     scene
-        .load_shape(
-            Shape::rect([(0.0, 0.0), (16.0, 16.0)]),
-            ShapeKey(1),
-            Some(GeometryId(1)),
-        )
+        .load_geometry(Shape::rect([(0.0, 0.0), (16.0, 16.0)]), GeometryKey(1))
         .unwrap();
     let id = scene
-        .add_cached_shape(
-            ShapeKey(1),
+        .add_shape(
+            GeometryKey(1),
             None,
             ShapeDrawOptions::new().color(Color::rgb(255, 0, 0)),
         )
@@ -651,7 +678,7 @@ fn failed_registration_leaves_scene_unchanged() {
     let next = scene.state.next_node_id();
     scene.backend.should_fail = true;
     assert!(matches!(
-        scene.add_cached_shape(ShapeKey(1), None, ShapeDrawOptions::new()),
+        scene.add_shape(GeometryKey(1), None, ShapeDrawOptions::new()),
         Err(DrawCommandError::Backend(TestBackendError))
     ));
     assert!(scene.state.shape(next).is_err());
@@ -660,7 +687,7 @@ fn failed_registration_leaves_scene_unchanged() {
     scene.backend.should_fail = false;
     assert_eq!(
         scene
-            .add_cached_shape(ShapeKey(1), None, ShapeDrawOptions::new())
+            .add_shape(GeometryKey(1), None, ShapeDrawOptions::new())
             .unwrap(),
         NodeId(next)
     );
