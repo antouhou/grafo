@@ -1,5 +1,5 @@
 use futures::executor::block_on;
-use grafo::{Color, Msaa, Scene, Shape, ShapeDrawOptions, SurfaceOptions};
+use grafo::{Color, GeometryKey, Msaa, Scene, Shape, ShapeDrawOptions, SurfaceOptions};
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -40,20 +40,20 @@ impl ApplicationHandler for App {
             .expect("create scene");
 
         let rect = Shape::rect([(100.0, 100.0), (300.0, 200.0)]);
+        scene.load_geometry(rect, GeometryKey(1)).unwrap();
         scene
             .add_shape(
-                rect,
-                None,
+                GeometryKey(1),
                 None,
                 ShapeDrawOptions::new().color(Color::rgb(0, 128, 255)),
             )
             .unwrap();
 
         let rect = Shape::rect([(500.0, 100.0), (600.0, 200.0)]);
+        scene.load_geometry(rect, GeometryKey(2)).unwrap();
         scene
             .add_shape(
-                rect,
-                None,
+                GeometryKey(2),
                 None,
                 ShapeDrawOptions::new().color(Color::rgb(0, 128, 0)),
             )

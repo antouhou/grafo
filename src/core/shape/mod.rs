@@ -59,7 +59,7 @@ pub struct CachedShapeHandle {
 }
 
 impl CachedShapeHandle {
-    /// Caches tessellation under `geometry_id` and reuses it during buffer aggregation.
+    /// Reuses cached tessellation for matching geometry IDs.
     /// Equal IDs must identify identical fill and stroke geometry.
     pub(crate) fn new(
         shape: &Shape,
@@ -1063,7 +1063,7 @@ impl ShapeDrawOptions {
 /// # Examples
 ///
 /// ```rust
-/// use grafo::{Color, Scene, ShapeBuilder, ShapeDrawOptions};
+/// use grafo::{Color, GeometryKey, Scene, ShapeBuilder, ShapeDrawOptions};
 ///
 /// # fn example(scene: &mut Scene) {
 /// let custom_shape = ShapeBuilder::new()
@@ -1072,9 +1072,9 @@ impl ShapeDrawOptions {
 ///     .line_to((50.0, 50.0))
 ///     .close()
 ///     .build();
+/// scene.load_geometry(custom_shape, GeometryKey(1)).unwrap();
 /// scene.add_shape(
-///     custom_shape,
-///     None,
+///     GeometryKey(1),
 ///     None,
 ///     ShapeDrawOptions::new().color(Color::rgb(0, 128, 255)),
 /// ).unwrap();

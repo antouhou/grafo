@@ -1,6 +1,6 @@
 use super::{glyph_ids, options, scene, surface, Glyphs};
 use crate::core::cache::CachedTessellationData;
-use crate::core::{GeometryId, NodeId, Shape, ShapeKey, TransformInstance};
+use crate::core::{GeometryId, GeometryKey, NodeId, Shape, TransformInstance};
 use crate::scene::tests::TestBackend;
 use crate::scene::Scene;
 use crate::scene_state::SceneStateContext;
@@ -27,7 +27,7 @@ fn discarded_glyphs_unload_at_frame_end_without_unloading_explicit_shapes() {
     let mut scene = scene();
     let mut surface = surface();
     scene
-        .load_shape(Shape::rect([(0.0, 0.0), (8.0, 8.0)]), ShapeKey(1), None)
+        .load_geometry(Shape::rect([(0.0, 0.0), (8.0, 8.0)]), GeometryKey(1))
         .unwrap();
 
     for batch in 0..3 {
@@ -45,7 +45,7 @@ fn discarded_glyphs_unload_at_frame_end_without_unloading_explicit_shapes() {
     }
 
     scene
-        .add_cached_shape(ShapeKey(1), None, Default::default())
+        .add_shape(GeometryKey(1), None, Default::default())
         .unwrap();
 }
 
@@ -110,10 +110,9 @@ fn reinserting_a_glyph_before_frame_end_cancels_its_unload() {
     scene.render(&mut surface).unwrap();
     assert!(original[0].1.upgrade().is_none());
     scene
-        .replace_with_shape(
+        .replace_test_shape(
             text,
             Shape::rect([(0.0, 0.0), (8.0, 8.0)]),
-            None,
             Default::default(),
         )
         .unwrap();
@@ -190,13 +189,13 @@ fn explicit_shapes_and_glyphs_with_the_same_key_have_independent_lifetimes() {
     let text = scene.add_text(Glyphs::new(&[10]), None, options()).unwrap();
     let retained = geometry(&scene, text);
     let (geometry_id, _) = retained[0];
-    let cache_key = ShapeKey(geometry_id.0);
+    let cache_key = GeometryKey(geometry_id.0);
     let explicit_shape = Shape::rect([(0.0, 0.0), (8.0, 8.0)]);
-    scene.load_shape(&explicit_shape, cache_key, None).unwrap();
+    scene.load_geometry(&explicit_shape, cache_key).unwrap();
 
-    for should_unload_shape in [false, true] {
-        if should_unload_shape {
-            scene.unload_shape(cache_key);
+    for should_unload_geometry in [false, true] {
+        if should_unload_geometry {
+            scene.unload_geometry(cache_key);
         }
         let mut source = Glyphs::new(&[10]);
         let text = scene.add_text(&mut source, None, options()).unwrap();
@@ -208,14 +207,14 @@ fn explicit_shapes_and_glyphs_with_the_same_key_have_independent_lifetimes() {
         ));
     }
 
-    scene.load_shape(explicit_shape, cache_key, None).unwrap();
+    scene.load_geometry(explicit_shape, cache_key).unwrap();
     scene.clear();
     let mut target = surface();
     scene.render(&mut target).unwrap();
     scene.render(&mut target).unwrap();
     assert!(retained[0].1.upgrade().is_none());
     let explicit = scene
-        .add_cached_shape(cache_key, None, Default::default())
+        .add_shape(cache_key, None, Default::default())
         .unwrap();
     assert_eq!(
         scene.state.shape(explicit.0).unwrap().local_bounds(),

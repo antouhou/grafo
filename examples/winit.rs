@@ -1,8 +1,8 @@
 use futures::executor::block_on;
 use grafo::core::color;
 use grafo::{
-    AlphaMode, BorderRadii, Msaa, Scene, Shape, SurfaceOptions, TextureId, TextureManager,
-    TextureMipmaps, TexturePixels,
+    AlphaMode, BorderRadii, GeometryKey, Msaa, Scene, Shape, SurfaceOptions, TextureId,
+    TextureManager, TextureMipmaps, TexturePixels, TransformInstance,
 };
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
@@ -73,10 +73,50 @@ impl ApplicationHandler for App {
             SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
-        let scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+        let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
             .expect("create scene");
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (1.0, 1.0)]), GeometryKey(1))
+            .unwrap();
 
         self.window = Some(window);
+        scene
+            .load_geometry(
+                Shape::rounded_rect([(0.0, 0.0), (200.0, 200.0)], BorderRadii::new(0.0)),
+                GeometryKey(2),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rounded_rect([(0.0, 0.0), (200.0, 200.0)], BorderRadii::new(10.0)),
+                GeometryKey(3),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rounded_rect([(0.0, 0.0), (150.0, 150.0)], BorderRadii::new(0.0)),
+                GeometryKey(4),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rounded_rect([(0.0, 0.0), (20.0, 20.0)], BorderRadii::new(0.0)),
+                GeometryKey(5),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([
+                    (0.0, 0.0),
+                    (
+                        self.rust_logo_png_dimensions_f32.0,
+                        self.rust_logo_png_dimensions_f32.1,
+                    ),
+                ]),
+                GeometryKey(6),
+            )
+            .unwrap();
+
         self.scene = Some(scene);
         self.surface = Some(surface);
     }
@@ -111,85 +151,65 @@ impl ApplicationHandler for App {
                 scene.clear();
                 let window_size = window.inner_size();
 
-                let background = Shape::rect([
-                    (0.0, 0.0),
-                    (window_size.width as f32, window_size.height as f32),
-                ]);
                 let background_id = scene
                     .add_shape(
-                        background,
+                        GeometryKey(1),
                         None,
-                        None,
-                        ShapeDrawOptions::new().color(Color::rgb(255, 255, 200)),
+                        ShapeDrawOptions::new()
+                            .color(Color::rgb(255, 255, 200))
+                            .transform(TransformInstance::scale(
+                                window_size.width as f32,
+                                window_size.height as f32,
+                            )),
                     )
                     .unwrap();
 
-                let red = Shape::rounded_rect([(0.0, 0.0), (200.0, 200.0)], BorderRadii::new(0.0));
                 let red_id = scene
                     .add_shape(
-                        red,
+                        GeometryKey(2),
                         Some(background_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(255, 0, 0)),
                     )
                     .unwrap();
 
-                let green =
-                    Shape::rounded_rect([(0.0, 0.0), (200.0, 200.0)], BorderRadii::new(0.0));
                 let green_id = scene
                     .add_shape(
-                        green,
+                        GeometryKey(2),
                         Some(red_id),
-                        None,
                         ShapeDrawOptions::new()
                             .color(Color::rgb(0, 255, 0))
                             .transform(grafo::TransformInstance::translation(100.0, 100.0)),
                     )
                     .unwrap();
 
-                let blue =
-                    Shape::rounded_rect([(0.0, 0.0), (200.0, 200.0)], BorderRadii::new(10.0));
                 let blue_id = scene
                     .add_shape(
-                        blue,
+                        GeometryKey(3),
                         Some(green_id),
-                        None,
                         ShapeDrawOptions::new()
                             .color(Color::rgb(0, 0, 255))
                             .transform(grafo::TransformInstance::translation(150.0, 150.0)),
                     )
                     .unwrap();
 
-                let yellow =
-                    Shape::rounded_rect([(0.0, 0.0), (150.0, 150.0)], BorderRadii::new(0.0));
                 scene
                     .add_shape(
-                        yellow,
+                        GeometryKey(4),
                         Some(green_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(255, 255, 0)),
                     )
                     .unwrap();
 
-                let white = Shape::rounded_rect([(0.0, 0.0), (20.0, 20.0)], BorderRadii::new(0.0));
                 scene
                     .add_shape(
-                        white,
+                        GeometryKey(5),
                         Some(red_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(255, 255, 255)),
                     )
                     .unwrap();
 
-                let shape_that_doesnt_fit =
-                    Shape::rounded_rect([(0.0, 0.0), (20.0, 20.0)], BorderRadii::new(0.0));
                 scene
-                    .add_shape(
-                        shape_that_doesnt_fit,
-                        Some(blue_id),
-                        None,
-                        ShapeDrawOptions::new(),
-                    )
+                    .add_shape(GeometryKey(5), Some(blue_id), ShapeDrawOptions::new())
                     .unwrap();
 
                 let texture_id = TextureId(1);
@@ -213,21 +233,10 @@ impl ApplicationHandler for App {
                         ),
                     )
                     .unwrap();
-                let img_rect1 = Shape::rect([
-                    (0.0, 0.0),
-                    (
-                        self.rust_logo_png_dimensions_f32.0,
-                        self.rust_logo_png_dimensions_f32.1,
-                    ),
-                ]);
-                let img_rect2 = img_rect1.clone();
-                let img_rect3 = img_rect1.clone();
-
                 scene
                     .add_shape(
-                        img_rect1,
+                        GeometryKey(6),
                         Some(red_id),
-                        None,
                         ShapeDrawOptions::new()
                             .color(Color::rgb(255, 255, 255))
                             .background_texture_id(texture_id)
@@ -236,9 +245,8 @@ impl ApplicationHandler for App {
                     .unwrap();
                 scene
                     .add_shape(
-                        img_rect2,
+                        GeometryKey(6),
                         Some(background_id),
-                        None,
                         ShapeDrawOptions::new()
                             .color(Color::rgb(255, 255, 255))
                             .background_texture_id(texture_id)
@@ -247,8 +255,7 @@ impl ApplicationHandler for App {
                     .unwrap();
                 scene
                     .add_shape(
-                        img_rect3,
-                        None,
+                        GeometryKey(6),
                         None,
                         ShapeDrawOptions::new()
                             .color(Color::rgb(255, 255, 255))

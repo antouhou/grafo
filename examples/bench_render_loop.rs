@@ -11,8 +11,8 @@
 //! ```
 use futures::executor::block_on;
 use grafo::{
-    AlphaMode, Color, GeometryId, Msaa, Scene, Shape, ShapeDrawOptions, ShapeKey, SurfaceOptions,
-    TextureId, TextureManager, TextureMipmaps, TexturePixels, TransformInstance,
+    AlphaMode, Color, GeometryKey, Msaa, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TextureId,
+    TextureManager, TextureMipmaps, TexturePixels, TransformInstance,
 };
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -43,12 +43,12 @@ const TEXTURED_ELEMENTS: usize = 25;
 const TEXTURE_SIZE: u32 = 250;
 
 // Cache keys for geometry
-const CACHE_KEY_CONTAINER: ShapeKey = ShapeKey(1);
-const CACHE_KEY_ROW: ShapeKey = ShapeKey(2);
-const CACHE_KEY_CELL: ShapeKey = ShapeKey(3);
-const CACHE_KEY_SIDEBAR: ShapeKey = ShapeKey(4);
-const CACHE_KEY_CIRCLE: ShapeKey = ShapeKey(5);
-const CACHE_KEY_TEXTURED: ShapeKey = ShapeKey(6);
+const CACHE_KEY_CONTAINER: GeometryKey = GeometryKey(1);
+const CACHE_KEY_ROW: GeometryKey = GeometryKey(2);
+const CACHE_KEY_CELL: GeometryKey = GeometryKey(3);
+const CACHE_KEY_SIDEBAR: GeometryKey = GeometryKey(4);
+const CACHE_KEY_CIRCLE: GeometryKey = GeometryKey(5);
+const CACHE_KEY_TEXTURED: GeometryKey = GeometryKey(6);
 
 /// Base texture ID; actual IDs are TEXTURE_ID_BASE..TEXTURE_ID_BASE+TEXTURED_ELEMENTS.
 const TEXTURE_ID_BASE: u64 = 100;
@@ -91,50 +91,34 @@ fn load_textures_and_shapes(scene: &mut Scene) {
     // A 250x250 textured rectangle.
     let textured_rect = Shape::rect([(0.0, 0.0), (TEXTURE_SIZE as f32, TEXTURE_SIZE as f32)]);
     scene
-        .load_shape(
-            textured_rect,
-            CACHE_KEY_TEXTURED,
-            Some(GeometryId(CACHE_KEY_TEXTURED.0)),
-        )
+        .load_geometry(textured_rect, CACHE_KEY_TEXTURED)
         .expect("load textured rectangle");
 }
 
 fn load_shape_geometries(scene: &mut Scene) {
     let container = Shape::rect([(0.0, 0.0), (240.0, 500.0)]);
     scene
-        .load_shape(
-            container,
-            CACHE_KEY_CONTAINER,
-            Some(GeometryId(CACHE_KEY_CONTAINER.0)),
-        )
+        .load_geometry(container, CACHE_KEY_CONTAINER)
         .expect("load container geometry");
 
     let row = Shape::rect([(0.0, 0.0), (220.0, 110.0)]);
     scene
-        .load_shape(row, CACHE_KEY_ROW, Some(GeometryId(CACHE_KEY_ROW.0)))
+        .load_geometry(row, CACHE_KEY_ROW)
         .expect("load row geometry");
 
     let cell = Shape::rect([(0.0, 0.0), (36.0, 90.0)]);
     scene
-        .load_shape(cell, CACHE_KEY_CELL, Some(GeometryId(CACHE_KEY_CELL.0)))
+        .load_geometry(cell, CACHE_KEY_CELL)
         .expect("load cell geometry");
 
     let sidebar = Shape::rect([(0.0, 0.0), (100.0, 500.0)]);
     scene
-        .load_shape(
-            sidebar,
-            CACHE_KEY_SIDEBAR,
-            Some(GeometryId(CACHE_KEY_SIDEBAR.0)),
-        )
+        .load_geometry(sidebar, CACHE_KEY_SIDEBAR)
         .expect("load sidebar geometry");
 
     let circle = Shape::rounded_rect([(0.0, 0.0), (40.0, 40.0)], grafo::BorderRadii::new(20.0));
     scene
-        .load_shape(
-            circle,
-            CACHE_KEY_CIRCLE,
-            Some(GeometryId(CACHE_KEY_CIRCLE.0)),
-        )
+        .load_geometry(circle, CACHE_KEY_CIRCLE)
         .expect("tessellate benchmark circle");
 }
 
@@ -152,7 +136,7 @@ fn build_scene(scene: &mut Scene) -> usize {
     for c in 0..CONTAINERS {
         let cx = 10.0 + c as f32 * 250.0;
         let container_id = scene
-            .add_cached_shape(
+            .add_shape(
                 CACHE_KEY_CONTAINER,
                 None,
                 ShapeDrawOptions::new()
@@ -165,7 +149,7 @@ fn build_scene(scene: &mut Scene) -> usize {
         for r in 0..ROWS_PER_CONTAINER {
             let ry = 10.0 + r as f32 * 120.0;
             let row_id = scene
-                .add_cached_shape(
+                .add_shape(
                     CACHE_KEY_ROW,
                     Some(container_id),
                     ShapeDrawOptions::new()
@@ -180,7 +164,7 @@ fn build_scene(scene: &mut Scene) -> usize {
                 let cellx = cx + 20.0 + cell as f32 * 42.0;
                 let celly = 20.0 + ry + 10.0;
                 scene
-                    .add_cached_shape(
+                    .add_shape(
                         CACHE_KEY_CELL,
                         Some(row_id),
                         ShapeDrawOptions::new()
@@ -196,7 +180,7 @@ fn build_scene(scene: &mut Scene) -> usize {
     // Sidebar with circles
     let sidebar_x = 10.0 + CONTAINERS as f32 * 250.0;
     let sidebar_id = scene
-        .add_cached_shape(
+        .add_shape(
             CACHE_KEY_SIDEBAR,
             None,
             ShapeDrawOptions::new()
@@ -208,7 +192,7 @@ fn build_scene(scene: &mut Scene) -> usize {
 
     for i in 0..CIRCLES_IN_SIDEBAR {
         scene
-            .add_cached_shape(
+            .add_shape(
                 CACHE_KEY_CIRCLE,
                 Some(sidebar_id),
                 ShapeDrawOptions::new()
@@ -229,7 +213,7 @@ fn build_scene(scene: &mut Scene) -> usize {
         let tx = 10.0 + col as f32 * 220.0;
         let ty = 520.0 + row as f32 * 220.0;
         scene
-            .add_cached_shape(
+            .add_shape(
                 CACHE_KEY_TEXTURED,
                 None,
                 ShapeDrawOptions::new()

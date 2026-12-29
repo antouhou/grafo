@@ -1,3 +1,4 @@
+use crate::FixtureScene;
 // I know I'm against very large files, but this particular one is fine. Easier to track all
 //  visual regression tiles that way
 use crate::caption_font;
@@ -20,11 +21,11 @@ use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, Bundle,
     BundleDrawOptions, BundleKey, ClipRectOptions, Color, ColorInterpolation, ConicGradientDesc,
     CosmicText, DrawMode, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass,
-    Fill, GeometryId, GlyphBitmap, GlyphBitmapFormat, GlyphContent, Gradient, GradientCommonDesc,
-    GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits, HueInterpolationMethod,
-    LineCap, LinearGradientDesc, LinearGradientLine, NodeId, PositionedGlyph, RadialGradientDesc,
-    RadialGradientSize, RgbEncoding, Scene, Shape, ShapeDrawOptions, ShapeKey,
-    ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SpreadMode,
+    Fill, GeometryId, GeometryKey, GlyphBitmap, GlyphBitmapFormat, GlyphContent, Gradient,
+    GradientCommonDesc, GradientStop, GradientStopOffset, GradientStopPositions, GradientUnits,
+    HueInterpolationMethod, LineCap, LinearGradientDesc, LinearGradientLine, NodeId,
+    PositionedGlyph, RadialGradientDesc, RadialGradientSize, RgbEncoding, Scene, Shape,
+    ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions, SpreadMode,
     StrokeGeometryOptions, SubtreeEffectConfig, TextSource, TextureId, TextureManager,
     TextureMipmapMode, TextureMipmaps, TexturePixels, TextureSampling, TextureStorageFormat,
     TextureStreamError, TextureUploadFormat, TextureUploadLayout, TransformInstance,
@@ -180,7 +181,7 @@ impl TextSource for RepeatedOutline<'_> {
     }
 }
 
-fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_91_cached_glyphs(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(91);
     let mut path = Path::builder();
     path.add_rectangle(
@@ -202,18 +203,16 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
         .unwrap();
     let first_positions = [(10.0, 10.0), (30.0, 10.0), (58.0, 10.0)];
     let text = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(6.0, 6.0), (65.0, 35.0)]),
             Some(parent),
-            None,
             ShapeDrawOptions::new().transform(transform),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(48.0, 8.0), (54.0, 14.0)]),
             Some(text),
-            None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(255, 0, 0))
                 .transform(transform),
@@ -255,10 +254,9 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(6.0, 42.0), (65.0, 71.0)]),
             Some(parent),
-            None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(255, 0, 0))
                 .transform(transform),
@@ -266,10 +264,9 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
         .unwrap();
     let second_positions = [(10.0, 46.0), (30.0, 46.0), (58.0, 46.0)];
     let container = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(6.0, 42.0), (65.0, 71.0)]),
             Some(parent),
-            None,
             ShapeDrawOptions::new().transform(transform),
         )
         .unwrap();
@@ -336,7 +333,7 @@ fn tile_91_cached_glyphs(scene: &mut Scene) -> Vec<PixelExpectation> {
 }
 
 /// Captures sample overflowing content before the final crop; nested filters keep canvas gradients.
-fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_90_bounded_effect_targets(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(90);
     let options =
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
@@ -353,34 +350,30 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(4.0, 4.0), (76.0, 36.0)]),
-            None,
             None,
             options.clone().color(Color::BLACK),
         )
         .unwrap();
     let group = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(32.0, 8.0), (64.0, 32.0)]),
-            None,
             None,
             options.clone().clips_children(false),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(20.0, 8.0), (32.0, 32.0)]),
             Some(group),
-            None,
             options.clone().color(Color::rgb(255, 0, 0)),
         )
         .unwrap();
     let panel = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(32.0, 8.0), (64.0, 32.0)]),
             Some(group),
-            None,
             options.clone(),
         )
         .unwrap();
@@ -407,9 +400,8 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
         .unwrap();
 
     let parent = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect([(4.0, 42.0), (76.0, 76.0)], BorderRadii::new(6.0)),
-            None,
             None,
             options.clone().color(Color::rgb(30, 180, 60)),
         )
@@ -423,10 +415,9 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
     })
     .unwrap();
     let inner = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect([(12.0, 48.0), (68.0, 70.0)], BorderRadii::new(4.0)),
             Some(parent),
-            None,
             options.fill(Fill::Gradient(gradient)),
         )
         .unwrap();
@@ -487,7 +478,7 @@ fn tile_90_bounded_effect_targets(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_87_rectangle_pixel_coverage(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_87_rectangle_pixel_coverage(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(87);
     for (bounds, color) in [
         ([(6.0, 8.0), (7.0, 9.0)], Color::rgb(255, 0, 0)),
@@ -497,9 +488,8 @@ fn tile_87_rectangle_pixel_coverage(scene: &mut Scene) -> Vec<PixelExpectation> 
         ([(45.25, 30.75), (70.75, 60.25)], Color::BLACK),
     ] {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect(bounds),
-                None,
                 None,
                 ShapeDrawOptions::new()
                     .color(color)
@@ -508,9 +498,8 @@ fn tile_87_rectangle_pixel_coverage(scene: &mut Scene) -> Vec<PixelExpectation> 
             .unwrap();
     }
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(0.0, 0.0), (0.5, 20.0)]),
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::BLACK)
@@ -525,9 +514,8 @@ fn tile_87_rectangle_pixel_coverage(scene: &mut Scene) -> Vec<PixelExpectation> 
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(999_980.0, 60.0), (1_000_000.0, 68.0)]),
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::BLACK)
@@ -570,7 +558,7 @@ fn tile_87_rectangle_pixel_coverage(scene: &mut Scene) -> Vec<PixelExpectation> 
     .collect()
 }
 
-fn tile_88_rectangle_coverage_materials(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_88_rectangle_coverage_materials(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(88);
     let options =
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
@@ -615,7 +603,7 @@ fn tile_88_rectangle_coverage_materials(scene: &mut Scene) -> Vec<PixelExpectati
         ),
     ] {
         scene
-            .add_shape(Shape::rect(bounds), None, None, material)
+            .add_test_shape(Shape::rect(bounds), None, material)
             .unwrap();
     }
     let gradient = Gradient::linear(LinearGradientDesc {
@@ -627,9 +615,8 @@ fn tile_88_rectangle_coverage_materials(scene: &mut Scene) -> Vec<PixelExpectati
     })
     .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(5.75, 40.0), (35.75, 60.0)]),
-            None,
             None,
             options.fill(Fill::Gradient(gradient)),
         )
@@ -643,9 +630,8 @@ fn tile_88_rectangle_coverage_materials(scene: &mut Scene) -> Vec<PixelExpectati
             origin_y + 47.0,
         ));
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(0.0, 0.0), (22.0, 14.0)]),
-            None,
             None,
             ShapeDrawOptions::new()
                 .background_texture_id(CHECKERBOARD_TEXTURE_ID)
@@ -677,24 +663,22 @@ fn tile_88_rectangle_coverage_materials(scene: &mut Scene) -> Vec<PixelExpectati
     .collect()
 }
 
-fn tile_89_rectangle_coverage_effects(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_89_rectangle_coverage_effects(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(89);
     let options =
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
     let background = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(0.0, 0.0), (80.0, 80.0)]),
-            None,
             None,
             options.clone().color(Color::BLACK),
         )
         .unwrap();
     for (left, has_subtree_effect) in [(5.75, false), (15.75, true)] {
         let node = scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([(left, 5.0), (left + 0.25, 30.0)]),
                 Some(background),
-                None,
                 options.clone(),
             )
             .unwrap();
@@ -716,18 +700,16 @@ fn tile_89_rectangle_coverage_effects(scene: &mut Scene) -> Vec<PixelExpectation
         }
     }
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(40.0, 5.0), (75.0, 30.0)]),
             Some(background),
-            None,
             options.clone().color(Color::rgb(255, 0, 0)),
         )
         .unwrap();
     let panel = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(45.75, 5.0), (60.25, 30.0)]),
             Some(background),
-            None,
             options.clone(),
         )
         .unwrap();
@@ -739,28 +721,25 @@ fn tile_89_rectangle_coverage_effects(scene: &mut Scene) -> Vec<PixelExpectation
         )
         .unwrap();
     let clip = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect([(5.0, 40.0), (70.0, 72.0)], BorderRadii::new(8.0)),
             Some(background),
-            None,
             options.clone(),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(15.75, 30.0), (16.0, 78.0)]),
             Some(clip),
-            None,
             options
                 .clone()
                 .background_texture_id(SOLID_GREEN_TEXTURE_ID),
         )
         .unwrap();
     let mask = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(35.75, 45.25), (60.25, 65.75)]),
             Some(clip),
-            None,
             options,
         )
         .unwrap();
@@ -795,26 +774,22 @@ fn tile_89_rectangle_coverage_effects(scene: &mut Scene) -> Vec<PixelExpectation
     .collect()
 }
 
-fn tile_84_mixed_command_replacement(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_84_mixed_command_replacement(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(84);
     let transform = TransformInstance::translation(origin_x, origin_y);
     let options = ShapeDrawOptions::new().transform(transform);
     let initial = Shape::rect([(5.0, 5.0), (30.0, 30.0)]);
     let parent = scene
-        .add_shape(&initial, None, None, options.clone())
+        .add_test_shape(&initial, None, options.clone())
         .unwrap();
     let child = scene
-        .add_shape(&initial, Some(parent), None, options.clone())
+        .add_test_shape(&initial, Some(parent), options.clone())
         .unwrap();
     let lower = scene
-        .add_shape(&initial, None, None, options.clone())
+        .add_test_shape(&initial, None, options.clone())
         .unwrap();
     scene
-        .load_shape(
-            Shape::rect([(5.0, 5.0), (55.0, 30.0)]),
-            ShapeKey(84_001),
-            Some(GeometryId(84_002)),
-        )
+        .load_geometry(Shape::rect([(5.0, 5.0), (55.0, 30.0)]), GeometryKey(84_001))
         .unwrap();
     let replacement = Shape::rounded_rect([(10.0, 45.0), (70.0, 70.0)], BorderRadii::new(4.0));
     let gradient = Gradient::linear(LinearGradientDesc {
@@ -833,21 +808,16 @@ fn tile_84_mixed_command_replacement(scene: &mut Scene) -> Vec<PixelExpectation>
         )
         .unwrap();
     scene
-        .replace_with_cached_shape(
+        .replace_with_shape(
             child,
-            ShapeKey(84_001),
+            GeometryKey(84_001),
             options
                 .clone()
                 .background_texture_id(SOLID_GREEN_TEXTURE_ID),
         )
         .unwrap();
     scene
-        .replace_with_shape(
-            lower,
-            &replacement,
-            None,
-            options.fill(Fill::Gradient(gradient)),
-        )
+        .replace_test_shape(lower, &replacement, options.fill(Fill::Gradient(gradient)))
         .unwrap();
     [
         (8, 15, [255, 255, 255], 5, "t84_clip_left_edge"),
@@ -871,31 +841,30 @@ fn tile_84_mixed_command_replacement(scene: &mut Scene) -> Vec<PixelExpectation>
     .collect()
 }
 
-fn tile_85_replacement_preserves_effects_and_children(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_85_replacement_preserves_effects_and_children(
+    scene: &mut FixtureScene,
+) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(85);
     let options =
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(5.0, 5.0), (75.0, 70.0)]),
-            None,
             None,
             options.clone().color(Color::rgb(50, 180, 80)),
         )
         .unwrap();
     let parent = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(10.0, 10.0), (30.0, 30.0)]),
-            None,
             None,
             options.clone(),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(35.0, 30.0), (45.0, 40.0)]),
             Some(parent),
-            None,
             options.clone().color(Color::rgb(220, 30, 30)),
         )
         .unwrap();
@@ -921,10 +890,9 @@ fn tile_85_replacement_preserves_effects_and_children(scene: &mut Scene) -> Vec<
         )
         .unwrap();
     scene
-        .replace_with_shape(
+        .replace_test_shape(
             parent,
             Shape::rounded_rect([(30.0, 25.0), (50.0, 45.0)], BorderRadii::new(3.0)),
-            None,
             options,
         )
         .unwrap();
@@ -949,7 +917,7 @@ fn tile_85_replacement_preserves_effects_and_children(scene: &mut Scene) -> Vec<
     .collect()
 }
 
-fn tile_86_negative_w_shapes_and_effects(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_86_negative_w_shapes_and_effects(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(86);
     let parent = scene
         .add_clipping_rect(
@@ -961,20 +929,18 @@ fn tile_86_negative_w_shapes_and_effects(scene: &mut Scene) -> Vec<PixelExpectat
     let mut transform = TransformInstance::translation(origin_x, origin_y);
     transform.col3[3] = -1.0;
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(0.0, 10.0), (35.0, 35.0)]),
             Some(parent),
-            None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(220, 30, 30))
                 .transform(transform),
         )
         .unwrap();
     let effect_shape = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(45.0, 10.0), (65.0, 30.0)]),
             Some(parent),
-            None,
             ShapeDrawOptions::new().transform(transform),
         )
         .unwrap();
@@ -1022,10 +988,10 @@ fn tile_86_negative_w_shapes_and_effects(scene: &mut Scene) -> Vec<PixelExpectat
 }
 
 /// Each row checks a backdrop's color, child clip, and following sibling.
-fn tile_74_backdrop_stencil_ordering(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_74_backdrop_stencil_ordering(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(74);
     let outer_id = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(
                 [
                     (origin_x + 5.0, origin_y + 5.0),
@@ -1033,7 +999,6 @@ fn tile_74_backdrop_stencil_ordering(scene: &mut Scene) -> Vec<PixelExpectation>
                 ],
                 BorderRadii::new(8.0),
             ),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(185, 185, 220)),
         )
@@ -1053,7 +1018,7 @@ fn tile_74_backdrop_stencil_ordering(scene: &mut Scene) -> Vec<PixelExpectation>
     for (row, is_leaf, clips_children) in [(0, true, true), (1, false, true), (2, false, false)] {
         let panel_top = origin_y + 12.0 + row as f32 * 20.0;
         let panel_id = scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rounded_rect(
                     [
                         (origin_x + 25.0, panel_top),
@@ -1062,7 +1027,6 @@ fn tile_74_backdrop_stencil_ordering(scene: &mut Scene) -> Vec<PixelExpectation>
                     BorderRadii::new(4.0),
                 ),
                 Some(clip_id),
-                None,
                 ShapeDrawOptions::new()
                     .color(Color::rgb(50, 180, 50))
                     .clips_children(clips_children),
@@ -1076,24 +1040,22 @@ fn tile_74_backdrop_stencil_ordering(scene: &mut Scene) -> Vec<PixelExpectation>
             )
             .unwrap();
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([
                     (origin_x, panel_top + 5.0),
                     (origin_x + 80.0, panel_top + 9.0),
                 ]),
                 Some(if is_leaf { clip_id } else { panel_id }),
-                None,
                 ShapeDrawOptions::new().color(Color::rgb(230, 70, 70)),
             )
             .unwrap();
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([
                     (origin_x, panel_top + 11.0),
                     (origin_x + 80.0, panel_top + 14.0),
                 ]),
                 Some(clip_id),
-                None,
                 ShapeDrawOptions::new().color(Color::rgb(230, 200, 50)),
             )
             .unwrap();
@@ -1135,12 +1097,11 @@ fn tile_74_backdrop_stencil_ordering(scene: &mut Scene) -> Vec<PixelExpectation>
     }
 
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x, origin_y + 71.0),
                 (origin_x + 80.0, origin_y + 74.0),
             ]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 120, 40)),
         )
@@ -1161,11 +1122,11 @@ fn tile_74_backdrop_stencil_ordering(scene: &mut Scene) -> Vec<PixelExpectation>
 /// Red stays inside yellow; blue escapes green but stays inside purple.
 /// Orange inherits the outer clip after both subtrees; the dark circle crosses it.
 fn tile_70_stencil_restoration_across_empty_and_overflow_parents(
-    scene: &mut Scene,
+    scene: &mut FixtureScene,
 ) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(70);
     let outer_id = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(
                 [
                     (origin_x + 5.0, origin_y + 5.0),
@@ -1174,22 +1135,20 @@ fn tile_70_stencil_restoration_across_empty_and_overflow_parents(
                 BorderRadii::new(8.0),
             ),
             None,
-            None,
             ShapeDrawOptions::new().color(Color::rgb(180, 180, 220)),
         )
         .unwrap();
 
     // Empty geometry leaves the inherited stencil unchanged for its descendants.
     let empty_parent_id = scene
-        .add_shape(
+        .add_test_shape(
             Shape::builder().build(),
             Some(outer_id),
-            None,
             ShapeDrawOptions::new(),
         )
         .unwrap();
     let nested_clip_id = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(
                 [
                     (origin_x + 12.0, origin_y + 12.0),
@@ -1198,12 +1157,11 @@ fn tile_70_stencil_restoration_across_empty_and_overflow_parents(
                 BorderRadii::new(6.0),
             ),
             Some(empty_parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(245, 215, 120)),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(
                 [
                     (origin_x + 27.0, origin_y + 11.0),
@@ -1212,13 +1170,12 @@ fn tile_70_stencil_restoration_across_empty_and_overflow_parents(
                 BorderRadii::new(16.0),
             ),
             Some(nested_clip_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(220, 60, 60)),
         )
         .unwrap();
 
     let overflow_parent_id = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(
                 [
                     (origin_x + 12.0, origin_y + 43.0),
@@ -1227,14 +1184,13 @@ fn tile_70_stencil_restoration_across_empty_and_overflow_parents(
                 BorderRadii::new(4.0),
             ),
             Some(outer_id),
-            None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(100, 200, 120))
                 .clips_children(false),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::builder()
                 .begin((origin_x + 20.0, origin_y + 42.0))
                 .line_to((origin_x + 43.0, origin_y + 57.0))
@@ -1243,12 +1199,11 @@ fn tile_70_stencil_restoration_across_empty_and_overflow_parents(
                 .close()
                 .build(),
             Some(overflow_parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(70, 80, 220)),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(
                 [
                     (origin_x + 60.0, origin_y + 38.0),
@@ -1257,13 +1212,12 @@ fn tile_70_stencil_restoration_across_empty_and_overflow_parents(
                 BorderRadii::new(11.0),
             ),
             Some(outer_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(230, 140, 40)),
         )
         .unwrap();
     // This sibling crosses the outer clip, which must have been decremented.
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(
                 [
                     (origin_x + 58.0, origin_y + 65.0),
@@ -1271,7 +1225,6 @@ fn tile_70_stencil_restoration_across_empty_and_overflow_parents(
                 ],
                 BorderRadii::new(7.0),
             ),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(70, 70, 70)),
         )
@@ -1332,7 +1285,7 @@ fn tile_70_stencil_restoration_across_empty_and_overflow_parents(
     .collect()
 }
 
-fn tile_68_gradient_transition_hints(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_68_gradient_transition_hints(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(68);
     for (top, bottom, hint) in [(8.0, 36.0, 0.25), (44.0, 72.0, 0.75)] {
         let gradient = Gradient::linear(LinearGradientDesc::new(
@@ -1354,12 +1307,11 @@ fn tile_68_gradient_transition_hints(scene: &mut Scene) -> Vec<PixelExpectation>
         ))
         .unwrap();
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([
                     (origin_x + 8.0, origin_y + top),
                     (origin_x + 72.0, origin_y + bottom),
                 ]),
-                None,
                 None,
                 ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
             )
@@ -1389,7 +1341,7 @@ fn tile_68_gradient_transition_hints(scene: &mut Scene) -> Vec<PixelExpectation>
 }
 
 fn tile_69_gradient_automatic_stop_after_decreasing_stop(
-    scene: &mut Scene,
+    scene: &mut FixtureScene,
 ) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(69);
     let gradient = Gradient::linear(LinearGradientDesc::new(
@@ -1415,12 +1367,11 @@ fn tile_69_gradient_automatic_stop_after_decreasing_stop(
     ))
     .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 8.0, origin_y + 8.0),
                 (origin_x + 72.0, origin_y + 72.0),
             ]),
-            None,
             None,
             ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
         )
@@ -1451,7 +1402,7 @@ fn tile_69_gradient_automatic_stop_after_decreasing_stop(
 
 // Shared resource setup
 
-fn load_shared_resources(scene: &mut Scene) {
+fn load_shared_resources(scene: &mut FixtureScene) {
     for (effect_id, input_source) in [
         (
             BACKDROP_WAVE_DISTORTION_EFFECT_ID,
@@ -1761,13 +1712,12 @@ fn load_shared_resources(scene: &mut Scene) {
 
 // Basic shapes
 
-fn tile_01_rect_solid(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_01_rect_solid(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(1);
     let shape = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 70.0, oy + 70.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
@@ -1786,16 +1736,15 @@ fn tile_01_rect_solid(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_02_rounded_rect_solid(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_02_rounded_rect_solid(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(2);
     let shape = Shape::rounded_rect(
         [(ox + 10.0, oy + 10.0), (ox + 70.0, oy + 70.0)],
         BorderRadii::new(15.0),
     );
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 180, 50)),
         )
@@ -1815,7 +1764,7 @@ fn tile_02_rounded_rect_solid(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_03_path_triangle(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_03_path_triangle(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(3);
     let shape = Shape::builder()
         .begin((ox + 40.0, oy + 10.0))
@@ -1824,9 +1773,8 @@ fn tile_03_path_triangle(scene: &mut Scene) -> Vec<PixelExpectation> {
         .close()
         .build();
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 220)),
         )
@@ -1845,7 +1793,7 @@ fn tile_03_path_triangle(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_04_path_bezier(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_04_path_bezier(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(4);
     let shape = Shape::builder()
         .begin((ox + 10.0, oy + 40.0))
@@ -1862,9 +1810,8 @@ fn tile_04_path_bezier(scene: &mut Scene) -> Vec<PixelExpectation> {
         .close()
         .build();
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 200, 50)),
         )
@@ -1885,13 +1832,12 @@ fn tile_04_path_bezier(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 // Hierarchy and scissor clipping
 
-fn tile_05_rect_parent_child_inside(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_05_rect_parent_child_inside(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(5);
     let parent = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 75.0, oy + 75.0)]);
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(180, 180, 220)),
         )
@@ -1899,10 +1845,9 @@ fn tile_05_rect_parent_child_inside(scene: &mut Scene) -> Vec<PixelExpectation> 
 
     let child = Shape::rect([(ox + 20.0, oy + 20.0), (ox + 60.0, oy + 60.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(220, 100, 50)),
         )
         .unwrap();
@@ -1927,13 +1872,12 @@ fn tile_05_rect_parent_child_inside(scene: &mut Scene) -> Vec<PixelExpectation> 
     ]
 }
 
-fn tile_06_rect_parent_child_overflow(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_06_rect_parent_child_overflow(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(6);
     let parent = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 55.0, oy + 70.0)]);
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(150, 200, 150)),
         )
@@ -1942,10 +1886,9 @@ fn tile_06_rect_parent_child_overflow(scene: &mut Scene) -> Vec<PixelExpectation
     // Child extends past parent's right edge
     let child = Shape::rect([(ox + 30.0, oy + 20.0), (ox + 75.0, oy + 60.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 200)),
         )
         .unwrap();
@@ -1980,13 +1923,12 @@ fn tile_06_rect_parent_child_overflow(scene: &mut Scene) -> Vec<PixelExpectation
     ]
 }
 
-fn tile_07_rect_parent_multi_children(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_07_rect_parent_multi_children(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(7);
     let parent = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 75.0, oy + 75.0)]);
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(200, 200, 200)),
         )
@@ -2002,10 +1944,9 @@ fn tile_07_rect_parent_multi_children(scene: &mut Scene) -> Vec<PixelExpectation
     for (idx, &(y_start, y_end)) in child_y_offsets.iter().enumerate() {
         let child = Shape::rect([(ox + 15.0, oy + y_start), (ox + 65.0, oy + y_end)]);
         scene
-            .add_shape(
+            .add_test_shape(
                 child,
                 Some(parent_id),
-                None,
                 ShapeDrawOptions::new().color(child_colors[idx]),
             )
             .unwrap();
@@ -2032,13 +1973,12 @@ fn tile_07_rect_parent_multi_children(scene: &mut Scene) -> Vec<PixelExpectation
     ]
 }
 
-fn tile_08_rect_nested_3_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_08_rect_nested_3_levels(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(8);
     let level0 = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 75.0, oy + 75.0)]);
     let id0 = scene
-        .add_shape(
+        .add_test_shape(
             level0,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(200, 180, 180)),
         )
@@ -2046,20 +1986,18 @@ fn tile_08_rect_nested_3_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
 
     let level1 = Shape::rect([(ox + 15.0, oy + 15.0), (ox + 65.0, oy + 65.0)]);
     let id1 = scene
-        .add_shape(
+        .add_test_shape(
             level1,
             Some(id0),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(180, 200, 180)),
         )
         .unwrap();
 
     let level2 = Shape::rect([(ox + 25.0, oy + 25.0), (ox + 55.0, oy + 55.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             level2,
             Some(id1),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(100, 100, 220)),
         )
         .unwrap();
@@ -2078,13 +2016,12 @@ fn tile_08_rect_nested_3_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_09_rect_siblings_overlap(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_09_rect_siblings_overlap(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(9);
     let parent = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 75.0, oy + 75.0)]);
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(200, 200, 200)),
         )
@@ -2093,10 +2030,9 @@ fn tile_09_rect_siblings_overlap(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Draw this child before its overlapping sibling.
     let child1 = Shape::rect([(ox + 15.0, oy + 20.0), (ox + 50.0, oy + 55.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child1,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
         .unwrap();
@@ -2104,10 +2040,9 @@ fn tile_09_rect_siblings_overlap(scene: &mut Scene) -> Vec<PixelExpectation> {
     // This child covers the first in their overlap.
     let child2 = Shape::rect([(ox + 30.0, oy + 30.0), (ox + 65.0, oy + 65.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child2,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 220)),
         )
         .unwrap();
@@ -2138,16 +2073,15 @@ fn tile_09_rect_siblings_overlap(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 // Stencil clipping
 
-fn tile_10_rounded_rect_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_10_rounded_rect_clip(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(10);
     let parent = Shape::rounded_rect(
         [(ox + 5.0, oy + 5.0), (ox + 75.0, oy + 75.0)],
         BorderRadii::new(20.0),
     );
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(200, 200, 230)),
         )
@@ -2156,10 +2090,9 @@ fn tile_10_rounded_rect_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Child is smaller than parent, leaving a visible parent ring
     let child = Shape::rect([(ox + 15.0, oy + 15.0), (ox + 65.0, oy + 65.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(220, 100, 50)),
         )
         .unwrap();
@@ -2188,7 +2121,7 @@ fn tile_10_rounded_rect_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_11_path_parent_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_11_path_parent_clip(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(11);
     // Triangle parent
     let parent = Shape::builder()
@@ -2198,9 +2131,8 @@ fn tile_11_path_parent_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
         .close()
         .build();
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(180, 180, 220)),
         )
@@ -2209,10 +2141,9 @@ fn tile_11_path_parent_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Child rect offset to the right so left part of triangle shows parent color
     let child = Shape::rect([(ox + 35.0, oy + 15.0), (ox + 75.0, oy + 75.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(220, 150, 50)),
         )
         .unwrap();
@@ -2248,7 +2179,7 @@ fn tile_11_path_parent_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_12_stencil_nested_3_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_12_stencil_nested_3_levels(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(12);
 
     // L0 uses stencil clipping in the upper-left quadrant.
@@ -2257,9 +2188,8 @@ fn tile_12_stencil_nested_3_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
         BorderRadii::new(10.0),
     );
     let id0 = scene
-        .add_shape(
+        .add_test_shape(
             level0,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(200, 180, 200)),
         )
@@ -2272,10 +2202,9 @@ fn tile_12_stencil_nested_3_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
         BorderRadii::new(8.0),
     );
     let id1 = scene
-        .add_shape(
+        .add_test_shape(
             level1,
             Some(id0),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(100, 200, 100)),
         )
         .unwrap(); // green
@@ -2287,10 +2216,9 @@ fn tile_12_stencil_nested_3_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
         BorderRadii::new(8.0),
     );
     scene
-        .add_shape(
+        .add_test_shape(
             level2,
             Some(id1),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(100, 100, 220)),
         )
         .unwrap(); // blue
@@ -2346,16 +2274,15 @@ fn tile_12_stencil_nested_3_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_13_rotated_rect_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_13_rotated_rect_clip(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(13);
     // Parent rect defined centered at origin, then rotated+translated
     let parent = Shape::rect([(-20.0, -20.0), (20.0, 20.0)]);
     let rotation = TransformInstance::rotation_z_deg(45.0);
     let translation = TransformInstance::translation(ox + 40.0, oy + 40.0);
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(200, 200, 180))
@@ -2366,10 +2293,9 @@ fn tile_13_rotated_rect_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
     // The smaller child leaves a visible ring of the parent.
     let child = Shape::rect([(-12.0, -12.0), (12.0, 12.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(220, 80, 80))
                 .transform(rotation.then(&translation)),
@@ -2410,15 +2336,14 @@ fn tile_13_rotated_rect_clip(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 // Mixed scissor and stencil clipping
 
-fn tile_14_scissor_then_stencil(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_14_scissor_then_stencil(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(14);
 
     // L0 is a scissor-clipped rectangle in the upper-left quadrant.
     let level0 = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 60.0, oy + 60.0)]);
     let id0 = scene
-        .add_shape(
+        .add_test_shape(
             level0,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(200, 200, 200)),
         )
@@ -2431,10 +2356,9 @@ fn tile_14_scissor_then_stencil(scene: &mut Scene) -> Vec<PixelExpectation> {
         BorderRadii::new(10.0),
     );
     let id1 = scene
-        .add_shape(
+        .add_test_shape(
             level1,
             Some(id0),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(180, 220, 180)),
         )
         .unwrap(); // green
@@ -2443,10 +2367,9 @@ fn tile_14_scissor_then_stencil(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Visible (L0 & L1 & leaf) ~ (20,35) -> (50,60).
     let leaf = Shape::rect([(ox + 10.0, oy + 35.0), (ox + 50.0, oy + 75.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             leaf,
             Some(id1),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 200)),
         )
         .unwrap(); // blue
@@ -2502,7 +2425,7 @@ fn tile_14_scissor_then_stencil(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_15_stencil_then_scissor(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_15_stencil_then_scissor(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(15);
 
     // L0 is a stencil-clipped rounded rectangle in the upper-left quadrant.
@@ -2511,9 +2434,8 @@ fn tile_15_stencil_then_scissor(scene: &mut Scene) -> Vec<PixelExpectation> {
         BorderRadii::new(12.0),
     );
     let id0 = scene
-        .add_shape(
+        .add_test_shape(
             level0,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 200, 200)),
         )
@@ -2523,10 +2445,9 @@ fn tile_15_stencil_then_scissor(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Visible (L0 & L1) ~ (20,20) -> (60,60).
     let level1 = Shape::rect([(ox + 20.0, oy + 20.0), (ox + 75.0, oy + 75.0)]);
     let id1 = scene
-        .add_shape(
+        .add_test_shape(
             level1,
             Some(id0),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(200, 220, 200)),
         )
         .unwrap(); // green
@@ -2535,10 +2456,9 @@ fn tile_15_stencil_then_scissor(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Visible (L0 & L1 & leaf) ~ (20,35) -> (50,60).
     let leaf = Shape::rect([(ox + 10.0, oy + 35.0), (ox + 50.0, oy + 75.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             leaf,
             Some(id1),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(50, 200, 50)),
         )
         .unwrap(); // bright green
@@ -2595,15 +2515,14 @@ fn tile_15_stencil_then_scissor(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_16_deep_mixed_5_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_16_deep_mixed_5_levels(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(16);
 
     // L0 is a tall scissor-clipped rectangle on the left.
     let l0 = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 55.0, oy + 75.0)]);
     let id0 = scene
-        .add_shape(
+        .add_test_shape(
             l0,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 220, 220)),
         )
@@ -2613,10 +2532,9 @@ fn tile_16_deep_mixed_5_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Visible (L0 & L1) = (20,5) -> (55,55).
     let l1 = Shape::rect([(ox + 20.0, oy + 5.0), (ox + 75.0, oy + 55.0)]);
     let id1 = scene
-        .add_shape(
+        .add_test_shape(
             l1,
             Some(id0),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(200, 200, 220)),
         )
         .unwrap(); // blue-gray
@@ -2628,10 +2546,9 @@ fn tile_16_deep_mixed_5_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
         BorderRadii::new(10.0),
     );
     let id2 = scene
-        .add_shape(
+        .add_test_shape(
             l2,
             Some(id1),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(180, 220, 180)),
         )
         .unwrap(); // green
@@ -2640,10 +2557,9 @@ fn tile_16_deep_mixed_5_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Visible (L0 & L1 & L2 & L3) ~ (25,20) -> (50,50).
     let l3 = Shape::rect([(ox + 25.0, oy + 10.0), (ox + 70.0, oy + 50.0)]);
     let id3 = scene
-        .add_shape(
+        .add_test_shape(
             l3,
             Some(id2),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(200, 180, 220)),
         )
         .unwrap(); // purple
@@ -2652,10 +2568,9 @@ fn tile_16_deep_mixed_5_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Visible (all 5) ~ (25,30) -> (45,50).
     let l4 = Shape::rect([(ox + 10.0, oy + 30.0), (ox + 45.0, oy + 65.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             l4,
             Some(id3),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 200)),
         )
         .unwrap(); // blue
@@ -2713,14 +2628,13 @@ fn tile_16_deep_mixed_5_levels(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 // Transforms
 
-fn tile_17_translated_rect(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_17_translated_rect(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(17);
     // Rect defined at origin, translated to bottom-right of tile
     let shape = Shape::rect([(0.0, 0.0), (40.0, 25.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(220, 150, 50))
@@ -2759,7 +2673,7 @@ fn tile_17_translated_rect(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_18_scaled_rect(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_18_scaled_rect(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(18);
     // 60x60 rect, scaled to 0.5x horizontally and 1.0x vertically around tile center.
     // The resulting 30x60 rectangle stays centered in the tile.
@@ -2768,9 +2682,8 @@ fn tile_18_scaled_rect(scene: &mut Scene) -> Vec<PixelExpectation> {
     let scale = TransformInstance::scale(0.5, 1.0);
     let back = TransformInstance::translation(ox + 40.0, oy + 40.0);
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(150, 50, 200))
@@ -2811,15 +2724,14 @@ fn tile_18_scaled_rect(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_19_rotated_rect_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_19_rotated_rect_leaf(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(19);
     let shape = Shape::rect([(-15.0, -15.0), (15.0, 15.0)]);
     let rotation = TransformInstance::rotation_z_deg(45.0);
     let translation = TransformInstance::translation(ox + 40.0, oy + 40.0);
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(220, 100, 100))
@@ -2840,14 +2752,13 @@ fn tile_19_rotated_rect_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_20_transform_parent_child(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_20_transform_parent_child(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(20);
     // Parent translated
     let parent = Shape::rect([(0.0, 0.0), (50.0, 50.0)]);
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(180, 180, 220))
@@ -2858,10 +2769,9 @@ fn tile_20_transform_parent_child(scene: &mut Scene) -> Vec<PixelExpectation> {
     // The transform maps the child bounds from local (10,10)-(40,40) to tile (25,25)-(55,55).
     let child = Shape::rect([(10.0, 10.0), (40.0, 40.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(50, 200, 50))
                 .transform(TransformInstance::translation(ox + 15.0, oy + 15.0)),
@@ -2876,14 +2786,13 @@ fn tile_20_transform_parent_child(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 // Colors and alpha
 
-fn tile_21_alpha_overlap(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_21_alpha_overlap(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(21);
     // Opaque blue background
     let bg = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 50.0, oy + 60.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             bg,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 220)),
         )
@@ -2892,9 +2801,8 @@ fn tile_21_alpha_overlap(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Semi-transparent red on top
     let fg = Shape::rect([(ox + 25.0, oy + 20.0), (ox + 65.0, oy + 55.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             fg,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgba(220, 50, 50, 128)),
         )
@@ -2926,14 +2834,13 @@ fn tile_21_alpha_overlap(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_22_no_color_default(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_22_no_color_default(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(22);
     // Colored background so we can verify that an unset color stays transparent.
     let bg = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 75.0, oy + 75.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             bg,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(100, 100, 200)),
         )
@@ -2942,7 +2849,7 @@ fn tile_22_no_color_default(scene: &mut Scene) -> Vec<PixelExpectation> {
     let shape = Shape::rect([(ox + 20.0, oy + 20.0), (ox + 60.0, oy + 60.0)]);
     // An unset fill is transparent.
     scene
-        .add_shape(shape, None, None, ShapeDrawOptions::new())
+        .add_test_shape(shape, None, ShapeDrawOptions::new())
         .unwrap();
 
     vec![
@@ -2967,13 +2874,12 @@ fn tile_22_no_color_default(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_23_fully_transparent(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_23_fully_transparent(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(23);
     let shape = Shape::rect([(ox + 15.0, oy + 15.0), (ox + 65.0, oy + 65.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::TRANSPARENT),
         )
@@ -2992,13 +2898,12 @@ fn tile_23_fully_transparent(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 // Textures
 
-fn tile_24_textured_rect(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_24_textured_rect(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(24);
     let shape = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 70.0, oy + 70.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new()
                 .background_texture_id(CHECKERBOARD_TEXTURE_ID)
@@ -3029,13 +2934,12 @@ fn tile_24_textured_rect(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_25_textured_with_color(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_25_textured_with_color(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(25);
     let shape = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 70.0, oy + 70.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new()
                 .background_texture_id(TRANSLUCENT_CHECKERBOARD_TEXTURE_ID)
@@ -3074,13 +2978,12 @@ fn tile_25_textured_with_color(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_26_textured_parent_child(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_26_textured_parent_child(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(26);
     let parent = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 75.0, oy + 75.0)]);
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new()
                 .background_texture_id(CHECKERBOARD_TEXTURE_ID)
@@ -3090,10 +2993,9 @@ fn tile_26_textured_parent_child(scene: &mut Scene) -> Vec<PixelExpectation> {
 
     let child = Shape::rect([(ox + 25.0, oy + 25.0), (ox + 55.0, oy + 55.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
         .unwrap();
@@ -3130,15 +3032,14 @@ fn tile_26_textured_parent_child(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 // Subtree effects
 
-fn tile_27_group_blur_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_27_group_blur_leaf(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(27);
 
     // Only the shape is blurred; the background stripe must stay sharp.
     let bg_stripe = Shape::rect([(ox + 5.0, oy + 30.0), (ox + 75.0, oy + 50.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             bg_stripe,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 180, 50)),
         )
@@ -3147,9 +3048,8 @@ fn tile_27_group_blur_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
     // The blurred shape is translucent, so the stripe shows through.
     let shape = Shape::rect([(ox + 15.0, oy + 10.0), (ox + 65.0, oy + 70.0)]);
     let id = scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgba(220, 50, 50, 200)),
         )
@@ -3189,15 +3089,14 @@ fn tile_27_group_blur_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_28_group_blur_with_children(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_28_group_blur_with_children(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(28);
 
     // Only the group is blurred; the background stripe must stay sharp.
     let bg_stripe = Shape::rect([(ox + 5.0, oy + 30.0), (ox + 75.0, oy + 50.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             bg_stripe,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 180, 50)),
         )
@@ -3206,9 +3105,8 @@ fn tile_28_group_blur_with_children(scene: &mut Scene) -> Vec<PixelExpectation> 
     // The subtree effect blurs the parent and child together.
     let parent = Shape::rect([(ox + 10.0, oy + 5.0), (ox + 70.0, oy + 75.0)]);
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgba(200, 200, 200, 200)),
         )
@@ -3216,10 +3114,9 @@ fn tile_28_group_blur_with_children(scene: &mut Scene) -> Vec<PixelExpectation> 
 
     let child = Shape::rect([(ox + 20.0, oy + 20.0), (ox + 60.0, oy + 60.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 220)),
         )
         .unwrap();
@@ -3273,14 +3170,13 @@ fn tile_28_group_blur_with_children(scene: &mut Scene) -> Vec<PixelExpectation> 
 
 // Backdrop effects
 
-fn tile_29_backdrop_blur_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_29_backdrop_blur_leaf(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(29);
     // Red background
     let bg = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 75.0, oy + 75.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             bg,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
@@ -3290,9 +3186,8 @@ fn tile_29_backdrop_blur_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
     // The panel blurs the covered part of the stripe. The uncovered part stays sharp.
     let stripe = Shape::rect([(ox + 10.0, oy + 32.0), (ox + 70.0, oy + 48.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             stripe,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 220)),
         )
@@ -3301,9 +3196,8 @@ fn tile_29_backdrop_blur_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
     // A backdrop blur panel with no children.
     let panel = Shape::rect([(ox + 20.0, oy + 15.0), (ox + 60.0, oy + 65.0)]);
     let panel_id = scene
-        .add_shape(
+        .add_test_shape(
             panel,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgba(255, 255, 255, 80)),
         )
@@ -3344,14 +3238,13 @@ fn tile_29_backdrop_blur_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_30_backdrop_blur_nonleaf(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_30_backdrop_blur_nonleaf(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(30);
     // Green background
     let bg = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 75.0, oy + 75.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             bg,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 180, 50)),
         )
@@ -3360,9 +3253,8 @@ fn tile_30_backdrop_blur_nonleaf(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Sharp-edged stripe partially behind the backdrop panel
     let stripe = Shape::rect([(ox + 8.0, oy + 30.0), (ox + 72.0, oy + 50.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             stripe,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
@@ -3371,9 +3263,8 @@ fn tile_30_backdrop_blur_nonleaf(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Backdrop panel with a child
     let panel = Shape::rect([(ox + 15.0, oy + 10.0), (ox + 65.0, oy + 70.0)]);
     let panel_id = scene
-        .add_shape(
+        .add_test_shape(
             panel,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgba(255, 255, 255, 80)),
         )
@@ -3381,10 +3272,9 @@ fn tile_30_backdrop_blur_nonleaf(scene: &mut Scene) -> Vec<PixelExpectation> {
 
     let child = Shape::rect([(ox + 25.0, oy + 50.0), (ox + 55.0, oy + 65.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(panel_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 220)),
         )
         .unwrap();
@@ -3442,14 +3332,13 @@ fn tile_30_backdrop_blur_nonleaf(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_31_backdrop_under_scissor(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_31_backdrop_under_scissor(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(31);
     // Yellow background
     let bg = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 75.0, oy + 75.0)]);
     let bg_id = scene
-        .add_shape(
+        .add_test_shape(
             bg,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 180, 50)),
         )
@@ -3458,10 +3347,9 @@ fn tile_31_backdrop_under_scissor(scene: &mut Scene) -> Vec<PixelExpectation> {
     // The panel should blur only the covered part of the blue stripe.
     let stripe = Shape::rect([(ox + 8.0, oy + 32.0), (ox + 72.0, oy + 48.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             stripe,
             Some(bg_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 200)),
         )
         .unwrap(); // blue stripe
@@ -3469,10 +3357,9 @@ fn tile_31_backdrop_under_scissor(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Draw the scissor-clipping parent after its sibling stripe.
     let clip_parent = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 60.0, oy + 70.0)]);
     let clip_id = scene
-        .add_shape(
+        .add_test_shape(
             clip_parent,
             Some(bg_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgba(0, 0, 0, 0)),
         )
         .unwrap(); // Transparent fill leaves only the clip.
@@ -3480,10 +3367,9 @@ fn tile_31_backdrop_under_scissor(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Backdrop panel inside scissor-clipped parent
     let panel = Shape::rect([(ox + 15.0, oy + 15.0), (ox + 55.0, oy + 65.0)]);
     let panel_id = scene
-        .add_shape(
+        .add_test_shape(
             panel,
             Some(clip_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgba(255, 255, 255, 80)),
         )
         .unwrap();
@@ -3532,13 +3418,12 @@ fn tile_31_backdrop_under_scissor(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 // Edge cases
 
-fn tile_32_tiny_1px_shape(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_32_tiny_1px_shape(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(32);
     let shape = Shape::rect([(ox + 40.0, oy + 40.0), (ox + 41.0, oy + 41.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(255, 0, 255)),
         )
@@ -3572,7 +3457,7 @@ fn tile_32_tiny_1px_shape(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_33_shape_at_canvas_edge(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_33_shape_at_canvas_edge(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     // Reserve the bottom-right grid slot for a shape crossing both canvas edges.
     let origin_x = (CANVAS_WIDTH - TILE_SIZE) as f32;
     let origin_y = (CANVAS_HEIGHT - TILE_SIZE) as f32;
@@ -3581,9 +3466,8 @@ fn tile_33_shape_at_canvas_edge(scene: &mut Scene) -> Vec<PixelExpectation> {
         (origin_x + 120.0, origin_y + 120.0),
     ]);
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(180, 50, 180)),
         )
@@ -3633,14 +3517,14 @@ fn tile_33_shape_at_canvas_edge(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_34_cached_shape(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_34_cached_shape(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(34);
     let shape = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 70.0, oy + 70.0)]);
 
-    let cache_key = ShapeKey(9999);
-    scene.load_shape(shape, cache_key, None).unwrap();
+    let cache_key = GeometryKey(9999);
+    scene.load_geometry(shape, cache_key).unwrap();
     scene
-        .add_cached_shape(
+        .add_shape(
             cache_key,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 180, 220)),
@@ -3668,14 +3552,13 @@ fn tile_34_cached_shape(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_35_trivial_transform_transparent_leaf(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_35_trivial_transform_transparent_leaf(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(35);
 
     let bg = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 75.0, oy + 75.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             bg,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(40, 90, 200)),
         )
@@ -3683,9 +3566,8 @@ fn tile_35_trivial_transform_transparent_leaf(scene: &mut Scene) -> Vec<PixelExp
 
     let leaf = Shape::rect([(0.0, 0.0), (20.0, 20.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             leaf,
-            None,
             None,
             ShapeDrawOptions::new().transform(TransformInstance::affine_2d(
                 2.0,
@@ -3708,14 +3590,13 @@ fn tile_35_trivial_transform_transparent_leaf(scene: &mut Scene) -> Vec<PixelExp
     )]
 }
 
-fn tile_36_trivial_transform_transparent_parent(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_36_trivial_transform_transparent_parent(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(36);
 
     let parent = Shape::rect([(0.0, 0.0), (20.0, 20.0)]);
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new().transform(TransformInstance::affine_2d(
                 2.0,
@@ -3730,10 +3611,9 @@ fn tile_36_trivial_transform_transparent_parent(scene: &mut Scene) -> Vec<PixelE
 
     let child = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 70.0, oy + 40.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(30, 110, 220)),
         )
         .unwrap();
@@ -3758,14 +3638,13 @@ fn tile_36_trivial_transform_transparent_parent(scene: &mut Scene) -> Vec<PixelE
     ]
 }
 
-fn tile_37_textured_transparent_rects(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_37_textured_transparent_rects(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(37);
 
     let explicit_alpha_zero = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 30.0, oy + 30.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             explicit_alpha_zero,
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgba(255, 0, 0, 0))
@@ -3775,9 +3654,8 @@ fn tile_37_textured_transparent_rects(scene: &mut Scene) -> Vec<PixelExpectation
 
     let none_color = Shape::rect([(ox + 40.0, oy + 10.0), (ox + 60.0, oy + 30.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             none_color,
-            None,
             None,
             ShapeDrawOptions::new().background_texture_id(SOLID_GREEN_TEXTURE_ID),
         )
@@ -3803,14 +3681,13 @@ fn tile_37_textured_transparent_rects(scene: &mut Scene) -> Vec<PixelExpectation
     ]
 }
 
-fn tile_38_sheared_transparent_parent(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_38_sheared_transparent_parent(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(38);
 
     let parent = Shape::rect([(0.0, 0.0), (20.0, 20.0)]);
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new().transform(TransformInstance::affine_2d(
                 1.0,
@@ -3825,10 +3702,9 @@ fn tile_38_sheared_transparent_parent(scene: &mut Scene) -> Vec<PixelExpectation
 
     let child = Shape::rect([(ox + 15.0, oy + 15.0), (ox + 55.0, oy + 45.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(20, 120, 230)),
         )
         .unwrap();
@@ -3888,7 +3764,7 @@ fn two_stop_common_with_units(
     .with_interpolation(ColorInterpolation::Srgb)
 }
 
-fn tile_39_linear_gradient(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_39_linear_gradient(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(39);
     let shape = Shape::rect([(0.0, 0.0), (60.0, 60.0)]);
     let gradient = Gradient::linear(LinearGradientDesc {
@@ -3901,9 +3777,8 @@ fn tile_39_linear_gradient(scene: &mut Scene) -> Vec<PixelExpectation> {
     .expect("valid gradient");
 
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new()
                 .transform(TransformInstance::translation(ox + 10.0, oy + 10.0))
@@ -3936,7 +3811,7 @@ fn tile_39_linear_gradient(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_40_radial_gradient(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_40_radial_gradient(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(40);
     let shape = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 70.0, oy + 70.0)]);
     let gradient = Gradient::radial(RadialGradientDesc {
@@ -3947,9 +3822,8 @@ fn tile_40_radial_gradient(scene: &mut Scene) -> Vec<PixelExpectation> {
     .expect("valid gradient");
 
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
         )
@@ -3979,7 +3853,7 @@ fn tile_40_radial_gradient(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_41_conic_gradient(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_41_conic_gradient(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(41);
     let shape = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 70.0, oy + 70.0)]);
     let tau = std::f32::consts::TAU;
@@ -4022,9 +3896,8 @@ fn tile_41_conic_gradient(scene: &mut Scene) -> Vec<PixelExpectation> {
     .expect("valid gradient");
 
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
         )
@@ -4044,7 +3917,7 @@ fn tile_41_conic_gradient(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_42_repeating_linear_gradient(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_42_repeating_linear_gradient(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(42);
     let shape = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 70.0, oy + 70.0)]);
     let gradient = Gradient::linear(LinearGradientDesc {
@@ -4086,9 +3959,8 @@ fn tile_42_repeating_linear_gradient(scene: &mut Scene) -> Vec<PixelExpectation>
     .expect("valid gradient");
 
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
         )
@@ -4118,7 +3990,7 @@ fn tile_42_repeating_linear_gradient(scene: &mut Scene) -> Vec<PixelExpectation>
     ]
 }
 
-fn tile_43_gradient_hard_stops(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_43_gradient_hard_stops(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(43);
     let shape = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 70.0, oy + 70.0)]);
     let gradient = Gradient::linear(LinearGradientDesc {
@@ -4166,9 +4038,8 @@ fn tile_43_gradient_hard_stops(scene: &mut Scene) -> Vec<PixelExpectation> {
     .expect("valid gradient");
 
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
         )
@@ -4198,7 +4069,7 @@ fn tile_43_gradient_hard_stops(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_44_gradient_clipped(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_44_gradient_clipped(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(44);
 
     // Rounded parent creates the clip mask.
@@ -4219,13 +4090,12 @@ fn tile_44_gradient_clipped(scene: &mut Scene) -> Vec<PixelExpectation> {
     .expect("valid gradient");
 
     let parent_id = scene
-        .add_shape(parent, None, None, ShapeDrawOptions::new())
+        .add_test_shape(parent, None, ShapeDrawOptions::new())
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
         )
         .unwrap();
@@ -4272,15 +4142,14 @@ fn tile_44_gradient_clipped(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_45_gradient_group_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_45_gradient_group_blur(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(45);
 
     // Only the shape is blurred; the background stripe must stay sharp.
     let bg_stripe = Shape::rect([(ox + 5.0, oy + 30.0), (ox + 75.0, oy + 50.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             bg_stripe,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 180, 50)),
         )
@@ -4298,9 +4167,8 @@ fn tile_45_gradient_group_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
     .expect("valid gradient");
 
     let id = scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
         )
@@ -4353,15 +4221,14 @@ fn tile_45_gradient_group_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_46_gradient_backdrop_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_46_gradient_backdrop_blur(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(46);
 
     // Red background
     let bg = Shape::rect([(ox + 5.0, oy + 5.0), (ox + 75.0, oy + 75.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             bg,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
@@ -4380,9 +4247,8 @@ fn tile_46_gradient_backdrop_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
     .expect("valid gradient");
 
     scene
-        .add_shape(
+        .add_test_shape(
             stripe,
-            None,
             None,
             ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
         )
@@ -4391,9 +4257,8 @@ fn tile_46_gradient_backdrop_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
     // A backdrop blur panel with no children.
     let panel = Shape::rect([(ox + 20.0, oy + 15.0), (ox + 60.0, oy + 65.0)]);
     let panel_id = scene
-        .add_shape(
+        .add_test_shape(
             panel,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgba(255, 255, 255, 80)),
         )
@@ -4438,7 +4303,7 @@ fn tile_46_gradient_backdrop_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
 // Gradient regression tiles
 
 /// Stencil increment must draw the parent gradient before its child.
-fn tile_47_gradient_nonleaf_stencil(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_47_gradient_nonleaf_stencil(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(47);
 
     // Rounded corners require stencil clipping for this gradient parent.
@@ -4456,9 +4321,8 @@ fn tile_47_gradient_nonleaf_stencil(scene: &mut Scene) -> Vec<PixelExpectation> 
     .expect("valid gradient");
 
     let parent_id = scene
-        .add_shape(
+        .add_test_shape(
             parent,
-            None,
             None,
             ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
         )
@@ -4467,10 +4331,9 @@ fn tile_47_gradient_nonleaf_stencil(scene: &mut Scene) -> Vec<PixelExpectation> 
     // Small opaque child in the center.
     let child = Shape::rect([(ox + 30.0, oy + 30.0), (ox + 50.0, oy + 50.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(parent_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(255, 255, 0)),
         )
         .unwrap(); // yellow
@@ -4509,7 +4372,7 @@ fn tile_47_gradient_nonleaf_stencil(scene: &mut Scene) -> Vec<PixelExpectation> 
 }
 
 /// A solid draw following a gradient must not inherit the gradient binding.
-fn tile_48_gradient_state_leak(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_48_gradient_state_leak(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(48);
 
     // Draw the gradient rectangle on the left first.
@@ -4524,9 +4387,8 @@ fn tile_48_gradient_state_leak(scene: &mut Scene) -> Vec<PixelExpectation> {
     .expect("valid gradient");
 
     scene
-        .add_shape(
+        .add_test_shape(
             grad_shape,
-            None,
             None,
             ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
         )
@@ -4535,9 +4397,8 @@ fn tile_48_gradient_state_leak(scene: &mut Scene) -> Vec<PixelExpectation> {
     // Draw the cyan rectangle on the right immediately after the gradient.
     let solid_shape = Shape::rect([(ox + 43.0, oy + 10.0), (ox + 75.0, oy + 70.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             solid_shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(0, 220, 220)),
         )
@@ -4586,7 +4447,7 @@ fn tile_48_gradient_state_leak(scene: &mut Scene) -> Vec<PixelExpectation> {
 }
 
 /// Four quadrant colors expose unit mismatches between CPU angles and shader ramp lookups.
-fn tile_49_conic_quadrant_colors(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_49_conic_quadrant_colors(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(49);
     let cx = ox + 40.0;
     let cy = oy + 40.0;
@@ -4637,9 +4498,8 @@ fn tile_49_conic_quadrant_colors(scene: &mut Scene) -> Vec<PixelExpectation> {
     .expect("valid gradient");
 
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
         )
@@ -4680,7 +4540,9 @@ fn tile_49_conic_quadrant_colors(scene: &mut Scene) -> Vec<PixelExpectation> {
 }
 
 /// Visible overflow skips the parent clip but still respects the ancestor clip.
-fn tile_50_overflow_visible_delegates_to_ancestor(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_50_overflow_visible_delegates_to_ancestor(
+    scene: &mut FixtureScene,
+) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(50);
 
     let outer = Shape::rounded_rect(
@@ -4688,9 +4550,8 @@ fn tile_50_overflow_visible_delegates_to_ancestor(scene: &mut Scene) -> Vec<Pixe
         BorderRadii::new(12.0),
     );
     let outer_id = scene
-        .add_shape(
+        .add_test_shape(
             outer,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(180, 180, 220)),
         )
@@ -4701,10 +4562,9 @@ fn tile_50_overflow_visible_delegates_to_ancestor(scene: &mut Scene) -> Vec<Pixe
         BorderRadii::new(6.0),
     );
     let middle_id = scene
-        .add_shape(
+        .add_test_shape(
             middle,
             Some(outer_id),
-            None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(100, 200, 120))
                 .clips_children(false),
@@ -4713,10 +4573,9 @@ fn tile_50_overflow_visible_delegates_to_ancestor(scene: &mut Scene) -> Vec<Pixe
 
     let child = Shape::rect([(ox + 0.0, oy + 35.0), (ox + 80.0, oy + 50.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(middle_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(220, 60, 60)),
         )
         .unwrap();
@@ -4750,7 +4609,7 @@ fn tile_50_overflow_visible_delegates_to_ancestor(scene: &mut Scene) -> Vec<Pixe
 }
 
 /// A non-clipping rectangle must preserve the ancestor clip for its descendants.
-fn tile_51_clip_rect_overflow_visible_container(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_51_clip_rect_overflow_visible_container(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(51);
 
     let outer = Shape::rounded_rect(
@@ -4758,9 +4617,8 @@ fn tile_51_clip_rect_overflow_visible_container(scene: &mut Scene) -> Vec<PixelE
         BorderRadii::new(12.0),
     );
     let outer_id = scene
-        .add_shape(
+        .add_test_shape(
             outer,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(180, 180, 220)),
         )
@@ -4776,10 +4634,9 @@ fn tile_51_clip_rect_overflow_visible_container(scene: &mut Scene) -> Vec<PixelE
 
     let child = Shape::rect([(ox + 0.0, oy + 35.0), (ox + 80.0, oy + 50.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(container_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(70, 80, 220)),
         )
         .unwrap();
@@ -4813,7 +4670,7 @@ fn tile_51_clip_rect_overflow_visible_container(scene: &mut Scene) -> Vec<PixelE
 }
 
 /// Visible overflow clips the backdrop to its node and descendants to the ancestor.
-fn tile_52_backdrop_overflow_visible_children(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_52_backdrop_overflow_visible_children(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(52);
 
     let outer = Shape::rounded_rect(
@@ -4821,9 +4678,8 @@ fn tile_52_backdrop_overflow_visible_children(scene: &mut Scene) -> Vec<PixelExp
         BorderRadii::new(12.0),
     );
     let outer_id = scene
-        .add_shape(
+        .add_test_shape(
             outer,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(185, 185, 220)),
         )
@@ -4834,10 +4690,9 @@ fn tile_52_backdrop_overflow_visible_children(scene: &mut Scene) -> Vec<PixelExp
         BorderRadii::new(6.0),
     );
     let panel_id = scene
-        .add_shape(
+        .add_test_shape(
             backdrop_panel,
             Some(outer_id),
-            None,
             ShapeDrawOptions::new()
                 .color(Color::rgba(255, 255, 255, 80))
                 .clips_children(false),
@@ -4855,10 +4710,9 @@ fn tile_52_backdrop_overflow_visible_children(scene: &mut Scene) -> Vec<PixelExp
 
     let child = Shape::rect([(ox + 0.0, oy + 35.0), (ox + 80.0, oy + 50.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             child,
             Some(panel_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(230, 70, 70)),
         )
         .unwrap();
@@ -4908,13 +4762,12 @@ fn tile_52_backdrop_overflow_visible_children(scene: &mut Scene) -> Vec<PixelExp
     ]
 }
 
-fn tile_53_texture_original_size(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_53_texture_original_size(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(53);
     let shape = Shape::rect([(ox + 10.0, oy + 10.0), (ox + 70.0, oy + 70.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new()
                 .background_texture(ShapeTextureOptions::new(SOLID_RED_TEXTURE_ID))
@@ -4954,13 +4807,12 @@ fn tile_53_texture_original_size(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_54_texture_original_size_scaled(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_54_texture_original_size_scaled(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(54);
     let shape = Shape::rect([(0.0, 0.0), (20.0, 20.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             shape,
-            None,
             None,
             ShapeDrawOptions::new()
                 .background_texture(
@@ -5007,14 +4859,13 @@ fn tile_54_texture_original_size_scaled(scene: &mut Scene) -> Vec<PixelExpectati
     ]
 }
 
-fn tile_55_backdrop_capture_screen_rect(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_55_backdrop_capture_screen_rect(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(55);
 
     let red_source = Shape::rect([(ox + 5.0, oy + 10.0), (ox + 35.0, oy + 40.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             red_source,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
@@ -5022,9 +4873,8 @@ fn tile_55_backdrop_capture_screen_rect(scene: &mut Scene) -> Vec<PixelExpectati
 
     let blue_behind_panel = Shape::rect([(ox + 45.0, oy + 20.0), (ox + 75.0, oy + 50.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             blue_behind_panel,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 220)),
         )
@@ -5032,7 +4882,7 @@ fn tile_55_backdrop_capture_screen_rect(scene: &mut Scene) -> Vec<PixelExpectati
 
     let panel = Shape::rect([(ox + 45.0, oy + 20.0), (ox + 75.0, oy + 50.0)]);
     let panel_id = scene
-        .add_shape(panel, None, None, ShapeDrawOptions::new())
+        .add_test_shape(panel, None, ShapeDrawOptions::new())
         .unwrap();
 
     scene
@@ -5076,14 +4926,13 @@ fn tile_55_backdrop_capture_screen_rect(scene: &mut Scene) -> Vec<PixelExpectati
     ]
 }
 
-fn tile_56_backdrop_capture_downsampled(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_56_backdrop_capture_downsampled(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(56);
 
     let green_source = Shape::rect([(ox + 5.0, oy + 10.0), (ox + 45.0, oy + 50.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             green_source,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 180, 50)),
         )
@@ -5091,9 +4940,8 @@ fn tile_56_backdrop_capture_downsampled(scene: &mut Scene) -> Vec<PixelExpectati
 
     let red_behind_panel = Shape::rect([(ox + 50.0, oy + 15.0), (ox + 75.0, oy + 55.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             red_behind_panel,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
@@ -5101,7 +4949,7 @@ fn tile_56_backdrop_capture_downsampled(scene: &mut Scene) -> Vec<PixelExpectati
 
     let panel = Shape::rect([(ox + 50.0, oy + 15.0), (ox + 75.0, oy + 55.0)]);
     let panel_id = scene
-        .add_shape(panel, None, None, ShapeDrawOptions::new())
+        .add_test_shape(panel, None, ShapeDrawOptions::new())
         .unwrap();
 
     scene
@@ -5146,7 +4994,7 @@ fn tile_56_backdrop_capture_downsampled(scene: &mut Scene) -> Vec<PixelExpectati
 }
 
 fn tile_57_gradient_backdrop_oversized_capture_falls_back(
-    scene: &mut Scene,
+    scene: &mut FixtureScene,
 ) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(57);
 
@@ -5161,9 +5009,8 @@ fn tile_57_gradient_backdrop_oversized_capture_falls_back(
     .expect("valid gradient");
 
     let panel_id = scene
-        .add_shape(
+        .add_test_shape(
             panel,
-            None,
             None,
             ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
         )
@@ -5210,14 +5057,13 @@ fn tile_57_gradient_backdrop_oversized_capture_falls_back(
     ]
 }
 
-fn tile_58_backdrop_budgeted_capture_falls_back(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_58_backdrop_budgeted_capture_falls_back(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(58);
 
     let red_source = Shape::rect([(ox + 5.0, oy + 10.0), (ox + 75.0, oy + 45.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             red_source,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
@@ -5225,9 +5071,8 @@ fn tile_58_backdrop_budgeted_capture_falls_back(scene: &mut Scene) -> Vec<PixelE
 
     let blue_behind_panel = Shape::rect([(ox + 45.0, oy + 20.0), (ox + 75.0, oy + 50.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             blue_behind_panel,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 220)),
         )
@@ -5235,7 +5080,7 @@ fn tile_58_backdrop_budgeted_capture_falls_back(scene: &mut Scene) -> Vec<PixelE
 
     let panel = Shape::rect([(ox + 45.0, oy + 20.0), (ox + 75.0, oy + 50.0)]);
     let panel_id = scene
-        .add_shape(panel, None, None, ShapeDrawOptions::new())
+        .add_test_shape(panel, None, ShapeDrawOptions::new())
         .unwrap();
 
     scene
@@ -5278,15 +5123,14 @@ fn tile_58_backdrop_budgeted_capture_falls_back(scene: &mut Scene) -> Vec<PixelE
 }
 
 fn tile_59_backdrop_node_bounds_offscreen_preserves_size(
-    scene: &mut Scene,
+    scene: &mut FixtureScene,
 ) -> Vec<PixelExpectation> {
     let (ox, oy) = tile_origin(59);
 
     let red_band = Shape::rect([(ox + 60.0, oy + 15.0), (ox + 70.0, oy + 55.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             red_band,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
@@ -5294,9 +5138,8 @@ fn tile_59_backdrop_node_bounds_offscreen_preserves_size(
 
     let green_band = Shape::rect([(ox + 70.0, oy + 15.0), (ox + 80.0, oy + 55.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             green_band,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 180, 50)),
         )
@@ -5304,9 +5147,8 @@ fn tile_59_backdrop_node_bounds_offscreen_preserves_size(
 
     let blue_offscreen_band = Shape::rect([(ox + 80.0, oy + 15.0), (ox + 170.0, oy + 55.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             blue_offscreen_band,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 50, 220)),
         )
@@ -5314,9 +5156,8 @@ fn tile_59_backdrop_node_bounds_offscreen_preserves_size(
 
     let yellow_offscreen_band = Shape::rect([(ox + 170.0, oy + 15.0), (ox + 190.0, oy + 55.0)]);
     scene
-        .add_shape(
+        .add_test_shape(
             yellow_offscreen_band,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 200, 50)),
         )
@@ -5324,7 +5165,7 @@ fn tile_59_backdrop_node_bounds_offscreen_preserves_size(
 
     let panel = Shape::rect([(ox + 60.0, oy + 15.0), (ox + 190.0, oy + 55.0)]);
     let panel_id = scene
-        .add_shape(panel, None, None, ShapeDrawOptions::new())
+        .add_test_shape(panel, None, ShapeDrawOptions::new())
         .unwrap();
 
     scene
@@ -5372,17 +5213,16 @@ fn tile_59_backdrop_node_bounds_offscreen_preserves_size(
 }
 
 /// The cached effect must draw beyond the source bounds and behind its fill.
-fn tile_60_cached_shape_mask_effect_rect(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_60_cached_shape_mask_effect_rect(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(60);
     let shape = Shape::rect([
         (origin_x + 20.0, origin_y + 20.0),
         (origin_x + 50.0, origin_y + 50.0),
     ]);
     let shape_id = scene
-        .add_shape(
+        .add_test_shape(
             shape,
             None,
-            Some(GeometryId(60_060)),
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
         .unwrap();
@@ -5391,10 +5231,9 @@ fn tile_60_cached_shape_mask_effect_rect(scene: &mut Scene) -> Vec<PixelExpectat
         (origin_x + 40.0, origin_y + 40.0),
     ]);
     scene
-        .add_shape(
+        .add_test_shape(
             transparent_child,
             Some(shape_id),
-            None,
             ShapeDrawOptions::new().color(Color::TRANSPARENT),
         )
         .unwrap();
@@ -5434,7 +5273,9 @@ fn tile_60_cached_shape_mask_effect_rect(scene: &mut Scene) -> Vec<PixelExpectat
     ]
 }
 
-fn tile_61_cached_shape_mask_effect_path_clipped(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_61_cached_shape_mask_effect_path_clipped(
+    scene: &mut FixtureScene,
+) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(61);
     let clip_parent = Shape::rounded_rect(
         [
@@ -5444,7 +5285,7 @@ fn tile_61_cached_shape_mask_effect_path_clipped(scene: &mut Scene) -> Vec<Pixel
         BorderRadii::new(8.0),
     );
     let clip_parent_id = scene
-        .add_shape(clip_parent, None, None, ShapeDrawOptions::new())
+        .add_test_shape(clip_parent, None, ShapeDrawOptions::new())
         .unwrap();
 
     let path = Shape::builder()
@@ -5454,10 +5295,9 @@ fn tile_61_cached_shape_mask_effect_path_clipped(scene: &mut Scene) -> Vec<Pixel
         .close()
         .build();
     let path_id = scene
-        .add_shape(
+        .add_test_shape(
             path,
             Some(clip_parent_id),
-            Some(GeometryId(61_061)),
             ShapeDrawOptions::new().color(Color::rgb(50, 180, 50)),
         )
         .unwrap();
@@ -5499,7 +5339,7 @@ fn tile_61_cached_shape_mask_effect_path_clipped(scene: &mut Scene) -> Vec<Pixel
 
 /// Group preprocessing must include the node's shape mask effect exactly once.
 fn tile_62_cached_shape_mask_effect_inside_subtree_effect(
-    scene: &mut Scene,
+    scene: &mut FixtureScene,
 ) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(62);
     let shape = Shape::rect([
@@ -5507,10 +5347,9 @@ fn tile_62_cached_shape_mask_effect_inside_subtree_effect(
         (origin_x + 50.0, origin_y + 50.0),
     ]);
     let shape_id = scene
-        .add_shape(
+        .add_test_shape(
             shape,
             None,
-            Some(GeometryId(62_062)),
             ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
         )
         .unwrap();
@@ -5550,16 +5389,17 @@ fn tile_62_cached_shape_mask_effect_inside_subtree_effect(
 }
 
 /// Backdrop capture must include the target node's shape mask effect.
-fn tile_63_cached_shape_mask_effect_with_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_63_cached_shape_mask_effect_with_backdrop(
+    scene: &mut FixtureScene,
+) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(63);
     let backdrop_source = Shape::rect([
         (origin_x + 5.0, origin_y + 5.0),
         (origin_x + 75.0, origin_y + 70.0),
     ]);
     scene
-        .add_shape(
+        .add_test_shape(
             backdrop_source,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 200, 50)),
         )
@@ -5570,12 +5410,7 @@ fn tile_63_cached_shape_mask_effect_with_backdrop(scene: &mut Scene) -> Vec<Pixe
         (origin_x + 50.0, origin_y + 50.0),
     ]);
     let panel_id = scene
-        .add_shape(
-            panel,
-            None,
-            Some(GeometryId(63_063)),
-            ShapeDrawOptions::new(),
-        )
+        .add_test_shape(panel, None, ShapeDrawOptions::new())
         .unwrap();
     scene
         .set_shape_mask_effect(
@@ -5612,16 +5447,15 @@ fn tile_63_cached_shape_mask_effect_with_backdrop(scene: &mut Scene) -> Vec<Pixe
     ]
 }
 
-fn tile_64_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_64_drop_shadow_with_backdrop_blur(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(64);
     let backing_shape = Shape::rect([
         (origin_x + 6.0, origin_y + 6.0),
         (origin_x + 72.0, origin_y + 42.0),
     ]);
     scene
-        .add_shape(
+        .add_test_shape(
             backing_shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(245, 190, 70)),
         )
@@ -5635,10 +5469,9 @@ fn tile_64_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<PixelExpecta
         BorderRadii::new(8.0),
     );
     let card_id = scene
-        .add_shape(
+        .add_test_shape(
             card,
             None,
-            Some(GeometryId(64_064)),
             ShapeDrawOptions::new().color(Color::rgba(75, 125, 235, 150)),
         )
         .unwrap();
@@ -5747,16 +5580,17 @@ fn tile_64_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<PixelExpecta
 }
 
 /// A grouped backdrop must capture the shape mask effect already drawn in its subtree.
-fn tile_65_grouped_shape_mask_effect_in_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_65_grouped_shape_mask_effect_in_backdrop(
+    scene: &mut FixtureScene,
+) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(65);
     let backing_shape = Shape::rect([
         (origin_x + 5.0, origin_y + 5.0),
         (origin_x + 75.0, origin_y + 70.0),
     ]);
     scene
-        .add_shape(
+        .add_test_shape(
             backing_shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 200, 50)),
         )
@@ -5767,7 +5601,7 @@ fn tile_65_grouped_shape_mask_effect_in_backdrop(scene: &mut Scene) -> Vec<Pixel
         (origin_x + 72.0, origin_y + 65.0),
     ]);
     let group_root_id = scene
-        .add_shape(group_root, None, None, ShapeDrawOptions::new())
+        .add_test_shape(group_root, None, ShapeDrawOptions::new())
         .unwrap();
 
     let panel = Shape::rect([
@@ -5775,12 +5609,7 @@ fn tile_65_grouped_shape_mask_effect_in_backdrop(scene: &mut Scene) -> Vec<Pixel
         (origin_x + 50.0, origin_y + 50.0),
     ]);
     let panel_id = scene
-        .add_shape(
-            panel,
-            Some(group_root_id),
-            Some(GeometryId(65_065)),
-            ShapeDrawOptions::new(),
-        )
+        .add_test_shape(panel, Some(group_root_id), ShapeDrawOptions::new())
         .unwrap();
     scene
         .set_shape_mask_effect(
@@ -5834,7 +5663,7 @@ fn tile_65_grouped_shape_mask_effect_in_backdrop(scene: &mut Scene) -> Vec<Pixel
 
 /// Shape, backdrop, and subtree effects on one node must preserve painter order.
 fn tile_66_same_node_shape_backdrop_and_subtree_effects(
-    scene: &mut Scene,
+    scene: &mut FixtureScene,
 ) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(66);
     let backing_shape = Shape::rect([
@@ -5842,9 +5671,8 @@ fn tile_66_same_node_shape_backdrop_and_subtree_effects(
         (origin_x + 75.0, origin_y + 70.0),
     ]);
     scene
-        .add_shape(
+        .add_test_shape(
             backing_shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(50, 180, 80)),
         )
@@ -5855,12 +5683,7 @@ fn tile_66_same_node_shape_backdrop_and_subtree_effects(
         (origin_x + 50.0, origin_y + 50.0),
     ]);
     let panel_id = scene
-        .add_shape(
-            panel,
-            None,
-            Some(GeometryId(66_066)),
-            ShapeDrawOptions::new(),
-        )
+        .add_test_shape(panel, None, ShapeDrawOptions::new())
         .unwrap();
     scene
         .set_shape_mask_effect(
@@ -5914,16 +5737,17 @@ fn tile_66_same_node_shape_backdrop_and_subtree_effects(
 
 /// Halving the mask resolution, shader sigma, and offset must preserve the shadow size.
 /// Bilinear upscaling slightly softens its edges.
-fn tile_67_downsampled_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_67_downsampled_drop_shadow_with_backdrop_blur(
+    scene: &mut FixtureScene,
+) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(67);
     let backing_shape = Shape::rect([
         (origin_x + 6.0, origin_y + 6.0),
         (origin_x + 72.0, origin_y + 42.0),
     ]);
     scene
-        .add_shape(
+        .add_test_shape(
             backing_shape,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(245, 190, 70)),
         )
@@ -5937,10 +5761,9 @@ fn tile_67_downsampled_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<
         BorderRadii::new(8.0),
     );
     let card_id = scene
-        .add_shape(
+        .add_test_shape(
             card,
             None,
-            Some(GeometryId(67_067)),
             ShapeDrawOptions::new().color(Color::rgba(75, 125, 235, 150)),
         )
         .unwrap();
@@ -6051,16 +5874,12 @@ fn tile_67_downsampled_drop_shadow_with_backdrop_blur(scene: &mut Scene) -> Vec<
 }
 
 /// Shared geometry crosses solid, texture, and gradient pipeline boundaries.
-fn tile_71_shared_geometry_material_batches(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_71_shared_geometry_material_batches(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     // Leave the left viewport edge for the padded backdrop capture.
     let (origin_x, origin_y) = tile_origin(73);
-    let shape_key = ShapeKey(71_001);
+    let shape_key = GeometryKey(71_001);
     scene
-        .load_shape(
-            Shape::rect([(0.0, 0.0), (18.0, 18.0)]),
-            shape_key,
-            Some(GeometryId(71_001)),
-        )
+        .load_geometry(Shape::rect([(0.0, 0.0), (18.0, 18.0)]), shape_key)
         .unwrap();
     let gradient = Gradient::linear(LinearGradientDesc {
         common: two_stop_common((255, 0, 0), (0, 0, 255), SpreadMode::Pad),
@@ -6085,7 +5904,7 @@ fn tile_71_shared_geometry_material_batches(scene: &mut Scene) -> Vec<PixelExpec
         let x = origin_x + 8.0 + (index % 3) as f32 * 23.0;
         let y = origin_y + 8.0 + (index / 3) as f32 * 23.0;
         scene
-            .add_cached_shape(
+            .add_shape(
                 shape_key,
                 None,
                 options.transform(TransformInstance::translation(x, y)),
@@ -6121,7 +5940,7 @@ fn tile_71_shared_geometry_material_batches(scene: &mut Scene) -> Vec<PixelExpec
 }
 
 /// The outer tint must include each nested group and cached shape texture exactly once.
-fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_72_nested_group_textures(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(72);
     let tint_effect_id = EffectId(72_001);
     let nested_effect_id = EffectId(72_002);
@@ -6160,35 +5979,32 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
         .unwrap();
 
     let outer = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 4.0, origin_y + 4.0),
                 (origin_x + 76.0, origin_y + 76.0),
             ]),
             None,
-            None,
             ShapeDrawOptions::new(),
         )
         .unwrap();
     let nested = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 8.0, origin_y + 8.0),
                 (origin_x + 64.0, origin_y + 64.0),
             ]),
             Some(outer),
-            None,
             ShapeDrawOptions::new(),
         )
         .unwrap();
     let shape = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 16.0, origin_y + 16.0),
                 (origin_x + 44.0, origin_y + 44.0),
             ]),
             Some(nested),
-            Some(GeometryId(72_003)),
             ShapeDrawOptions::new().background_texture_id(SOLID_GREEN_TEXTURE_ID),
         )
         .unwrap();
@@ -6259,7 +6075,7 @@ fn tile_72_nested_group_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
 }
 
 /// Both materials sample a padded, downsampled capture of the scene and transparent group prefix.
-fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_73_padded_layered_backdrops(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(71);
     let effect_id = EffectId(73_001);
     scene
@@ -6279,20 +6095,14 @@ fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> 
         (origin_x + 76.0, origin_y + 76.0),
     ];
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(group_bounds),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(255, 0, 0)),
         )
         .unwrap();
     let group = scene
-        .add_shape(
-            Shape::rect(group_bounds),
-            None,
-            None,
-            ShapeDrawOptions::new(),
-        )
+        .add_test_shape(Shape::rect(group_bounds), None, ShapeDrawOptions::new())
         .unwrap();
     scene
         .set_subtree_effect(
@@ -6302,13 +6112,12 @@ fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> 
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 44.0, origin_y + 4.0),
                 (origin_x + 60.0, origin_y + 76.0),
             ]),
             Some(group),
-            None,
             ShapeDrawOptions::new().color(Color::rgba(0, 255, 0, 128)),
         )
         .unwrap();
@@ -6335,13 +6144,12 @@ fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> 
         (50.0, ShapeDrawOptions::new().fill(Fill::Gradient(gradient))),
     ] {
         let panel = scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([
                     (origin_x + 4.0, origin_y + top),
                     (origin_x + 44.0, origin_y + top + 20.0),
                 ]),
                 Some(group),
-                None,
                 options,
             )
             .unwrap();
@@ -6380,15 +6188,14 @@ fn tile_73_padded_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> 
 }
 
 /// Solid and gradient fills combine with both user textures above the filtered layer.
-fn tile_75_under_fill_with_user_textures(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_75_under_fill_with_user_textures(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(75);
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 4.0, origin_y + 4.0),
                 (origin_x + 76.0, origin_y + 76.0),
             ]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(0, 255, 0)),
         )
@@ -6430,12 +6237,11 @@ fn tile_75_under_fill_with_user_textures(scene: &mut Scene) -> Vec<PixelExpectat
                 Fill::Solid(Color::rgba(255, 255, 255, 128))
             };
             let panel = scene
-                .add_shape(
+                .add_test_shape(
                     Shape::rounded_rect(
                         [(left, top), (left + 28.0, top + 28.0)],
                         BorderRadii::new(4.0),
                     ),
-                    None,
                     None,
                     ShapeDrawOptions::new()
                         .fill(fill)
@@ -6486,30 +6292,28 @@ fn tile_75_under_fill_with_user_textures(scene: &mut Scene) -> Vec<PixelExpectat
 }
 
 /// The generated layer follows screen coordinates inside a rotated shape and a group.
-fn tile_76_rotated_under_fill_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_76_rotated_under_fill_sampling(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(76);
     let bounds = [
         (origin_x + 5.0, origin_y + 5.0),
         (origin_x + 75.0, origin_y + 75.0),
     ];
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(255, 0, 0)),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(origin_x + 40.0, origin_y + 5.0), bounds[1]]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(0, 0, 255)),
         )
         .unwrap();
     let group = scene
-        .add_shape(Shape::rect(bounds), None, None, ShapeDrawOptions::new())
+        .add_test_shape(Shape::rect(bounds), None, ShapeDrawOptions::new())
         .unwrap();
     scene
         .set_subtree_effect(
@@ -6521,10 +6325,9 @@ fn tile_76_rotated_under_fill_sampling(scene: &mut Scene) -> Vec<PixelExpectatio
     let rotation = TransformInstance::rotation_z_deg(45.0);
     let translation = TransformInstance::translation(origin_x + 40.0, origin_y + 40.0);
     let panel = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(-20.0, -20.0), (20.0, 20.0)]),
             Some(group),
-            None,
             ShapeDrawOptions::new().transform(rotation.then(&translation)),
         )
         .unwrap();
@@ -6558,7 +6361,7 @@ fn tile_76_rotated_under_fill_sampling(scene: &mut Scene) -> Vec<PixelExpectatio
 }
 
 /// Sharp checks remain visible around the frosted panels.
-fn add_backdrop_checkerboard(scene: &mut Scene, origin: (f32, f32)) {
+fn add_backdrop_checkerboard(scene: &mut FixtureScene, origin: (f32, f32)) {
     let (origin_x, origin_y) = origin;
     for row in 0..7 {
         for column in 0..7 {
@@ -6570,9 +6373,8 @@ fn add_backdrop_checkerboard(scene: &mut Scene, origin: (f32, f32)) {
                 Color::rgb(245, 190, 70)
             };
             scene
-                .add_shape(
+                .add_test_shape(
                     Shape::rect([(left, top), (left + 10.0, top + 10.0)]),
-                    None,
                     None,
                     ShapeDrawOptions::new().color(color),
                 )
@@ -6583,16 +6385,15 @@ fn add_backdrop_checkerboard(scene: &mut Scene, origin: (f32, f32)) {
 
 /// The red foreground panel blurs the pale panel's sharp distortion in their overlap.
 fn tile_consecutive_captures_under_inherited_clips(
-    scene: &mut Scene,
+    scene: &mut FixtureScene,
     tile_number: u32,
     has_subtree_effect: bool,
 ) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(tile_number);
     add_backdrop_checkerboard(scene, (origin_x, origin_y));
     let container = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(origin_x, origin_y), (origin_x + 80.0, origin_y + 80.0)]),
-            None,
             None,
             ShapeDrawOptions::new(),
         )
@@ -6607,7 +6408,7 @@ fn tile_consecutive_captures_under_inherited_clips(
             .unwrap();
     }
     let stencil_parent = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(
                 [
                     (origin_x + 5.0, origin_y + 5.0),
@@ -6616,7 +6417,6 @@ fn tile_consecutive_captures_under_inherited_clips(
                 BorderRadii::new(35.0),
             ),
             Some(container),
-            None,
             ShapeDrawOptions::new(),
         )
         .unwrap();
@@ -6644,10 +6444,9 @@ fn tile_consecutive_captures_under_inherited_clips(
     // Shared geometry and consecutive instances leave a batch pending before capture.
     for left in [20.0, 52.0] {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([(0.0, 0.0), (8.0, 8.0)]),
                 Some(inner_scissor),
-                Some(GeometryId(7_701)),
                 ShapeDrawOptions::new()
                     .color(Color::rgb(20, 35, 55))
                     .transform(TransformInstance::translation(
@@ -6675,7 +6474,7 @@ fn tile_consecutive_captures_under_inherited_clips(
         ),
     ] {
         let panel = scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rounded_rect(
                     [
                         (origin_x + left, origin_y + top),
@@ -6684,7 +6483,6 @@ fn tile_consecutive_captures_under_inherited_clips(
                     BorderRadii::new(5.0),
                 ),
                 Some(inner_scissor),
-                None,
                 ShapeDrawOptions::new().color(tint),
             )
             .unwrap();
@@ -6708,13 +6506,12 @@ fn tile_consecutive_captures_under_inherited_clips(
         (container, 72.0, Color::rgb(30, 45, 65)),
     ] {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([
                     (origin_x, origin_y + top),
                     (origin_x + 80.0, origin_y + top + 4.0),
                 ]),
                 Some(parent),
-                None,
                 ShapeDrawOptions::new().color(color),
             )
             .unwrap();
@@ -6846,16 +6643,15 @@ fn tile_consecutive_captures_under_inherited_clips(
 }
 
 /// A backdrop on the group root captures before any ordinary segment initializes its target.
-fn tile_79_capture_before_first_group_draw(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_79_capture_before_first_group_draw(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(79);
     add_backdrop_checkerboard(scene, (origin_x, origin_y));
     let group = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 10.0, origin_y + 10.0),
                 (origin_x + 70.0, origin_y + 70.0),
             ]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgba(255, 255, 255, 40)),
         )
@@ -6875,13 +6671,12 @@ fn tile_79_capture_before_first_group_draw(scene: &mut Scene) -> Vec<PixelExpect
         )
         .unwrap();
     let child = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 40.0, origin_y),
                 (origin_x + 80.0, origin_y + 60.0),
             ]),
             Some(group),
-            None,
             ShapeDrawOptions::new().color(Color::rgba(255, 80, 90, 85)),
         )
         .unwrap();
@@ -6947,7 +6742,7 @@ fn tile_79_capture_before_first_group_draw(scene: &mut Scene) -> Vec<PixelExpect
 }
 
 /// Group composites and following draws share the resolved scissor and stencil clips.
-fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_80_group_composite_under_mixed_clips(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     // The canvas-edge test occupies the last slot, leaving slot 33 available.
     let (origin_x, origin_y) = tile_origin(33);
     let bounds = |left, top, right, bottom| {
@@ -6957,9 +6752,8 @@ fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpe
         ]
     };
     let outer = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(bounds(4.0, 4.0, 76.0, 70.0), BorderRadii::new(8.0)),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(180, 180, 220)),
         )
@@ -6972,18 +6766,16 @@ fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpe
         )
         .unwrap();
     let group = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(6.0, 8.0, 72.0, 64.0)),
             Some(scissor),
-            None,
             ShapeDrawOptions::new().clips_children(false),
         )
         .unwrap();
     let overflow = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(20.0, 15.0, 38.0, 35.0)),
             Some(group),
-            Some(GeometryId(80_001)),
             ShapeDrawOptions::new()
                 .color(Color::rgb(0, 200, 0))
                 .clips_children(false),
@@ -6997,10 +6789,9 @@ fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpe
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(6.0, 20.0, 72.0, 42.0)),
             Some(overflow),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(220, 0, 0)),
         )
         .unwrap();
@@ -7012,10 +6803,9 @@ fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpe
         )
         .unwrap();
     let empty_backdrop = scene
-        .add_shape(
+        .add_test_shape(
             Shape::builder().build(),
             Some(scissor),
-            None,
             ShapeDrawOptions::new(),
         )
         .unwrap();
@@ -7027,25 +6817,22 @@ fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpe
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(55.0, 44.0, 74.0, 58.0)),
             Some(empty_backdrop),
-            None,
             ShapeDrawOptions::new().background_texture_id(SOLID_GREEN_TEXTURE_ID),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(8.0, 58.0, 72.0, 68.0)),
             Some(outer),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(230, 200, 50)),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(5.0, 70.0, 75.0, 78.0)),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(70, 70, 70)),
         )
@@ -7085,18 +6872,17 @@ fn tile_80_group_composite_under_mixed_clips(scene: &mut Scene) -> Vec<PixelExpe
 }
 
 /// Warped and frosted panels capture shared shadows at distinct local placements.
-fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_81_shared_shape_mask_effect_composites(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(81);
     add_backdrop_checkerboard(scene, (origin_x, origin_y));
     scene
-        .load_shape(
+        .load_geometry(
             Shape::rounded_rect([(0.0, 0.0), (42.0, 36.0)], BorderRadii::new(4.0)),
-            ShapeKey(81_001),
-            Some(GeometryId(81_002)),
+            GeometryKey(81_001),
         )
         .unwrap();
     let outer = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(
                 [
                     (origin_x + 4.0, origin_y + 4.0),
@@ -7104,7 +6890,6 @@ fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelEx
                 ],
                 BorderRadii::new(6.0),
             ),
-            None,
             None,
             ShapeDrawOptions::new(),
         )
@@ -7120,13 +6905,12 @@ fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelEx
         )
         .unwrap();
     let group = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 8.0, origin_y + 8.0),
                 (origin_x + 68.0, origin_y + 68.0),
             ]),
             Some(clip),
-            None,
             ShapeDrawOptions::new().clips_children(false),
         )
         .unwrap();
@@ -7153,8 +6937,8 @@ fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelEx
         ),
     ] {
         let card = scene
-            .add_cached_shape(
-                ShapeKey(81_001),
+            .add_shape(
+                GeometryKey(81_001),
                 Some(group),
                 ShapeDrawOptions::new()
                     .color(tint)
@@ -7191,13 +6975,12 @@ fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelEx
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x, origin_y + 70.0),
                 (origin_x + 80.0, origin_y + 74.0),
             ]),
             Some(outer),
-            None,
             ShapeDrawOptions::new().background_texture_id(SOLID_GREEN_TEXTURE_ID),
         )
         .unwrap();
@@ -7259,7 +7042,9 @@ fn tile_81_shared_shape_mask_effect_composites(scene: &mut Scene) -> Vec<PixelEx
 }
 
 /// The frosted panel captures both the earlier wavy card and its own coral stripe.
-fn tile_82_group_dependencies_in_layered_backdrops(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_82_group_dependencies_in_layered_backdrops(
+    scene: &mut FixtureScene,
+) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(82);
     let bounds = |left, top, right, bottom| {
         [
@@ -7269,9 +7054,8 @@ fn tile_82_group_dependencies_in_layered_backdrops(scene: &mut Scene) -> Vec<Pix
     };
     add_backdrop_checkerboard(scene, (origin_x, origin_y));
     let outer_group = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(4.0, 4.0, 76.0, 76.0)),
-            None,
             None,
             ShapeDrawOptions::new(),
         )
@@ -7279,19 +7063,17 @@ fn tile_82_group_dependencies_in_layered_backdrops(scene: &mut Scene) -> Vec<Pix
 
     // Warping the group bends its stripes and rounded outline together.
     let wavy_card = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(bounds(10.0, 10.0, 56.0, 58.0), BorderRadii::new(5.0)),
             Some(outer_group),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(200, 240, 230)),
         )
         .unwrap();
     for left in [16.0, 28.0, 40.0, 52.0] {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect(bounds(left, 10.0, left + 5.0, 58.0)),
                 Some(wavy_card),
-                None,
                 ShapeDrawOptions::new().color(Color::rgb(25, 65, 100)),
             )
             .unwrap();
@@ -7305,27 +7087,24 @@ fn tile_82_group_dependencies_in_layered_backdrops(scene: &mut Scene) -> Vec<Pix
         .unwrap();
 
     let frosted_group = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(24.0, 24.0, 76.0, 76.0)),
             Some(outer_group),
-            None,
             ShapeDrawOptions::new().clips_children(false),
         )
         .unwrap();
     // This stripe must enter the layered capture before the panel covers it.
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(30.0, 48.0, 70.0, 52.0)),
             Some(frosted_group),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(220, 35, 80)),
         )
         .unwrap();
     let frosted_panel = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(bounds(28.0, 28.0, 72.0, 72.0), BorderRadii::new(6.0)),
             Some(frosted_group),
-            None,
             ShapeDrawOptions::new().color(Color::rgba(255, 120, 150, 75)),
         )
         .unwrap();
@@ -7414,10 +7193,10 @@ fn tile_82_group_dependencies_in_layered_backdrops(scene: &mut Scene) -> Vec<Pix
 
 /// Also render tile 83 alone so its groups open during the main tree walk.
 pub fn build_nested_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let scene = &mut FixtureScene::new(scene);
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(0.0, 0.0), (CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32)]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -7472,10 +7251,10 @@ pub fn build_nested_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
 
 /// Tile 90 can be rendered at different physical scales without the other grid tiles.
 pub fn build_bounded_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let scene = &mut FixtureScene::new(scene);
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(0.0, 0.0), (CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32)]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -7485,7 +7264,7 @@ pub fn build_bounded_targets_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
 }
 
 /// A wavy striped panel contains a blurred badge; sharp stripes resume after its targets close.
-fn tile_83_nested_target_restoration(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_83_nested_target_restoration(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(83);
     let bounds = |left, top, right, bottom| {
         [
@@ -7495,9 +7274,8 @@ fn tile_83_nested_target_restoration(scene: &mut Scene) -> Vec<PixelExpectation>
     };
     add_backdrop_checkerboard(scene, (origin_x, origin_y));
     let parent = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(bounds(5.0, 5.0, 75.0, 63.0), BorderRadii::new(10.0)),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(25, 65, 100)),
         )
@@ -7510,89 +7288,79 @@ fn tile_83_nested_target_restoration(scene: &mut Scene) -> Vec<PixelExpectation>
         )
         .unwrap();
     let outer = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(bounds(0.0, 0.0, 80.0, 63.0), BorderRadii::new(8.0)),
             Some(scissor),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(200, 240, 230)),
         )
         .unwrap();
     for left in [12.0, 24.0, 36.0, 48.0, 60.0] {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect(bounds(left, 0.0, left + 4.0, 63.0)),
                 Some(outer),
-                None,
                 ShapeDrawOptions::new().color(Color::rgb(100, 175, 165)),
             )
             .unwrap();
     }
     let middle = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(bounds(18.0, 12.0, 64.0, 48.0), BorderRadii::new(6.0)),
             Some(outer),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(240, 135, 95)),
         )
         .unwrap();
     for left in [22.0, 32.0, 42.0, 52.0, 62.0] {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect(bounds(left, 12.0, left + 4.0, 48.0)),
                 Some(middle),
-                None,
                 ShapeDrawOptions::new().color(Color::rgb(90, 40, 80)),
             )
             .unwrap();
     }
     let inner = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(bounds(28.0, 18.0, 54.0, 34.0), BorderRadii::new(5.0)),
             Some(middle),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(250, 220, 150)),
         )
         .unwrap();
     for left in [32.0, 40.0, 48.0] {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect(bounds(left, 18.0, left + 4.0, 34.0)),
                 Some(inner),
-                None,
                 ShapeDrawOptions::new().color(Color::rgb(35, 95, 150)),
             )
             .unwrap();
     }
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(0.0, 39.0, 80.0, 43.0)),
             Some(middle),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(200, 240, 230)),
         )
         .unwrap();
     let empty = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(0.0, 0.0, 1.0, 1.0)),
             Some(outer),
-            None,
             ShapeDrawOptions::new(),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(0.0, 52.0, 80.0, 58.0)),
             Some(outer),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(220, 190, 30)),
         )
         .unwrap();
     for left in [8.0, 20.0, 32.0, 44.0, 56.0, 68.0] {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect(bounds(left, 52.0, left + 6.0, 58.0)),
                 Some(outer),
-                None,
                 ShapeDrawOptions::new().color(Color::rgb(240, 135, 95)),
             )
             .unwrap();
@@ -7623,26 +7391,23 @@ fn tile_83_nested_target_restoration(scene: &mut Scene) -> Vec<PixelExpectation>
     }
     // This sibling still uses the parent's stencil after the outer group closes.
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(0.0, 59.0, 80.0, 61.0)),
             Some(parent),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(25, 65, 100)),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds(2.0, 69.0, 78.0, 75.0)),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(40, 90, 170)),
         )
         .unwrap();
     for left in [8.0, 24.0, 40.0, 56.0, 72.0] {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect(bounds(left, 69.0, left + 4.0, 75.0)),
-                None,
                 None,
                 ShapeDrawOptions::new().color(Color::rgb(245, 190, 70)),
             )
@@ -7735,12 +7500,11 @@ fn tile_83_nested_target_restoration(scene: &mut Scene) -> Vec<PixelExpectation>
     .collect()
 }
 
-fn add_tile_caption(scene: &mut Scene, caption: &str, position: (f32, f32)) {
+fn add_tile_caption(scene: &mut FixtureScene, caption: &str, position: (f32, f32)) {
     let left = (position.0 - caption_font::width(caption) * 0.5).floor();
     scene
-        .add_shape(
+        .add_test_shape(
             caption_font::shape(caption),
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(40, 50, 65))
@@ -7749,7 +7513,7 @@ fn add_tile_caption(scene: &mut Scene, caption: &str, position: (f32, f32)) {
         .unwrap();
 }
 
-fn tile_92_stroke_fill_and_outline(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_92_stroke_fill_and_outline(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(92);
     add_tile_caption(scene, "FILL+STROKE", (origin_x + 40.0, origin_y + 4.0));
     let heart = Shape::builder()
@@ -7761,21 +7525,19 @@ fn tile_92_stroke_fill_and_outline(scene: &mut Scene) -> Vec<PixelExpectation> {
         .close()
         .build()
         .with_stroke(StrokeGeometryOptions::new(4.0));
-    scene
-        .load_shape(heart, ShapeKey(92_000), Some(GeometryId(92_000)))
-        .unwrap();
+    scene.load_geometry(heart, GeometryKey(92_000)).unwrap();
     let options =
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
     scene
-        .add_cached_shape(
-            ShapeKey(92_000),
+        .add_shape(
+            GeometryKey(92_000),
             None,
             options.clone().color(Color::rgb(240, 105, 120)),
         )
         .unwrap();
     scene
-        .add_cached_shape(
-            ShapeKey(92_000),
+        .add_shape(
+            GeometryKey(92_000),
             None,
             options
                 .draw_mode(DrawMode::Stroke)
@@ -7794,7 +7556,7 @@ fn tile_92_stroke_fill_and_outline(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_93_stroke_paints(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_93_stroke_paints(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(93);
     add_tile_caption(scene, "GRADIENT", (origin_x + 40.0, origin_y + 4.0));
     add_tile_caption(scene, "TEXTURE", (origin_x + 40.0, origin_y + 43.0));
@@ -7805,9 +7567,7 @@ fn tile_93_stroke_paints(scene: &mut Scene) -> Vec<PixelExpectation> {
         .end()
         .build()
         .with_stroke(StrokeGeometryOptions::new(8.0).line_cap(LineCap::Round));
-    scene
-        .load_shape(wave, ShapeKey(93_000), Some(GeometryId(93_000)))
-        .unwrap();
+    scene.load_geometry(wave, GeometryKey(93_000)).unwrap();
     let gradient = Gradient::linear(LinearGradientDesc {
         common: two_stop_common((240, 80, 70), (40, 100, 230), SpreadMode::Pad),
         line: LinearGradientLine {
@@ -7841,15 +7601,15 @@ fn tile_93_stroke_paints(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     scene
-        .add_cached_shape(
-            ShapeKey(93_000),
+        .add_shape(
+            GeometryKey(93_000),
             None,
             options.clone().fill(Fill::Gradient(gradient)),
         )
         .unwrap();
     scene
-        .add_cached_shape(
-            ShapeKey(93_000),
+        .add_shape(
+            GeometryKey(93_000),
             None,
             options
                 .transform(TransformInstance::translation(origin_x, origin_y + 36.0))
@@ -7879,7 +7639,7 @@ fn tile_93_stroke_paints(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_94_stroke_caps(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_94_stroke_caps(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(94);
     add_tile_caption(scene, "CAPS", (origin_x + 40.0, origin_y + 4.0));
     let options =
@@ -7887,9 +7647,8 @@ fn tile_94_stroke_caps(scene: &mut Scene) -> Vec<PixelExpectation> {
     for x in [43.0, 65.0] {
         for y in (17..74).step_by(6) {
             scene
-                .add_shape(
+                .add_test_shape(
                     Shape::rect([(x, y as f32), (x + 1.0, y as f32 + 3.0)]),
-                    None,
                     None,
                     options.clone().color(Color::rgb(185, 195, 205)),
                 )
@@ -7903,14 +7662,13 @@ fn tile_94_stroke_caps(scene: &mut Scene) -> Vec<PixelExpectation> {
     ] {
         add_tile_caption(scene, label, (origin_x + 19.0, origin_y + y - 3.0));
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::builder()
                     .begin((43.0, y))
                     .line_to((65.0, y))
                     .end()
                     .build()
                     .with_stroke(StrokeGeometryOptions::new(8.0).line_cap(cap)),
-                None,
                 None,
                 options
                     .clone()
@@ -7933,7 +7691,7 @@ fn tile_94_stroke_caps(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_95_stroke_shadow_and_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_95_stroke_shadow_and_blur(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(95);
     add_tile_caption(scene, "EFFECTS", (origin_x + 40.0, origin_y + 4.0));
     add_tile_caption(scene, "SHADOW", (origin_x + 20.0, origin_y + 64.0));
@@ -7944,7 +7702,7 @@ fn tile_95_stroke_shadow_and_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
         .draw_mode(DrawMode::Stroke)
         .color(Color::rgb(45, 110, 210))
         .transform(TransformInstance::translation(origin_x, origin_y));
-    let shadow = scene.add_shape(&ring, None, None, options.clone()).unwrap();
+    let shadow = scene.add_test_shape(&ring, None, options.clone()).unwrap();
     scene
         .set_shape_mask_effect(
             shadow,
@@ -7960,9 +7718,8 @@ fn tile_95_stroke_shadow_and_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     let blur = scene
-        .add_shape(
+        .add_test_shape(
             &ring,
-            None,
             None,
             options.transform(TransformInstance::translation(origin_x + 40.0, origin_y)),
         )
@@ -7997,7 +7754,7 @@ fn tile_95_stroke_shadow_and_blur(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_96_stroke_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_96_stroke_backdrop(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(96);
     add_tile_caption(scene, "BACKDROP", (origin_x + 40.0, origin_y + 4.0));
     let mut checkerboard = [0u8; 16 * 16 * 4];
@@ -8024,18 +7781,16 @@ fn tile_96_stroke_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
     let options =
         ShapeDrawOptions::new().transform(TransformInstance::translation(origin_x, origin_y));
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(8.0, 20.0), (72.0, 76.0)]),
-            None,
             None,
             options.clone().background_texture_id(TextureId(96_000)),
         )
         .unwrap();
     let ring = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect([(18.0, 26.0), (62.0, 70.0)], BorderRadii::new(22.0))
                 .with_stroke(StrokeGeometryOptions::new(12.0)),
-            None,
             None,
             options.clone().draw_mode(DrawMode::Stroke),
         )
@@ -8053,10 +7808,9 @@ fn tile_96_stroke_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
         ([(24.0, 32.0), (56.0, 64.0)], 16.0),
     ] {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rounded_rect(bounds, BorderRadii::new(radius))
                     .with_stroke(StrokeGeometryOptions::new(1.0)),
-                None,
                 None,
                 options
                     .clone()
@@ -8085,7 +7839,7 @@ fn tile_96_stroke_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_97_stroke_clipping(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_97_stroke_clipping(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(97);
     add_tile_caption(scene, "CLIP", (origin_x + 40.0, origin_y + 4.0));
     let wave = Shape::builder()
@@ -8095,16 +7849,14 @@ fn tile_97_stroke_clipping(scene: &mut Scene) -> Vec<PixelExpectation> {
         .end()
         .build()
         .with_stroke(StrokeGeometryOptions::new(3.0).line_cap(LineCap::Round));
-    scene
-        .load_shape(wave, ShapeKey(97_000), Some(GeometryId(97_000)))
-        .unwrap();
+    scene.load_geometry(wave, GeometryKey(97_000)).unwrap();
     let transform = TransformInstance::translation(origin_x, origin_y);
     let stroke_options = ShapeDrawOptions::new()
         .draw_mode(DrawMode::Stroke)
         .transform(TransformInstance::scale(2.0, 2.0).then(&transform));
     scene
-        .add_cached_shape(
-            ShapeKey(97_000),
+        .add_shape(
+            GeometryKey(97_000),
             None,
             stroke_options.clone().color(Color::rgb(195, 205, 215)),
         )
@@ -8112,9 +7864,8 @@ fn tile_97_stroke_clipping(scene: &mut Scene) -> Vec<PixelExpectation> {
     let circle = Shape::rounded_rect([(16.0, 24.0), (64.0, 72.0)], BorderRadii::new(24.0))
         .with_stroke(StrokeGeometryOptions::new(1.0));
     let clip = scene
-        .add_shape(
+        .add_test_shape(
             &circle,
-            None,
             None,
             ShapeDrawOptions::new()
                 .transform(transform)
@@ -8122,16 +7873,15 @@ fn tile_97_stroke_clipping(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     scene
-        .add_cached_shape(
-            ShapeKey(97_000),
+        .add_shape(
+            GeometryKey(97_000),
             Some(clip),
             stroke_options.color(Color::rgb(245, 140, 40)),
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             &circle,
-            None,
             None,
             ShapeDrawOptions::new()
                 .draw_mode(DrawMode::Stroke)
@@ -8152,15 +7902,14 @@ fn tile_97_stroke_clipping(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_98_extended_polar_gradients(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_98_extended_polar_gradients(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(98);
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 6.0, origin_y + 6.0),
                 (origin_x + 74.0, origin_y + 78.0),
             ]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(32, 32, 32)),
         )
@@ -8209,12 +7958,11 @@ fn tile_98_extended_polar_gradients(scene: &mut Scene) -> Vec<PixelExpectation> 
         })
         .unwrap();
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([
                     (origin_x + 10.0, origin_y + top),
                     (origin_x + 70.0, origin_y + bottom),
                 ]),
-                None,
                 None,
                 ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
             )
@@ -8254,7 +8002,7 @@ fn tile_98_extended_polar_gradients(scene: &mut Scene) -> Vec<PixelExpectation> 
     .collect()
 }
 
-fn tile_99_gradient_stop_normalization(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_99_gradient_stop_normalization(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(99);
     let warm = Color::rgb(224, 64, 64);
     let cool = Color::rgb(64, 64, 224);
@@ -8341,12 +8089,11 @@ fn tile_99_gradient_stop_normalization(scene: &mut Scene) -> Vec<PixelExpectatio
         })
         .unwrap();
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([
                     (origin_x + 10.0, origin_y + top),
                     (origin_x + 70.0, origin_y + bottom),
                 ]),
-                None,
                 None,
                 ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
             )
@@ -8387,7 +8134,7 @@ fn tile_99_gradient_stop_normalization(scene: &mut Scene) -> Vec<PixelExpectatio
 }
 
 /// Solid/gradient pairs share premultiplication across plain, textured, and under-fill draws.
-fn tile_80_color_preparation(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_80_color_preparation(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(80);
     let transparent_texture_id = TextureId(100_001);
     scene
@@ -8400,12 +8147,11 @@ fn tile_80_color_preparation(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 6.0, origin_y + 6.0),
                 (origin_x + 74.0, origin_y + 76.0),
             ]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(32, 32, 32)),
         )
@@ -8438,9 +8184,8 @@ fn tile_80_color_preparation(scene: &mut Scene) -> Vec<PixelExpectation> {
                     .foreground_texture_id(transparent_texture_id);
             }
             let panel = scene
-                .add_shape(
+                .add_test_shape(
                     Shape::rect([(left, top), (left + 28.0, top + 12.0)]),
-                    None,
                     None,
                     options,
                 )
@@ -8487,12 +8232,11 @@ fn tile_80_color_preparation(scene: &mut Scene) -> Vec<PixelExpectation> {
         )
         .unwrap();
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([
                     (origin_x + 10.0, origin_y + top),
                     (origin_x + 70.0, origin_y + top + 10.0),
                 ]),
-                None,
                 None,
                 ShapeDrawOptions::new().fill(Fill::Gradient(gradient)),
             )
@@ -8512,7 +8256,7 @@ fn tile_80_color_preparation(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations
 }
 
-fn add_clip_outline(scene: &mut Scene, bounds: [(f32, f32); 2], radius: f32) {
+fn add_clip_outline(scene: &mut FixtureScene, bounds: [(f32, f32); 2], radius: f32) {
     let outline_bounds = [
         (bounds[0].0 - 2.0, bounds[0].1 - 2.0),
         (bounds[1].0 + 2.0, bounds[1].1 + 2.0),
@@ -8523,9 +8267,8 @@ fn add_clip_outline(scene: &mut Scene, bounds: [(f32, f32); 2], radius: f32) {
     )
     .with_stroke(StrokeGeometryOptions::new(2.0));
     scene
-        .add_shape(
+        .add_test_shape(
             outline,
-            None,
             None,
             ShapeDrawOptions::new()
                 .draw_mode(DrawMode::Stroke)
@@ -8535,7 +8278,7 @@ fn add_clip_outline(scene: &mut Scene, bounds: [(f32, f32); 2], radius: f32) {
 }
 
 fn clipped_gray_tile(
-    scene: &mut Scene,
+    scene: &mut FixtureScene,
     tile_number: u32,
     uses_backdrop: bool,
 ) -> Vec<PixelExpectation> {
@@ -8573,9 +8316,8 @@ fn clipped_gray_tile(
         (origin_x + 67.5, origin_y + 64.0),
     ];
     let clip = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(bounds, BorderRadii::new(12.0)),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::BLACK),
         )
@@ -8586,13 +8328,12 @@ fn clipped_gray_tile(
         ShapeDrawOptions::new().background_texture_id(TextureId(90_011))
     };
     let child = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 8.0, origin_y + 30.0),
                 (origin_x + 72.0, origin_y + 54.0),
             ]),
             Some(clip),
-            None,
             paint,
         )
         .unwrap();
@@ -8636,16 +8377,19 @@ fn clipped_gray_tile(
     ]
 }
 
-fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y: f32) -> NodeId {
+fn add_blend_layer_over_checkerboard(
+    scene: &mut FixtureScene,
+    origin_x: f32,
+    origin_y: f32,
+) -> NodeId {
     for row in 0..7 {
         for column in 0..8 {
             let gray = if (row + column) % 2 == 0 { 230 } else { 100 };
             let left = origin_x + 8.0 + column as f32 * 8.0;
             let top = origin_y + 16.0 + row as f32 * 8.0;
             scene
-                .add_shape(
+                .add_test_shape(
                     Shape::rect([(left, top), (left + 8.0, (top + 8.0).min(origin_y + 68.0))]),
-                    None,
                     None,
                     ShapeDrawOptions::new().color(Color::rgb(gray, gray, gray)),
                 )
@@ -8653,12 +8397,11 @@ fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y:
         }
     }
     let layer = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([
                 (origin_x + 8.0, origin_y + 16.0),
                 (origin_x + 72.0, origin_y + 68.0),
             ]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -8687,7 +8430,7 @@ fn add_blend_layer_over_checkerboard(scene: &mut Scene, origin_x: f32, origin_y:
 }
 
 fn clipped_blend_tile(
-    scene: &mut Scene,
+    scene: &mut FixtureScene,
     tile_number: u32,
     mode: BlendMode,
 ) -> Vec<PixelExpectation> {
@@ -8728,12 +8471,11 @@ fn clipped_blend_tile(
     ];
     let clip = if mode == BlendMode::Plus {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([
                     (origin_x + 8.0, origin_y + 16.0),
                     (origin_x + 72.0, origin_y + 68.0),
                 ]),
-                None,
                 None,
                 ShapeDrawOptions::new().color(Color::rgb(225, 225, 225)),
             )
@@ -8748,10 +8490,9 @@ fn clipped_blend_tile(
     } else {
         let layer = add_blend_layer_over_checkerboard(scene, origin_x, origin_y);
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rounded_rect(bounds, BorderRadii::new(12.0)),
                 Some(layer),
-                None,
                 ShapeDrawOptions::new().color(Color::BLACK),
             )
             .unwrap()
@@ -8762,10 +8503,9 @@ fn clipped_blend_tile(
         Color::rgba(255, 0, 0, 128)
     };
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(source_bounds),
             Some(clip),
-            None,
             ShapeDrawOptions::new().color(source).blend_mode(mode),
         )
         .unwrap();
@@ -8799,7 +8539,7 @@ fn clipped_blend_tile(
 }
 
 fn msaa_clip_tile(
-    scene: &mut Scene,
+    scene: &mut FixtureScene,
     tile_number: u32,
     has_blended_child: bool,
 ) -> Vec<PixelExpectation> {
@@ -8827,9 +8567,8 @@ fn msaa_clip_tile(
         .build()
         .with_stroke(StrokeGeometryOptions::new(1.0));
     scene
-        .add_shape(
+        .add_test_shape(
             &triangle,
-            None,
             None,
             ShapeDrawOptions::new()
                 .draw_mode(DrawMode::Stroke)
@@ -8845,10 +8584,9 @@ fn msaa_clip_tile(
         )
         .unwrap();
     let parent = scene
-        .add_shape(
+        .add_test_shape(
             triangle,
             Some(clip),
-            None,
             ShapeDrawOptions::new()
                 .color(Color::rgb(255, 0, 0))
                 .transform(transform),
@@ -8856,13 +8594,12 @@ fn msaa_clip_tile(
         .unwrap();
     if has_blended_child {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([
                     (origin_x + 10.0, origin_y + 18.0),
                     (origin_x + 64.0, origin_y + 69.0),
                 ]),
                 Some(parent),
-                None,
                 ShapeDrawOptions::new()
                     .color(Color::WHITE)
                     .blend_mode(BlendMode::DestinationIn),
@@ -8890,42 +8627,41 @@ fn msaa_clip_tile(
     ]
 }
 
-fn tile_101_clipped_backdrop(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_101_clipped_backdrop(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     clipped_gray_tile(scene, 101, true)
 }
 
-fn tile_102_clipped_texture(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_102_clipped_texture(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     clipped_gray_tile(scene, 102, false)
 }
 
-fn tile_103_clipped_source(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_103_clipped_source(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     clipped_blend_tile(scene, 103, BlendMode::Source)
 }
 
-fn tile_104_clipped_clear(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_104_clipped_clear(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     clipped_blend_tile(scene, 104, BlendMode::Clear)
 }
 
-fn tile_105_clipped_plus(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_105_clipped_plus(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     clipped_blend_tile(scene, 105, BlendMode::Plus)
 }
 
-fn tile_106_msaa_reference(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_106_msaa_reference(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     msaa_clip_tile(scene, 106, false)
 }
 
-fn tile_107_msaa_destination_in(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_107_msaa_destination_in(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     msaa_clip_tile(scene, 107, true)
 }
 
-fn tile_115_texture_filters(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_115_texture_filters(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(115);
     add_tile_caption(scene, "TEX FILTERS", (origin_x + 40.0, origin_y + 4.0));
     scene
-        .load_shape(
+        .load_geometry(
             Shape::rect([(0.0, 0.0), (30.0, 26.0)]),
-            ShapeKey(115_000),
-            Some(GeometryId(115_000)),
+            GeometryKey(115_000),
         )
         .unwrap();
     let mut expectations = Vec::new();
@@ -8956,7 +8692,7 @@ fn tile_115_texture_filters(scene: &mut Scene) -> Vec<PixelExpectation> {
                 )
             };
             scene
-                .add_cached_shape(ShapeKey(115_000), None, options)
+                .add_shape(GeometryKey(115_000), None, options)
                 .unwrap();
             let white_weight = if column == 0 { 1.0 } else { 0.746_153_83 };
             let color = if row == 0 {
@@ -8984,7 +8720,7 @@ fn tile_115_texture_filters(scene: &mut Scene) -> Vec<PixelExpectation> {
 }
 
 fn mipmap_sampling_tile(
-    scene: &mut Scene,
+    scene: &mut FixtureScene,
     tile_number: u32,
     mipmaps: TextureMipmaps,
 ) -> Vec<PixelExpectation> {
@@ -8997,7 +8733,7 @@ fn mipmap_sampling_tile(
     add_tile_caption(scene, caption, (origin_x + 40.0, origin_y + 4.0));
     let tile_key = u64::from(tile_number) * 1_000;
     let texture_id = TextureId(tile_key);
-    let shape_key = ShapeKey(tile_key);
+    let shape_key = GeometryKey(tile_key);
     let mut pixels = [0_u8; 64 * 64 * 4];
     for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let value = if index % 16 < 4 { 255 } else { 0 };
@@ -9013,11 +8749,7 @@ fn mipmap_sampling_tile(
         )
         .unwrap();
     scene
-        .load_shape(
-            Shape::rect([(0.0, 0.0), (30.0, 11.0)]),
-            shape_key,
-            Some(GeometryId(tile_key)),
-        )
+        .load_geometry(Shape::rect([(0.0, 0.0), (30.0, 11.0)]), shape_key)
         .unwrap();
     let mut expectations = Vec::new();
     for (row, mipmap) in [
@@ -9037,7 +8769,7 @@ fn mipmap_sampling_tile(
             let x = origin_x + 6.0 + column as f32 * 38.0;
             let y = origin_y + 14.0 + row as f32 * 20.0;
             scene
-                .add_cached_shape(
+                .add_shape(
                     shape_key,
                     None,
                     ShapeDrawOptions::new()
@@ -9066,7 +8798,7 @@ fn mipmap_sampling_tile(
 
     // Repeat single-pixel images so the final mip is visible as a continuous strip.
     let smallest_texture_id = TextureId(tile_key + 1);
-    let smallest_shape_key = ShapeKey(tile_key + 1);
+    let smallest_shape_key = GeometryKey(tile_key + 1);
     for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let value = if index % 64 < 32 { 255 } else { 0 };
         *pixel = [value, value, value, 255];
@@ -9081,16 +8813,12 @@ fn mipmap_sampling_tile(
         )
         .unwrap();
     scene
-        .load_shape(
-            Shape::rect([(0.0, 0.0), (1.0, 1.0)]),
-            smallest_shape_key,
-            Some(GeometryId(tile_key + 1)),
-        )
+        .load_geometry(Shape::rect([(0.0, 0.0), (1.0, 1.0)]), smallest_shape_key)
         .unwrap();
     for row in 0..4 {
         for column in 0..64 {
             scene
-                .add_cached_shape(
+                .add_shape(
                     smallest_shape_key,
                     None,
                     ShapeDrawOptions::new()
@@ -9126,7 +8854,7 @@ fn mipmap_sampling_tile(
     expectations
 }
 
-fn tile_117_anisotropic_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_117_anisotropic_sampling(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(117);
     add_tile_caption(scene, "ANISOTROPY", (origin_x + 40.0, origin_y + 4.0));
     let mut pixels = vec![0_u8; 256 * 256 * 4];
@@ -9147,10 +8875,9 @@ fn tile_117_anisotropic_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
         let mut perspective = TransformInstance::identity();
         perspective.col0[3] = 0.004;
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([(0.0, 0.0), (80.0, 14.0)]),
                 None,
-                Some(GeometryId(117_000)),
                 ShapeDrawOptions::new()
                     .transform(perspective.then(&TransformInstance::translation(
                         origin_x + 9.0,
@@ -9166,11 +8893,11 @@ fn tile_117_anisotropic_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
     Vec::new()
 }
 
-fn tile_119_clipped_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_119_clipped_sampling(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(119);
     add_tile_caption(scene, "MIXED CLIP", (origin_x + 40.0, origin_y + 4.0));
     let parent = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rounded_rect(
                 [
                     (origin_x + 7.25, origin_y + 14.25),
@@ -9178,7 +8905,6 @@ fn tile_119_clipped_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
                 ],
                 BorderRadii::new(10.0),
             ),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(0, 80, 180)),
         )
@@ -9194,10 +8920,9 @@ fn tile_119_clipped_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
     let mut perspective = TransformInstance::identity();
     perspective.col0[3] = 0.005;
     let child = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(0.0, 0.0), (80.0, 64.0)]),
             Some(parent),
-            None,
             ShapeDrawOptions::new()
                 .fill(Fill::Gradient(gradient))
                 .transform(
@@ -9241,7 +8966,7 @@ fn tile_119_clipped_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
     )]
 }
 
-fn tile_100_hdr_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_100_hdr_sampling(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (origin_x, origin_y) = tile_origin(100);
     add_tile_caption(scene, "HDR FILTERS", (origin_x + 40.0, origin_y + 4.0));
     let mut pixels = vec![[0.0_f32; 4]; 64 * 64];
@@ -9282,9 +9007,8 @@ fn tile_100_hdr_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
     {
         let y = origin_y + 16.0 + row as f32 * 30.0;
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([(origin_x + 8.0, y), (origin_x + 72.0, y + 20.0)]),
-                None,
                 None,
                 ShapeDrawOptions::new()
                     .color(Color::from_linear_rgba(0.0, 0.25, 0.0, 1.0))
@@ -9315,7 +9039,7 @@ fn tile_100_hdr_sampling(scene: &mut Scene) -> Vec<PixelExpectation> {
     expectations
 }
 
-fn hdr_blend_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn hdr_blend_tiles(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let mut expectations = Vec::new();
     // Partial alpha keeps straight HDR colors representable in the SDR grid.
     for (index, (mode, caption, destination, source, linear_result, alpha)) in [
@@ -9398,9 +9122,8 @@ fn hdr_blend_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
             ),
         ] {
             scene
-                .add_shape(
+                .add_test_shape(
                     Shape::rect(bounds),
-                    None,
                     None,
                     ShapeDrawOptions::new().color(fill).blend_mode(blend_mode),
                 )
@@ -9408,12 +9131,11 @@ fn hdr_blend_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
         }
         let straight_result = linear_result / alpha;
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([
                     (origin_x + 44.0, origin_y + 28.0),
                     (origin_x + 74.0, origin_y + 72.0),
                 ]),
-                None,
                 None,
                 ShapeDrawOptions::new()
                     .color(Color::from_linear_rgba(
@@ -9450,7 +9172,7 @@ fn load_tile_texture(scene: &Scene, texture_id: TextureId, png: &[u8]) {
         .unwrap();
 }
 
-fn dissolve_tiles(scene: &mut Scene, panel: &Shape) {
+fn dissolve_tiles(scene: &mut FixtureScene, panel: &Shape) {
     load_tile_texture(
         scene,
         MOUNTAIN_TEXTURE_ID,
@@ -9502,9 +9224,8 @@ fn dissolve_tiles(scene: &mut Scene, panel: &Shape) {
         let (x, y) = tile_origin(tile);
         add_tile_caption(scene, caption, (x + 40.0, y + 4.0));
         let node = scene
-            .add_shape(
+            .add_test_shape(
                 panel,
-                None,
                 None,
                 ShapeDrawOptions::new()
                     .transform(TransformInstance::translation(x, y))
@@ -9530,7 +9251,7 @@ fn dissolve_tiles(scene: &mut Scene, panel: &Shape) {
     }
 }
 
-fn refraction_tiles(scene: &mut Scene, panel: &Shape) {
+fn refraction_tiles(scene: &mut FixtureScene, panel: &Shape) {
     load_tile_texture(
         scene,
         RIBBONS_TEXTURE_ID,
@@ -9570,15 +9291,14 @@ fn refraction_tiles(scene: &mut Scene, panel: &Shape) {
         add_tile_caption(scene, caption, (x + 40.0, y + 4.0));
         let options = ShapeDrawOptions::new().transform(TransformInstance::translation(x, y));
         scene
-            .add_shape(
+            .add_test_shape(
                 panel,
-                None,
                 None,
                 options.clone().background_texture_id(RIBBONS_TEXTURE_ID),
             )
             .unwrap();
         if let Some(map) = map {
-            let node = scene.add_shape(&lens, None, None, options).unwrap();
+            let node = scene.add_test_shape(&lens, None, options).unwrap();
             scene
                 .set_backdrop_effect(
                     node,
@@ -9590,7 +9310,7 @@ fn refraction_tiles(scene: &mut Scene, panel: &Shape) {
     }
 }
 
-fn bokeh_tiles(scene: &mut Scene, panel: &Shape) {
+fn bokeh_tiles(scene: &mut FixtureScene, panel: &Shape) {
     load_tile_texture(
         scene,
         HEART_APERTURE_ID,
@@ -9637,11 +9357,7 @@ fn bokeh_tiles(scene: &mut Scene, panel: &Shape) {
         );
     }
     scene
-        .load_shape(
-            Shape::path(lights.build()),
-            ShapeKey(127_000),
-            Some(GeometryId(127_000)),
-        )
+        .load_geometry(Shape::path(lights.build()), GeometryKey(127_000))
         .unwrap();
     for (tile, caption, aperture) in [
         (127, "MASK", None),
@@ -9652,15 +9368,10 @@ fn bokeh_tiles(scene: &mut Scene, panel: &Shape) {
         add_tile_caption(scene, caption, (x + 40.0, y + 4.0));
         let options = ShapeDrawOptions::new().transform(TransformInstance::translation(x, y));
         scene
-            .add_shape(
-                panel,
-                None,
-                None,
-                options.clone().color(Color::rgb(12, 16, 42)),
-            )
+            .add_test_shape(panel, None, options.clone().color(Color::rgb(12, 16, 42)))
             .unwrap();
         let node = scene
-            .add_cached_shape(ShapeKey(127_000), None, options.color(Color::WHITE))
+            .add_shape(GeometryKey(127_000), None, options.color(Color::WHITE))
             .unwrap();
         if let Some(aperture) = aperture {
             scene
@@ -9674,7 +9385,7 @@ fn bokeh_tiles(scene: &mut Scene, panel: &Shape) {
     }
 }
 
-fn texture_effect_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn texture_effect_tiles(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let panel = Shape::rounded_rect([(6.0, 15.0), (74.0, 75.0)], BorderRadii::new(4.0));
     dissolve_tiles(scene, &panel);
     refraction_tiles(scene, &panel);
@@ -9714,7 +9425,7 @@ fn texture_effect_tiles(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_120_zoomed_curve(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_120_zoomed_curve(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (x, y) = tile_origin(120);
     add_tile_caption(scene, "ZOOM 128X", (x + 40.0, y + 4.0));
     let curve = Shape::builder()
@@ -9723,7 +9434,7 @@ fn tile_120_zoomed_curve(scene: &mut Scene) -> Vec<PixelExpectation> {
         .end()
         .build()
         .with_stroke(StrokeGeometryOptions::new(4.0 / 128.0));
-    scene.load_shape(curve, ShapeKey(120_000), None).unwrap();
+    scene.load_geometry(curve, GeometryKey(120_000)).unwrap();
     let transform = TransformInstance::scale(128.0, 128.0)
         .then(&TransformInstance::translation(x + 8.0, y + 68.0));
     for (mode, color) in [
@@ -9731,8 +9442,8 @@ fn tile_120_zoomed_curve(scene: &mut Scene) -> Vec<PixelExpectation> {
         (DrawMode::Stroke, Color::rgb(40, 50, 65)),
     ] {
         scene
-            .add_cached_shape(
-                ShapeKey(120_000),
+            .add_shape(
+                GeometryKey(120_000),
                 None,
                 ShapeDrawOptions::new()
                     .draw_mode(mode)
@@ -9753,7 +9464,7 @@ fn tile_120_zoomed_curve(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_130_bundles(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     // Tile 33 uses the lower-right corner to test both canvas edges.
     let (x, y) = tile_origin(130);
     add_tile_caption(scene, "BUNDLES", (x + 40.0, y + 4.0));
@@ -9797,9 +9508,8 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
         .load_bundle(card_with_green_lines, BundleKey(130_001))
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(x + 44.0, y + 17.0), (x + 72.0, y + 33.0)]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(0, 255, 255)),
         )
@@ -9905,7 +9615,7 @@ fn tile_130_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_131_colr_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_131_colr_bundles(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (x, y) = tile_origin(131);
     add_tile_caption(scene, "COLR", (x + 40.0, y + 4.0));
     let mut path = Path::builder();
@@ -9969,9 +9679,8 @@ fn tile_131_colr_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
         PaintCommand::PopTransform,
     ];
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(x + 44.0, y + 17.0), (x + 68.0, y + 37.0)]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(0, 255, 255)),
         )
@@ -10019,7 +9728,7 @@ fn tile_131_colr_bundles(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_132_colr_composites(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_132_colr_composites(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (x, y) = tile_origin(132);
     add_tile_caption(scene, "COLR BLEND", (x + 40.0, y + 4.0));
     let mut events = Vec::new();
@@ -10231,9 +9940,8 @@ fn tile_132_colr_composites(scene: &mut Scene) -> Vec<PixelExpectation> {
         (29.0, 45.0, Color::rgb(0, 255, 255)),
     ] {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([(x + left, y + top), (x + left + 20.0, y + top + 20.0)]),
-                None,
                 None,
                 ShapeDrawOptions::new().color(color),
             )
@@ -10241,9 +9949,8 @@ fn tile_132_colr_composites(scene: &mut Scene) -> Vec<PixelExpectation> {
     }
     for left in [5.0, 29.0, 53.0] {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([(x + left, y + 69.0), (x + left + 20.0, y + 78.0)]),
-                None,
                 None,
                 ShapeDrawOptions::new().color(Color::rgb(0, 0, 255)),
             )
@@ -10380,7 +10087,7 @@ fn tile_132_colr_composites(scene: &mut Scene) -> Vec<PixelExpectation> {
     ]
 }
 
-fn tile_133_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_133_colr_text(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (x, y) = tile_origin(133);
     add_tile_caption(scene, "COLR TEXT", (x + 40.0, y + 4.0));
     let mut path = Path::builder();
@@ -10521,7 +10228,7 @@ fn tile_133_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_134_cosmic_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_134_cosmic_colr_text(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (x, y) = tile_origin(134);
     add_tile_caption(scene, "COSMIC COLR", (x + 40.0, y + 4.0));
     let mut database = Database::new();
@@ -10578,7 +10285,7 @@ fn tile_134_cosmic_colr_text(scene: &mut Scene) -> Vec<PixelExpectation> {
     .collect()
 }
 
-fn tile_135_bitmap_text(scene: &mut Scene) -> Vec<PixelExpectation> {
+fn tile_135_bitmap_text(scene: &mut FixtureScene) -> Vec<PixelExpectation> {
     let (x, y) = tile_origin(135);
     add_tile_caption(scene, "BITMAP TEXT", (x + 40.0, y + 4.0));
     let positions = [(2.0, 18.0), (26.0, 18.0)];
@@ -10586,9 +10293,8 @@ fn tile_135_bitmap_text(scene: &mut Scene) -> Vec<PixelExpectation> {
     let bgra = [0, 0, 255, 255, 0, 0, 0, 0, 0, 255, 0, 255, 128, 0, 0, 128];
     let options = BundleDrawOptions::new().default_color(Color::rgb(255, 0, 255));
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(x + 8.0, y + 16.0), (x + 52.0, y + 36.0)]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::rgb(128, 192, 224)),
         )
@@ -10668,13 +10374,13 @@ fn tile_135_bitmap_text(scene: &mut Scene) -> Vec<PixelExpectation> {
 /// Queues the tile grid and returns its expected pixel colors.
 /// The headless regression test and visual_test_grid example share this scene.
 pub fn build_main_scene(scene: &mut Scene) -> Vec<PixelExpectation> {
+    let scene = &mut FixtureScene::new(scene);
     let mut expectations: Vec<PixelExpectation> = Vec::new();
 
     let canvas_root = Shape::rect([(0.0, 0.0), (CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32)]);
     scene
-        .add_shape(
+        .add_test_shape(
             canvas_root,
-            None,
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )

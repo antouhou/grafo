@@ -4,8 +4,8 @@ use super::{
 };
 use crate::core::{
     BackdropCaptureArea, BackdropEffectConfig, ClipRectOptions, EffectArguments, EffectId,
-    EffectInput, EffectInputSource, EffectPass, GeometryId, LineJoin, NodeId, Shape,
-    ShapeDrawOptions, ShapeKey, StrokeGeometryError, StrokeGeometryOptions, SubtreeEffectConfig,
+    EffectInput, EffectInputSource, EffectPass, GeometryKey, LineJoin, NodeId, Shape,
+    ShapeDrawOptions, StrokeGeometryError, StrokeGeometryOptions, SubtreeEffectConfig,
     UnsignedPhysicalRect,
 };
 use crate::scene_state::SceneError;
@@ -16,12 +16,7 @@ const BACKDROP_EFFECT_ID: EffectId = EffectId(9);
 
 fn shape(scene: &mut Scene<TestBackend>, bounds: [(f32, f32); 2], parent: NodeId) -> NodeId {
     scene
-        .add_shape(
-            Shape::rect(bounds),
-            Some(parent),
-            None,
-            ShapeDrawOptions::new(),
-        )
+        .add_test_shape(Shape::rect(bounds), Some(parent), ShapeDrawOptions::new())
         .unwrap()
 }
 
@@ -44,30 +39,19 @@ fn tessellation_error_preserves_the_loaded_shape_and_queued_draw() {
     let invalid_shape = Shape::path(path_with_nan_positions());
     let mut scene = scene();
     let bounds = [(0.0, 0.0), (12.0, 10.0)];
-    let cache_key = ShapeKey(1);
+    let cache_key = GeometryKey(1);
     let options = ShapeDrawOptions::new();
-    scene
-        .load_shape(Shape::rect(bounds), cache_key, None)
-        .unwrap();
+    scene.load_geometry(Shape::rect(bounds), cache_key).unwrap();
     let expected_error =
         TessellationError::UnsupportedParamater(UnsupportedParamater::PositionIsNaN);
     assert!(matches!(
-        scene.load_shape(&invalid_shape, cache_key, None),
+        scene.load_geometry(&invalid_shape, cache_key),
         Err(SceneError::Tessellation(error)) if error == expected_error
     ));
-    let node = scene
-        .add_cached_shape(cache_key, None, options.clone())
-        .unwrap();
+    let node = scene.add_shape(cache_key, None, options).unwrap();
     assert!(matches!(
-        scene.add_shape(&invalid_shape, None, None, options.clone()),
-        Err(DrawCommandError::Scene(SceneError::Tessellation(error))) if error == expected_error
-    ));
-
-    let result = scene.replace_with_shape(node, &invalid_shape, None, options);
-
-    assert!(matches!(
-        result,
-        Err(DrawCommandError::Scene(SceneError::Tessellation(error))) if error == expected_error
+        scene.load_geometry(&invalid_shape, cache_key),
+        Err(SceneError::Tessellation(error)) if error == expected_error
     ));
     assert_eq!(
         scene
@@ -88,10 +72,8 @@ fn invalid_stroke_preserves_both_loaded_meshes() {
     let stroked = rectangle
         .clone()
         .with_stroke(StrokeGeometryOptions::new(2.0));
-    scene
-        .load_shape(&stroked, ShapeKey(1), Some(GeometryId(1)))
-        .unwrap();
-    let original = scene.state.loaded_shape(ShapeKey(1)).unwrap();
+    scene.load_geometry(&stroked, GeometryKey(1)).unwrap();
+    let original = scene.state.loaded_geometry(GeometryKey(1)).unwrap();
 
     for (width, line_join, miter_limit) in [
         (2.0, LineJoin::Miter, 0.5),
@@ -105,7 +87,7 @@ fn invalid_stroke_preserves_both_loaded_meshes() {
                 .line_join(line_join)
                 .miter_limit(miter_limit),
         );
-        let result = scene.load_shape(invalid_stroke, ShapeKey(1), Some(GeometryId(2)));
+        let result = scene.load_geometry(invalid_stroke, GeometryKey(1));
         assert!(
             matches!(
                 result,
@@ -130,7 +112,7 @@ fn invalid_stroke_preserves_both_loaded_meshes() {
         Shape::rect([(0.0, 0.0), (1e20, 1e20)]).with_stroke(StrokeGeometryOptions::new(1e19));
     for shape in [overflowing, excessively_wide_round, excessively_long] {
         assert!(matches!(
-            scene.load_shape(shape, ShapeKey(1), Some(GeometryId(2))),
+            scene.load_geometry(shape, GeometryKey(1)),
             Err(SceneError::InvalidStrokeGeometry(
                 StrokeGeometryError::UnrepresentableMesh
             ))
@@ -138,7 +120,7 @@ fn invalid_stroke_preserves_both_loaded_meshes() {
     }
 
     let node = scene
-        .add_cached_shape(ShapeKey(1), None, ShapeDrawOptions::new())
+        .add_shape(GeometryKey(1), None, ShapeDrawOptions::new())
         .unwrap();
     let queued = &scene.state.shape(node.0).unwrap().cached_shape;
     assert!(Arc::ptr_eq(
@@ -149,12 +131,6 @@ fn invalid_stroke_preserves_both_loaded_meshes() {
         queued.stroke_tessellation.as_ref().unwrap(),
         original.stroke_tessellation.as_ref().unwrap()
     ));
-    assert!(scene
-        .state
-        .tessellate(&stroked, Some(GeometryId(2)))
-        .unwrap()
-        .stroke_tessellation
-        .is_some());
 }
 
 #[test]
@@ -195,13 +171,13 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     let old_capture = scene.state.backdrop_effects[&parent.0].capture_bounds;
     let replacement = Shape::rect([(4.0, 5.0), (12.0, 13.0)]);
     scene
-        .replace_with_shape(parent, &replacement, None, ShapeDrawOptions::new())
+        .replace_test_shape(parent, &replacement, ShapeDrawOptions::new())
         .unwrap();
     scene
-        .replace_with_cached_shape(first, ShapeKey(1), ShapeDrawOptions::new())
+        .replace_with_shape(first, GeometryKey(1), ShapeDrawOptions::new())
         .unwrap();
     scene
-        .replace_with_cached_shape(first, ShapeKey(1), ShapeDrawOptions::new())
+        .replace_with_shape(first, GeometryKey(1), ShapeDrawOptions::new())
         .unwrap();
     assert_eq!(
         scene.state.draw_tree.children(0),
@@ -234,7 +210,7 @@ fn replacements_preserve_topology_and_refresh_or_remove_only_the_nodes_effects()
     assert!(!scene.state.content_captures.contains_key(&parent.0));
     assert!(scene.state.content_captures.contains_key(&first.0));
     scene
-        .replace_with_cached_shape(parent, ShapeKey(1), ShapeDrawOptions::new())
+        .replace_with_shape(parent, GeometryKey(1), ShapeDrawOptions::new())
         .unwrap();
     assert_eq!(
         scene.state.draw_tree.children(parent.0),
@@ -262,45 +238,43 @@ fn replacement_errors_preserve_the_failing_node_and_prior_replacements() {
     let second = queue_shape(&mut scene, true);
     let last = queue_shape(&mut scene, false);
     scene
-        .load_shape(
-            Shape::rect([(2.0, 3.0), (6.0, 7.0)]),
-            ShapeKey(2),
-            Some(GeometryId(2)),
-        )
+        .load_geometry(Shape::rect([(2.0, 3.0), (6.0, 7.0)]), GeometryKey(2))
         .unwrap();
     let old_effect = *scene.state.shape_mask_effect(second.0).unwrap();
     scene.backend.registration_failure = Some(second);
     scene
-        .replace_with_cached_shape(first, ShapeKey(2), ShapeDrawOptions::new())
+        .replace_with_shape(first, GeometryKey(2), ShapeDrawOptions::new())
         .unwrap();
     assert!(matches!(
-        scene.replace_with_cached_shape(second, ShapeKey(2), ShapeDrawOptions::new()),
+        scene.replace_with_shape(second, GeometryKey(2), ShapeDrawOptions::new()),
         Err(DrawCommandError::Backend(TestBackendError))
     ));
     for (node_id, expected) in [
-        (first, Some(GeometryId(2))),
-        (second, Some(GeometryId(1))),
-        (last, Some(GeometryId(1))),
+        (first, Some(GeometryKey(2))),
+        (second, Some(GeometryKey(1))),
+        (last, Some(GeometryKey(1))),
     ] {
         assert_eq!(
             scene
                 .state
-                .shape(node_id.0)
-                .unwrap()
-                .cached_shape
-                .geometry_id,
+                .draw_tree
+                .get_unchecked(node_id.0)
+                .geometry_key(),
             expected
         );
     }
     let dirty = scene.dirty_bounds;
-    for (node_id, cache_key) in [(NodeId(usize::MAX), ShapeKey(1)), (first, ShapeKey(999))] {
+    for (node_id, cache_key) in [
+        (NodeId(usize::MAX), GeometryKey(1)),
+        (first, GeometryKey(999)),
+    ] {
         assert!(scene
-            .replace_with_cached_shape(node_id, cache_key, ShapeDrawOptions::new())
+            .replace_with_shape(node_id, cache_key, ShapeDrawOptions::new())
             .is_err());
         assert_eq!(scene.dirty_bounds, dirty);
     }
     assert!(matches!(
-        scene.replace_with_shape(second, Shape::rect([(0.0, 0.0), (f32::MAX, f32::MAX)]), None, ShapeDrawOptions::new()),
+        scene.replace_test_shape(second, Shape::rect([(0.0, 0.0), (f32::MAX, f32::MAX)]), ShapeDrawOptions::new()),
         Err(DrawCommandError::Scene(SceneError::InvalidShapeMaskEffectBounds(id))) if id == second
     ));
     assert_eq!(

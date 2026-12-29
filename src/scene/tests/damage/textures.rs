@@ -47,7 +47,7 @@ fn scene(
     ]
     .map(|(bounds, options)| {
         scene
-            .add_shape(Shape::rect(bounds), None, None, options)
+            .add_test_shape(Shape::rect(bounds), None, options)
             .unwrap()
     });
     let surface = Surface::from_resource(TestSurface::default(), size, true);
@@ -188,9 +188,8 @@ fn texture_updates_invalidate_matching_mask_inputs_in_one_batch() {
     );
     attach_mask(&mut scene, nodes[2], &[TextureId(99); 3]);
     let offscreen = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(160.0, 8.0), (176.0, 24.0)]),
-            None,
             None,
             ShapeDrawOptions::new(),
         )
@@ -230,12 +229,7 @@ fn texture_updates_invalidate_skipped_masks_without_redrawing() {
     let (mut scene, mut surface, nodes) = scene(manager.clone());
     scene.backend.texture_input_counts = &[(EffectId(7), 1)];
     let empty = scene
-        .add_shape(
-            Shape::builder().build(),
-            None,
-            None,
-            ShapeDrawOptions::new(),
-        )
+        .add_test_shape(Shape::builder().build(), None, ShapeDrawOptions::new())
         .unwrap();
     for (node_id, texture_id, outset) in [
         (nodes[0], TextureId(42), 128.0),
@@ -305,9 +299,8 @@ fn shared_paint_and_effect_inputs_refresh_the_shape_once() {
     let (mut scene, mut surface, _) = scene(manager.clone());
     scene.backend.texture_input_counts = &[(EffectId(7), 3), (EffectId(8), 3), (EffectId(9), 3)];
     let node = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(64.0, 24.0), (80.0, 40.0)]),
-            None,
             None,
             ShapeDrawOptions::new()
                 .background_texture_id(TextureId(42))
@@ -476,7 +469,7 @@ fn texture_damage_is_expanded_through_chained_backdrop_captures() {
         ),
     ] {
         let node = scene
-            .add_shape(Shape::rect(output), None, None, ShapeDrawOptions::new())
+            .add_test_shape(Shape::rect(output), None, ShapeDrawOptions::new())
             .unwrap();
         scene
             .set_backdrop_effect(
@@ -517,9 +510,8 @@ fn texture_damage_uses_current_associations_after_node_slot_reuse() {
     scene.render(&mut surface).unwrap();
     scene.remove_subtrees([nodes[0], nodes[1]], |_| {});
     let reused = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(80.0, 80.0), (88.0, 88.0)]),
-            None,
             None,
             ShapeDrawOptions::new().background_texture_id(TextureId(12)),
         )
@@ -560,9 +552,8 @@ fn updates_during_rendering_remain_pending_for_the_next_render() {
 fn scale_changes_refresh_only_original_size_shapes_once_per_shape() {
     let (mut scene, _, _) = scene(TestTextureManager::default());
     let shape = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(0.0, 0.0), (32.0, 32.0)]),
-            None,
             None,
             ShapeDrawOptions::new()
                 .background_texture_id(TextureId(11))
@@ -592,9 +583,8 @@ fn texture_damage_respects_transforms_scale_and_viewport_clipping() {
     );
     scene.change_scale_factor(2.0).unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(0.0, 0.0), (16.0, 8.0)]),
-            None,
             None,
             ShapeDrawOptions::new()
                 .background_texture_id(TextureId(11))

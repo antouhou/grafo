@@ -33,6 +33,8 @@ impl<B: RenderBackend> Scene<B> {
             if Some(node_id) != replaced
                 && node.has_child_clip()
                 && node.logical_screen_bounds().is_finite()
+                // A pending upload can expose glyphs outside the old clip.
+                && !node.geometry_key().is_some_and(|key| self.state.has_pending_geometry(key))
             {
                 bounds = bounds
                     .intersection(&node.logical_screen_bounds())

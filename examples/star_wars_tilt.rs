@@ -1,6 +1,8 @@
 use euclid::{Point2D, UnknownUnit};
 use futures::executor::block_on;
-use grafo::{Color, Msaa, Scene, Shape, ShapeDrawOptions, SurfaceOptions};
+use grafo::{
+    Color, GeometryKey, Msaa, Scene, Shape, ShapeDrawOptions, SurfaceOptions, TransformInstance,
+};
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
 use tracing::warn;
@@ -60,9 +62,18 @@ impl ApplicationHandler for App {
             SurfaceOptions::default(),
         ))
         .expect("create window rendering context and surface");
-        let scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
+        let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
             .expect("create scene");
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (1.0, 1.0)]), GeometryKey(1))
+            .unwrap();
 
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (100.0, 100.0)]), GeometryKey(2))
+            .unwrap();
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (35.0, 80.0)]), GeometryKey(3))
+            .unwrap();
         self.scene = Some(scene);
         self.surface = Some(surface);
 
@@ -164,17 +175,17 @@ impl ApplicationHandler for App {
 
                     scene
                         .add_shape(
-                            Shape::rect([(0.0, 0.0), (width, height)]),
+                            GeometryKey(1),
                             None,
-                            None,
-                            ShapeDrawOptions::new().color(Color::rgb(30, 30, 30)),
+                            ShapeDrawOptions::new()
+                                .color(Color::rgb(30, 30, 30))
+                                .transform(TransformInstance::scale(width, height)),
                         )
                         .unwrap();
 
                     scene
                         .add_shape(
-                            Shape::rect([(0.0, 0.0), (100.0, 100.0)]),
-                            None,
+                            GeometryKey(2),
                             None,
                             ShapeDrawOptions::new()
                                 .color(if self.parent_hovered {
@@ -188,11 +199,9 @@ impl ApplicationHandler for App {
                         )
                         .unwrap();
 
-                    let inner_rect_shape = Shape::rect([(0.0, 0.0), (35.0, 80.0)]);
                     scene
                         .add_shape(
-                            inner_rect_shape.clone(),
-                            None,
+                            GeometryKey(3),
                             None,
                             ShapeDrawOptions::new()
                                 .color(if self.child1_hovered {
@@ -207,8 +216,7 @@ impl ApplicationHandler for App {
                         .unwrap();
                     scene
                         .add_shape(
-                            inner_rect_shape,
-                            None,
+                            GeometryKey(3),
                             None,
                             ShapeDrawOptions::new()
                                 .color(if self.child2_hovered {

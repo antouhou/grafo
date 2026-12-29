@@ -1,7 +1,7 @@
 use super::{scene, surface, Scene, TestBackend};
 use crate::core::{
-    BlendMode, Color, EffectArguments, EffectId, EffectPass, NodeId, PhysicalRect, Shape,
-    ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, SubtreeEffectConfig, TransformInstance,
+    BlendMode, Color, EffectArguments, EffectId, EffectPass, GeometryKey, NodeId, PhysicalRect,
+    Shape, ShapeDrawOptions, ShapeMaskEffectConfig, SubtreeEffectConfig, TransformInstance,
     UnsignedPhysicalRect,
 };
 use crate::scene_state::types::DrawTreeNode;
@@ -13,10 +13,9 @@ fn add_shape(
     blend_mode: BlendMode,
 ) -> NodeId {
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds),
             parent,
-            None,
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
                 .blend_mode(blend_mode)
@@ -51,7 +50,7 @@ fn blend_only_shape_commands_create_and_replace_content_captures() {
     let mut surface = surface();
     let bounds = [(4.0, 6.0), (12.0, 14.0)];
     scene
-        .load_shape(Shape::rect(bounds), ShapeKey(1), None)
+        .load_geometry(Shape::rect(bounds), GeometryKey(1))
         .unwrap();
     let direct = add_shape(&mut scene, None, bounds, BlendMode::Multiply);
     assert_effect_free_capture(
@@ -61,8 +60,8 @@ fn blend_only_shape_commands_create_and_replace_content_captures() {
         output((4, 6), (12, 14)),
     );
     let cached = scene
-        .add_cached_shape(
-            ShapeKey(1),
+        .add_shape(
+            GeometryKey(1),
             None,
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
@@ -80,9 +79,9 @@ fn blend_only_shape_commands_create_and_replace_content_captures() {
     let replacement = add_shape(&mut scene, None, bounds, BlendMode::SourceOver);
     assert!(!scene.state.content_captures.contains_key(&replacement.0));
     scene
-        .replace_with_cached_shape(
+        .replace_with_shape(
             replacement,
-            ShapeKey(1),
+            GeometryKey(1),
             ShapeDrawOptions::new().blend_mode(BlendMode::Multiply),
         )
         .unwrap();
@@ -93,12 +92,7 @@ fn blend_only_shape_commands_create_and_replace_content_captures() {
         output((4, 6), (12, 14)),
     );
     scene
-        .replace_with_shape(
-            replacement,
-            Shape::rect(bounds),
-            None,
-            ShapeDrawOptions::new(),
-        )
+        .replace_test_shape(replacement, Shape::rect(bounds), ShapeDrawOptions::new())
         .unwrap();
     assert!(!scene.state.content_captures.contains_key(&replacement.0));
 
@@ -110,9 +104,9 @@ fn blend_only_shape_commands_create_and_replace_content_captures() {
         )
         .unwrap();
     scene
-        .replace_with_cached_shape(
+        .replace_with_shape(
             direct,
-            ShapeKey(1),
+            GeometryKey(1),
             ShapeDrawOptions::new().color(Color::WHITE),
         )
         .unwrap();
@@ -220,11 +214,10 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
         .is_err());
     scene.backend.registration_failure = Some(node);
     assert!(scene
-        .replace_with_shape(
+        .replace_test_shape(
             node,
             Shape::rect([(1.0, 1.0), (3.0, 3.0)]),
-            None,
-            ShapeDrawOptions::new(),
+            ShapeDrawOptions::new()
         )
         .is_err());
     assert_effect_free_capture(&scene, node, before.input_bounds, before.output_bounds);
@@ -236,11 +229,10 @@ fn blend_only_bounds_follow_masks_viewports_and_failed_replacements() {
     let capture_count = scene.state.content_captures.len();
     scene.backend.registration_failure = Some(NodeId(next_node));
     assert!(scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(1.0, 1.0), (3.0, 3.0)]),
             None,
-            None,
-            ShapeDrawOptions::new().blend_mode(BlendMode::Screen),
+            ShapeDrawOptions::new().blend_mode(BlendMode::Screen)
         )
         .is_err());
     assert_eq!(scene.state.content_captures.len(), capture_count);
@@ -300,10 +292,9 @@ fn subtree_removal_clear_and_id_reuse_remove_blend_capture_data() {
     scene.render(&mut surface).unwrap();
     assert_eq!(scene.backend.root_scissor, rect((2, 2), (3, 3)));
     scene
-        .replace_with_shape(
+        .replace_test_shape(
             reused,
             Shape::rect([(16.0, 16.0), (20.0, 20.0)]),
-            None,
             ShapeDrawOptions::new().blend_mode(BlendMode::Multiply),
         )
         .unwrap();

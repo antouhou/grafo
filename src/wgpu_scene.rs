@@ -182,7 +182,7 @@ impl Surface {
 }
 
 impl Scene<WgpuBackend> {
-    /// Creates a scene that shares GPU resources and loaded shapes through `context`.
+    /// Creates a scene that shares GPU resources and loaded geometry through `context`.
     /// Choose a maximum from [`SceneContext::supported_msaa_modes`]. Each target
     /// uses the highest supported mode up to that maximum.
     pub fn try_new(

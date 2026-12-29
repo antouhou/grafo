@@ -3,10 +3,13 @@ use crate::core::shape::{
     CachedShapeHandle, DrawMode, ShapeDrawOptions, ShapeInstance, ShapeResources,
 };
 use crate::core::vertex::InstanceTransform;
-use crate::core::{geometry, BlendMode, Color, Fill, MathRect};
+use crate::core::{
+    geometry, BlendMode, Color, CompositingOptions, Fill, GeometryKey, MathRect, PaintOptions,
+};
 
 #[derive(Debug)]
 pub(crate) struct CachedShapeDrawData {
+    pub(crate) geometry_key: Option<GeometryKey>,
     pub(crate) instance: ShapeInstance,
     pub(crate) blend_mode: BlendMode,
     pub(crate) clips_children: bool,
@@ -32,6 +35,7 @@ impl CachedShapeDrawData {
             instance.transform,
         );
         Ok(Self {
+            geometry_key: None,
             instance,
             blend_mode,
             clips_children,
@@ -39,6 +43,22 @@ impl CachedShapeDrawData {
             inherits_fill,
             is_bundle_root: false,
         })
+    }
+
+    pub(crate) fn draw_options(&self) -> ShapeDrawOptions {
+        ShapeDrawOptions {
+            draw_mode: self.instance.draw_mode,
+            paint: PaintOptions {
+                background_texture: self.instance.textures[0],
+                foreground_texture: self.instance.textures[1],
+                fill: self.instance.fill.clone(),
+            },
+            compositing: CompositingOptions {
+                blend_mode: self.blend_mode,
+                clips_children: self.clips_children,
+                transform: self.instance.transform,
+            },
+        }
     }
 
     pub(crate) fn has_geometry(&self) -> bool {
@@ -79,6 +99,13 @@ impl ClipRectDrawData {
 }
 
 impl DrawTreeNode {
+    pub(crate) fn geometry_key(&self) -> Option<GeometryKey> {
+        match self {
+            Self::CachedShape(shape) => shape.geometry_key,
+            _ => None,
+        }
+    }
+
     pub(crate) fn is_bundle_root(&self) -> bool {
         matches!(self, Self::CachedShape(shape) if shape.is_bundle_root)
     }

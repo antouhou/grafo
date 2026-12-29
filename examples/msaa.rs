@@ -1,7 +1,7 @@
 //! Press Space to cycle through supported MSAA modes and compare straight, diagonal, and curved edges.
 
 use futures::executor::block_on;
-use grafo::{BorderRadii, Msaa, Scene, Shape, SurfaceOptions};
+use grafo::{BorderRadii, GeometryKey, Msaa, Scene, Shape, SurfaceOptions};
 use grafo::{Color, ShapeDrawOptions};
 use grafo::{SceneContext, Surface};
 use std::sync::Arc;
@@ -41,10 +41,43 @@ impl ApplicationHandler for App {
         ))
         .expect("create window rendering context and surface");
         self.modes = context.supported_msaa_modes().to_vec();
-        let scene = Scene::try_new(context, physical_size, scale_factor, self.modes[0])
+        let mut scene = Scene::try_new(context, physical_size, scale_factor, self.modes[0])
             .expect("create scene");
 
         self.window = Some(window);
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (800.0, 600.0)]), GeometryKey(1))
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::builder()
+                    .begin((200.0, 80.0))
+                    .line_to((80.0, 350.0))
+                    .line_to((320.0, 350.0))
+                    .close()
+                    .build(),
+                GeometryKey(2),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rounded_rect([(380.0, 100.0), (620.0, 330.0)], BorderRadii::new(30.0)),
+                GeometryKey(3),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rounded_rect([(100.0, 270.0), (260.0, 430.0)], BorderRadii::new(80.0)),
+                GeometryKey(4),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(400.0, 280.0), (550.0, 420.0)]),
+                GeometryKey(5),
+            )
+            .unwrap();
+
         self.scene = Some(scene);
         self.surface = Some(surface);
     }
@@ -92,61 +125,44 @@ impl ApplicationHandler for App {
             }
             WindowEvent::RedrawRequested => {
                 scene.clear();
-                let background = Shape::rect([(0.0, 0.0), (800.0, 600.0)]);
                 scene
                     .add_shape(
-                        background,
-                        None,
+                        GeometryKey(1),
                         None,
                         ShapeDrawOptions::new().color(Color::BLACK),
                     )
                     .unwrap();
 
                 // Diagonal edges make aliasing visible.
-                let triangle = Shape::builder()
-                    .begin((200.0, 80.0))
-                    .line_to((80.0, 350.0))
-                    .line_to((320.0, 350.0))
-                    .close()
-                    .build();
                 scene
                     .add_shape(
-                        triangle,
-                        None,
+                        GeometryKey(2),
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(0, 128, 255)),
                     )
                     .unwrap();
 
                 // Curved edges show the effect of MSAA.
-                let rounded_rect =
-                    Shape::rounded_rect([(380.0, 100.0), (620.0, 330.0)], BorderRadii::new(30.0));
                 scene
                     .add_shape(
-                        rounded_rect,
-                        None,
+                        GeometryKey(3),
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(255, 100, 50)),
                     )
                     .unwrap();
 
                 // A corner radius of half the width makes this square circular.
-                let circle =
-                    Shape::rounded_rect([(100.0, 270.0), (260.0, 430.0)], BorderRadii::new(80.0));
                 scene
                     .add_shape(
-                        circle,
-                        None,
+                        GeometryKey(4),
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(50, 200, 100)),
                     )
                     .unwrap();
 
-                let small_rect = Shape::rect([(400.0, 280.0), (550.0, 420.0)]);
                 scene
                     .add_shape(
-                        small_rect,
-                        None,
+                        GeometryKey(5),
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(200, 200, 255)),
                     )

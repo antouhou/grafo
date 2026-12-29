@@ -1,9 +1,8 @@
 use super::{attach_effects, scene, surface, DrawCommandError};
 use crate::commands::{RenderOperation, ShapeDrawId};
 use crate::core::{
-    Bundle, BundleKey, ClipRectOptions, Color, DrawMode, EffectId, Fill, GeometryId, GlyphContent,
-    PaintOptions, PositionedGlyph, Shape, ShapeDrawOptions, ShapeKey, StrokeGeometryOptions,
-    TextSource,
+    Bundle, BundleKey, ClipRectOptions, Color, DrawMode, EffectId, Fill, GeometryKey, GlyphContent,
+    PaintOptions, PositionedGlyph, Shape, ShapeDrawOptions, StrokeGeometryOptions, TextSource,
 };
 use crate::scene_state::SceneError;
 use std::sync::Arc;
@@ -34,7 +33,8 @@ fn replacing_paint_preserves_stroke_geometry() {
     let shape =
         Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0));
     let options = stroke_options().paint(PaintOptions::new().color(Color::WHITE));
-    let stroke = scene.add_shape(shape, None, None, options).unwrap();
+    scene.load_geometry(shape, GeometryKey(1)).unwrap();
+    let stroke = scene.add_shape(GeometryKey(1), None, options).unwrap();
     let instance = scene.state.shape(stroke.0).unwrap();
 
     assert_eq!(instance.local_bounds(), [(2.0, 2.0), (30.0, 30.0)]);
@@ -45,21 +45,20 @@ fn replacing_paint_preserves_stroke_geometry() {
 fn cached_fill_and_stroke_draws_share_meshes_and_keep_effects_independent() {
     let mut scene = scene();
     scene
-        .load_shape(
+        .load_geometry(
             Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0)),
-            ShapeKey(1),
-            Some(GeometryId(1)),
+            GeometryKey(1),
         )
         .unwrap();
     let fill = scene
-        .add_cached_shape(
-            ShapeKey(1),
+        .add_shape(
+            GeometryKey(1),
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
         .unwrap();
     let stroke = scene
-        .add_cached_shape(ShapeKey(1), None, stroke_options())
+        .add_shape(GeometryKey(1), None, stroke_options())
         .unwrap();
     let fill_instance = scene.state.shape(fill.0).unwrap();
     let stroke_instance = scene.state.shape(stroke.0).unwrap();
@@ -104,18 +103,19 @@ fn cached_fill_and_stroke_draws_share_meshes_and_keep_effects_independent() {
 #[test]
 fn open_strokes_are_scheduled_when_only_their_width_intersects_damage() {
     let mut scene = scene();
-    let stroke = scene
-        .add_shape(
+    scene
+        .load_geometry(
             Shape::builder()
                 .begin((-2.0, 4.0))
                 .line_to((-2.0, 28.0))
                 .end()
                 .build()
                 .with_stroke(StrokeGeometryOptions::new(8.0)),
-            None,
-            None,
-            stroke_options(),
+            GeometryKey(1),
         )
+        .unwrap();
+    let stroke = scene
+        .add_shape(GeometryKey(1), None, stroke_options())
         .unwrap();
     assert!(scene
         .state
@@ -139,16 +139,15 @@ fn stroke_parents_are_rejected_by_every_insertion_api() {
     let mut scene = scene();
     let shape =
         Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0));
-    scene.load_shape(&shape, ShapeKey(1), None).unwrap();
+    scene.load_geometry(&shape, GeometryKey(1)).unwrap();
     let stroke = scene
-        .add_cached_shape(ShapeKey(1), None, stroke_options())
+        .add_shape(GeometryKey(1), None, stroke_options())
         .unwrap();
     let next_id = scene.state.next_node_id();
     let dirty = scene.dirty_bounds;
     let parent = Some(stroke);
     for result in [
-        scene.add_shape(&shape, parent, None, ShapeDrawOptions::new()),
-        scene.add_cached_shape(ShapeKey(1), parent, ShapeDrawOptions::new()),
+        scene.add_shape(GeometryKey(1), parent, ShapeDrawOptions::new()),
         scene.add_clipping_rect([(0.0, 0.0), (16.0, 16.0)], parent, ClipRectOptions::new()),
         scene.add_text(EmptyText, parent, Default::default()),
         scene.add_cached_bundle(BundleKey(1), parent, Default::default()),
@@ -166,44 +165,38 @@ fn stroke_parents_are_rejected_by_every_insertion_api() {
 #[test]
 fn stroke_replacement_preserves_non_leaf_nodes_on_rejection() {
     for is_clip in [false, true] {
-        for is_cached in [false, true] {
-            let mut scene = scene();
-            let shape = Shape::rect([(4.0, 4.0), (28.0, 28.0)])
-                .with_stroke(StrokeGeometryOptions::new(4.0));
-            scene.load_shape(&shape, ShapeKey(1), None).unwrap();
-            let parent = if is_clip {
-                scene
-                    .add_clipping_rect([(0.0, 0.0), (32.0, 32.0)], None, ClipRectOptions::new())
-                    .unwrap()
-            } else {
-                scene
-                    .add_cached_shape(ShapeKey(1), None, ShapeDrawOptions::new())
-                    .unwrap()
-            };
-            let child = scene
-                .add_cached_shape(ShapeKey(1), Some(parent), ShapeDrawOptions::new())
-                .unwrap();
-            let registered = scene.backend.registered_shapes.clone();
-            let dirty = scene.dirty_bounds;
-            scene.backend.should_fail = true;
-            let result = if is_cached {
-                scene.replace_with_cached_shape(parent, ShapeKey(1), stroke_options())
-            } else {
-                scene.replace_with_shape(parent, &shape, None, stroke_options())
-            };
-            assert!(
-                matches!(result, Err(DrawCommandError::Scene(SceneError::StrokeDrawMustBeLeaf(id))) if id == parent)
-            );
-            assert!(!scene
-                .state
-                .draw_tree
-                .get(parent.0)
+        let mut scene = scene();
+        let shape =
+            Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0));
+        scene.load_geometry(&shape, GeometryKey(1)).unwrap();
+        let parent = if is_clip {
+            scene
+                .add_clipping_rect([(0.0, 0.0), (32.0, 32.0)], None, ClipRectOptions::new())
                 .unwrap()
-                .is_stroke_draw());
-            assert_eq!(scene.state.draw_tree.children(parent.0), &[child.0]);
-            assert_eq!(scene.backend.registered_shapes, registered);
-            assert_eq!(scene.dirty_bounds, dirty);
-        }
+        } else {
+            scene
+                .add_shape(GeometryKey(1), None, ShapeDrawOptions::new())
+                .unwrap()
+        };
+        let child = scene
+            .add_shape(GeometryKey(1), Some(parent), ShapeDrawOptions::new())
+            .unwrap();
+        let registered = scene.backend.registered_shapes.clone();
+        let dirty = scene.dirty_bounds;
+        scene.backend.should_fail = true;
+        let result = scene.replace_with_shape(parent, GeometryKey(1), stroke_options());
+        assert!(
+            matches!(result, Err(DrawCommandError::Scene(SceneError::StrokeDrawMustBeLeaf(id))) if id == parent)
+        );
+        assert!(!scene
+            .state
+            .draw_tree
+            .get(parent.0)
+            .unwrap()
+            .is_stroke_draw());
+        assert_eq!(scene.state.draw_tree.children(parent.0), &[child.0]);
+        assert_eq!(scene.backend.registered_shapes, registered);
+        assert_eq!(scene.dirty_bounds, dirty);
     }
 }
 
@@ -211,27 +204,19 @@ fn stroke_replacement_preserves_non_leaf_nodes_on_rejection() {
 fn missing_stroke_geometry_rejects_insertion_and_preserves_the_replaced_shape() {
     let mut scene = scene();
     let shape = Shape::rect([(4.0, 4.0), (28.0, 28.0)]);
-    let key = ShapeKey(1);
-    scene.load_shape(&shape, key, None).unwrap();
+    let key = GeometryKey(1);
+    scene.load_geometry(&shape, key).unwrap();
     let fill = scene
-        .add_cached_shape(key, None, ShapeDrawOptions::new().color(Color::WHITE))
+        .add_shape(key, None, ShapeDrawOptions::new().color(Color::WHITE))
         .unwrap();
     scene.render(&mut surface()).unwrap();
     let next_id = scene.state.next_node_id();
     scene.backend.should_fail = true;
 
     for error in [
+        scene.add_shape(key, None, stroke_options()).unwrap_err(),
         scene
-            .add_shape(&shape, None, None, stroke_options())
-            .unwrap_err(),
-        scene
-            .add_cached_shape(key, None, stroke_options())
-            .unwrap_err(),
-        scene
-            .replace_with_shape(fill, &shape, None, stroke_options())
-            .unwrap_err(),
-        scene
-            .replace_with_cached_shape(fill, key, stroke_options())
+            .replace_with_shape(fill, key, stroke_options())
             .unwrap_err(),
     ] {
         assert!(
@@ -260,13 +245,11 @@ fn zero_width_and_empty_strokes_do_not_schedule_fill_draws() {
             .with_stroke(StrokeGeometryOptions::new(1.0)),
     ] {
         let mut scene = scene();
-        scene.load_shape(&shape, ShapeKey(1), None).unwrap();
+        scene.load_geometry(&shape, GeometryKey(1)).unwrap();
         scene
-            .add_cached_shape(ShapeKey(1), None, stroke_options())
+            .add_shape(GeometryKey(1), None, stroke_options())
             .unwrap();
-        scene
-            .add_shape(shape, None, None, stroke_options())
-            .unwrap();
+
         let mut surface = surface();
         scene.render(&mut surface).unwrap();
         assert!(surface.resource().draws.is_empty());
@@ -278,20 +261,19 @@ fn top_level_draws_after_a_stroke_remain_independent_and_in_order() {
     let mut scene = scene();
     let shape =
         Shape::rect([(4.0, 4.0), (28.0, 28.0)]).with_stroke(StrokeGeometryOptions::new(4.0));
-    scene.load_shape(&shape, ShapeKey(1), None).unwrap();
+    scene.load_geometry(&shape, GeometryKey(1)).unwrap();
     let stroke = scene
-        .add_cached_shape(ShapeKey(1), None, stroke_options())
+        .add_shape(GeometryKey(1), None, stroke_options())
         .unwrap();
     let fill = scene
         .add_shape(
-            &shape,
-            None,
+            GeometryKey(1),
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
         .unwrap();
     let cached = scene
-        .add_cached_shape(ShapeKey(1), None, stroke_options())
+        .add_shape(GeometryKey(1), None, stroke_options())
         .unwrap();
     let mut surface = surface();
     scene.render(&mut surface).unwrap();
@@ -312,8 +294,9 @@ fn a_top_level_clip_only_affects_explicit_children() {
         .unwrap();
     let shape = Shape::rect([(2.0, 2.0), (20.0, 20.0)]);
     let options = ShapeDrawOptions::new().color(Color::WHITE);
+    scene.load_geometry(shape, GeometryKey(1)).unwrap();
     let child = scene
-        .add_shape(&shape, Some(clip), None, options.clone())
+        .add_shape(GeometryKey(1), Some(clip), options.clone())
         .unwrap();
     let text = scene.add_text(EmptyText, None, Default::default()).unwrap();
     scene
@@ -322,7 +305,7 @@ fn a_top_level_clip_only_affects_explicit_children() {
     let bundle = scene
         .add_cached_bundle(BundleKey(1), None, Default::default())
         .unwrap();
-    let sibling = scene.add_shape(&shape, None, None, options).unwrap();
+    let sibling = scene.add_shape(GeometryKey(1), None, options).unwrap();
     assert_eq!(
         scene.state.draw_tree.children(0),
         [clip.0, text.0, bundle.0, sibling.0]

@@ -2,9 +2,7 @@ use super::composites::CompositeExecutionResources;
 use crate::commands::{ShapeDraw, ShapeDrawId};
 use crate::core::cache::Tessellation;
 use crate::core::gradient::types::{Fill, Gradient};
-use crate::core::shape::DrawMode;
 use crate::core::vertex::{InstanceTransform, Vertex};
-use crate::core::GeometryId;
 use crate::wgpu_backend::gradient::{GradientCache, GradientMaterial};
 use crate::wgpu_backend::vertex::{GeometryBufferRange, InstanceColor, InstanceMetadata};
 use ahash::{HashMap, HashMapExt};
@@ -16,6 +14,7 @@ pub(in crate::wgpu_backend) use pipelines::{
     ShapeGeometryType, ShapePipelineLayouts, ShapePipelineVariants, ShapeShaderType, StencilAction,
 };
 pub(crate) use sampling::TextureSamplingCoordinatesUniform;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use wgpu::BindGroup;
 
@@ -64,6 +63,23 @@ impl ShapeDrawResources {
     }
 }
 
+#[derive(Debug, Clone)]
+struct TessellationIdentity(Arc<Tessellation>);
+
+impl PartialEq for TessellationIdentity {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for TessellationIdentity {}
+
+impl Hash for TessellationIdentity {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        Arc::as_ptr(&self.0).hash(state);
+    }
+}
+
 /// Reusable execution storage, separate from draw descriptions and their tree.
 pub(crate) struct ShapeExecutionResources {
     pub(in crate::wgpu_backend) clip_coverage: ClipCoverageCache,
@@ -74,7 +90,7 @@ pub(crate) struct ShapeExecutionResources {
     pub(crate) gradient_cache: GradientCache,
     pub(crate) vertices: Vec<Vertex>,
     pub(crate) indices: Vec<u32>,
-    pub(crate) geometry_ranges: HashMap<(GeometryId, DrawMode), GeometryBufferRange>,
+    geometry_ranges: HashMap<TessellationIdentity, GeometryBufferRange>,
     pub(crate) instance_transforms: Vec<InstanceTransform>,
     pub(crate) instance_colors: Vec<InstanceColor>,
     pub(crate) instance_metadata: Vec<InstanceMetadata>,

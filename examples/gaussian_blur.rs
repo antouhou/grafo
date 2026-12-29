@@ -3,8 +3,9 @@
 
 use futures::executor::block_on;
 use grafo::{
-    Color, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, Msaa, Scene,
-    SceneContext, Shape, ShapeDrawOptions, SubtreeEffectConfig, Surface, SurfaceOptions,
+    Color, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryKey,
+    Msaa, Scene, SceneContext, Shape, ShapeDrawOptions, SubtreeEffectConfig, Surface,
+    SurfaceOptions,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -69,6 +70,46 @@ impl ApplicationHandler for App {
             .expect("Failed to compile blur effect");
 
         self.window = Some(window);
+        scene
+            .load_geometry(Shape::rect([(30.0, 30.0), (770.0, 570.0)]), GeometryKey(1))
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(310.0, 200.0), (750.0, 230.0)]),
+                GeometryKey(2),
+            )
+            .unwrap();
+        scene
+            .load_geometry(Shape::rect([(80.0, 80.0), (500.0, 400.0)]), GeometryKey(3))
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(100.0, 100.0), (300.0, 280.0)]),
+                GeometryKey(4),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(200.0, 180.0), (450.0, 360.0)]),
+                GeometryKey(5),
+            )
+            .unwrap();
+        scene
+            .load_geometry(Shape::rect([(80.0, 420.0), (500.0, 560.0)]), GeometryKey(6))
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(100.0, 430.0), (300.0, 550.0)]),
+                GeometryKey(7),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(200.0, 440.0), (450.0, 550.0)]),
+                GeometryKey(8),
+            )
+            .unwrap();
+
         self.scene = Some(scene);
         self.surface = Some(surface);
     }
@@ -102,52 +143,42 @@ impl ApplicationHandler for App {
             WindowEvent::RedrawRequested => {
                 scene.clear();
                 // Background without an effect
-                let bg = Shape::rect([(30.0, 30.0), (770.0, 570.0)]);
                 let bg_id = scene
                     .add_shape(
-                        bg,
-                        None,
+                        GeometryKey(1),
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(240, 240, 245)),
                     )
                     .unwrap();
 
-                let marker = Shape::rect([(310.0, 200.0), (750.0, 230.0)]);
                 scene
                     .add_shape(
-                        marker,
+                        GeometryKey(2),
                         Some(bg_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(200, 200, 255)),
                     )
                     .unwrap();
 
-                let group_bg = Shape::rect([(80.0, 80.0), (500.0, 400.0)]);
                 let group = scene
                     .add_shape(
-                        group_bg,
-                        None,
+                        GeometryKey(3),
                         None,
                         ShapeDrawOptions::new().color(Color::rgba(255, 100, 100, 100)),
                     )
                     .unwrap();
 
-                let child1 = Shape::rect([(100.0, 100.0), (300.0, 280.0)]);
                 scene
                     .add_shape(
-                        child1,
+                        GeometryKey(4),
                         Some(group),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(50, 120, 255)),
                     )
                     .unwrap();
 
-                let child2 = Shape::rect([(200.0, 180.0), (450.0, 360.0)]);
                 scene
                     .add_shape(
-                        child2,
+                        GeometryKey(5),
                         Some(group),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(50, 220, 80)),
                     )
                     .unwrap();
@@ -162,32 +193,26 @@ impl ApplicationHandler for App {
                     .expect("Failed to set blur effect");
 
                 // Sharp group for comparison
-                let sharp_bg = Shape::rect([(80.0, 420.0), (500.0, 560.0)]);
                 let sharp = scene
                     .add_shape(
-                        sharp_bg,
-                        None,
+                        GeometryKey(6),
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(255, 100, 100)),
                     )
                     .unwrap();
 
-                let sc1 = Shape::rect([(100.0, 430.0), (300.0, 550.0)]);
                 scene
                     .add_shape(
-                        sc1,
+                        GeometryKey(7),
                         Some(sharp),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(50, 120, 255)),
                     )
                     .unwrap();
 
-                let sc2 = Shape::rect([(200.0, 440.0), (450.0, 550.0)]);
                 scene
                     .add_shape(
-                        sc2,
+                        GeometryKey(8),
                         Some(sharp),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(50, 220, 80)),
                     )
                     .unwrap();

@@ -9,12 +9,12 @@ use grafo::wgpu::{
 use grafo::{
     AlphaMode, BackdropCaptureArea, BackdropEffectConfig, BlendMode, BorderRadii, ClipRectOptions,
     Color, ColorInterpolation, DrawCommandError, EffectArguments, EffectError, EffectId,
-    EffectInput, EffectInputSource, EffectPass, EffectResourceError, Fill, GeometryId, Gradient,
+    EffectInput, EffectInputSource, EffectPass, EffectResourceError, Fill, GeometryKey, Gradient,
     GradientStop, GradientStopOffset, LinearGradientDesc, LinearGradientLine, Msaa, Pixmap,
     PixmapFormat, PixmapLayout, PixmapMut, Scene, SceneContext, SceneCreationError, SceneError,
-    Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig, ShapeTextureFitMode,
-    ShapeTextureOptions, SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps,
-    TexturePixels, TextureStorageFormat, TransformInstance, WgpuBackendError,
+    Shape, ShapeDrawOptions, ShapeMaskEffectConfig, ShapeTextureFitMode, ShapeTextureOptions,
+    SubtreeEffectConfig, TextureId, TextureManager, TextureMipmaps, TexturePixels,
+    TextureStorageFormat, TransformInstance, WgpuBackendError,
 };
 use grafo_test_scenes::scene::{tile_origin, CITY_TEXTURE_ID, FISHEYE_MAP_ID, HEART_APERTURE_ID};
 use grafo_test_scenes::shaders::{PASSTHROUGH_WGSL, SHAPE_DROP_WGSL};
@@ -242,20 +242,27 @@ fn root_replacement_and_partial_updates_preserve_retained_pixels() {
     let mut pixels = Vec::new();
     for msaa in [Msaa::Disabled, Msaa::X4] {
         scene.set_msaa(msaa).unwrap();
+        scene
+            .load_geometry(
+                Shape::rounded_rect([(0.0, 0.0), (64.0, 64.0)], BorderRadii::new(8.0)),
+                GeometryKey(201),
+            )
+            .unwrap();
         let root = scene
             .add_shape(
-                Shape::rounded_rect([(0.0, 0.0), (64.0, 64.0)], BorderRadii::new(8.0)),
-                None,
+                GeometryKey(201),
                 None,
                 ShapeDrawOptions::new().color(Color::WHITE),
             )
             .unwrap();
         render_bgra(&mut scene, &mut pixels).unwrap();
+        scene
+            .load_geometry(Shape::rect([(4.0, 4.0), (12.0, 12.0)]), GeometryKey(202))
+            .unwrap();
         let child = scene
             .add_shape(
-                Shape::rect([(4.0, 4.0), (12.0, 12.0)]),
+                GeometryKey(202),
                 Some(root),
-                None,
                 ShapeDrawOptions::new().color(Color::rgb(255, 0, 0)),
             )
             .unwrap();
@@ -264,23 +271,27 @@ fn root_replacement_and_partial_updates_preserve_retained_pixels() {
         assert_eq!(read_pixel_rgba(&pixels, 64, 56, 56), [255; 4]);
 
         scene
-            .replace_with_shape(
-                root,
+            .load_geometry(
                 Shape::builder()
                     .begin((0.0, 0.0))
                     .line_to((64.0, 0.0))
                     .line_to((0.0, 64.0))
                     .close()
                     .build(),
-                None,
+                GeometryKey(203),
+            )
+            .unwrap();
+        scene
+            .replace_with_shape(
+                root,
+                GeometryKey(203),
                 ShapeDrawOptions::new().color(Color::rgb(0, 255, 0)),
             )
             .unwrap();
         scene
             .replace_with_shape(
                 child,
-                Shape::rect([(4.0, 4.0), (12.0, 12.0)]),
-                None,
+                GeometryKey(202),
                 ShapeDrawOptions::new().color(Color::rgb(0, 0, 255)),
             )
             .unwrap();
@@ -290,16 +301,11 @@ fn root_replacement_and_partial_updates_preserve_retained_pixels() {
         assert_eq!(read_pixel_rgba(&pixels, 64, 56, 56), [0; 4]);
 
         scene
-            .replace_with_shape(
-                child,
-                Shape::rect([(16.0, 16.0), (24.0, 24.0)]),
-                None,
-                ShapeDrawOptions::new().color(Color::rgb(255, 0, 0)),
-            )
+            .load_geometry(Shape::rect([(16.0, 16.0), (24.0, 24.0)]), GeometryKey(202))
             .unwrap();
         render_bgra(&mut scene, &mut pixels).unwrap();
         assert_eq!(read_pixel_rgba(&pixels, 64, 8, 8), [0, 255, 0, 255]);
-        assert_eq!(read_pixel_rgba(&pixels, 64, 20, 20), [255, 0, 0, 255]);
+        assert_eq!(read_pixel_rgba(&pixels, 64, 20, 20), [0, 0, 255, 255]);
         assert_eq!(read_pixel_rgba(&pixels, 64, 56, 56), [0; 4]);
         scene.clear();
         render_bgra(&mut scene, &mut pixels).unwrap();
@@ -358,10 +364,12 @@ fn projected_rect_addition_and_removal_update_retained_pixels() {
         {
             render_bgra(&mut scene, &mut pixels).unwrap();
             assert!(pixels.iter().all(|&byte| byte == 0));
+            scene
+                .load_geometry(Shape::rect(bounds), GeometryKey(206))
+                .unwrap();
             let node = scene
                 .add_shape(
-                    Shape::rect(bounds),
-                    None,
+                    GeometryKey(206),
                     None,
                     ShapeDrawOptions::new()
                         .color(Color::rgb(255, 0, 0))
@@ -428,10 +436,15 @@ fn rejected_rasterization_changes_preserve_shape_mask_effect_pixels() {
             }],
         )
         .unwrap();
+    scene
+        .load_geometry(
+            Shape::rect([(1_500_000_000.0, 0.0), (1_500_000_128.0, 64.0)]),
+            GeometryKey(207),
+        )
+        .unwrap();
     let node = scene
         .add_shape(
-            Shape::rect([(1_500_000_000.0, 0.0), (1_500_000_128.0, 64.0)]),
-            None,
+            GeometryKey(207),
             None,
             ShapeDrawOptions::new()
                 .transform(TransformInstance::translation(-1_500_000_000.0, 0.0)),
@@ -503,20 +516,20 @@ fn shape_mask_effect_is_resolved_before_backdrop_capture_with_msaa() {
         .expect("to load the MSAA backdrop effect");
 
     scene
+        .load_geometry(Shape::rect([(0.0, 0.0), (64.0, 64.0)]), GeometryKey(208))
+        .unwrap();
+    scene
         .add_shape(
-            Shape::rect([(0.0, 0.0), (64.0, 64.0)]),
-            None,
+            GeometryKey(208),
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 200, 50)),
         )
         .unwrap();
+    scene
+        .load_geometry(Shape::rect([(16.0, 16.0), (48.0, 48.0)]), GeometryKey(209))
+        .unwrap();
     let panel_id = scene
-        .add_shape(
-            Shape::rect([(16.0, 16.0), (48.0, 48.0)]),
-            None,
-            Some(GeometryId(9_103)),
-            ShapeDrawOptions::new(),
-        )
+        .add_shape(GeometryKey(209), None, ShapeDrawOptions::new())
         .unwrap();
     scene
         .set_shape_mask_effect(
@@ -600,10 +613,12 @@ fn invalid_effect_can_be_replaced_with_a_valid_shader() {
             }],
         )
         .unwrap();
+    scene
+        .load_geometry(Shape::rect([(8.0, 8.0), (24.0, 24.0)]), GeometryKey(210))
+        .unwrap();
     let shape_id = scene
         .add_shape(
-            Shape::rect([(8.0, 8.0), (24.0, 24.0)]),
-            None,
+            GeometryKey(210),
             None,
             ShapeDrawOptions::new().color(Color::rgb(255, 0, 0)),
         )
@@ -670,22 +685,17 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
         )
         .unwrap();
     scene
-        .load_shape(
-            Shape::rect([(0.0, 0.0), (24.0, 24.0)]),
-            ShapeKey(8_102),
-            Some(GeometryId(8_103)),
-        )
+        .load_geometry(Shape::rect([(0.0, 0.0), (24.0, 24.0)]), GeometryKey(8_102))
         .unwrap();
     scene
-        .load_shape(
+        .load_geometry(
             Shape::builder()
                 .begin((0.0, 0.0))
                 .line_to((24.0, 0.0))
                 .line_to((0.0, 24.0))
                 .close()
                 .build(),
-            ShapeKey(8_104),
-            Some(GeometryId(8_105)),
+            GeometryKey(8_104),
         )
         .unwrap();
 
@@ -693,33 +703,35 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
     // Reorder and move distinct shapes with identical mask bounds after each queue clear.
     for placements in [
         [
-            (ShapeKey(8_102), 4),
-            (ShapeKey(8_102), 36),
-            (ShapeKey(8_104), 68),
+            (GeometryKey(8_102), 4),
+            (GeometryKey(8_102), 36),
+            (GeometryKey(8_104), 68),
         ],
         [
-            (ShapeKey(8_104), 36),
-            (ShapeKey(8_102), 68),
-            (ShapeKey(8_102), 4),
+            (GeometryKey(8_104), 36),
+            (GeometryKey(8_102), 68),
+            (GeometryKey(8_102), 4),
         ],
         [
-            (ShapeKey(8_102), 36),
-            (ShapeKey(8_104), 4),
-            (ShapeKey(8_102), 68),
+            (GeometryKey(8_102), 36),
+            (GeometryKey(8_104), 4),
+            (GeometryKey(8_102), 68),
         ],
     ] {
         scene.clear();
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (96.0, 48.0)]), GeometryKey(211))
+            .unwrap();
         let root_id = scene
             .add_shape(
-                Shape::rect([(0.0, 0.0), (96.0, 48.0)]),
-                None,
+                GeometryKey(211),
                 None,
                 ShapeDrawOptions::new().color(Color::WHITE),
             )
             .unwrap();
         for (shape_key, left) in placements {
             let node_id = scene
-                .add_cached_shape(
+                .add_shape(
                     shape_key,
                     Some(root_id),
                     ShapeDrawOptions::new()
@@ -738,7 +750,7 @@ fn shape_mask_effects_follow_geometry_and_placement_across_queue_rebuilds() {
 
         for (shape_key, left) in placements {
             assert_eq!(read_pixel_rgba(&pixels, 96, left + 6, 18), [255, 0, 0, 255]);
-            let corner = if shape_key == ShapeKey(8_102) {
+            let corner = if shape_key == GeometryKey(8_102) {
                 [255, 0, 0, 255]
             } else {
                 [255; 4]
@@ -767,16 +779,14 @@ fn cached_shape_mask_effects_composite_with_solid_shapes() {
         )
         .unwrap();
     scene
-        .load_shape(
-            Shape::rect([(0.0, 0.0), (24.0, 24.0)]),
-            ShapeKey(8_152),
-            Some(GeometryId(8_153)),
-        )
+        .load_geometry(Shape::rect([(0.0, 0.0), (24.0, 24.0)]), GeometryKey(8_152))
+        .unwrap();
+    scene
+        .load_geometry(Shape::rect([(0.0, 0.0), (96.0, 48.0)]), GeometryKey(212))
         .unwrap();
     let root_id = scene
         .add_shape(
-            Shape::rect([(0.0, 0.0), (96.0, 48.0)]),
-            None,
+            GeometryKey(212),
             None,
             ShapeDrawOptions::new().clips_children(false),
         )
@@ -787,8 +797,8 @@ fn cached_shape_mask_effects_composite_with_solid_shapes() {
         (48.0, Color::rgb(50, 90, 220)),
     ] {
         let node_id = scene
-            .add_cached_shape(
-                ShapeKey(8_152),
+            .add_shape(
+                GeometryKey(8_152),
                 Some(root_id),
                 ShapeDrawOptions::new()
                     .color(color)
@@ -810,12 +820,10 @@ fn cached_shape_mask_effects_composite_with_solid_shapes() {
 
     // Queue a transparent shape to redraw and exercise the retained effect cache.
     scene
-        .add_shape(
-            Shape::rect([(0.0, 0.0), (96.0, 48.0)]),
-            Some(root_id),
-            None,
-            ShapeDrawOptions::new(),
-        )
+        .load_geometry(Shape::rect([(0.0, 0.0), (96.0, 48.0)]), GeometryKey(213))
+        .unwrap();
+    scene
+        .add_shape(GeometryKey(213), Some(root_id), ShapeDrawOptions::new())
         .unwrap();
     render_bgra(&mut scene, &mut pixels).unwrap();
 
@@ -845,11 +853,13 @@ fn cached_shape_mask_effect_is_invalidated_by_normal_pipeline_recreation() {
             }],
         )
         .unwrap();
+    scene
+        .load_geometry(Shape::rect([(16.0, 16.0), (48.0, 48.0)]), GeometryKey(214))
+        .unwrap();
     let shape_id = scene
         .add_shape(
-            Shape::rect([(16.0, 16.0), (48.0, 48.0)]),
+            GeometryKey(214),
             None,
-            Some(GeometryId(8_162)),
             ShapeDrawOptions::new().color(Color::rgb(220, 200, 50)),
         )
         .unwrap();
@@ -884,11 +894,16 @@ fn assert_scene_restored_after_overlay_removal(
             ClipRectOptions::new(),
         )
         .unwrap();
+    scene
+        .load_geometry(
+            Shape::rect([(0.0, 0.0), (CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32)]),
+            GeometryKey(215),
+        )
+        .unwrap();
     let overlay_shape = scene
         .add_shape(
-            Shape::rect([(0.0, 0.0), (CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32)]),
+            GeometryKey(215),
             Some(overlay),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(255, 0, 255)),
         )
         .unwrap();
@@ -1041,18 +1056,25 @@ fn rebuild_texture_material_scene(
 ) {
     scene.clear();
     scene
+        .load_geometry(Shape::rect([(0.0, 0.0), (64.0, 32.0)]), GeometryKey(216))
+        .unwrap();
+    scene
         .add_shape(
-            Shape::rect([(0.0, 0.0), (64.0, 32.0)]),
-            None,
+            GeometryKey(216),
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
         .unwrap();
-    for left in [14.0, 46.0] {
+    for (index, left) in [14.0, 46.0].into_iter().enumerate() {
+        scene
+            .load_geometry(
+                Shape::rect([(left, 0.0), (left + 4.0, 32.0)]),
+                GeometryKey(300 + index as u64),
+            )
+            .unwrap();
         scene
             .add_shape(
-                Shape::rect([(left, 0.0), (left + 4.0, 32.0)]),
-                None,
+                GeometryKey(300 + index as u64),
                 None,
                 ShapeDrawOptions::new().color(Color::BLACK),
             )
@@ -1083,10 +1105,15 @@ fn rebuild_texture_material_scene(
         } else {
             Fill::Solid(Color::rgba(0, 0, 255, 128))
         };
+        scene
+            .load_geometry(
+                Shape::rect([(left, 4.0), (left + 24.0, 28.0)]),
+                GeometryKey(310 + panel_index as u64),
+            )
+            .unwrap();
         let panel = scene
             .add_shape(
-                Shape::rect([(left, 4.0), (left + 24.0, 28.0)]),
-                None,
+                GeometryKey(310 + panel_index as u64),
                 None,
                 ShapeDrawOptions::new().fill(fill),
             )
@@ -1173,10 +1200,12 @@ fn dirty_subtree_addition_and_removal_preserve_retained_pixels() {
             .add_clipping_rect([(0.0, 0.0), (64.0, 64.0)], None, ClipRectOptions::new())
             .unwrap();
         scene
+            .load_geometry(Shape::rect([(2.0, 2.0), (48.0, 48.0)]), GeometryKey(219))
+            .unwrap();
+        scene
             .add_shape(
-                Shape::rect([(2.0, 2.0), (48.0, 48.0)]),
+                GeometryKey(219),
                 Some(root),
-                None,
                 ShapeDrawOptions::new().color(Color::rgba(255, 0, 0, 128)),
             )
             .unwrap();
@@ -1190,18 +1219,28 @@ fn dirty_subtree_addition_and_removal_preserve_retained_pixels() {
             )
             .unwrap();
         scene
-            .add_shape(
+            .load_geometry(
                 Shape::rect([(10.25, 10.25), (20.75, 20.75)]),
-                Some(branch),
-                None,
-                ShapeDrawOptions::new().color(Color::rgba(0, 0, 255, 128)),
+                GeometryKey(220),
             )
             .unwrap();
         scene
             .add_shape(
-                Shape::rect([(50.25, 50.25), (56.75, 56.75)]),
+                GeometryKey(220),
                 Some(branch),
-                None,
+                ShapeDrawOptions::new().color(Color::rgba(0, 0, 255, 128)),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(50.25, 50.25), (56.75, 56.75)]),
+                GeometryKey(221),
+            )
+            .unwrap();
+        scene
+            .add_shape(
+                GeometryKey(221),
+                Some(branch),
                 ShapeDrawOptions::new().color(Color::WHITE),
             )
             .unwrap();
@@ -1375,12 +1414,10 @@ fn registered_textures_and_layer_views_update_retained_shapes_and_effects() {
     let mut draw_source = |color| {
         producer.clear();
         producer
-            .add_shape(
-                Shape::rect([(0.0, 0.0), (8.0, 8.0)]),
-                None,
-                None,
-                ShapeDrawOptions::new().color(color),
-            )
+            .load_geometry(Shape::rect([(0.0, 0.0), (8.0, 8.0)]), GeometryKey(222))
+            .unwrap();
+        producer
+            .add_shape(GeometryKey(222), None, ShapeDrawOptions::new().color(color))
             .unwrap();
         producer.render(&output).unwrap();
     };
@@ -1397,9 +1434,11 @@ fn registered_textures_and_layer_views_update_retained_shapes_and_effects() {
         .register_texture_view(TextureId(3), &views[1], (4, 4))
         .unwrap();
     scene
+        .load_geometry(Shape::rect([(0.0, 0.0), (8.0, 8.0)]), GeometryKey(223))
+        .unwrap();
+    scene
         .add_shape(
-            Shape::rect([(0.0, 0.0), (8.0, 8.0)]),
-            None,
+            GeometryKey(223),
             None,
             ShapeDrawOptions::new()
                 .clips_children(false)
@@ -1423,10 +1462,15 @@ fn registered_textures_and_layer_views_update_retained_shapes_and_effects() {
         )
         .unwrap();
     for (left, id) in [(8.0, TextureId(2)), (16.0, TextureId(3))] {
+        scene
+            .load_geometry(
+                Shape::rect([(left, 0.0), (left + 8.0, 8.0)]),
+                GeometryKey(320 + id.0),
+            )
+            .unwrap();
         let shape = scene
             .add_shape(
-                Shape::rect([(left, 0.0), (left + 8.0, 8.0)]),
-                None,
+                GeometryKey(320 + id.0),
                 None,
                 ShapeDrawOptions::new().color(Color::WHITE),
             )
@@ -1506,11 +1550,13 @@ fn retained_texture_fits_follow_allocation_dimensions_and_scene_scale() {
                         ClipRectOptions::new().clips_children(false),
                     )
                     .unwrap();
+                scene
+                    .load_geometry(Shape::rect([(90.0, 90.0), (94.0, 94.0)]), GeometryKey(225))
+                    .unwrap();
                 let discarded = scene
                     .add_shape(
-                        Shape::rect([(90.0, 90.0), (94.0, 94.0)]),
+                        GeometryKey(225),
                         Some(root),
-                        None,
                         ShapeDrawOptions::new().color(Color::WHITE),
                     )
                     .unwrap();
@@ -1521,13 +1567,11 @@ fn retained_texture_fits_follow_allocation_dimensions_and_scene_scale() {
                 } else {
                     options.background_texture(texture)
                 };
+                scene
+                    .load_geometry(Shape::rect([(8.0, 8.0), (40.0, 40.0)]), GeometryKey(226))
+                    .unwrap();
                 let shape = scene
-                    .add_shape(
-                        Shape::rect([(8.0, 8.0), (40.0, 40.0)]),
-                        Some(root),
-                        None,
-                        options,
-                    )
+                    .add_shape(GeometryKey(226), Some(root), options)
                     .unwrap();
                 scene
                     .set_shape_mask_effect(
@@ -1604,15 +1648,17 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
     let mut pixels = Vec::new();
     for msaa in [Msaa::Disabled, Msaa::X4] {
         scene.set_msaa(msaa).unwrap();
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (96.0, 64.0)]), GeometryKey(227))
+            .unwrap();
         let root = scene
             .add_shape(
-                Shape::rect([(0.0, 0.0), (96.0, 64.0)]),
-                None,
+                GeometryKey(227),
                 None,
                 ShapeDrawOptions::new().color(Color::rgb(30, 40, 50)),
             )
             .unwrap();
-        for (bounds, options) in [
+        for (index, (bounds, options)) in [
             (
                 [(8.0, 8.0), (24.0, 24.0)],
                 ShapeDrawOptions::new()
@@ -1629,16 +1675,24 @@ fn texture_mutations_redraw_retained_layers_and_backdrop_captures() {
                 [(80.0, 36.0), (88.0, 44.0)],
                 ShapeDrawOptions::new().color(Color::rgb(0, 0, 255)),
             ),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             scene
-                .add_shape(Shape::rect(bounds), Some(root), None, options)
+                .load_geometry(Shape::rect(bounds), GeometryKey(330 + index as u64))
+                .unwrap();
+            scene
+                .add_shape(GeometryKey(330 + index as u64), Some(root), options)
                 .unwrap();
         }
+        scene
+            .load_geometry(Shape::rect([(48.0, 8.0), (64.0, 24.0)]), GeometryKey(229))
+            .unwrap();
         let backdrop = scene
             .add_shape(
-                Shape::rect([(48.0, 8.0), (64.0, 24.0)]),
+                GeometryKey(229),
                 Some(root),
-                None,
                 ShapeDrawOptions::new().color(Color::TRANSPARENT),
             )
             .unwrap();
@@ -1724,15 +1778,14 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
         )
         .unwrap();
     scene
-        .load_shape(
+        .load_geometry(
             Shape::builder()
                 .begin((20.25, 42.25))
                 .line_to((40.75, 42.25))
                 .line_to((20.25, 62.75))
                 .close()
                 .build(),
-            ShapeKey(9_402),
-            None,
+            GeometryKey(9_402),
         )
         .unwrap();
     let background = [190, 50, 20, 255];
@@ -1741,19 +1794,26 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
     for msaa in [Msaa::Disabled, Msaa::X4] {
         scene.clear();
         scene.set_msaa(msaa).unwrap();
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (96.0, 96.0)]), GeometryKey(230))
+            .unwrap();
         let root = scene
             .add_shape(
-                Shape::rect([(0.0, 0.0), (96.0, 96.0)]),
-                None,
+                GeometryKey(230),
                 None,
                 ShapeDrawOptions::new().color(Color::rgb(190, 50, 20)),
             )
             .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(10.25, 10.25), (30.75, 30.75)]),
+                GeometryKey(231),
+            )
+            .unwrap();
         let parent = scene
             .add_shape(
-                Shape::rect([(10.25, 10.25), (30.75, 30.75)]),
+                GeometryKey(231),
                 Some(root),
-                None,
                 ShapeDrawOptions::new().clips_children(false),
             )
             .unwrap();
@@ -1765,10 +1825,15 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
             )
             .unwrap();
         scene
-            .add_shape(
+            .load_geometry(
                 Shape::rect([(78.25, 12.25), (88.75, 22.75)]),
+                GeometryKey(232),
+            )
+            .unwrap();
+        scene
+            .add_shape(
+                GeometryKey(232),
                 Some(parent),
-                None,
                 ShapeDrawOptions::new().color(Color::WHITE),
             )
             .unwrap();
@@ -1778,10 +1843,15 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
         assert_eq!(read_pixel_rgba(&pixels, 96, 87, 15), [255; 4]);
 
         scene
+            .load_geometry(
+                Shape::rect([(40.25, 10.25), (60.75, 30.75)]),
+                GeometryKey(233),
+            )
+            .unwrap();
+        scene
             .replace_with_shape(
                 parent,
-                Shape::rect([(40.25, 10.25), (60.75, 30.75)]),
-                None,
+                GeometryKey(233),
                 ShapeDrawOptions::new().clips_children(false),
             )
             .unwrap();
@@ -1794,9 +1864,9 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
         assert_incremental_pixels_match_full_redraw(&mut scene, &mut pixels);
 
         scene
-            .replace_with_cached_shape(
+            .replace_with_shape(
                 parent,
-                ShapeKey(9_402),
+                GeometryKey(9_402),
                 ShapeDrawOptions::new().clips_children(false),
             )
             .unwrap();
@@ -1825,10 +1895,15 @@ fn command_replacements_update_retained_geometry_effects_and_child_clips() {
         assert_incremental_pixels_match_full_redraw(&mut scene, &mut pixels);
 
         scene
+            .load_geometry(
+                Shape::rect([(40.25, 42.25), (60.75, 62.75)]),
+                GeometryKey(234),
+            )
+            .unwrap();
+        scene
             .replace_with_shape(
                 parent,
-                Shape::rect([(40.25, 42.25), (60.75, 62.75)]),
-                None,
+                GeometryKey(234),
                 ShapeDrawOptions::new()
                     .color(Color::rgb(0, 255, 0))
                     .clips_children(false),
@@ -1859,9 +1934,14 @@ fn empty_draw_queue() {
         scene.set_msaa(msaa).unwrap();
         scene.clear();
         scene
-            .add_shape(
+            .load_geometry(
                 Shape::rect([(0.0, 0.0), (CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32)]),
-                None,
+                GeometryKey(235),
+            )
+            .unwrap();
+        scene
+            .add_shape(
+                GeometryKey(235),
                 None,
                 ShapeDrawOptions::new().color(Color::WHITE),
             )
@@ -1888,10 +1968,10 @@ fn top_level_rectangles_draw_independently_in_insertion_order() {
     };
 
     let shape = Shape::rect([(10.0, 10.0), (100.0, 100.0)]);
+    scene.load_geometry(shape, GeometryKey(236)).unwrap();
     let first = scene
         .add_shape(
-            shape,
-            None,
+            GeometryKey(236),
             None,
             ShapeDrawOptions::new().color(Color::rgb(200, 50, 50)),
         )
@@ -1908,10 +1988,10 @@ fn top_level_rectangles_draw_independently_in_insertion_order() {
     assert_pixels_match(&pixel_buffer, &expectations);
 
     let second = Shape::rect([(120.0, 10.0), (210.0, 100.0)]);
+    scene.load_geometry(second, GeometryKey(237)).unwrap();
     scene
         .add_shape(
-            second,
-            None,
+            GeometryKey(237),
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -1925,9 +2005,14 @@ fn top_level_rectangles_draw_independently_in_insertion_order() {
 
     scene.remove_subtrees([first], |_| {});
     scene
-        .add_shape(
+        .load_geometry(
             Shape::rect([(150.0, 10.0), (210.0, 100.0)]),
-            None,
+            GeometryKey(238),
+        )
+        .unwrap();
+    scene
+        .add_shape(
+            GeometryKey(238),
             None,
             ShapeDrawOptions::new().color(Color::BLACK),
         )
@@ -1979,10 +2064,10 @@ fn original_size_texture_fit_uses_physical_pixels_on_hidpi() {
         .unwrap();
 
     let shape = Shape::rect([(10.0, 10.0), (70.0, 70.0)]);
+    scene.load_geometry(shape, GeometryKey(239)).unwrap();
     scene
         .add_shape(
-            shape,
-            None,
+            GeometryKey(239),
             None,
             ShapeDrawOptions::new()
                 .background_texture(
@@ -2054,9 +2139,11 @@ fn cover_and_contain_texture_fit_preserve_aspect_ratio() {
         .unwrap();
 
     scene
+        .load_geometry(Shape::rect([(8.0, 8.0), (56.0, 56.0)]), GeometryKey(240))
+        .unwrap();
+    scene
         .add_shape(
-            Shape::rect([(8.0, 8.0), (56.0, 56.0)]),
-            None,
+            GeometryKey(240),
             None,
             ShapeDrawOptions::new()
                 .clips_children(false)
@@ -2067,9 +2154,11 @@ fn cover_and_contain_texture_fit_preserve_aspect_ratio() {
         )
         .unwrap();
     scene
+        .load_geometry(Shape::rect([(88.0, 8.0), (136.0, 56.0)]), GeometryKey(241))
+        .unwrap();
+    scene
         .add_shape(
-            Shape::rect([(88.0, 8.0), (136.0, 56.0)]),
-            None,
+            GeometryKey(241),
             None,
             ShapeDrawOptions::new()
                 .background_texture(
@@ -2124,11 +2213,11 @@ fn clipping_rect_clips_child_without_visible_surface() {
         .add_clipping_rect([(20.0, 20.0), (80.0, 80.0)], None, ClipRectOptions::new())
         .unwrap();
     let child = Shape::rect([(0.0, 0.0), (100.0, 100.0)]);
+    scene.load_geometry(child, GeometryKey(242)).unwrap();
     scene
         .add_shape(
-            child,
+            GeometryKey(242),
             Some(clip_rect_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(200, 50, 50)),
         )
         .unwrap();
@@ -2182,15 +2271,20 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 
     let seeded_blue_panel = Shape::rect([(20.0, 20.0), (60.0, 60.0)]);
     scene
+        .load_geometry(seeded_blue_panel.clone(), GeometryKey(243))
+        .unwrap();
+    scene
         .add_shape(
-            seeded_blue_panel.clone(),
-            None,
+            GeometryKey(243),
             None,
             ShapeDrawOptions::new().color(Color::rgb(40, 40, 220)),
         )
         .unwrap();
+    scene
+        .load_geometry(seeded_blue_panel, GeometryKey(244))
+        .unwrap();
     let seeded_blue_panel_id = scene
-        .add_shape(seeded_blue_panel, None, None, ShapeDrawOptions::new())
+        .add_shape(GeometryKey(244), None, ShapeDrawOptions::new())
         .unwrap();
     scene
         .set_backdrop_effect(
@@ -2210,22 +2304,22 @@ fn effect_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 
     let visible_red_source = Shape::rect([(70.0, 20.0), (100.0, 60.0)]);
     scene
+        .load_geometry(visible_red_source, GeometryKey(245))
+        .unwrap();
+    scene
         .add_shape(
-            visible_red_source,
-            None,
+            GeometryKey(245),
             None,
             ShapeDrawOptions::new().color(Color::rgb(220, 40, 40)),
         )
         .unwrap();
 
     let partially_offscreen_panel = Shape::rect([(70.0, 20.0), (100.0, 60.0)]);
+    scene
+        .load_geometry(partially_offscreen_panel, GeometryKey(246))
+        .unwrap();
     let partially_offscreen_panel_id = scene
-        .add_shape(
-            partially_offscreen_panel,
-            None,
-            None,
-            ShapeDrawOptions::new(),
-        )
+        .add_shape(GeometryKey(246), None, ShapeDrawOptions::new())
         .unwrap();
     scene
         .set_backdrop_effect(
@@ -2297,11 +2391,11 @@ fn clipping_rect_rejects_non_axis_aligned_transform() {
     ));
 
     let child = Shape::rect([(0.0, 0.0), (100.0, 100.0)]);
+    scene.load_geometry(child, GeometryKey(247)).unwrap();
     scene
         .add_shape(
-            child,
+            GeometryKey(247),
             Some(clip_rect_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(200, 50, 50)),
         )
         .unwrap();
@@ -2324,10 +2418,10 @@ fn gradient_fill_basic() {
     };
 
     let root = Shape::rect([(0.0, 0.0), (100.0, 100.0)]);
+    scene.load_geometry(root, GeometryKey(248)).unwrap();
     let root_id = scene
         .add_shape(
-            root,
-            None,
+            GeometryKey(248),
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -2355,10 +2449,12 @@ fn gradient_fill_basic() {
     .expect("valid gradient");
 
     scene
+        .load_geometry(Shape::rect([(10.0, 10.0), (90.0, 90.0)]), GeometryKey(249))
+        .unwrap();
+    scene
         .add_shape(
-            Shape::rect([(10.0, 10.0), (90.0, 90.0)]),
+            GeometryKey(249),
             Some(root_id),
-            None,
             ShapeDrawOptions::new().fill(Fill::from(gradient)),
         )
         .unwrap();
@@ -2403,9 +2499,11 @@ fn gradient_survives_pipeline_recreation() {
     .expect("valid gradient");
 
     scene
+        .load_geometry(Shape::rect([(10.0, 10.0), (90.0, 90.0)]), GeometryKey(250))
+        .unwrap();
+    scene
         .add_shape(
-            Shape::rect([(10.0, 10.0), (90.0, 90.0)]),
-            None,
+            GeometryKey(250),
             None,
             ShapeDrawOptions::new().fill(Fill::from(gradient)),
         )
@@ -2438,10 +2536,15 @@ fn stencil_increment_gradient_does_not_leak_to_solid_parent() {
     };
 
     // Full-canvas rect root so all children are visible.
+    scene
+        .load_geometry(
+            Shape::rect([(0.0, 0.0), (CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32)]),
+            GeometryKey(251),
+        )
+        .unwrap();
     let root = scene
         .add_shape(
-            Shape::rect([(0.0, 0.0), (CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32)]),
-            None,
+            GeometryKey(251),
             None,
             ShapeDrawOptions::new().color(Color::rgba(0, 0, 0, 0)),
         )
@@ -2470,38 +2573,55 @@ fn stencil_increment_gradient_does_not_leak_to_solid_parent() {
     )
     .expect("valid gradient");
 
+    scene
+        .load_geometry(
+            Shape::rounded_rect([(10.0, 10.0), (140.0, 90.0)], radii),
+            GeometryKey(252),
+        )
+        .unwrap();
     let gradient_parent = scene
         .add_shape(
-            Shape::rounded_rect([(10.0, 10.0), (140.0, 90.0)], radii),
+            GeometryKey(252),
             Some(root),
-            None,
             ShapeDrawOptions::new().fill(Fill::from(gradient)),
         )
         .unwrap();
 
     scene
+        .load_geometry(Shape::rect([(20.0, 20.0), (130.0, 80.0)]), GeometryKey(253))
+        .unwrap();
+    scene
         .add_shape(
-            Shape::rect([(20.0, 20.0), (130.0, 80.0)]),
+            GeometryKey(253),
             Some(gradient_parent),
-            None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
         .unwrap();
 
+    scene
+        .load_geometry(
+            Shape::rounded_rect([(160.0, 10.0), (290.0, 90.0)], radii),
+            GeometryKey(254),
+        )
+        .unwrap();
     let solid_parent = scene
         .add_shape(
-            Shape::rounded_rect([(160.0, 10.0), (290.0, 90.0)], radii),
+            GeometryKey(254),
             Some(root),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(0, 200, 0)),
         )
         .unwrap();
 
     scene
-        .add_shape(
+        .load_geometry(
             Shape::rect([(170.0, 20.0), (280.0, 80.0)]),
+            GeometryKey(255),
+        )
+        .unwrap();
+    scene
+        .add_shape(
+            GeometryKey(255),
             Some(solid_parent),
-            None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
         .unwrap();
@@ -2526,10 +2646,10 @@ fn multi_subpath_fill_has_no_internal_seam() {
     };
 
     let canvas_root = Shape::rect([(0.0, 0.0), (CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32)]);
+    scene.load_geometry(canvas_root, GeometryKey(256)).unwrap();
     let canvas_root_id = scene
         .add_shape(
-            canvas_root,
-            None,
+            GeometryKey(256),
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -2545,21 +2665,21 @@ fn multi_subpath_fill_has_no_internal_seam() {
         .line_to((10.0, 100.0))
         .close()
         .build();
+    scene.load_geometry(shape, GeometryKey(257)).unwrap();
     scene
         .add_shape(
-            shape,
+            GeometryKey(257),
             Some(canvas_root_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(200, 50, 50)),
         )
         .unwrap();
 
     let rect = Shape::rect([(140.0, 10.0), (230.0, 100.0)]);
+    scene.load_geometry(rect, GeometryKey(258)).unwrap();
     scene
         .add_shape(
-            rect,
+            GeometryKey(258),
             Some(canvas_root_id),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(200, 50, 50)),
         )
         .unwrap();
@@ -2628,20 +2748,20 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
             .unwrap();
     }
     scene
+        .load_geometry(Shape::rect([(0.0, 0.0), (64.0, 64.0)]), GeometryKey(259))
+        .unwrap();
+    scene
         .add_shape(
-            Shape::rect([(0.0, 0.0), (64.0, 64.0)]),
-            None,
+            GeometryKey(259),
             None,
             ShapeDrawOptions::new().color(Color::rgb(255, 0, 0)),
         )
         .unwrap();
+    scene
+        .load_geometry(Shape::rect([(4.0, 4.0), (60.0, 60.0)]), GeometryKey(260))
+        .unwrap();
     let group = scene
-        .add_shape(
-            Shape::rect([(4.0, 4.0), (60.0, 60.0)]),
-            None,
-            None,
-            ShapeDrawOptions::new(),
-        )
+        .add_shape(GeometryKey(260), None, ShapeDrawOptions::new())
         .unwrap();
     scene
         .set_subtree_effect(
@@ -2651,20 +2771,20 @@ fn layered_backdrop_survives_capture_and_resource_changes() {
         )
         .unwrap();
     scene
+        .load_geometry(Shape::rect([(32.0, 4.0), (60.0, 60.0)]), GeometryKey(261))
+        .unwrap();
+    scene
         .add_shape(
-            Shape::rect([(32.0, 4.0), (60.0, 60.0)]),
+            GeometryKey(261),
             Some(group),
-            None,
             ShapeDrawOptions::new().color(Color::rgb(0, 255, 0)),
         )
         .unwrap();
+    scene
+        .load_geometry(Shape::rect([(16.0, 16.0), (48.0, 48.0)]), GeometryKey(262))
+        .unwrap();
     let panel = scene
-        .add_shape(
-            Shape::rect([(16.0, 16.0), (48.0, 48.0)]),
-            Some(group),
-            None,
-            ShapeDrawOptions::new(),
-        )
+        .add_shape(GeometryKey(262), Some(group), ShapeDrawOptions::new())
         .unwrap();
     scene
         .set_backdrop_effect(
@@ -2759,9 +2879,11 @@ fn readback_targets_survive_alternating_formats_and_resize() {
     let mut scene = Scene::try_new(context.clone(), (65, 7), 1.0, Msaa::Disabled).unwrap();
     scene.set_dirty_region_overlay_enabled(true);
     scene
+        .load_geometry(Shape::rect([(0.0, 0.0), (130.0, 10.0)]), GeometryKey(263))
+        .unwrap();
+    scene
         .add_shape(
-            Shape::rect([(0.0, 0.0), (130.0, 10.0)]),
-            None,
+            GeometryKey(263),
             None,
             ShapeDrawOptions::new().color(Color::rgb(51, 102, 153)),
         )

@@ -27,10 +27,9 @@ fn shape(
     bounds: [(f32, f32); 2],
 ) -> NodeId {
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect(bounds),
             parent,
-            None,
             ShapeDrawOptions::new().clips_children(false),
         )
         .unwrap()
@@ -202,10 +201,9 @@ fn replacing_a_node_marks_old_new_and_removed_capture_outputs() {
     attach_subtree_effect(&mut scene, node, 10.0);
     scene.render(&mut surface).unwrap();
     scene
-        .replace_with_shape(
+        .replace_test_shape(
             node,
             Shape::rect([(60.0, 60.0), (80.0, 80.0)]),
-            None,
             ShapeDrawOptions::new().clips_children(false),
         )
         .unwrap();
@@ -324,10 +322,9 @@ fn cached_content_inputs_follow_masks_replacements_and_viewport_clipping() {
     );
     scene.render(&mut surface).unwrap();
     scene
-        .replace_with_shape(
+        .replace_test_shape(
             node,
             Shape::rect([(30.0, 30.0), (50.0, 50.0)]),
-            None,
             ShapeDrawOptions::new().clips_children(false),
         )
         .unwrap();
@@ -424,10 +421,9 @@ fn changing_ancestor_clipping_damages_descendant_capture_outputs() {
     attach_subtree_effect(&mut scene, child, 10.0);
     scene.render(&mut surface).unwrap();
     scene
-        .replace_with_shape(
+        .replace_test_shape(
             parent,
             Shape::rect([(20.0, 20.0), (40.0, 40.0)]),
-            None,
             ShapeDrawOptions::new(),
         )
         .unwrap();

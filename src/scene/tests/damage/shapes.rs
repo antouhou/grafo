@@ -14,9 +14,8 @@ use crate::scene_state::SceneError;
 fn add_effects_with_mixed_coordinate_ranges(scene: &mut Scene<TestBackend>) -> [NodeId; 2] {
     let nodes = [0, 1].map(|_| {
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([(10.0, 10.0), (14.0, 14.0)]),
-                None,
                 None,
                 ShapeDrawOptions::new().color(Color::WHITE),
             )
@@ -34,10 +33,9 @@ fn add_effects_with_mixed_coordinate_ranges(scene: &mut Scene<TestBackend>) -> [
     // Put the failing attachment last so rejection follows a successful bounds update.
     let translated = NodeId(*scene.state.shape_mask_effects.keys().last().unwrap());
     scene
-        .replace_with_shape(
+        .replace_test_shape(
             translated,
             Shape::rect([(1_500_000_000.0, 10.0), (1_500_000_128.0, 14.0)]),
-            None,
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
                 .transform(InstanceTransform::translation(-1_500_000_000.0, 0.0)),
@@ -135,9 +133,8 @@ fn retained_shape_mask_effect_changes_clear_old_footprints() {
     let mut scene = scene();
     let mut surface = surface();
     let node = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(10.0, 10.0), (14.0, 14.0)]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -255,9 +252,8 @@ fn cached_effect_bounds_follow_rasterization_and_keep_offscreen_coverage() {
     let mut scene = scene();
     let mut surface = surface();
     let node = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(0.25, 0.5), (4.25, 3.5)]),
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
@@ -352,9 +348,8 @@ fn shape_mask_effect_damage_uses_configured_bounds_with_other_effects() {
         let mut scene = scene();
         let mut surface = surface();
         let node = scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([(10.0, 10.0), (14.0, 14.0)]),
-                None,
                 None,
                 ShapeDrawOptions::new().color(Color::WHITE),
             )
@@ -429,10 +424,9 @@ fn removing_effect_subtrees_clears_shadow_pixels_and_allows_id_reuse() {
         )
         .unwrap();
     let node = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(10.0, 10.0), (14.0, 14.0)]),
             Some(parent),
-            None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
         .unwrap();
@@ -451,9 +445,8 @@ fn removing_effect_subtrees_clears_shadow_pixels_and_allows_id_reuse() {
         Some(UnsignedPhysicalRect::new((6, 6).into(), (18, 18).into()))
     );
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(22.0, 22.0), (24.0, 24.0)]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )

@@ -1,11 +1,11 @@
 use super::ExampleError;
-use grafo::{Color, NodeId, Scene, Shape, ShapeDrawOptions, ShapeKey, TransformInstance};
+use grafo::{Color, GeometryKey, NodeId, Scene, Shape, ShapeDrawOptions, TransformInstance};
 use grafo_test_scenes::caption_font;
 use std::fmt::Write;
 use std::time::{Duration, Instant};
 
 const FONT_CACHE_START: u64 = 1 << 32;
-const PANEL_CACHE_KEY: ShapeKey = ShapeKey(FONT_CACHE_START - 1);
+const PANEL_CACHE_KEY: GeometryKey = GeometryKey(FONT_CACHE_START - 1);
 
 pub struct FrameStatistics {
     sample_started: Instant,
@@ -65,13 +65,12 @@ pub struct StatsOverlay {
 
 impl StatsOverlay {
     pub fn new(scene: &mut Scene) -> Result<Self, ExampleError> {
-        scene.load_shape(Shape::rect([(0.0, 0.0), (1.0, 1.0)]), PANEL_CACHE_KEY, None)?;
+        scene.load_geometry(Shape::rect([(0.0, 0.0), (1.0, 1.0)]), PANEL_CACHE_KEY)?;
         for character in b' '..=b'Z' {
             let text = char::from(character).to_string();
-            scene.load_shape(
+            scene.load_geometry(
                 caption_font::shape(&text),
-                ShapeKey(FONT_CACHE_START + u64::from(character)),
-                None,
+                GeometryKey(FONT_CACHE_START + u64::from(character)),
             )?;
         }
         Ok(Self {
@@ -114,7 +113,7 @@ impl StatsOverlay {
         let panel_height = self.text.lines().count() as f32 * 20.0 + 18.0;
         let left = (viewport.0 as f32 - panel_width - 16.0).floor().max(8.0);
         let top = (viewport.1 as f32 - panel_height - 16.0).floor().max(8.0);
-        let panel = scene.add_cached_shape(
+        let panel = scene.add_shape(
             PANEL_CACHE_KEY,
             None,
             ShapeDrawOptions::new()
@@ -131,8 +130,8 @@ impl StatsOverlay {
                 if character == b' ' {
                     continue;
                 }
-                scene.add_cached_shape(
-                    ShapeKey(FONT_CACHE_START + u64::from(character)),
+                scene.add_shape(
+                    GeometryKey(FONT_CACHE_START + u64::from(character)),
                     Some(panel),
                     ShapeDrawOptions::new()
                         .color(Color::rgb(235, 240, 245))

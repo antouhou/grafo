@@ -308,7 +308,7 @@ impl Settings {
             None,
             ClipRectOptions::new(),
         )?;
-        let panel = scene.add_cached_shape(
+        let panel = scene.add_shape(
             assets.panel,
             Some(interface_clip),
             interface::shape_options([X + TRAVEL, Y], Color::rgb(37, 45, 59)),
@@ -343,16 +343,15 @@ impl Settings {
             .pose
             .is_none_or(|previous| previous.power != pose.power)
         {
-            scene.load_shape(
+            scene.load_geometry(
                 Shape::rounded_rect([(0.0, 0.0), (WIDTH, height)], BorderRadii::new(28.0)),
                 self.assets.panel,
-                None,
             )?;
         }
         if self.pose.is_none_or(|previous| {
             previous.settings != pose.settings || previous.power != pose.power
         }) {
-            scene.replace_with_cached_shape(
+            scene.replace_with_shape(
                 self.panel,
                 self.assets.panel,
                 interface::shape_options([X + offset, Y], Color::rgb(37, 45, 59)),

@@ -1,17 +1,17 @@
 use super::{CHIP_SIZE, CONTENT_WIDTH, HEIGHT, SCROLLBAR_HEIGHT, TILE_HEIGHT, TILE_WIDTH, WIDTH};
 use crate::artwork::{Artwork, Icon};
 use crate::BenchmarkError;
-use grafo::{Scene, Shape, ShapeKey, StrokeGeometryOptions};
+use grafo::{GeometryKey, Scene, Shape, StrokeGeometryOptions};
 
 pub(super) struct Assets {
-    pub panel: ShapeKey,
-    pub tile: ShapeKey,
-    pub chip: ShapeKey,
-    pub track: ShapeKey,
-    pub fill: ShapeKey,
-    pub thumb: ShapeKey,
-    pub row: ShapeKey,
-    pub scrollbar: ShapeKey,
+    pub panel: GeometryKey,
+    pub tile: GeometryKey,
+    pub chip: GeometryKey,
+    pub track: GeometryKey,
+    pub fill: GeometryKey,
+    pub thumb: GeometryKey,
+    pub row: GeometryKey,
+    pub scrollbar: GeometryKey,
     pub icons: [Icon; 6],
 }
 

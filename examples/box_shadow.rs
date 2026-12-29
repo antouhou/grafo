@@ -1,11 +1,11 @@
 //! Draws cards with different shadow radii, colors, and offsets.
-//! Each card supplies a geometry ID so Grafo can reuse its coverage mask and
+//! Each card uses a geometry key so Grafo can reuse its coverage mask and
 //! rendered shadow while the geometry and effect parameters stay unchanged.
 
 use futures::executor::block_on;
 use grafo::{
     BorderRadii, Color, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass,
-    GeometryId, Msaa, NodeId, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
+    GeometryKey, Msaa, NodeId, Scene, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
     SurfaceOptions,
 };
 use grafo::{SceneContext, Surface};
@@ -29,8 +29,13 @@ struct BoxShadowParams {
     _padding: f32,
 }
 
+fn load_background(scene: &mut Scene, size: (u32, u32)) {
+    let background = Shape::rect([(0.0, 0.0), (size.0 as f32, size.1 as f32)]);
+    scene.load_geometry(background, GeometryKey(0)).unwrap();
+}
+
 struct CardSpec {
-    geometry_id: GeometryId,
+    geometry_key: GeometryKey,
     position: (f32, f32),
     size: (f32, f32),
     corner_radius: f32,
@@ -54,11 +59,13 @@ fn draw_card(scene: &mut Scene, card_spec: CardSpec) -> NodeId {
         [(x, y), (x + width, y + height)],
         BorderRadii::new(card_spec.corner_radius),
     );
+    scene
+        .load_geometry(card_shape, card_spec.geometry_key)
+        .unwrap();
     let card = scene
         .add_shape(
-            card_shape,
+            card_spec.geometry_key,
             None,
-            Some(card_spec.geometry_id),
             ShapeDrawOptions::new().color(card_spec.card_color),
         )
         .unwrap();
@@ -205,6 +212,75 @@ impl ApplicationHandler for App {
             )
             .expect("Failed to compile box shadow effect");
 
+        load_background(&mut scene, physical_size);
+        scene
+            .add_shape(
+                GeometryKey(0),
+                None,
+                ShapeDrawOptions::new().color(Color::rgb(235, 235, 240)),
+            )
+            .unwrap();
+
+        // Large blur radius.
+        draw_card(
+            &mut scene,
+            CardSpec {
+                geometry_key: GeometryKey(1),
+                position: (80.0, 60.0),
+                size: (280.0, 180.0),
+                corner_radius: 16.0,
+                shadow_sigma: 12.0,
+                shadow_offset: [0.0, 4.0],
+                shadow_rgba: [0.0, 0.0, 0.0, 0.35],
+                card_color: Color::WHITE,
+            },
+        );
+
+        // Small blur radius and high opacity.
+        draw_card(
+            &mut scene,
+            CardSpec {
+                geometry_key: GeometryKey(2),
+                position: (420.0, 60.0),
+                size: (280.0, 180.0),
+                corner_radius: 8.0,
+                shadow_sigma: 4.0,
+                shadow_offset: [0.0, 2.0],
+                shadow_rgba: [0.0, 0.0, 0.0, 0.6],
+                card_color: Color::WHITE,
+            },
+        );
+
+        // Offset colored shadow.
+        draw_card(
+            &mut scene,
+            CardSpec {
+                geometry_key: GeometryKey(3),
+                position: (80.0, 320.0),
+                size: (280.0, 180.0),
+                corner_radius: 20.0,
+                shadow_sigma: 16.0,
+                shadow_offset: [8.0, 8.0],
+                shadow_rgba: [0.2, 0.0, 0.5, 0.4],
+                card_color: Color::rgb(240, 245, 255),
+            },
+        );
+
+        // Small offset and low opacity.
+        draw_card(
+            &mut scene,
+            CardSpec {
+                geometry_key: GeometryKey(4),
+                position: (420.0, 320.0),
+                size: (280.0, 180.0),
+                corner_radius: 12.0,
+                shadow_sigma: 8.0,
+                shadow_offset: [0.0, 6.0],
+                shadow_rgba: [0.0, 0.0, 0.0, 0.2],
+                card_color: Color::rgb(255, 250, 240),
+            },
+        );
+
         self.window = Some(window);
         self.scene = Some(scene);
         self.surface = Some(surface);
@@ -234,85 +310,10 @@ impl ApplicationHandler for App {
             WindowEvent::Resized(physical_size) => {
                 let new_size = (physical_size.width, physical_size.height);
                 surface.resize(new_size);
+                load_background(scene, new_size);
                 window.request_redraw();
             }
             WindowEvent::RedrawRequested => {
-                scene.clear();
-                let (pw, ph) = surface.size();
-                let pw = pw as f32;
-                let ph = ph as f32;
-
-                // Scene background
-                let scene_bg = Shape::rect([(0.0, 0.0), (pw, ph)]);
-                scene
-                    .add_shape(
-                        scene_bg,
-                        None,
-                        None,
-                        ShapeDrawOptions::new().color(Color::rgb(235, 235, 240)),
-                    )
-                    .unwrap();
-
-                // Large blur radius.
-                draw_card(
-                    scene,
-                    CardSpec {
-                        geometry_id: GeometryId(1),
-                        position: (80.0, 60.0),
-                        size: (280.0, 180.0),
-                        corner_radius: 16.0,
-                        shadow_sigma: 12.0,
-                        shadow_offset: [0.0, 4.0],
-                        shadow_rgba: [0.0, 0.0, 0.0, 0.35],
-                        card_color: Color::WHITE,
-                    },
-                );
-
-                // Small blur radius and high opacity.
-                draw_card(
-                    scene,
-                    CardSpec {
-                        geometry_id: GeometryId(2),
-                        position: (420.0, 60.0),
-                        size: (280.0, 180.0),
-                        corner_radius: 8.0,
-                        shadow_sigma: 4.0,
-                        shadow_offset: [0.0, 2.0],
-                        shadow_rgba: [0.0, 0.0, 0.0, 0.6],
-                        card_color: Color::WHITE,
-                    },
-                );
-
-                // Offset colored shadow.
-                draw_card(
-                    scene,
-                    CardSpec {
-                        geometry_id: GeometryId(3),
-                        position: (80.0, 320.0),
-                        size: (280.0, 180.0),
-                        corner_radius: 20.0,
-                        shadow_sigma: 16.0,
-                        shadow_offset: [8.0, 8.0],
-                        shadow_rgba: [0.2, 0.0, 0.5, 0.4],
-                        card_color: Color::rgb(240, 245, 255),
-                    },
-                );
-
-                // Small offset and low opacity.
-                draw_card(
-                    scene,
-                    CardSpec {
-                        geometry_id: GeometryId(4),
-                        position: (420.0, 320.0),
-                        size: (280.0, 180.0),
-                        corner_radius: 12.0,
-                        shadow_sigma: 8.0,
-                        shadow_offset: [0.0, 6.0],
-                        shadow_rgba: [0.0, 0.0, 0.0, 0.2],
-                        card_color: Color::rgb(255, 250, 240),
-                    },
-                );
-
                 window_rendering::render(scene, surface, window, event_loop);
             }
             _ => {}

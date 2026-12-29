@@ -4,8 +4,8 @@
 use futures::executor::block_on;
 use grafo::{
     BackdropEffectConfig, BorderRadii, Color, EffectArguments, EffectId, EffectInput,
-    EffectInputSource, EffectPass, Msaa, Scene, SceneContext, Shape, ShapeDrawOptions,
-    SubtreeEffectConfig, Surface, SurfaceOptions,
+    EffectInputSource, EffectPass, GeometryKey, Msaa, Scene, SceneContext, Shape, ShapeDrawOptions,
+    SubtreeEffectConfig, Surface, SurfaceOptions, TransformInstance,
 };
 use grafo_test_scenes::shaders::{BlurParams, HORIZONTAL_BLUR_WGSL, VERTICAL_BLUR_WGSL};
 use std::sync::Arc;
@@ -18,6 +18,9 @@ mod window_rendering;
 
 const BOX_SHADOW_EFFECT: EffectId = EffectId(1);
 const BLUR_EFFECT: EffectId = EffectId(2);
+const PANEL: GeometryKey = GeometryKey(6);
+const PANEL_BOUNDS: [(f32, f32); 2] = [(150.0, 120.0), (650.0, 480.0)];
+const PANEL_RADIUS: f32 = 20.0;
 
 // Box shadow params & shader
 #[repr(C)]
@@ -114,6 +117,9 @@ impl ApplicationHandler for App {
         .expect("create window rendering context and surface");
         let mut scene = Scene::try_new(context, physical_size, scale_factor, Msaa::Disabled)
             .expect("create scene");
+        scene
+            .load_geometry(Shape::rect([(0.0, 0.0), (1.0, 1.0)]), GeometryKey(1))
+            .unwrap();
 
         scene
             .load_effect(
@@ -150,6 +156,31 @@ impl ApplicationHandler for App {
             .expect("Failed to compile blur effect");
 
         self.window = Some(window);
+        scene
+            .load_geometry(Shape::rect([(40.0, 60.0), (300.0, 280.0)]), GeometryKey(2))
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(200.0, 150.0), (500.0, 400.0)]),
+                GeometryKey(3),
+            )
+            .unwrap();
+        scene
+            .load_geometry(Shape::rect([(400.0, 80.0), (700.0, 320.0)]), GeometryKey(4))
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(100.0, 380.0), (650.0, 550.0)]),
+                GeometryKey(5),
+            )
+            .unwrap();
+
+        scene
+            .load_geometry(
+                Shape::rounded_rect(PANEL_BOUNDS, BorderRadii::new(PANEL_RADIUS)),
+                PANEL,
+            )
+            .unwrap();
         self.scene = Some(scene);
         self.surface = Some(surface);
     }
@@ -187,77 +218,59 @@ impl ApplicationHandler for App {
                 let ph = ph as f32;
 
                 // Scene background
-                let scene_bg = Shape::rect([(0.0, 0.0), (pw, ph)]);
                 let bg_id = scene
                     .add_shape(
-                        scene_bg,
+                        GeometryKey(1),
                         None,
-                        None,
-                        ShapeDrawOptions::new().color(Color::rgb(235, 235, 240)),
+                        ShapeDrawOptions::new()
+                            .color(Color::rgb(235, 235, 240))
+                            .transform(TransformInstance::scale(pw, ph)),
                     )
                     .unwrap();
 
                 // Background colors for the blur
-                let r1 = Shape::rect([(40.0, 60.0), (300.0, 280.0)]);
                 scene
                     .add_shape(
-                        r1,
+                        GeometryKey(2),
                         Some(bg_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(220, 50, 50)),
                     )
                     .unwrap();
 
-                let r2 = Shape::rect([(200.0, 150.0), (500.0, 400.0)]);
                 scene
                     .add_shape(
-                        r2,
+                        GeometryKey(3),
                         Some(bg_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(50, 160, 50)),
                     )
                     .unwrap();
 
-                let r3 = Shape::rect([(400.0, 80.0), (700.0, 320.0)]);
                 scene
                     .add_shape(
-                        r3,
+                        GeometryKey(4),
                         Some(bg_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(50, 80, 220)),
                     )
                     .unwrap();
 
-                let r4 = Shape::rect([(100.0, 380.0), (650.0, 550.0)]);
                 scene
                     .add_shape(
-                        r4,
+                        GeometryKey(5),
                         Some(bg_id),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(200, 180, 50)),
                     )
                     .unwrap();
 
                 // Parent panel with a box shadow subtree effect
-                let panel_x = 150.0;
-                let panel_y = 120.0;
-                let panel_w = 500.0;
-                let panel_h = 360.0;
-                let panel_radius = 20.0;
-
-                let panel_shape = Shape::rounded_rect(
-                    [(panel_x, panel_y), (panel_x + panel_w, panel_y + panel_h)],
-                    BorderRadii::new(panel_radius),
-                );
                 let panel = scene
                     .add_shape(
-                        panel_shape,
-                        None,
+                        PANEL,
                         None,
                         ShapeDrawOptions::new().color(Color::TRANSPARENT),
                     )
                     .unwrap();
 
+                let [(panel_x, panel_y), (right, bottom)] = PANEL_BOUNDS;
                 let shadow_padding = 54.0;
                 let scale_factor = window.scale_factor() as f32;
                 let shadow_box_minimum = [
@@ -267,13 +280,13 @@ impl ApplicationHandler for App {
                 let shadow_params = BoxShadowParams {
                     box_min: shadow_box_minimum,
                     box_max: [
-                        shadow_box_minimum[0] + panel_w * scale_factor,
-                        shadow_box_minimum[1] + panel_h * scale_factor,
+                        shadow_box_minimum[0] + (right - panel_x) * scale_factor,
+                        shadow_box_minimum[1] + (bottom - panel_y) * scale_factor,
                     ],
                     shadow_color: [0.0, 0.0, 0.0, 0.4],
                     offset: [0.0, 6.0 * scale_factor],
                     sigma: 16.0 * scale_factor,
-                    corner_radius: panel_radius * scale_factor,
+                    corner_radius: PANEL_RADIUS * scale_factor,
                 };
                 scene
                     .set_subtree_effect(
@@ -286,15 +299,10 @@ impl ApplicationHandler for App {
 
                 // This child matches the parent's size. Its translucent fill reveals
                 // the blurred shapes behind it.
-                let glass_shape = Shape::rounded_rect(
-                    [(panel_x, panel_y), (panel_x + panel_w, panel_y + panel_h)],
-                    BorderRadii::new(panel_radius),
-                );
                 let glass = scene
                     .add_shape(
-                        glass_shape,
+                        PANEL,
                         Some(panel),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgba(255, 255, 255, 60)),
                     )
                     .unwrap();

@@ -4,8 +4,8 @@ use crate::commands::{ClipDraw, ClipGeometry};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
     BackdropEffectConfig, ClipRectOptions, Color, EffectArguments, EffectId, EffectInput,
-    EffectInputSource, EffectPass, MathRect, NodeId, PhysicalRect, Shape, ShapeDrawOptions,
-    ShapeKey, UnsignedPhysicalRect,
+    EffectInputSource, EffectPass, GeometryKey, MathRect, NodeId, PhysicalRect, Shape,
+    ShapeDrawOptions, UnsignedPhysicalRect,
 };
 
 #[test]
@@ -16,9 +16,8 @@ fn negative_w_shape_addition_dirties_shader_footprint_after_empty_render() {
     let mut transform = InstanceTransform::identity();
     transform.col3[3] = -1.0;
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(8.0, 8.0), (16.0, 16.0)]),
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
@@ -39,9 +38,8 @@ fn negative_w_shape_removal_dirties_shader_footprint_after_render() {
     let mut transform = InstanceTransform::identity();
     transform.col3[3] = -1.0;
     let shape = scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(8.0, 8.0), (16.0, 16.0)]),
-            None,
             None,
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
@@ -71,9 +69,8 @@ fn uncertain_projection_redraws_viewport_on_removal_and_addition() {
         transform.col0[3] = horizontal_w;
         transform.col3[3] = origin_w;
         let shape = scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([(8.0, 8.0), (16.0, 16.0)]),
-                None,
                 None,
                 ShapeDrawOptions::new().transform(transform),
             )
@@ -87,9 +84,8 @@ fn uncertain_projection_redraws_viewport_on_removal_and_addition() {
             "transform: {transform:?}"
         );
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::rect([(8.0, 8.0), (16.0, 16.0)]),
-                None,
                 None,
                 ShapeDrawOptions::new().transform(transform),
             )
@@ -121,11 +117,11 @@ fn subtree_replacement_accumulates_bounds_until_a_successful_render() {
         )
         .unwrap();
     scene
-        .load_shape(Shape::rect([(0.0, 0.0), (2.0, 2.0)]), ShapeKey(17), None)
+        .load_geometry(Shape::rect([(0.0, 0.0), (2.0, 2.0)]), GeometryKey(17))
         .unwrap();
     let first = scene
-        .add_cached_shape(
-            ShapeKey(17),
+        .add_shape(
+            GeometryKey(17),
             Some(branch),
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
@@ -133,10 +129,9 @@ fn subtree_replacement_accumulates_bounds_until_a_successful_render() {
         )
         .unwrap();
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(10.0, 11.0), (12.0, 13.0)]),
             Some(branch),
-            None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
         .unwrap();
@@ -148,9 +143,8 @@ fn subtree_replacement_accumulates_bounds_until_a_successful_render() {
 
     scene.remove_subtrees([branch, first, branch], |_| {});
     scene
-        .add_shape(
+        .add_test_shape(
             Shape::rect([(14.0, 1.0), (18.0, 3.0)]),
-            None,
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -193,11 +187,11 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
         )
         .unwrap();
     scene
-        .load_shape(Shape::rect([(0.0, 0.0), (4.0, 3.0)]), ShapeKey(17), None)
+        .load_geometry(Shape::rect([(0.0, 0.0), (4.0, 3.0)]), GeometryKey(17))
         .unwrap();
     let cached = scene
-        .add_cached_shape(
-            ShapeKey(17),
+        .add_shape(
+            GeometryKey(17),
             Some(branch),
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
@@ -205,8 +199,8 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
         )
         .unwrap();
     scene
-        .add_cached_shape(
-            ShapeKey(17),
+        .add_shape(
+            GeometryKey(17),
             Some(cached),
             ShapeDrawOptions::new()
                 .color(Color::WHITE)
@@ -215,7 +209,7 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
         .unwrap();
     let path =
         scene
-            .add_shape(
+            .add_test_shape(
                 Shape::builder()
                     .begin((0.0, 0.0))
                     .line_to((4.0, 0.0))
@@ -224,7 +218,6 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
                     .close()
                     .build(),
                 Some(branch),
-                None,
                 ShapeDrawOptions::new().color(Color::WHITE).transform(
                     InstanceTransform::affine_2d(1.0, 0.5, -0.25, 1.0, 17.0, 11.0),
                 ),

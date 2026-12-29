@@ -2,7 +2,7 @@ use super::{attach_effects, queue_shape, scene, surface};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
     BackdropEffectConfig, BundleDrawOptions, BundleKey, ClipRectOptions, Color, EffectArguments,
-    EffectId, GeometryId, NodeId, Shape, ShapeDrawOptions, ShapeKey, ShapeMaskEffectConfig,
+    EffectId, GeometryKey, NodeId, Shape, ShapeDrawOptions, ShapeMaskEffectConfig,
     SubtreeEffectConfig,
 };
 use crate::scene::{DrawCommandError, EffectError};
@@ -15,16 +15,16 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
     let root = queue_shape(&mut scene, false);
     let removed = queue_shape(&mut scene, true);
     let descendant = scene
-        .add_cached_shape(
-            ShapeKey(1),
+        .add_shape(
+            GeometryKey(1),
             Some(removed),
             ShapeDrawOptions::new().color(Color::WHITE),
         )
         .unwrap();
     attach_effects(&mut scene, descendant);
     let second_descendant = scene
-        .add_cached_shape(
-            ShapeKey(1),
+        .add_shape(
+            GeometryKey(1),
             Some(removed),
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -38,8 +38,8 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
         )
         .unwrap();
     let clipped_descendant = scene
-        .add_cached_shape(
-            ShapeKey(1),
+        .add_shape(
+            GeometryKey(1),
             Some(removed_clip),
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -78,7 +78,7 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
     }
     assert_eq!(scene.state.draw_tree.children(0), [root.0, survivor.0]);
     assert!(matches!(
-        scene.add_cached_shape(ShapeKey(1), Some(removed), ShapeDrawOptions::new()),
+        scene.add_shape(GeometryKey(1), Some(removed), ShapeDrawOptions::new()),
         Err(DrawCommandError::Scene(SceneError::NodeNotFound(id))) if id == removed
     ));
     scene.remove_subtrees([removed], |_| panic!("removed ID triggered a callback"));
@@ -91,7 +91,7 @@ fn overlapping_subtree_removals_keep_sibling_effects() {
 
     scene.backend.should_fail = true;
     assert!(matches!(
-        scene.add_cached_shape(ShapeKey(1), None, ShapeDrawOptions::new()),
+        scene.add_shape(GeometryKey(1), None, ShapeDrawOptions::new()),
         Err(DrawCommandError::Backend(_))
     ));
     assert_eq!(scene.backend.registered_shapes, [root, survivor]);
@@ -127,15 +127,11 @@ fn removing_clip_subtrees_and_the_root_preserves_loaded_shapes() {
         )
         .unwrap();
     scene
-        .load_shape(
-            Shape::rect([(0.0, 0.0), (16.0, 16.0)]),
-            ShapeKey(1),
-            Some(GeometryId(1)),
-        )
+        .load_geometry(Shape::rect([(0.0, 0.0), (16.0, 16.0)]), GeometryKey(1))
         .unwrap();
     let child = scene
-        .add_cached_shape(
-            ShapeKey(1),
+        .add_shape(
+            GeometryKey(1),
             Some(clip),
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -145,8 +141,8 @@ fn removing_clip_subtrees_and_the_root_preserves_loaded_shapes() {
     assert_eq!(removed_ids, [child]);
     assert!(scene.state.draw_tree.children(clip.0).is_empty());
     let replacement_child = scene
-        .add_cached_shape(
-            ShapeKey(1),
+        .add_shape(
+            GeometryKey(1),
             Some(clip),
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -171,8 +167,8 @@ fn removing_clip_subtrees_and_the_root_preserves_loaded_shapes() {
     assert!(scene.backend.registered_shapes.is_empty());
     scene.remove_subtrees([root], |_| panic!("empty queue triggered a callback"));
     let rebuilt = scene
-        .add_cached_shape(
-            ShapeKey(1),
+        .add_shape(
+            GeometryKey(1),
             None,
             ShapeDrawOptions::new().color(Color::WHITE),
         )
@@ -195,13 +191,8 @@ fn removed_parents_are_rejected_before_resource_and_clip_preparation() {
     scene.backend.should_fail = true;
 
     for result in [
-        scene.add_shape(
-            Shape::rect(bounds),
-            Some(removed),
-            None,
-            ShapeDrawOptions::new(),
-        ),
-        scene.add_cached_shape(ShapeKey(999), Some(removed), ShapeDrawOptions::new()),
+        scene.add_test_shape(Shape::rect(bounds), Some(removed), ShapeDrawOptions::new()),
+        scene.add_shape(GeometryKey(999), Some(removed), ShapeDrawOptions::new()),
         scene.add_cached_bundle(BundleKey(999), Some(removed), BundleDrawOptions::new()),
         scene.add_clipping_rect(
             bounds,
@@ -216,18 +207,13 @@ fn removed_parents_are_rejected_before_resource_and_clip_preparation() {
     }
 
     assert!(matches!(
-        scene.add_shape(
-            Shape::rect(bounds),
-            Some(root),
-            None,
-            ShapeDrawOptions::new(),
-        ),
+        scene.add_test_shape(Shape::rect(bounds), Some(root), ShapeDrawOptions::new()),
         Err(DrawCommandError::Backend(_))
     ));
     assert!(matches!(
-        scene.add_cached_shape(ShapeKey(999), Some(root), ShapeDrawOptions::new()),
-        Err(DrawCommandError::Scene(SceneError::ShapeNotLoaded(
-            ShapeKey(999)
+        scene.add_shape(GeometryKey(999), Some(root), ShapeDrawOptions::new()),
+        Err(DrawCommandError::Scene(SceneError::GeometryNotLoaded(
+            GeometryKey(999)
         )))
     ));
     assert!(matches!(
@@ -324,10 +310,10 @@ fn reserved_root_rejects_mutation_and_survives_clear_and_cache_release() {
     let second = queue_shape(&mut scene, false);
     for error in [
         scene
-            .add_cached_shape(ShapeKey(1), Some(reserved_root), ShapeDrawOptions::new())
+            .add_shape(GeometryKey(1), Some(reserved_root), ShapeDrawOptions::new())
             .unwrap_err(),
         scene
-            .replace_with_cached_shape(reserved_root, ShapeKey(1), ShapeDrawOptions::new())
+            .replace_with_shape(reserved_root, GeometryKey(1), ShapeDrawOptions::new())
             .unwrap_err(),
         scene
             .replace_with_cached_bundle(reserved_root, BundleKey(999), BundleDrawOptions::new())

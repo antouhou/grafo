@@ -36,14 +36,15 @@ Create a shape, set its fill and transform, then render it. For a complete windo
 `cargo run --example basic`. The same example appears in the [crate documentation](https://docs.rs/grafo/).
 
 ```rust
-use grafo::{Color, Shape, ShapeDrawOptions};
+use grafo::{Color, GeometryKey, Shape, ShapeDrawOptions};
 
 // Set the fill when queueing the shape.
 let rect = Shape::rect([(0.0, 0.0), (200.0, 100.0)]);
+let key = GeometryKey(1);
+scene.load_geometry(rect, key).unwrap();
 scene
     .add_shape(
-        rect,
-        None,
+        key,
         None,
         ShapeDrawOptions::new()
             .color(Color::rgb(0, 128, 255))
@@ -137,16 +138,17 @@ let second_scene = Scene::try_new(context, second_size, second_scale_factor, Msa
 Create a scene when you open a window and drop it when you close the window.
 Draw calls added to one scene never appear in another scene's draw queue.
 
-`load_shape` stores a shape under `cache_key` in the shared `SceneContext`. Any scene
-using that context can queue the shape with `add_cached_shape`. A successful load with
-the same `cache_key` replaces the entry, and `unload_shape` removes it from the context.
+`load_geometry` stores a shape under `key` in the shared `SceneContext`. Any scene
+using that context can queue the shape with `add_shape`. A successful load with
+the same `key` replaces the entry, and `unload_geometry` removes it from the context.
 
-The optional `geometry_id` lets a scene reuse tessellation. Reuse an ID only when both
-the fill and stroke geometry match. Pass `None` to skip reuse by ID.
+Unloading preserves queued draws. Reloading the same key updates those draws
+before each scene's next render.
 
-`load_shape` returns `SceneError::Tessellation` for a tessellation failure or
-`SceneError::InvalidStrokeGeometry` for invalid stroke geometry. Both errors preserve
-any existing entry under `cache_key`.
+`load_geometry` returns `SceneError::Tessellation` for a tessellation failure or
+`SceneError::InvalidStrokeGeometry` for invalid stroke geometry. Loading a shape
+without a stroke while a stroke draw still uses the key returns
+`SceneError::MissingStrokeGeometry`. All three errors preserve any existing entry under `key`.
 
 ### Fill and stroke draws
 
@@ -154,18 +156,18 @@ any existing entry under `cache_key`.
 Stroke draws must be leaf nodes. Queue the shape twice to draw both the fill and stroke.
 
 ```rust
-use grafo::{Color, DrawMode, Shape, ShapeDrawOptions, ShapeKey, StrokeGeometryOptions};
+use grafo::{Color, DrawMode, GeometryKey, Shape, ShapeDrawOptions, StrokeGeometryOptions};
 
 let shape = Shape::rect([(10.0, 10.0), (110.0, 70.0)])
     .with_stroke(StrokeGeometryOptions::new(4.0));
-let key = ShapeKey(42);
-scene.load_shape(shape, key, None).unwrap();
-let fill = scene.add_cached_shape(
+let key = GeometryKey(42);
+scene.load_geometry(shape, key).unwrap();
+let fill = scene.add_shape(
     key,
     None,
     ShapeDrawOptions::new().color(Color::WHITE).clips_children(false),
 ).unwrap();
-let stroke = scene.add_cached_shape(
+let stroke = scene.add_shape(
     key,
     Some(fill),
     ShapeDrawOptions::new()
@@ -185,12 +187,16 @@ that returned it. Removing a node or clearing the scene frees its ID for reuse.
 By default, parents clip their children:
 
 ```rust
-use grafo::{Color, Shape, ShapeDrawOptions};
+use grafo::{Color, GeometryKey, Shape, ShapeDrawOptions};
+
+let parent = GeometryKey(1);
+let child = GeometryKey(2);
+scene.load_geometry(Shape::rect([(0.0, 0.0), (120.0, 80.0)]), parent).unwrap();
+scene.load_geometry(Shape::rect([(80.0, 20.0), (160.0, 60.0)]), child).unwrap();
 
 let clipping_parent_id = scene
     .add_shape(
-        Shape::rect([(0.0, 0.0), (120.0, 80.0)]),
-        None,
+        parent,
         None,
         ShapeDrawOptions::new().color(Color::rgb(220, 220, 220)),
     )
@@ -198,9 +204,8 @@ let clipping_parent_id = scene
 
 scene
     .add_shape(
-        Shape::rect([(80.0, 20.0), (160.0, 60.0)]),
+        child,
         Some(clipping_parent_id),
-        None,
         ShapeDrawOptions::new().color(Color::rgb(220, 80, 80)),
     )
     .unwrap();
@@ -208,8 +213,7 @@ scene
 // Let children render outside `overflow_parent_id`, while still respecting any ancestor clip.
 let overflow_parent_id = scene
     .add_shape(
-        Shape::rect([(0.0, 0.0), (120.0, 80.0)]),
-        None,
+        parent,
         None,
         ShapeDrawOptions::new()
             .color(Color::rgb(220, 220, 220))
@@ -219,9 +223,8 @@ let overflow_parent_id = scene
 
 scene
     .add_shape(
-        Shape::rect([(80.0, 20.0), (160.0, 60.0)]),
+        child,
         Some(overflow_parent_id),
-        None,
         ShapeDrawOptions::new().color(Color::rgb(220, 80, 80)),
     )
     .unwrap();
@@ -285,15 +288,16 @@ Composition from bottom to top:
 API:
 
 ```rust
-use grafo::{Color, Shape, ShapeDrawOptions, TextureId};
+use grafo::{Color, GeometryKey, Shape, ShapeDrawOptions, TextureId};
 
 // Use the same IDs passed to the texture manager when allocating the textures.
 let background = TextureId(1);
 let foreground = TextureId(2);
+let panel = GeometryKey(1);
+scene.load_geometry(Shape::rect([(0.0, 0.0), (300.0, 200.0)]), panel).unwrap();
 scene
     .add_shape(
-        Shape::rect([(0.0, 0.0), (300.0, 200.0)]),
-        None,
+        panel,
         None,
         ShapeDrawOptions::new()
             .color(Color::rgb(40, 40, 40))
@@ -305,8 +309,7 @@ scene
 // Transparent parts of the background texture reveal the white fill.
 scene
     .add_shape(
-        Shape::rect([(0.0, 0.0), (300.0, 200.0)]),
-        None,
+        panel,
         None,
         ShapeDrawOptions::new()
             .color(Color::WHITE)
@@ -329,15 +332,17 @@ Use per-shape transforms to position shapes. Common helpers:
 Example:
 
 ```rust
-use grafo::ShapeDrawOptions;
+use grafo::{GeometryKey, ShapeDrawOptions};
+
+let key = GeometryKey(1);
+scene.load_geometry(my_shape, key).unwrap();
 
 let r = grafo::TransformInstance::rotation_z_deg(15.0);
 let t = grafo::TransformInstance::translation(150.0, 80.0);
 // Rotate first, then translate
 scene
     .add_shape(
-        my_shape,
-        None,
+        key,
         None,
         ShapeDrawOptions::new().transform(r.then(&t)),
     )

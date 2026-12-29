@@ -1,8 +1,8 @@
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use futures::executor::block_on;
 use grafo::{
-    BorderRadii, Color, GeometryId, Msaa, NodeId, Pixmap, PixmapFormat, Scene, SceneContext, Shape,
-    ShapeDrawOptions, ShapeKey, TransformInstance,
+    BorderRadii, Color, GeometryKey, Msaa, NodeId, Pixmap, PixmapFormat, Scene, SceneContext,
+    Shape, ShapeDrawOptions, TransformInstance,
 };
 
 #[derive(Clone, Copy)]
@@ -43,8 +43,7 @@ fn populate(
 ) -> NodeId {
     let root = scene
         .add_shape(
-            background(scene.size()),
-            None,
+            GeometryKey(0),
             None,
             ShapeDrawOptions::new()
                 .color(Color::BLACK)
@@ -61,11 +60,11 @@ fn populate(
             )
         };
         scene
-            .add_cached_shape(
+            .add_shape(
                 if should_use_distinct_geometry {
-                    ShapeKey(index as u64 + 1)
+                    GeometryKey(index as u64 + 1)
                 } else {
-                    ShapeKey(1)
+                    GeometryKey(1)
                 },
                 None,
                 ShapeDrawOptions::new()
@@ -119,6 +118,9 @@ fn benchmark_paths(criterion: &mut Criterion) {
             block_on(SceneContext::try_new()).expect("path benchmark requires a GPU adapter");
         let mut scene = Scene::try_new(context, workload.size, 1.0, Msaa::Disabled)
             .expect("create benchmark scene");
+        scene
+            .load_geometry(background(workload.size), GeometryKey(0))
+            .unwrap();
         let geometry_count = if workload.should_use_distinct_geometry {
             workload.count
         } else {
@@ -127,13 +129,12 @@ fn benchmark_paths(criterion: &mut Criterion) {
         for index in 0..geometry_count {
             let key = index as u64 + 1;
             scene
-                .load_shape(
+                .load_geometry(
                     Shape::rounded_rect(
                         [(0.375, 0.625), (workload.side, workload.side)],
                         BorderRadii::new(workload.radius + index as f32 * 0.05),
                     ),
-                    ShapeKey(key),
-                    Some(GeometryId(key)),
+                    GeometryKey(key),
                 )
                 .expect("shape tessellation");
         }
@@ -152,8 +153,7 @@ fn benchmark_paths(criterion: &mut Criterion) {
                     scene
                         .replace_with_shape(
                             root,
-                            background(workload.size),
-                            None,
+                            GeometryKey(0),
                             ShapeDrawOptions::new()
                                 .color(Color::BLACK)
                                 .clips_children(false),
@@ -178,7 +178,7 @@ fn benchmark_paths(criterion: &mut Criterion) {
                     if matches!(mode, BenchmarkMode::Resizing) {
                         for index in 0..geometry_count {
                             scene
-                                .load_shape(
+                                .load_geometry(
                                     Shape::rounded_rect(
                                         [
                                             (0.375, 0.625),
@@ -190,8 +190,7 @@ fn benchmark_paths(criterion: &mut Criterion) {
                                                 + translation_x * 0.25,
                                         ),
                                     ),
-                                    ShapeKey(index as u64 + 1),
-                                    None,
+                                    GeometryKey(index as u64 + 1),
                                 )
                                 .expect("shape tessellation");
                         }

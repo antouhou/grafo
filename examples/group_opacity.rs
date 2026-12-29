@@ -3,8 +3,9 @@
 
 use futures::executor::block_on;
 use grafo::{
-    Color, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, Msaa, Scene,
-    SceneContext, Shape, ShapeDrawOptions, SubtreeEffectConfig, Surface, SurfaceOptions,
+    Color, EffectArguments, EffectId, EffectInput, EffectInputSource, EffectPass, GeometryKey,
+    Msaa, Scene, SceneContext, Shape, ShapeDrawOptions, SubtreeEffectConfig, Surface,
+    SurfaceOptions,
 };
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -72,6 +73,40 @@ impl ApplicationHandler for App {
             .expect("Failed to compile opacity effect");
 
         self.window = Some(window);
+        scene
+            .load_geometry(Shape::rect([(50.0, 50.0), (750.0, 550.0)]), GeometryKey(1))
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(100.0, 100.0), (400.0, 350.0)]),
+                GeometryKey(2),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(120.0, 120.0), (300.0, 250.0)]),
+                GeometryKey(3),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(200.0, 180.0), (380.0, 320.0)]),
+                GeometryKey(4),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(350.0, 100.0), (700.0, 350.0)]),
+                GeometryKey(5),
+            )
+            .unwrap();
+        scene
+            .load_geometry(
+                Shape::rect([(370.0, 130.0), (680.0, 320.0)]),
+                GeometryKey(6),
+            )
+            .unwrap();
+
         self.scene = Some(scene);
         self.surface = Some(surface);
     }
@@ -105,43 +140,35 @@ impl ApplicationHandler for App {
             WindowEvent::RedrawRequested => {
                 scene.clear();
                 // Background without an effect
-                let bg = Shape::rect([(50.0, 50.0), (750.0, 550.0)]);
                 let _bg_id = scene
                     .add_shape(
-                        bg,
-                        None,
+                        GeometryKey(1),
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(200, 200, 220)),
                     )
                     .unwrap();
 
-                let group1_bg = Shape::rect([(100.0, 100.0), (400.0, 350.0)]);
                 let group1 = scene
                     .add_shape(
-                        group1_bg,
-                        None,
+                        GeometryKey(2),
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(255, 100, 100)),
                     )
                     .unwrap();
 
                 // The overlap gets the group's opacity once, after the children are composited.
-                let child1 = Shape::rect([(120.0, 120.0), (300.0, 250.0)]);
                 scene
                     .add_shape(
-                        child1,
+                        GeometryKey(3),
                         Some(group1),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(50, 100, 255)),
                     )
                     .unwrap();
 
-                let child2 = Shape::rect([(200.0, 180.0), (380.0, 320.0)]);
                 scene
                     .add_shape(
-                        child2,
+                        GeometryKey(4),
                         Some(group1),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(50, 200, 50)),
                     )
                     .unwrap();
@@ -155,22 +182,18 @@ impl ApplicationHandler for App {
                     )
                     .expect("Failed to set effect");
 
-                let group2_bg = Shape::rect([(350.0, 100.0), (700.0, 350.0)]);
                 let group2 = scene
                     .add_shape(
-                        group2_bg,
-                        None,
+                        GeometryKey(5),
                         None,
                         ShapeDrawOptions::new().color(Color::rgb(255, 200, 50)),
                     )
                     .unwrap();
 
-                let child3 = Shape::rect([(370.0, 130.0), (680.0, 320.0)]);
                 scene
                     .add_shape(
-                        child3,
+                        GeometryKey(6),
                         Some(group2),
-                        None,
                         ShapeDrawOptions::new().color(Color::rgb(128, 0, 200)),
                     )
                     .unwrap();

@@ -4,8 +4,8 @@ use crate::core::shape::{
     CachedShapeHandle, Shape, ShapeDrawOptions, ShapeInstance, ShapeResources,
 };
 use crate::core::{
-    geometry, BundleKey, ClipRectOptions, GeometryId, NodeId, ShapeKey, TextureId,
-    UnsignedPhysicalRect, Viewport,
+    geometry, BundleKey, ClipRectOptions, GeometryId, NodeId, TextureId, UnsignedPhysicalRect,
+    Viewport,
 };
 use crate::render_backend::texture_manager::{
     TextureManager, TextureUpdatePublisher, TextureUpdateSubscription,
@@ -21,6 +21,7 @@ use effects::{
     resolve_backdrop_effect, BackdropEffectInstance, EffectAttachmentKind, ShapeMaskEffectInstance,
 };
 pub use errors::SceneError;
+use geometry_cache::{GeometryCache, GeometryIndex};
 use paint::BundleFill;
 use std::sync::{Arc, RwLock};
 use text::GlyphCache;
@@ -33,6 +34,7 @@ pub(crate) mod content_captures;
 mod effect_damage;
 pub(crate) mod effects;
 mod errors;
+mod geometry_cache;
 pub(crate) mod paint;
 #[cfg(test)]
 mod tests;
@@ -40,10 +42,10 @@ pub(crate) mod text;
 mod texture_index;
 pub(crate) mod types;
 
-/// Loaded CPU geometry shared by scenes. Keys identify shape content.
+/// Loaded CPU geometry shared by scenes.
 #[derive(Clone, Default)]
 pub(crate) struct SceneStateContext {
-    loaded_shapes: Arc<RwLock<HashMap<ShapeKey, CachedShapeHandle>>>,
+    geometry_cache: Arc<RwLock<GeometryCache>>,
     loaded_bundles: Arc<RwLock<HashMap<BundleKey, CachedBundleHandle>>>,
     glyph_cache: Arc<RwLock<GlyphCache>>,
     glyph_hasher: RandomState,
@@ -64,15 +66,10 @@ impl SceneStateContext {
             .write()
             .expect("shared glyph cache lock poisoned")
             .clear_caches();
-        let mut loaded_shapes = self
-            .loaded_shapes
+        self.geometry_cache
             .write()
-            .expect("shared shape cache lock poisoned");
-        for shape in loaded_shapes.values() {
-            shape.clear_higher_lods();
-        }
-        loaded_shapes.shrink_to_fit();
-        drop(loaded_shapes);
+            .expect("geometry cache lock poisoned")
+            .clear_caches();
         self.clear_bundle_caches();
         self.texture_updates.clear_caches();
         unused_texture_ids
@@ -90,6 +87,7 @@ fn empty_draw_tree() -> Tree<DrawTreeNode> {
 /// Owns CPU descriptions and rasterization settings.
 pub(crate) struct SceneState {
     pub(crate) draw_tree: Tree<DrawTreeNode>,
+    geometry_index: Arc<GeometryIndex>,
     texture_index: TextureIndex,
     texture_updates: TextureUpdateSubscription,
     updated_texture_ids: Vec<TextureId>,
@@ -117,7 +115,13 @@ impl SceneState {
             .write()
             .expect("shared glyph cache lock poisoned")
             .scene_count += 1;
+        let geometry_index = context
+            .geometry_cache
+            .write()
+            .expect("geometry cache lock poisoned")
+            .subscribe();
         Self {
+            geometry_index,
             texture_updates: context.texture_updates.subscribe(),
             updated_texture_ids: Vec::new(),
             context,
@@ -160,6 +164,7 @@ impl SceneState {
         self.effect_texture_ids_storage.clear_caches();
         self.shape_resources.clear_caches();
         self.clear_tessellation_lods();
+        self.geometry_index.clear_caches();
         self.texture_index.clear_caches();
         self.texture_updates.clear_caches();
         self.updated_texture_ids.clear();
@@ -209,29 +214,6 @@ impl SceneState {
         self.refresh_all_content_capture_bounds(maximum_texture_dimension);
     }
 
-    pub(crate) fn load_shape(
-        &mut self,
-        shape: impl AsRef<Shape>,
-        cache_key: ShapeKey,
-        geometry_id: Option<GeometryId>,
-    ) -> Result<(), SceneError> {
-        let shape = self.tessellate(shape.as_ref(), geometry_id)?;
-        self.context
-            .loaded_shapes
-            .write()
-            .expect("shared shape cache lock poisoned")
-            .insert(cache_key, shape);
-        Ok(())
-    }
-
-    pub(crate) fn unload_shape(&mut self, cache_key: ShapeKey) {
-        self.context
-            .loaded_shapes
-            .write()
-            .expect("shared shape cache lock poisoned")
-            .remove(&cache_key);
-    }
-
     pub(crate) fn tessellate(
         &mut self,
         shape: &Shape,
@@ -249,25 +231,15 @@ impl SceneState {
         shape: CachedShapeHandle,
         options: ShapeDrawOptions,
     ) -> Result<CachedShapeDrawData, SceneError> {
+        if !shape.source().supports_draw_mode(options.draw_mode) {
+            return Err(SceneError::MissingStrokeGeometry);
+        }
         CachedShapeDrawData::prepare(
             shape,
             options,
             self.viewport.scale_factor,
             &mut self.shape_resources,
         )
-    }
-
-    pub(crate) fn loaded_shape(
-        &self,
-        cache_key: ShapeKey,
-    ) -> Result<CachedShapeHandle, SceneError> {
-        self.context
-            .loaded_shapes
-            .read()
-            .expect("shared shape cache lock poisoned")
-            .get(&cache_key)
-            .cloned()
-            .ok_or(SceneError::ShapeNotLoaded(cache_key))
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -329,6 +301,7 @@ impl SceneState {
     ) -> usize {
         self.has_pending_fill_changes = true;
         self.refresh_tessellation_cache(&node);
+        self.geometry_index.update(self.next_node_id(), None, &node);
         self.texture_index.replace_paint(self.next_node_id(), &node);
         let node_id = self.draw_tree.add_child(parent.unwrap_or(SCENE_ROOT), node);
         self.refresh_content_capture_bounds(node_id, maximum_texture_dimension);
@@ -342,10 +315,13 @@ impl SceneState {
         shape_mask_effect_bounds: Option<ShapeMaskEffectBounds>,
         maximum_texture_dimension: u32,
     ) -> DrawTreeNode {
-        self.has_pending_fill_changes = true;
         self.refresh_tessellation_cache(&node);
         self.texture_index.replace_paint(node_id, &node);
         let previous = self.draw_tree.get_unchecked(node_id);
+        // Keyed draws cannot belong to a bundle or supply inherited fills.
+        self.has_pending_fill_changes |=
+            previous.geometry_key().is_none() || node.geometry_key().is_none();
+        self.geometry_index.update(node_id, Some(previous), &node);
         if matches!(node, DrawTreeNode::CachedShape(_)) {
             if let Some(bounds) = shape_mask_effect_bounds {
                 self.shape_mask_effects
@@ -431,6 +407,7 @@ impl SceneState {
                     .expect("shared glyph cache lock poisoned")
                     .release(glyph_key);
             }
+            self.geometry_index.remove(id, &node);
             self.texture_index.remove_paint(id);
             let capture_output = effect_removals.remove(EffectDamageKind::Content, id);
             if let Some(effect) = self
