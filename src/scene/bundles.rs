@@ -8,7 +8,7 @@ use crate::core::{
 use crate::render_backend::RenderBackend;
 use crate::scene_state::bundles::{CachedBundleHandle, CachedBundleNode};
 use crate::scene_state::paint::BundleFill;
-use crate::scene_state::types::{CachedShapeDrawData, DrawTreeNode};
+use crate::scene_state::types::{BundleKind, CachedShapeDrawData, DrawTreeNode};
 use crate::scene_state::SceneError;
 use std::mem;
 
@@ -39,6 +39,7 @@ fn bundle_root_shape(bundle: &CachedBundleHandle) -> CachedShapeHandle {
 impl<B: RenderBackend> Scene<B> {
     fn prepare_bundle_root(
         &mut self,
+        kind: BundleKind,
         shape: CachedShapeHandle,
         options: BundleDrawOptions,
     ) -> Result<(CachedShapeDrawData, Option<BundleFill>), SceneError> {
@@ -49,7 +50,7 @@ impl<B: RenderBackend> Scene<B> {
                 .color(Color::TRANSPARENT)
                 .compositing(options.compositing),
         )?;
-        root.is_bundle_root = true;
+        root.bundle_kind = Some(kind);
         Ok((root, fill))
     }
 
@@ -92,8 +93,11 @@ impl<B: RenderBackend> Scene<B> {
                     let mut options = options.clone();
                     transform = compose_transform(options.compositing.transform, transform);
                     options.compositing.transform = transform;
-                    let (root, fill) =
-                        self.prepare_bundle_root(bundle_root_shape(bundle), options)?;
+                    let (root, fill) = self.prepare_bundle_root(
+                        BundleKind::Bundle,
+                        bundle_root_shape(bundle),
+                        options,
+                    )?;
                     let bundle_root =
                         self.insert_draw_node(Some(parent), DrawTreeNode::CachedShape(root))?;
                     self.state.set_bundle_fill(bundle_root.0, fill);
@@ -147,6 +151,7 @@ impl<B: RenderBackend> Scene<B> {
         let transform = options.compositing.transform;
         self.queue_bundle_contents(
             target,
+            BundleKind::Bundle,
             bundle_root_shape(&bundle),
             options,
             |scene, root| {
@@ -164,11 +169,12 @@ impl<B: RenderBackend> Scene<B> {
     pub(super) fn queue_bundle_contents(
         &mut self,
         target: NodeTarget,
+        kind: BundleKind,
         shape: CachedShapeHandle,
         options: BundleDrawOptions,
         populate: impl FnOnce(&mut Self, NodeId) -> Result<(), DrawCommandError<B::Error>>,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
-        let (node, fill) = self.prepare_bundle_root(shape, options)?;
+        let (node, fill) = self.prepare_bundle_root(kind, shape, options)?;
         let previous_dirty = self.dirty_bounds;
         let result = match target {
             NodeTarget::Insert { parent } => {

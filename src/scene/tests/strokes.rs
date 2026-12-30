@@ -3,6 +3,7 @@ use crate::commands::{RenderOperation, ShapeDrawId};
 use crate::core::{
     Bundle, BundleKey, ClipRectOptions, Color, DrawMode, EffectId, Fill, GeometryKey, GlyphContent,
     PaintOptions, PositionedGlyph, Shape, ShapeDrawOptions, StrokeGeometryOptions, TextSource,
+    TransformInstance,
 };
 use crate::scene_state::SceneError;
 use std::sync::Arc;
@@ -25,6 +26,60 @@ fn stroke_options() -> ShapeDrawOptions {
     ShapeDrawOptions::new()
         .draw_mode(DrawMode::Stroke)
         .color(Color::BLACK)
+}
+
+#[test]
+fn node_selectors_follow_replacements_under_the_same_id() {
+    let mut scene = scene();
+    let bounds = [(0.0, 0.0), (16.0, 16.0)];
+    let shape = Shape::rect(bounds).with_stroke(StrokeGeometryOptions::new(2.0));
+    let key = GeometryKey(1);
+    scene.load_geometry(shape, key).unwrap();
+    let id = scene.add_shape(key, None, ShapeDrawOptions::new()).unwrap();
+    assert!(scene.get_node(id).unwrap().shape().is_some());
+    assert!(scene.get_node(id).unwrap().bundle().is_none());
+    assert!(scene.get_node(id).unwrap().text().is_none());
+    assert!(scene.get_node(id).unwrap().clipping_rect().is_none());
+
+    scene
+        .replace_with_text(id, EmptyText, Default::default())
+        .unwrap();
+    assert!(scene.get_node(id).unwrap().shape().is_none());
+    assert!(scene.get_node(id).unwrap().text().is_some());
+    assert!(scene.get_node(id).unwrap().bundle().is_none());
+    scene
+        .load_bundle(Bundle::new((16.0, 16.0)), BundleKey(1))
+        .unwrap();
+    scene
+        .replace_with_cached_bundle(id, BundleKey(1), Default::default())
+        .unwrap();
+    assert!(scene.get_node(id).unwrap().shape().is_none());
+    assert!(scene.get_node(id).unwrap().bundle().is_some());
+    assert!(scene.get_node(id).unwrap().text().is_none());
+    scene
+        .replace_with_clipping_rect(id, bounds, ClipRectOptions::new())
+        .unwrap();
+    assert!(scene.get_node(id).unwrap().shape().is_none());
+    assert!(scene.get_node(id).unwrap().bundle().is_none());
+    assert!(scene.get_node(id).unwrap().clipping_rect().is_some());
+
+    scene.replace_with_shape(id, key, stroke_options()).unwrap();
+    scene.unload_geometry(key);
+    let mut shape = scene.get_node(id).unwrap().shape().unwrap();
+    let options = shape.options();
+    options.compositing.clips_children = false;
+    options.paint = PaintOptions::new().color(Color::WHITE);
+    options.compositing.transform = Some(TransformInstance::translation(5.0, 0.0));
+    let result = shape.apply();
+    assert!(
+        matches!(result, Err(DrawCommandError::Scene(SceneError::UnsupportedNodeOperation(node, _))) if node == id)
+    );
+    assert!(matches!(
+        scene.state.shape(id.0).unwrap().fill,
+        Some(Fill::Solid(Color::BLACK))
+    ));
+    scene.clear();
+    assert!(scene.get_node(id).is_none());
 }
 
 #[test]

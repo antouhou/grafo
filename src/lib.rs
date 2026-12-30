@@ -109,6 +109,16 @@ mod wgpu_scene;
 
 /// A retained scene of shapes, clipping rectangles, and effects, using WGPU by default.
 pub type Scene<B = WgpuBackend> = scene::Scene<B>;
+/// An exclusive scene borrow for one node, using WGPU by default.
+pub type NodeHandle<'a, B = WgpuBackend> = scene::NodeHandle<'a, B>;
+/// An exclusive scene borrow for one shape draw, using WGPU by default.
+pub type ShapeHandle<'a, B = WgpuBackend> = scene::ShapeHandle<'a, B>;
+/// Edits to a placed bundle, using WGPU by default.
+pub type BundleHandle<'a, B = WgpuBackend> = scene::BundleHandle<'a, B>;
+/// Edits to a text run, using WGPU by default.
+pub type TextHandle<'a, B = WgpuBackend> = scene::TextHandle<'a, B>;
+/// Edits to a clipping rectangle, using WGPU by default.
+pub type ClipRectHandle<'a, B = WgpuBackend> = scene::ClipRectHandle<'a, B>;
 /// A platform surface with size and vsync settings, using WGPU by default.
 pub type Surface<Resource = WgpuSurfaceState> = render_backend::render_target::Surface<Resource>;
 /// Shared CPU shape storage and backend context, using WGPU by default.

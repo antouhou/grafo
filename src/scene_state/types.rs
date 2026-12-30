@@ -7,6 +7,12 @@ use crate::core::{
     geometry, BlendMode, Color, CompositingOptions, Fill, GeometryKey, MathRect, PaintOptions,
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BundleKind {
+    Bundle,
+    Text,
+}
+
 #[derive(Debug)]
 pub(crate) struct CachedShapeDrawData {
     pub(crate) geometry_key: Option<GeometryKey>,
@@ -15,7 +21,7 @@ pub(crate) struct CachedShapeDrawData {
     pub(crate) clips_children: bool,
     pub(crate) logical_screen_bounds: MathRect,
     pub(crate) inherits_fill: bool,
-    pub(crate) is_bundle_root: bool,
+    pub(crate) bundle_kind: Option<BundleKind>,
 }
 
 impl CachedShapeDrawData {
@@ -41,7 +47,7 @@ impl CachedShapeDrawData {
             clips_children,
             logical_screen_bounds,
             inherits_fill,
-            is_bundle_root: false,
+            bundle_kind: None,
         })
     }
 
@@ -107,7 +113,7 @@ impl DrawTreeNode {
     }
 
     pub(crate) fn is_bundle_root(&self) -> bool {
-        matches!(self, Self::CachedShape(shape) if shape.is_bundle_root)
+        matches!(self, Self::CachedShape(shape) if shape.bundle_kind.is_some())
     }
 
     pub(crate) fn is_stroke_draw(&self) -> bool {

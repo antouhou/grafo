@@ -6,6 +6,7 @@ use crate::core::{
 };
 use crate::render_backend::RenderBackend;
 use crate::scene_state::text::{GlyphHandle, LoadedGlyph};
+use crate::scene_state::types::BundleKind;
 
 impl<B: RenderBackend> Scene<B> {
     fn text_visible_bounds(
@@ -113,7 +114,7 @@ impl<B: RenderBackend> Scene<B> {
         let shape = self.state.tessellate(&rectangle, None)?;
         let placement = options.compositing.transform;
         let visible = self.text_visible_bounds(&target, placement);
-        self.queue_bundle_contents(target, shape, options, |scene, root| {
+        self.queue_bundle_contents(target, BundleKind::Text, shape, options, |scene, root| {
             source.set_visible_bounds(visible);
             scene.queue_glyphs(root, &mut source, placement)
         })

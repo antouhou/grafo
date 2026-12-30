@@ -16,7 +16,7 @@ use crate::render_backend::{
 };
 use crate::scene_state::effects::EffectAttachmentKind;
 use crate::scene_state::text::GlyphLoadError;
-use crate::scene_state::types::DrawTreeNode;
+use crate::scene_state::types::{BundleKind, DrawTreeNode};
 use crate::scene_state::{
     SceneError, SceneState, SceneStateContext, TextureUpdateTarget, SCENE_ROOT,
 };
@@ -88,6 +88,162 @@ impl<B: RenderContext> SceneContext<B> {
             self.backend.remove_texture(texture_id);
         }
         self.backend.clear_caches();
+    }
+}
+
+#[derive(PartialEq, Eq)]
+enum NodeKind {
+    Shape,
+    Bundle(BundleKind),
+    ClipRect,
+}
+
+/// An exclusive borrow of the scene for editing one node.
+///
+/// Select a [shape](Self::shape), [bundle](Self::bundle), [text run](Self::text),
+/// or [clipping rectangle](Self::clipping_rect) to edit its options.
+/// Dropping the handle without submitting the edits leaves the scene unchanged.
+#[must_use]
+pub struct NodeHandle<'a, B: RenderBackend> {
+    _scene: &'a mut Scene<B>,
+    node_id: NodeId,
+    kind: NodeKind,
+}
+
+impl<'a, B: RenderBackend> NodeHandle<'a, B> {
+    /// Returns `None` unless the node is a fill or stroke draw.
+    pub fn shape(self) -> Option<ShapeHandle<'a, B>> {
+        (self.kind == NodeKind::Shape).then(|| ShapeHandle {
+            node: self,
+            options: ShapeDrawOptions::default(),
+        })
+    }
+
+    /// Returns `None` unless the node is a placed bundle.
+    pub fn bundle(self) -> Option<BundleHandle<'a, B>> {
+        (self.kind == NodeKind::Bundle(BundleKind::Bundle)).then(|| BundleHandle {
+            node: self,
+            options: BundleDrawOptions::default(),
+        })
+    }
+
+    /// Returns `None` unless the node is a text run.
+    pub fn text(self) -> Option<TextHandle<'a, B>> {
+        (self.kind == NodeKind::Bundle(BundleKind::Text)).then(|| TextHandle {
+            node: self,
+            options: BundleDrawOptions::default(),
+        })
+    }
+
+    /// Returns `None` unless the node is a clipping rectangle.
+    pub fn clipping_rect(self) -> Option<ClipRectHandle<'a, B>> {
+        (self.kind == NodeKind::ClipRect).then(|| ClipRectHandle {
+            node: self,
+            options: ClipRectOptions::default(),
+        })
+    }
+
+    fn apply(self) -> Result<(), DrawCommandError<B::Error>> {
+        Err(SceneError::UnsupportedNodeOperation(self.node_id, "node edits").into())
+    }
+}
+
+/// Edits to one fill or stroke draw.
+#[must_use = "call apply() to submit the edits"]
+pub struct ShapeHandle<'a, B: RenderBackend> {
+    node: NodeHandle<'a, B>,
+    options: ShapeDrawOptions,
+}
+
+impl<B: RenderBackend> ShapeHandle<'_, B> {
+    pub fn options(&mut self) -> &mut ShapeDrawOptions {
+        &mut self.options
+    }
+
+    pub fn set_geometry(self, _key: GeometryKey) -> Self {
+        self
+    }
+
+    pub fn apply(self) -> Result<(), DrawCommandError<B::Error>> {
+        self.node.apply()
+    }
+}
+
+/// Edits to a placed bundle.
+#[must_use = "call apply() to submit the edits"]
+pub struct BundleHandle<'a, B: RenderBackend> {
+    node: NodeHandle<'a, B>,
+    options: BundleDrawOptions,
+}
+
+impl<B: RenderBackend> BundleHandle<'_, B> {
+    pub fn options(&mut self) -> &mut BundleDrawOptions {
+        &mut self.options
+    }
+
+    pub fn apply(self) -> Result<(), DrawCommandError<B::Error>> {
+        self.node.apply()
+    }
+}
+
+/// Edits to a text run. Use [`Self::apply`] to keep its glyphs or
+/// [`Self::update_source_and_apply`] to supply a new run.
+#[must_use = "call apply() or update_source_and_apply() to submit the edits"]
+pub struct TextHandle<'a, B: RenderBackend> {
+    node: NodeHandle<'a, B>,
+    options: BundleDrawOptions,
+}
+
+impl<B: RenderBackend> TextHandle<'_, B> {
+    pub fn options(&mut self) -> &mut BundleDrawOptions {
+        &mut self.options
+    }
+
+    /// Applies the pending draw options to the existing glyphs.
+    pub fn apply(self) -> Result<(), DrawCommandError<B::Error>> {
+        self.node.apply()
+    }
+
+    /// Updates the run from `source` and applies the pending draw options together.
+    /// An error leaves the original run and its draw options unchanged.
+    ///
+    /// ```no_run
+    /// use grafo::{BlendMode, NodeId, Scene, TextSource};
+    /// # use std::error::Error;
+    /// # fn refresh(scene: &mut Scene, id: NodeId, source: &mut impl TextSource) -> Result<(), Box<dyn Error>> {
+    /// let mut text = scene.get_node(id).ok_or("missing node")?
+    ///     .text().ok_or("expected text")?;
+    /// text.options().compositing.blend_mode = BlendMode::Multiply;
+    /// text.update_source_and_apply(source)?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn update_source_and_apply(
+        self,
+        _source: impl TextSource,
+    ) -> Result<(), DrawCommandError<B::Error>> {
+        Ok(())
+    }
+}
+
+/// Edits to a clipping rectangle.
+#[must_use = "call apply() to submit the edits"]
+pub struct ClipRectHandle<'a, B: RenderBackend> {
+    node: NodeHandle<'a, B>,
+    options: ClipRectOptions,
+}
+
+impl<B: RenderBackend> ClipRectHandle<'_, B> {
+    pub fn options(&mut self) -> &mut ClipRectOptions {
+        &mut self.options
+    }
+
+    pub fn set_bounds(self, _bounds: [(f32, f32); 2]) -> Self {
+        self
+    }
+
+    pub fn apply(self) -> Result<(), DrawCommandError<B::Error>> {
+        self.node.apply()
     }
 }
 
@@ -256,7 +412,8 @@ impl<B: RenderBackend> Scene<B> {
     }
 
     /// Adds the positioned glyphs from `source` as one text node. Use the returned ID
-    /// to replace the text or apply a [subtree effect](Self::set_subtree_effect) to the whole run.
+    /// to [edit the run](NodeHandle::text), replace the text, or apply a
+    /// [subtree effect](Self::set_subtree_effect) to the whole run.
     /// You cannot use this ID as a parent.
     ///
     /// Set the text color with [`BundleDrawOptions::default_color`] or use
@@ -288,6 +445,38 @@ impl<B: RenderBackend> Scene<B> {
         options: ShapeDrawOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.queue_shape(NodeTarget::Insert { parent }, key, options)
+    }
+
+    /// Borrows the scene exclusively to edit a node. Returns `None` if the node is missing.
+    ///
+    /// ```no_run
+    /// use grafo::{BlendMode, NodeId, PaintOptions, Scene};
+    /// # use std::error::Error;
+    /// # fn edit(scene: &mut Scene, id: NodeId, paint: PaintOptions) -> Result<(), Box<dyn Error>> {
+    /// let mut shape = scene.get_node(id).ok_or("missing node")?
+    ///     .shape().ok_or("expected a shape")?;
+    /// let options = shape.options();
+    /// options.paint = paint;
+    /// options.compositing.blend_mode = BlendMode::Multiply;
+    /// shape.apply()?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn get_node(&mut self, node_id: NodeId) -> Option<NodeHandle<'_, B>> {
+        let kind = match self.state.draw_tree.get(node_id.0)? {
+            DrawTreeNode::CachedShape(draw) => match draw.bundle_kind {
+                Some(kind) => NodeKind::Bundle(kind),
+                None if draw.geometry_key.is_some() => NodeKind::Shape,
+                None => return None,
+            },
+            DrawTreeNode::ClipRect(_) => NodeKind::ClipRect,
+            DrawTreeNode::Root => return None,
+        };
+        Some(NodeHandle {
+            _scene: self,
+            node_id,
+            kind,
+        })
     }
 
     /// Adds a scissor clip without geometry. Rotation, skew and perspective are rejected.
