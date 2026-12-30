@@ -584,6 +584,8 @@ fn failed_replacements_preserve_the_bundle_root_and_its_effects() {
         let mut scene = scene();
         scene.load_bundle(two_squares(), BundleKey(1)).unwrap();
         let bundle_root = place_bundle(&mut scene, BundleKey(1));
+        let original = Arc::downgrade(&scene.state.loaded_bundle(BundleKey(1)).unwrap());
+        scene.load_bundle(two_squares(), BundleKey(1)).unwrap();
         let children = scene.state.draw_tree.children(bundle_root.0).to_vec();
         set_effect(&mut scene, bundle_root, EffectId(7));
         let mut target = surface();
@@ -598,6 +600,7 @@ fn failed_replacements_preserve_the_bundle_root_and_its_effects() {
             Err(DrawCommandError::Backend(_))
         ));
         assert_eq!(scene.state.draw_tree.children(bundle_root.0), children);
+        assert!(original.upgrade().is_some());
         assert_eq!(scene.backend.registered_shapes, registrations);
         assert!(scene.dirty_bounds.is_none());
         scene.backend.registration_failure = None;
@@ -614,6 +617,7 @@ fn failed_replacements_preserve_the_bundle_root_and_its_effects() {
             .unwrap();
         scene.render(&mut target).unwrap();
         assert!(scene.state.shape(bundle_root.0).unwrap().fill.is_none());
+        assert!(original.upgrade().is_none());
         let child = add_square(&mut scene, Some(bundle_root));
         assert_eq!(scene.state.draw_tree.children(bundle_root.0), [child.0]);
     }

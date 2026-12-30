@@ -96,13 +96,13 @@ impl<B: RenderBackend> Scene<B> {
                     },
                 )?
             }
-            CachedBundleNode::Bundle(bundle, options) => {
+            CachedBundleNode::Bundle(bundle_handle, options) => {
                 let mut options = options.clone();
                 transform = compose_transform(options.compositing.transform, transform);
                 options.compositing.transform = transform;
                 let (root, fill) = self.prepare_bundle_root(
-                    BundleKind::Bundle,
-                    bundle_root_shape(bundle),
+                    BundleKind::Bundle(bundle_handle.clone()),
+                    bundle_root_shape(bundle_handle),
                     options,
                 )?;
                 let bundle_root =
@@ -176,16 +176,16 @@ impl<B: RenderBackend> Scene<B> {
     pub(super) fn queue_prepared_bundle(
         &mut self,
         target: NodeTarget,
-        bundle: CachedBundleHandle,
+        bundle_handle: CachedBundleHandle,
         options: BundleDrawOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let transform = options.compositing.transform;
         self.queue_bundle_contents(
             target,
-            BundleKind::Bundle,
-            bundle_root_shape(&bundle),
+            BundleKind::Bundle(bundle_handle.clone()),
+            bundle_root_shape(&bundle_handle),
             options,
-            |scene, root| scene.expand_bundle(root, bundle, transform),
+            |scene, root| scene.expand_bundle(root, bundle_handle, transform),
         )
     }
 

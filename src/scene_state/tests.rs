@@ -25,6 +25,10 @@ impl SceneState {
         self.geometry_cache().read().unwrap().get(key)
     }
 
+    pub(crate) fn glyph_position(&self, node_id: usize) -> (f32, f32) {
+        self.text_glyphs[&node_id].position
+    }
+
     pub(crate) fn is_text_glyph(&self, node_id: usize) -> bool {
         self.text_glyphs.contains_key(&node_id)
     }

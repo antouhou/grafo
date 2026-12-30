@@ -1,9 +1,11 @@
+use super::bundles::CachedBundleHandle;
 use crate::core::shape::{CachedShapeHandle, DrawMode, ShapeDrawOptions, ShapeInstance};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
     geometry, BlendMode, ClipRectOptions, Color, CompositingOptions, Fill, GeometryKey, MathRect,
     PaintOptions, Tessellation,
 };
+use std::fmt;
 use std::sync::Arc;
 
 pub(crate) fn logical_screen_bounds(
@@ -16,10 +18,18 @@ pub(crate) fn logical_screen_bounds(
     )
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BundleKind {
-    Bundle,
+    Bundle(CachedBundleHandle),
     Text,
+}
+
+impl fmt::Debug for BundleKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Bundle(bundle) => write!(f, "Bundle({} nodes)", bundle.tree.len()),
+            Self::Text => f.write_str("Text"),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -93,6 +103,8 @@ pub(crate) enum DrawTreeNode {
 
 #[derive(Debug)]
 pub(crate) struct ClipRectDrawData {
+    #[cfg_attr(not(test), expect(dead_code, reason = "Retained for clip edits"))]
+    pub(crate) local_bounds: [(f32, f32); 2],
     pub(crate) options: ClipRectOptions,
     pub(crate) logical_screen_bounds: MathRect,
 }
@@ -104,6 +116,7 @@ impl ClipRectDrawData {
         clips_children: bool,
     ) -> Self {
         Self {
+            local_bounds: rect_bounds,
             options: ClipRectOptions {
                 transform,
                 clips_children,

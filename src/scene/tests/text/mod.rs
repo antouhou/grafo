@@ -233,6 +233,8 @@ fn glyph_geometry_is_reused_across_positions_replacements_clears_and_scenes() {
     assert_eq!(source.extractions, [10, 11, 0, 0]);
     let glyphs = glyph_ids(&scene, text);
     assert_eq!(glyphs.len(), 3);
+    assert_eq!(scene.state.glyph_position(glyphs[0].0), (0.0, 2.0));
+    assert_eq!(scene.state.glyph_position(glyphs[1].0), (6.0, 2.0));
     let first = &scene.state.shape(glyphs[0].0).unwrap().cached_shape;
     let geometry = Arc::clone(&first.fill_tessellation);
     let geometry_id = first.geometry_id.unwrap();

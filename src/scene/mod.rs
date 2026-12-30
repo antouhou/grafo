@@ -93,7 +93,8 @@ impl<B: RenderContext> SceneContext<B> {
 
 enum NodeOptions {
     Shape(ShapeDrawOptions),
-    Bundle(BundleKind, BundleDrawOptions),
+    Bundle(BundleDrawOptions),
+    Text(BundleDrawOptions),
     ClipRect(ClipRectOptions),
 }
 
@@ -124,7 +125,7 @@ impl<'a, B: RenderBackend> NodeHandle<'a, B> {
 
     /// Returns `None` unless the node is a placed bundle.
     pub fn bundle(self) -> Option<BundleHandle<'a, B>> {
-        let NodeOptions::Bundle(BundleKind::Bundle, options) = self.options else {
+        let NodeOptions::Bundle(options) = self.options else {
             return None;
         };
         Some(BundleHandle {
@@ -136,7 +137,7 @@ impl<'a, B: RenderBackend> NodeHandle<'a, B> {
 
     /// Returns `None` unless the node is a text run.
     pub fn text(self) -> Option<TextHandle<'a, B>> {
-        let NodeOptions::Bundle(BundleKind::Text, options) = self.options else {
+        let NodeOptions::Text(options) = self.options else {
             return None;
         };
         Some(TextHandle {
@@ -479,14 +480,17 @@ impl<B: RenderBackend> Scene<B> {
     /// ```
     pub fn get_node(&mut self, node_id: NodeId) -> Option<NodeHandle<'_, B>> {
         let options = match self.state.draw_tree.get(node_id.0)? {
-            DrawTreeNode::CachedShape(draw) => match draw.bundle_kind {
-                Some(kind) => NodeOptions::Bundle(
-                    kind,
-                    BundleDrawOptions {
+            DrawTreeNode::CachedShape(draw) => match &draw.bundle_kind {
+                Some(kind) => {
+                    let options = BundleDrawOptions {
                         compositing: draw.compositing_options(),
                         default_fill: self.state.bundle_default_fill(node_id.0),
-                    },
-                ),
+                    };
+                    match kind {
+                        BundleKind::Bundle(_) => NodeOptions::Bundle(options),
+                        BundleKind::Text => NodeOptions::Text(options),
+                    }
+                }
                 None if draw.geometry_key.is_some() => NodeOptions::Shape(draw.draw_options()),
                 None => return None,
             },

@@ -1,8 +1,8 @@
 use super::bundles::{clear_bundle_higher_lods, CachedBundleHandle};
 use super::{SceneError, SceneState};
 use crate::core::{
-    colr, CachedShapeHandle, GeometryId, GlyphBitmap, GlyphBitmapFormat, GlyphContent, Shape,
-    TextSource, TextureId,
+    colr, CachedShapeHandle, GeometryId, GlyphBitmap, GlyphBitmapFormat, GlyphContent,
+    PositionedGlyph, Shape, TextSource, TextureId,
 };
 use crate::render_backend::texture_manager::{
     AlphaMode, RgbEncoding, TextureManager, TextureMipmaps, TextureStorageFormat,
@@ -126,8 +126,8 @@ impl SceneState {
         !self.text_glyphs.is_empty()
     }
 
-    pub(crate) fn register_text_glyph(&mut self, node_id: usize, glyph_key: u64) {
-        self.text_glyphs.insert(node_id, glyph_key);
+    pub(crate) fn register_text_glyph(&mut self, node_id: usize, glyph: PositionedGlyph<u64>) {
+        self.text_glyphs.insert(node_id, glyph);
     }
 
     fn load_outline_glyph(
@@ -322,8 +322,8 @@ impl SceneState {
             .glyph_cache
             .write()
             .expect("shared glyph cache lock poisoned");
-        for (_, glyph_key) in self.text_glyphs.drain() {
-            glyph_cache.release(glyph_key);
+        for (_, glyph) in self.text_glyphs.drain() {
+            glyph_cache.release(glyph.key);
         }
     }
 

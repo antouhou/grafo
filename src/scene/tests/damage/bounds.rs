@@ -7,6 +7,7 @@ use crate::core::{
     EffectInputSource, EffectPass, GeometryKey, MathRect, NodeId, PhysicalRect, Shape,
     ShapeDrawOptions, UnsignedPhysicalRect,
 };
+use crate::scene_state::types::DrawTreeNode;
 
 #[test]
 fn negative_w_shape_addition_dirties_shader_footprint_after_empty_render() {
@@ -186,6 +187,10 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
             ClipRectOptions::new().transform(InstanceTransform::translation(5.0, 4.0)),
         )
         .unwrap();
+    let DrawTreeNode::ClipRect(clip) = scene.state.draw_tree.get_unchecked(branch.0) else {
+        panic!("expected a clipping rectangle");
+    };
+    assert_eq!(clip.local_bounds, [(0.0, 0.0), (20.0, 20.0)]);
     scene
         .load_geometry(Shape::rect([(0.0, 0.0), (4.0, 3.0)]), GeometryKey(17))
         .unwrap();

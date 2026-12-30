@@ -4,8 +4,8 @@ use crate::core::shape::{
     CachedShapeHandle, Shape, ShapeDrawOptions, ShapeInstance, ShapeResources,
 };
 use crate::core::{
-    geometry, BundleKey, ClipRectOptions, DrawMode, GeometryId, NodeId, Tessellation, TextureId,
-    TransformInstance, UnsignedPhysicalRect, Viewport,
+    geometry, BundleKey, ClipRectOptions, DrawMode, GeometryId, NodeId, PositionedGlyph,
+    Tessellation, TextureId, TransformInstance, UnsignedPhysicalRect, Viewport,
 };
 use crate::render_backend::texture_manager::{
     TextureManager, TextureUpdatePublisher, TextureUpdateSubscription,
@@ -101,7 +101,7 @@ pub(crate) struct SceneState {
     effect_damage: EffectDamage,
     pub(crate) shape_mask_effects: HashMap<usize, ShapeMaskEffectInstance>,
     detached_mask_effect_keys: HashSet<MaskEffectOutputCacheKey>,
-    text_glyphs: HashMap<usize, u64>,
+    text_glyphs: HashMap<usize, PositionedGlyph<u64>>,
     bundle_fills: HashMap<usize, BundleFill>,
     has_pending_fill_changes: bool,
     fill_source_scratch: Vec<(usize, Option<usize>)>,
@@ -336,8 +336,8 @@ impl SceneState {
     }
 
     pub(crate) fn release_text_glyph(&mut self, node_id: usize) {
-        if let Some(glyph_key) = self.text_glyphs.remove(&node_id) {
-            self.release_glyph(glyph_key);
+        if let Some(glyph) = self.text_glyphs.remove(&node_id) {
+            self.release_glyph(glyph.key);
         }
     }
 
@@ -433,12 +433,12 @@ impl SceneState {
         let node_ids = node_ids.into_iter().filter(|&id| id != SCENE_ROOT);
         self.draw_tree.remove_subtrees_with(node_ids, |id, node| {
             self.bundle_fills.remove(&id);
-            if let Some(glyph_key) = self.text_glyphs.remove(&id) {
+            if let Some(glyph) = self.text_glyphs.remove(&id) {
                 self.context
                     .glyph_cache
                     .write()
                     .expect("shared glyph cache lock poisoned")
-                    .release(glyph_key);
+                    .release(glyph.key);
             }
             self.geometry_index.remove(id, &node);
             self.texture_index.remove_paint(id);

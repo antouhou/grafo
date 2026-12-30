@@ -1,8 +1,8 @@
 use super::draw_commands::{DrawCommand, NodeTarget};
 use super::{DrawCommandError, Scene};
 use crate::core::{
-    geometry, BundleDrawOptions, CachedShapeHandle, Color, MathRect, NodeId, Shape,
-    ShapeDrawOptions, ShapeTextureOptions, Size, TextSource, TransformInstance,
+    geometry, BundleDrawOptions, CachedShapeHandle, Color, MathRect, NodeId, PositionedGlyph,
+    Shape, ShapeDrawOptions, ShapeTextureOptions, Size, TextSource, TransformInstance,
 };
 use crate::render_backend::RenderBackend;
 use crate::scene_state::text::{GlyphHandle, LoadedGlyph};
@@ -73,9 +73,11 @@ impl<B: RenderBackend> Scene<B> {
         &mut self,
         root: NodeId,
         glyph: LoadedGlyph,
-        transform: TransformInstance,
+        position: (f32, f32),
+        text_area_placement: Option<TransformInstance>,
     ) -> Result<(), DrawCommandError<B::Error>> {
         let LoadedGlyph { cache_key, handle } = glyph;
+        let transform = glyph_transform(position, text_area_placement);
         let result = match handle {
             GlyphHandle::Outline(shape_handle) => self.insert_bundle_member(
                 root,
@@ -107,7 +109,11 @@ impl<B: RenderBackend> Scene<B> {
                 return Err(error);
             }
         };
-        self.state.register_text_glyph(glyph_node_id, cache_key);
+        let glyph = PositionedGlyph {
+            key: cache_key,
+            position,
+        };
+        self.state.register_text_glyph(glyph_node_id, glyph);
         Ok(())
     }
 
@@ -124,8 +130,7 @@ impl<B: RenderBackend> Scene<B> {
             else {
                 continue;
             };
-            let transform = glyph_transform(glyph.position, text_area_placement);
-            self.insert_glyph(root, loaded, transform)?;
+            self.insert_glyph(root, loaded, glyph.position, text_area_placement)?;
         }
         Ok(())
     }
