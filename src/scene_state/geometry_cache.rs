@@ -73,19 +73,21 @@ impl GeometryIndex {
         self.0.lock().expect("geometry index lock poisoned")
     }
 
-    pub(super) fn update(&self, id: usize, previous: Option<&DrawTreeNode>, node: &DrawTreeNode) {
-        let old = previous.and_then(DrawTreeNode::geometry_key);
-        let new = node.geometry_key();
-        let was_stroke = previous.is_some_and(DrawTreeNode::is_stroke_draw);
-        if old == new && (new.is_none() || was_stroke == node.is_stroke_draw()) {
+    fn update(
+        &self,
+        id: usize,
+        previous: Option<(GeometryKey, DrawMode)>,
+        current: Option<(GeometryKey, DrawMode)>,
+    ) {
+        if previous == current {
             return;
         }
         let mut index = self.lock();
-        if let Some(key) = old {
-            index.remove(key, id, was_stroke);
+        if let Some((key, mode)) = previous {
+            index.remove(key, id, mode == DrawMode::Stroke);
         }
-        if let Some(key) = new {
-            index.insert(key, id, node.is_stroke_draw());
+        if let Some((key, mode)) = current {
+            index.insert(key, id, mode == DrawMode::Stroke);
         }
     }
 
@@ -189,6 +191,15 @@ impl GeometryCache {
 }
 
 impl SceneState {
+    pub(crate) fn update_geometry_index(
+        &self,
+        id: usize,
+        previous: Option<(GeometryKey, DrawMode)>,
+    ) {
+        let current = self.draw_tree.get_unchecked(id).keyed_geometry();
+        self.geometry_index.update(id, previous, current);
+    }
+
     pub(crate) fn geometry_cache(&self) -> Arc<RwLock<GeometryCache>> {
         Arc::clone(&self.context.geometry_cache)
     }

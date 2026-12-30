@@ -184,6 +184,11 @@ impl TextureIndex {
 }
 
 impl SceneState {
+    pub(crate) fn update_texture_index(&mut self, id: usize) {
+        self.texture_index
+            .replace_paint(id, self.draw_tree.get_unchecked(id));
+    }
+
     pub(crate) fn shapes_with_original_size_textures(
         &self,
     ) -> impl Iterator<Item = (usize, &ShapeInstance)> {

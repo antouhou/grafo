@@ -1,12 +1,20 @@
-use super::SceneError;
-use crate::core::shape::{
-    CachedShapeHandle, DrawMode, ShapeDrawOptions, ShapeInstance, ShapeResources,
-};
+use crate::core::shape::{CachedShapeHandle, DrawMode, ShapeDrawOptions, ShapeInstance};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
     geometry, BlendMode, ClipRectOptions, Color, CompositingOptions, Fill, GeometryKey, MathRect,
-    PaintOptions,
+    PaintOptions, Tessellation,
 };
+use std::sync::Arc;
+
+pub(crate) fn logical_screen_bounds(
+    bounds: [(f32, f32); 2],
+    transform: Option<InstanceTransform>,
+) -> MathRect {
+    geometry::transformed_bounds_to_logical_screen_rect(
+        MathRect::new(bounds[0].into(), bounds[1].into()),
+        transform,
+    )
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BundleKind {
@@ -26,30 +34,26 @@ pub(crate) struct CachedShapeDrawData {
 }
 
 impl CachedShapeDrawData {
-    pub(crate) fn prepare(
-        cached_shape: CachedShapeHandle,
+    pub(crate) fn from_tessellation(
+        shape: CachedShapeHandle,
         options: ShapeDrawOptions,
-        scale_factor: f64,
-        shape_resources: &mut ShapeResources,
-    ) -> Result<Self, SceneError> {
+        tessellation: Option<Arc<Tessellation>>,
+    ) -> Self {
         let blend_mode = options.compositing.blend_mode;
         let clips_children = options.compositing.clips_children;
-        let inherits_fill = options.paint.fill.is_none();
-        let instance = ShapeInstance::new(cached_shape, options, scale_factor, shape_resources)?;
-        let bounds = instance.local_bounds();
-        let logical_screen_bounds = geometry::transformed_bounds_to_logical_screen_rect(
-            MathRect::new(bounds[0].into(), bounds[1].into()),
-            instance.transform,
-        );
-        Ok(Self {
+        let instance = ShapeInstance::new(shape, options, tessellation);
+        Self {
             geometry_key: None,
+            logical_screen_bounds: logical_screen_bounds(
+                instance.local_bounds(),
+                instance.transform,
+            ),
+            inherits_fill: instance.fill.is_none(),
             instance,
             blend_mode,
             clips_children,
-            logical_screen_bounds,
-            inherits_fill,
             bundle_kind: None,
-        })
+        }
     }
 
     pub(crate) fn compositing_options(&self) -> CompositingOptions {
@@ -104,20 +108,21 @@ impl ClipRectDrawData {
                 transform,
                 clips_children,
             },
-            logical_screen_bounds: geometry::transformed_bounds_to_logical_screen_rect(
-                MathRect::new(rect_bounds[0].into(), rect_bounds[1].into()),
-                transform,
-            ),
+            logical_screen_bounds: logical_screen_bounds(rect_bounds, transform),
         }
     }
 }
 
 impl DrawTreeNode {
+    pub(crate) fn keyed_geometry(&self) -> Option<(GeometryKey, DrawMode)> {
+        let Self::CachedShape(shape) = self else {
+            return None;
+        };
+        Some((shape.geometry_key?, shape.instance.draw_mode))
+    }
+
     pub(crate) fn geometry_key(&self) -> Option<GeometryKey> {
-        match self {
-            Self::CachedShape(shape) => shape.geometry_key,
-            _ => None,
-        }
+        self.keyed_geometry().map(|(key, _)| key)
     }
 
     pub(crate) fn is_bundle_root(&self) -> bool {

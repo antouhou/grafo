@@ -1,6 +1,6 @@
-use super::{DrawMode, Shape, ShapeDrawOptions, ShapeGeometry};
+use super::{DrawMode, Shape, ShapeGeometry};
 use crate::core::cache::CachedTessellationData;
-use crate::core::{geometry, MathRect};
+use crate::core::{geometry, MathRect, TransformInstance};
 use lyon::algorithms::aabb;
 
 // Bound the subdivision cost and keep the tolerance near or above 1e-4 local units.
@@ -22,24 +22,29 @@ impl Shape {
         bounds
     }
 
-    fn projected_scale(&self, options: &ShapeDrawOptions) -> f64 {
-        let Some(transform) = options.compositing.transform else {
+    fn projected_scale(&self, draw_mode: DrawMode, transform: Option<TransformInstance>) -> f64 {
+        let Some(transform) = transform else {
             return 1.0;
         };
         let projection = geometry::project_transform(transform);
         if let Some(scale) = geometry::affine_scale(&projection) {
             return scale;
         }
-        geometry::perspective_scale(&projection, self.projection_bounds(options.draw_mode))
+        geometry::perspective_scale(&projection, self.projection_bounds(draw_mode))
     }
 }
 
 impl CachedTessellationData {
-    pub(super) fn lod_for_draw(&self, options: &ShapeDrawOptions, scale_factor: f64) -> usize {
+    pub(super) fn lod_for_draw(
+        &self,
+        draw_mode: DrawMode,
+        transform: Option<TransformInstance>,
+        scale_factor: f64,
+    ) -> usize {
         if self.base_lod_tessellation.is_rect {
             return 0;
         }
-        let physical_scale = self.source.projected_scale(options) * scale_factor;
+        let physical_scale = self.source.projected_scale(draw_mode, transform) * scale_factor;
         if physical_scale <= 1.0 {
             return 0;
         }

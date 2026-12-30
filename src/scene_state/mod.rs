@@ -4,8 +4,8 @@ use crate::core::shape::{
     CachedShapeHandle, Shape, ShapeDrawOptions, ShapeInstance, ShapeResources,
 };
 use crate::core::{
-    geometry, BundleKey, ClipRectOptions, GeometryId, NodeId, TextureId, UnsignedPhysicalRect,
-    Viewport,
+    geometry, BundleKey, ClipRectOptions, DrawMode, GeometryId, NodeId, Tessellation, TextureId,
+    TransformInstance, UnsignedPhysicalRect, Viewport,
 };
 use crate::render_backend::texture_manager::{
     TextureManager, TextureUpdatePublisher, TextureUpdateSubscription,
@@ -226,20 +226,35 @@ impl SceneState {
         )?)
     }
 
+    pub(crate) fn select_tessellation(
+        &mut self,
+        shape: &CachedShapeHandle,
+        draw_mode: DrawMode,
+        transform: Option<TransformInstance>,
+    ) -> Result<Option<Arc<Tessellation>>, SceneError> {
+        if !shape.source().supports_draw_mode(draw_mode) {
+            return Err(SceneError::MissingStrokeGeometry);
+        }
+        Ok(shape.select_tessellation(
+            draw_mode,
+            transform,
+            self.viewport.scale_factor,
+            &mut self.shape_resources,
+        )?)
+    }
+
     pub(crate) fn prepare_shape_draw(
         &mut self,
         shape: CachedShapeHandle,
         options: ShapeDrawOptions,
     ) -> Result<CachedShapeDrawData, SceneError> {
-        if !shape.source().supports_draw_mode(options.draw_mode) {
-            return Err(SceneError::MissingStrokeGeometry);
-        }
-        CachedShapeDrawData::prepare(
+        let tessellation =
+            self.select_tessellation(&shape, options.draw_mode, options.compositing.transform)?;
+        Ok(CachedShapeDrawData::from_tessellation(
             shape,
             options,
-            self.viewport.scale_factor,
-            &mut self.shape_resources,
-        )
+            tessellation,
+        ))
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -292,6 +307,18 @@ impl SceneState {
         )))
     }
 
+    pub(crate) fn refresh_tessellation_cache(&mut self, node_id: usize) {
+        if let DrawTreeNode::CachedShape(shape) = self.draw_tree.get_unchecked(node_id) {
+            self.shape_resources
+                .tessellation_cache
+                .refresh_shape(&shape.instance.cached_shape);
+        }
+    }
+
+    pub(crate) fn invalidate_inherited_fills(&mut self) {
+        self.has_pending_fill_changes = true;
+    }
+
     /// Public insertions must validate the parent before insertion.
     pub(crate) fn insert_node(
         &mut self,
@@ -299,13 +326,47 @@ impl SceneState {
         parent: Option<usize>,
         maximum_texture_dimension: u32,
     ) -> usize {
-        self.has_pending_fill_changes = true;
-        self.refresh_tessellation_cache(&node);
-        self.geometry_index.update(self.next_node_id(), None, &node);
-        self.texture_index.replace_paint(self.next_node_id(), &node);
+        self.invalidate_inherited_fills();
         let node_id = self.draw_tree.add_child(parent.unwrap_or(SCENE_ROOT), node);
+        self.refresh_tessellation_cache(node_id);
+        self.update_geometry_index(node_id, None);
+        self.update_texture_index(node_id);
         self.refresh_content_capture_bounds(node_id, maximum_texture_dimension);
         node_id
+    }
+
+    pub(crate) fn release_text_glyph(&mut self, node_id: usize) {
+        if let Some(glyph_key) = self.text_glyphs.remove(&node_id) {
+            self.release_glyph(glyph_key);
+        }
+    }
+
+    pub(crate) fn set_shape_mask_bounds(&mut self, node_id: usize, bounds: ShapeMaskEffectBounds) {
+        self.shape_mask_effects
+            .get_mut(&node_id)
+            .expect("shape mask bounds require a validated attachment")
+            .bounds = bounds;
+    }
+
+    pub(crate) fn refresh_node_backdrop(&mut self, node_id: usize, maximum_texture_dimension: u32) {
+        let Some(instance) = self.backdrop_effects.get(&node_id) else {
+            return;
+        };
+        let (instance, entry) = resolve_backdrop_effect(
+            node_id,
+            self.draw_tree.get_unchecked(node_id),
+            instance.effect,
+            instance.config,
+            self.viewport,
+            maximum_texture_dimension,
+        );
+        self.replace_backdrop_effect(node_id, instance, entry);
+    }
+
+    fn remove_shape_effects(&mut self, node_id: usize, maximum_texture_dimension: u32) {
+        self.remove_subtree_effect(node_id, maximum_texture_dimension);
+        self.remove_backdrop_effect(node_id);
+        self.remove_shape_mask_effect(node_id, maximum_texture_dimension);
     }
 
     pub(crate) fn replace_node(
@@ -314,61 +375,33 @@ impl SceneState {
         node: DrawTreeNode,
         shape_mask_effect_bounds: Option<ShapeMaskEffectBounds>,
         maximum_texture_dimension: u32,
-    ) -> DrawTreeNode {
-        self.refresh_tessellation_cache(&node);
-        self.texture_index.replace_paint(node_id, &node);
+    ) {
         let previous = self.draw_tree.get_unchecked(node_id);
-        // Keyed draws cannot belong to a bundle or supply inherited fills.
-        self.has_pending_fill_changes |=
-            previous.geometry_key().is_none() || node.geometry_key().is_none();
-        self.geometry_index.update(node_id, Some(previous), &node);
         if matches!(node, DrawTreeNode::CachedShape(_)) {
             if let Some(bounds) = shape_mask_effect_bounds {
-                self.shape_mask_effects
-                    .get_mut(&node_id)
-                    .expect("replacement retains the validated attachment")
-                    .bounds = bounds;
+                self.set_shape_mask_bounds(node_id, bounds);
             }
         } else if matches!(previous, DrawTreeNode::CachedShape(_)) {
-            self.remove_subtree_effect(node_id, maximum_texture_dimension);
-            self.remove_backdrop_effect(node_id);
-            self.remove_shape_mask_effect(node_id, maximum_texture_dimension);
+            self.remove_shape_effects(node_id, maximum_texture_dimension);
         }
-        let refreshed_backdrop = self.backdrop_effects.get(&node_id).map(|instance| {
-            resolve_backdrop_effect(
-                node_id,
-                &node,
-                instance.effect,
-                instance.config,
-                self.viewport,
-                maximum_texture_dimension,
-            )
-        });
+
+        // Keyed draws cannot belong to a bundle or supply inherited fills.
+        let is_keyed = node.geometry_key().is_some();
         let previous = self
             .draw_tree
             .replace(node_id, node)
             .expect("replacement node was validated before resource preparation");
-        self.bundle_fills.remove(&node_id);
-        if let Some(glyph_key) = self.text_glyphs.remove(&node_id) {
-            self.context
-                .glyph_cache
-                .write()
-                .expect("shared glyph cache lock poisoned")
-                .release(glyph_key);
+        let previous_geometry = previous.keyed_geometry();
+        if previous_geometry.is_none() || !is_keyed {
+            self.invalidate_inherited_fills();
         }
-        if let Some((instance, entry)) = refreshed_backdrop {
-            self.replace_backdrop_effect(node_id, instance, entry);
-        }
+        self.refresh_tessellation_cache(node_id);
+        self.update_geometry_index(node_id, previous_geometry);
+        self.update_texture_index(node_id);
+        self.remove_bundle_fill(node_id);
+        self.release_text_glyph(node_id);
+        self.refresh_node_backdrop(node_id, maximum_texture_dimension);
         self.refresh_content_capture_bounds(node_id, maximum_texture_dimension);
-        previous
-    }
-
-    fn refresh_tessellation_cache(&mut self, node: &DrawTreeNode) {
-        if let DrawTreeNode::CachedShape(shape) = node {
-            self.shape_resources
-                .tessellation_cache
-                .refresh_shape(&shape.instance.cached_shape);
-        }
     }
 
     pub(crate) fn shape(&self, node_id: usize) -> Result<&ShapeInstance, SceneError> {

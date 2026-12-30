@@ -51,13 +51,28 @@ fn transparent_hdr_solids_prepare_finite_black_for_upload() {
     );
 }
 
+fn shape_instance(
+    cached_shape: CachedShapeHandle,
+    draw_mode: DrawMode,
+    shape_resources: &mut ShapeResources,
+) -> ShapeInstance {
+    let tessellation = cached_shape
+        .select_tessellation(draw_mode, None, 1.0, shape_resources)
+        .unwrap();
+    ShapeInstance::new(
+        cached_shape,
+        ShapeDrawOptions::new().draw_mode(draw_mode),
+        tessellation,
+    )
+}
+
 fn fill_instance(
     shape: Shape,
     geometry_id: Option<GeometryId>,
     shape_resources: &mut ShapeResources,
 ) -> ShapeInstance {
     let cached_shape = CachedShapeHandle::new(&shape, shape_resources, geometry_id).unwrap();
-    ShapeInstance::new(cached_shape, ShapeDrawOptions::new(), 1.0, shape_resources).unwrap()
+    shape_instance(cached_shape, DrawMode::Fill, shape_resources)
 }
 
 fn insert_draw(resources: &mut ShapeExecutionResources, id: usize, shape: &ShapeInstance) {
@@ -143,20 +158,8 @@ fn fill_and_stroke_ranges_remain_distinct_through_reuse_and_compaction() {
         Some(GeometryId(1)),
     )
     .unwrap();
-    let fill = ShapeInstance::new(
-        cached_shape.clone(),
-        ShapeDrawOptions::new(),
-        1.0,
-        &mut shape_resources,
-    )
-    .unwrap();
-    let stroke = ShapeInstance::new(
-        cached_shape,
-        ShapeDrawOptions::new().draw_mode(DrawMode::Stroke),
-        1.0,
-        &mut shape_resources,
-    )
-    .unwrap();
+    let fill = shape_instance(cached_shape.clone(), DrawMode::Fill, &mut shape_resources);
+    let stroke = shape_instance(cached_shape, DrawMode::Stroke, &mut shape_resources);
     let mut resources = ShapeExecutionResources::new();
     for (id, shape) in [(1, &fill), (2, &stroke), (3, &stroke)] {
         insert_draw(&mut resources, id, shape);
