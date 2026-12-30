@@ -88,6 +88,10 @@ fn resolve_inherited_fill<'tree>(
 }
 
 impl SceneState {
+    pub(crate) fn bundle_default_fill(&self, root: usize) -> Option<Fill> {
+        self.bundle_fills.get(&root).map(|paint| paint.fill.clone())
+    }
+
     pub(crate) fn prepare_inherited_fills(
         &mut self,
         mut updated: impl FnMut(usize, &CachedShapeDrawData),

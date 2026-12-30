@@ -91,11 +91,10 @@ impl<B: RenderContext> SceneContext<B> {
     }
 }
 
-#[derive(PartialEq, Eq)]
-enum NodeKind {
-    Shape,
-    Bundle(BundleKind),
-    ClipRect,
+enum NodeOptions {
+    Shape(ShapeDrawOptions),
+    Bundle(BundleKind, BundleDrawOptions),
+    ClipRect(ClipRectOptions),
 }
 
 /// An exclusive borrow of the scene for editing one node.
@@ -105,53 +104,66 @@ enum NodeKind {
 /// Dropping the handle without submitting the edits leaves the scene unchanged.
 #[must_use]
 pub struct NodeHandle<'a, B: RenderBackend> {
-    _scene: &'a mut Scene<B>,
+    scene: &'a mut Scene<B>,
     node_id: NodeId,
-    kind: NodeKind,
+    options: NodeOptions,
 }
 
 impl<'a, B: RenderBackend> NodeHandle<'a, B> {
     /// Returns `None` unless the node is a fill or stroke draw.
     pub fn shape(self) -> Option<ShapeHandle<'a, B>> {
-        (self.kind == NodeKind::Shape).then(|| ShapeHandle {
-            node: self,
-            options: ShapeDrawOptions::default(),
+        let NodeOptions::Shape(options) = self.options else {
+            return None;
+        };
+        Some(ShapeHandle {
+            _scene: self.scene,
+            node_id: self.node_id,
+            options,
         })
     }
 
     /// Returns `None` unless the node is a placed bundle.
     pub fn bundle(self) -> Option<BundleHandle<'a, B>> {
-        (self.kind == NodeKind::Bundle(BundleKind::Bundle)).then(|| BundleHandle {
-            node: self,
-            options: BundleDrawOptions::default(),
+        let NodeOptions::Bundle(BundleKind::Bundle, options) = self.options else {
+            return None;
+        };
+        Some(BundleHandle {
+            _scene: self.scene,
+            node_id: self.node_id,
+            options,
         })
     }
 
     /// Returns `None` unless the node is a text run.
     pub fn text(self) -> Option<TextHandle<'a, B>> {
-        (self.kind == NodeKind::Bundle(BundleKind::Text)).then(|| TextHandle {
-            node: self,
-            options: BundleDrawOptions::default(),
+        let NodeOptions::Bundle(BundleKind::Text, options) = self.options else {
+            return None;
+        };
+        Some(TextHandle {
+            _scene: self.scene,
+            node_id: self.node_id,
+            options,
         })
     }
 
     /// Returns `None` unless the node is a clipping rectangle.
     pub fn clipping_rect(self) -> Option<ClipRectHandle<'a, B>> {
-        (self.kind == NodeKind::ClipRect).then(|| ClipRectHandle {
-            node: self,
-            options: ClipRectOptions::default(),
+        let NodeOptions::ClipRect(options) = self.options else {
+            return None;
+        };
+        Some(ClipRectHandle {
+            _scene: self.scene,
+            node_id: self.node_id,
+            options,
         })
-    }
-
-    fn apply(self) -> Result<(), DrawCommandError<B::Error>> {
-        Err(SceneError::UnsupportedNodeOperation(self.node_id, "node edits").into())
     }
 }
 
 /// Edits to one fill or stroke draw.
 #[must_use = "call apply() to submit the edits"]
 pub struct ShapeHandle<'a, B: RenderBackend> {
-    node: NodeHandle<'a, B>,
+    _scene: &'a mut Scene<B>,
+    node_id: NodeId,
     options: ShapeDrawOptions,
 }
 
@@ -165,14 +177,15 @@ impl<B: RenderBackend> ShapeHandle<'_, B> {
     }
 
     pub fn apply(self) -> Result<(), DrawCommandError<B::Error>> {
-        self.node.apply()
+        Ok(())
     }
 }
 
 /// Edits to a placed bundle.
 #[must_use = "call apply() to submit the edits"]
 pub struct BundleHandle<'a, B: RenderBackend> {
-    node: NodeHandle<'a, B>,
+    _scene: &'a mut Scene<B>,
+    node_id: NodeId,
     options: BundleDrawOptions,
 }
 
@@ -182,7 +195,7 @@ impl<B: RenderBackend> BundleHandle<'_, B> {
     }
 
     pub fn apply(self) -> Result<(), DrawCommandError<B::Error>> {
-        self.node.apply()
+        Ok(())
     }
 }
 
@@ -190,7 +203,8 @@ impl<B: RenderBackend> BundleHandle<'_, B> {
 /// [`Self::update_source_and_apply`] to supply a new run.
 #[must_use = "call apply() or update_source_and_apply() to submit the edits"]
 pub struct TextHandle<'a, B: RenderBackend> {
-    node: NodeHandle<'a, B>,
+    _scene: &'a mut Scene<B>,
+    node_id: NodeId,
     options: BundleDrawOptions,
 }
 
@@ -201,7 +215,7 @@ impl<B: RenderBackend> TextHandle<'_, B> {
 
     /// Applies the pending draw options to the existing glyphs.
     pub fn apply(self) -> Result<(), DrawCommandError<B::Error>> {
-        self.node.apply()
+        Ok(())
     }
 
     /// Updates the run from `source` and applies the pending draw options together.
@@ -229,7 +243,8 @@ impl<B: RenderBackend> TextHandle<'_, B> {
 /// Edits to a clipping rectangle.
 #[must_use = "call apply() to submit the edits"]
 pub struct ClipRectHandle<'a, B: RenderBackend> {
-    node: NodeHandle<'a, B>,
+    _scene: &'a mut Scene<B>,
+    node_id: NodeId,
     options: ClipRectOptions,
 }
 
@@ -243,7 +258,7 @@ impl<B: RenderBackend> ClipRectHandle<'_, B> {
     }
 
     pub fn apply(self) -> Result<(), DrawCommandError<B::Error>> {
-        self.node.apply()
+        Ok(())
     }
 }
 
@@ -463,19 +478,25 @@ impl<B: RenderBackend> Scene<B> {
     /// # }
     /// ```
     pub fn get_node(&mut self, node_id: NodeId) -> Option<NodeHandle<'_, B>> {
-        let kind = match self.state.draw_tree.get(node_id.0)? {
+        let options = match self.state.draw_tree.get(node_id.0)? {
             DrawTreeNode::CachedShape(draw) => match draw.bundle_kind {
-                Some(kind) => NodeKind::Bundle(kind),
-                None if draw.geometry_key.is_some() => NodeKind::Shape,
+                Some(kind) => NodeOptions::Bundle(
+                    kind,
+                    BundleDrawOptions {
+                        compositing: draw.compositing_options(),
+                        default_fill: self.state.bundle_default_fill(node_id.0),
+                    },
+                ),
+                None if draw.geometry_key.is_some() => NodeOptions::Shape(draw.draw_options()),
                 None => return None,
             },
-            DrawTreeNode::ClipRect(_) => NodeKind::ClipRect,
+            DrawTreeNode::ClipRect(clip) => NodeOptions::ClipRect(clip.options),
             DrawTreeNode::Root => return None,
         };
         Some(NodeHandle {
-            _scene: self,
+            scene: self,
             node_id,
-            kind,
+            options,
         })
     }
 

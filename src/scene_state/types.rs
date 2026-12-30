@@ -4,7 +4,8 @@ use crate::core::shape::{
 };
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    geometry, BlendMode, Color, CompositingOptions, Fill, GeometryKey, MathRect, PaintOptions,
+    geometry, BlendMode, ClipRectOptions, Color, CompositingOptions, Fill, GeometryKey, MathRect,
+    PaintOptions,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +52,14 @@ impl CachedShapeDrawData {
         })
     }
 
+    pub(crate) fn compositing_options(&self) -> CompositingOptions {
+        CompositingOptions {
+            blend_mode: self.blend_mode,
+            clips_children: self.clips_children,
+            transform: self.instance.transform,
+        }
+    }
+
     pub(crate) fn draw_options(&self) -> ShapeDrawOptions {
         ShapeDrawOptions {
             draw_mode: self.instance.draw_mode,
@@ -59,11 +68,7 @@ impl CachedShapeDrawData {
                 foreground_texture: self.instance.textures[1],
                 fill: self.instance.fill.clone(),
             },
-            compositing: CompositingOptions {
-                blend_mode: self.blend_mode,
-                clips_children: self.clips_children,
-                transform: self.instance.transform,
-            },
+            compositing: self.compositing_options(),
         }
     }
 
@@ -84,7 +89,7 @@ pub(crate) enum DrawTreeNode {
 
 #[derive(Debug)]
 pub(crate) struct ClipRectDrawData {
-    pub(crate) clips_children: bool,
+    pub(crate) options: ClipRectOptions,
     pub(crate) logical_screen_bounds: MathRect,
 }
 
@@ -95,7 +100,10 @@ impl ClipRectDrawData {
         clips_children: bool,
     ) -> Self {
         Self {
-            clips_children,
+            options: ClipRectOptions {
+                transform,
+                clips_children,
+            },
             logical_screen_bounds: geometry::transformed_bounds_to_logical_screen_rect(
                 MathRect::new(rect_bounds[0].into(), rect_bounds[1].into()),
                 transform,
@@ -145,7 +153,7 @@ impl DrawTreeNode {
             DrawTreeNode::CachedShape(cached_shape) => {
                 !self.is_stroke_draw() && cached_shape.clips_children
             }
-            DrawTreeNode::ClipRect(clip_rect) => clip_rect.clips_children,
+            DrawTreeNode::ClipRect(clip_rect) => clip_rect.options.clips_children,
         }
     }
 
