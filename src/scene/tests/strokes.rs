@@ -117,14 +117,15 @@ fn node_handles_follow_replacements_and_their_options_under_the_same_id() {
     options.compositing.clips_children = false;
     options.paint = PaintOptions::new().color(Color::WHITE);
     options.compositing.transform = Some(TransformInstance::translation(5.0, 0.0));
-    let result = shape.apply();
-    assert!(
-        matches!(result, Err(DrawCommandError::Scene(SceneError::UnsupportedNodeOperation(node, _))) if node == id)
-    );
+    shape.apply().unwrap();
+    let draw = scene.state.shape_draw(id.0);
     assert!(matches!(
-        scene.state.shape(id.0).unwrap().fill,
-        Some(Fill::Solid(Color::BLACK))
+        draw.instance.fill,
+        Some(Fill::Solid(Color::WHITE))
     ));
+    assert!(!draw.clips_children);
+    assert_eq!(draw.instance.transform.unwrap().col3[0], 5.0);
+    assert_eq!(draw.instance.textures[1].texture_id, None);
     scene.clear();
     assert!(scene.get_node(id).is_none());
 }

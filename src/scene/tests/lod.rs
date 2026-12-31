@@ -1,7 +1,7 @@
-use super::{scene, Scene, TestBackend};
+use super::{scene, surface, Scene, TestBackend};
 use crate::core::{
-    DrawMode, GeometryKey, LineCap, NodeId, Shape, ShapeDrawOptions, StrokeGeometryOptions,
-    Tessellation, TransformInstance,
+    Color, DrawMode, GeometryKey, LineCap, NodeId, Shape, ShapeDrawOptions, StrokeGeometryOptions,
+    Tessellation, TextureId, TransformInstance,
 };
 use crate::scene_state::SceneStateContext;
 use std::sync::Arc;
@@ -182,6 +182,15 @@ fn clearing_caches_preserves_selected_meshes_and_releases_unused_levels() {
     scene.clear_caches();
     assert!(previous_mesh.upgrade().is_none());
     assert!(Arc::ptr_eq(mesh(&scene, draw_id), &selected_mesh));
+
+    let registrations = scene.backend.registrations;
+    let mut handle = scene.get_node(draw_id).unwrap().shape().unwrap();
+    handle.options().compositing.transform =
+        Some(TransformInstance::scale(4.0, 4.0).then(&TransformInstance::translation(1.0, 2.0)));
+    handle.apply().unwrap();
+    assert!(Arc::ptr_eq(mesh(&scene, draw_id), &selected_mesh));
+    assert_eq!(scene.backend.registrations, registrations);
+    assert_eq!(scene.backend.refreshed_transforms, [draw_id]);
 }
 
 #[test]
@@ -217,4 +226,46 @@ fn zoom_preserves_representable_wide_round_strokes() {
         mesh(&scene, draw_id).local_bounds,
         [(-500_000.0, -500_000.0), (500_020.0, 500_000.0)]
     );
+}
+
+#[test]
+fn transform_edits_keep_the_current_mesh_until_a_new_level_is_needed() {
+    let mut scene = scene();
+    let key = GeometryKey(1);
+    scene.load_geometry(stroked_curve(), key).unwrap();
+    let id = scene
+        .add_shape(key, None, draw_options(DrawMode::Fill, 1.0))
+        .unwrap();
+    scene.unload_geometry(key);
+    let original = mesh(&scene, id).clone();
+    scene.render(&mut surface()).unwrap();
+    for scale in [0.5, 64.0] {
+        scene.backend.registration_failure = Some(id);
+        let mut handle = scene.get_node(id).unwrap().shape().unwrap();
+        handle.options().compositing.transform = Some(TransformInstance::scale(scale, scale));
+        assert!(handle.apply().is_err());
+        assert!(Arc::ptr_eq(mesh(&scene, id), &original));
+        assert_eq!(
+            scene.state.shape(id.0).unwrap().transform.unwrap().col0[0],
+            1.0
+        );
+        assert!(scene.dirty_bounds.is_none());
+    }
+    scene.backend.registration_failure = None;
+    let mut handle = scene.get_node(id).unwrap().shape().unwrap();
+    handle.options().compositing.transform = Some(TransformInstance::scale(64.0, 64.0));
+    handle.options().paint.fill = Some(Color::WHITE.into());
+    handle.options().paint.foreground_texture.texture_id = Some(TextureId(2));
+    handle.apply().unwrap();
+    assert_eq!(
+        scene.state.draw_tree.get_unchecked(id.0).solid_fill_color(),
+        Some(Color::WHITE)
+    );
+    assert_eq!(
+        scene.state.shape(id.0).unwrap().textures[1].texture_id,
+        Some(TextureId(2))
+    );
+    assert!(scene.backend.refreshed_paints.is_empty());
+    assert!(scene.backend.refreshed_textures.is_empty());
+    assert!(mesh(&scene, id).boundary_edges.len() > original.boundary_edges.len());
 }

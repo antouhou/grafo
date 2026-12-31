@@ -20,9 +20,8 @@ pub(super) fn glyph_transform(
 impl<B: RenderBackend> Scene<B> {
     pub(super) fn prepare_text_shape(
         &mut self,
-        bounds: Option<MathRect>,
+        bounds: MathRect,
     ) -> Result<CachedShapeHandle, SceneError> {
-        let bounds = bounds.unwrap_or_else(MathRect::zero);
         let rectangle = Shape::rect([bounds.min.into(), bounds.max.into()]);
         self.state.tessellate(&rectangle, None)
     }
@@ -135,20 +134,64 @@ impl<B: RenderBackend> Scene<B> {
         Ok(())
     }
 
+    pub(super) fn update_glyph_transforms(
+        &mut self,
+        root: NodeId,
+        placement: Option<TransformInstance>,
+    ) -> Result<(), DrawCommandError<B::Error>> {
+        for index in 0..self.state.draw_tree.children(root.0).len() {
+            let id = self.state.draw_tree.children(root.0)[index];
+            let draw = self.state.shape_draw(id);
+            let mut compositing = draw.compositing_options();
+            compositing.transform = Some(glyph_transform(self.state.glyph_position(id), placement));
+            if draw.bundle_kind.is_some() {
+                self.update_bundle(
+                    NodeId(id),
+                    BundleDrawOptions::new().compositing(compositing),
+                    true,
+                )?;
+            } else {
+                let update = draw.compositing_update(compositing);
+                self.update_draw_options(NodeId(id), update, None)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn queue_text(
         &mut self,
         target: NodeTarget,
         mut source: impl TextSource,
         options: BundleDrawOptions,
+        preserve_root: bool,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         self.validate_draw_target(&target)?;
-        let shape = self.prepare_text_shape(source.bounds())?;
-        let text_area_placement = options.compositing.transform;
-        let visible = self.text_visible_bounds(&target, text_area_placement);
-        self.queue_bundle_contents(target, BundleKind::Text, shape, options, |scene, root| {
+        let bounds = source.bounds().unwrap_or_else(MathRect::zero);
+        let placement = options.compositing.transform;
+        let visible = self.text_visible_bounds(&target, placement);
+        let mut populate = |scene: &mut Self, root| {
             source.set_visible_bounds(visible);
-            scene.queue_glyphs(root, &mut source, text_area_placement)
-        })
+            scene.queue_glyphs(root, &mut source, placement)
+        };
+        if let (NodeTarget::Replace { node_id }, true) = (&target, preserve_root) {
+            let previous = self.state.shape(node_id.0)?.cached_shape.source();
+            if previous.local_bounds() == bounds {
+                self.replace_bundle_children(*node_id, |scene, root| {
+                    populate(scene, root)?;
+                    scene.update_bundle(root, options, false)
+                })?;
+                return Ok(*node_id);
+            }
+        }
+        let shape = self.prepare_text_shape(bounds)?;
+        self.queue_bundle_contents(
+            target,
+            BundleKind::Text,
+            shape,
+            options,
+            preserve_root,
+            populate,
+        )
     }
 }
 

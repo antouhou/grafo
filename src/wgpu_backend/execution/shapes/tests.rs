@@ -55,7 +55,7 @@ fn shape_instance(
     shape_resources: &mut ShapeResources,
 ) -> ShapeInstance {
     let tessellation = cached_shape
-        .select_tessellation(draw_mode, None, 1.0, shape_resources)
+        .tessellation_at_lod(draw_mode, 0, shape_resources)
         .unwrap();
     ShapeInstance::new(
         cached_shape,

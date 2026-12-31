@@ -73,7 +73,7 @@ impl GeometryIndex {
         self.0.lock().expect("geometry index lock poisoned")
     }
 
-    fn update(
+    pub(super) fn update(
         &self,
         id: usize,
         previous: Option<(GeometryKey, DrawMode)>,
@@ -191,15 +191,6 @@ impl GeometryCache {
 }
 
 impl SceneState {
-    pub(crate) fn update_geometry_index(
-        &self,
-        id: usize,
-        previous: Option<(GeometryKey, DrawMode)>,
-    ) {
-        let current = self.draw_tree.get_unchecked(id).keyed_geometry();
-        self.geometry_index.update(id, previous, current);
-    }
-
     pub(crate) fn geometry_cache(&self) -> Arc<RwLock<GeometryCache>> {
         Arc::clone(&self.context.geometry_cache)
     }

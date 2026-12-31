@@ -64,9 +64,45 @@ impl<B: RenderBackend> Scene<B> {
         Ok((root, fill))
     }
 
-    fn insert_cached_member(
+    pub(super) fn update_bundle(
+        &mut self,
+        root: NodeId,
+        options: BundleDrawOptions,
+        move_members: bool,
+    ) -> Result<(), DrawCommandError<B::Error>> {
+        let transform = options.compositing.transform;
+        let draw = self.state.shape_draw(root.0);
+        let update = draw.compositing_update(options.compositing);
+        let fill = self
+            .state
+            .bundle_fill_needs_update(
+                root.0,
+                options.default_fill.as_ref(),
+                update.transform_changed,
+            )
+            .then(|| BundleFill::new(options.default_fill, transform))
+            .transpose()?;
+        if update.transform_changed && move_members {
+            match &draw.bundle_kind {
+                Some(BundleKind::Bundle(bundle_handle)) => {
+                    self.place_bundle_members(root, bundle_handle.clone(), transform, true)?;
+                }
+                Some(BundleKind::Text) => self.update_glyph_transforms(root, transform)?,
+                None => unreachable!("expected a bundle or text root"),
+            }
+        }
+        self.update_draw_options(root, update, None)?;
+        if let Some(fill) = fill {
+            self.state.set_bundle_fill(root.0, fill);
+            self.state.invalidate_inherited_fills();
+        }
+        Ok(())
+    }
+
+    fn place_cached_member(
         &mut self,
         parent: NodeId,
+        existing: Option<NodeId>,
         node: &CachedBundleNode,
         placement: Option<TransformInstance>,
     ) -> Result<(NodeId, Option<TransformInstance>), DrawCommandError<B::Error>> {
@@ -74,41 +110,59 @@ impl<B: RenderBackend> Scene<B> {
         let scene_id = match node {
             CachedBundleNode::Root(_) => unreachable!("a bundle root cannot be a child"),
             CachedBundleNode::Shape(shape, options) => {
-                let mut options = options.clone();
-                let local_transform = options.compositing.transform;
-                options.compositing.transform = compose_transform(local_transform, transform);
-                self.insert_bundle_member(
-                    parent,
-                    DrawCommand::CachedShape {
-                        shape: shape.clone(),
-                        options,
-                    },
-                )?
+                let mut compositing = options.compositing.clone();
+                compositing.transform = compose_transform(compositing.transform, placement);
+                if let Some(id) = existing {
+                    let update = self.state.shape_draw(id.0).compositing_update(compositing);
+                    self.update_draw_options(id, update, None)?;
+                    id
+                } else {
+                    self.insert_bundle_member(
+                        parent,
+                        DrawCommand::CachedShape {
+                            shape: shape.clone(),
+                            options: ShapeDrawOptions {
+                                compositing,
+                                ..options.clone()
+                            },
+                        },
+                    )?
+                }
             }
             CachedBundleNode::ClipRect { bounds, options } => {
                 let mut options = *options;
-                options.transform = compose_transform(options.transform, transform);
-                self.insert_bundle_member(
-                    parent,
-                    DrawCommand::ClippingRect {
-                        rect_bounds: *bounds,
-                        options,
-                    },
-                )?
+                options.transform = compose_transform(options.transform, placement);
+                if let Some(id) = existing {
+                    self.update_clipping_rect(id, *bounds, options)?;
+                    id
+                } else {
+                    self.insert_bundle_member(
+                        parent,
+                        DrawCommand::ClippingRect {
+                            rect_bounds: *bounds,
+                            options,
+                        },
+                    )?
+                }
             }
             CachedBundleNode::Bundle(bundle_handle, options) => {
                 let mut options = options.clone();
-                transform = compose_transform(options.compositing.transform, transform);
+                transform = compose_transform(options.compositing.transform, placement);
                 options.compositing.transform = transform;
-                let (root, fill) = self.prepare_bundle_root(
-                    BundleKind::Bundle(bundle_handle.clone()),
-                    bundle_root_shape(bundle_handle),
-                    options,
-                )?;
-                let bundle_root =
-                    self.insert_draw_node(Some(parent), DrawTreeNode::CachedShape(root))?;
-                self.state.set_bundle_fill(bundle_root.0, fill);
-                bundle_root
+                if let Some(id) = existing {
+                    self.update_bundle(id, options, false)?;
+                    id
+                } else {
+                    let (root, fill) = self.prepare_bundle_root(
+                        BundleKind::Bundle(bundle_handle.clone()),
+                        bundle_root_shape(bundle_handle),
+                        options,
+                    )?;
+                    let bundle_root =
+                        self.insert_draw_node(Some(parent), DrawTreeNode::CachedShape(root))?;
+                    self.state.set_bundle_fill(bundle_root.0, fill);
+                    bundle_root
+                }
             }
         };
         Ok((scene_id, transform))
@@ -117,14 +171,22 @@ impl<B: RenderBackend> Scene<B> {
     fn queue_bundle_branch(
         &mut self,
         branch: BundleBranch,
+        updating: bool,
         pending: &mut Vec<BundleBranch>,
     ) -> Result<(), DrawCommandError<B::Error>> {
         let tree = &branch.bundle.tree;
         let parent = branch.scene_parent;
-        for &id in tree.children(branch.bundle_parent) {
+        // A nested root owns its embedded artwork before the enclosing bundle's children.
+        let offset = match tree.get_unchecked(branch.bundle_parent) {
+            CachedBundleNode::Bundle(nested, _) => nested.tree.children(0).len(),
+            _ => 0,
+        };
+        for (index, &id) in tree.children(branch.bundle_parent).iter().enumerate() {
             let node = tree.get_unchecked(id);
+            let existing =
+                updating.then(|| NodeId(self.state.draw_tree.children(parent.0)[offset + index]));
             let (scene_id, transform) =
-                self.insert_cached_member(parent, node, branch.transform)?;
+                self.place_cached_member(parent, existing, node, branch.transform)?;
             if !tree.children(id).is_empty() {
                 pending.push(BundleBranch {
                     bundle: branch.bundle.clone(),
@@ -146,11 +208,12 @@ impl<B: RenderBackend> Scene<B> {
         Ok(())
     }
 
-    pub(super) fn expand_bundle(
+    fn place_bundle_members(
         &mut self,
         root: NodeId,
         bundle: CachedBundleHandle,
         transform: Option<TransformInstance>,
+        updating: bool,
     ) -> Result<(), DrawCommandError<B::Error>> {
         let mut pending = mem::take(&mut self.bundle_branch_scratch);
         pending.push(BundleBranch {
@@ -163,7 +226,7 @@ impl<B: RenderBackend> Scene<B> {
             let Some(branch) = pending.pop() else {
                 break Ok(());
             };
-            if let Err(error) = self.queue_bundle_branch(branch, &mut pending) {
+            if let Err(error) = self.queue_bundle_branch(branch, updating, &mut pending) {
                 pending.clear();
                 break Err(error);
             }
@@ -185,7 +248,8 @@ impl<B: RenderBackend> Scene<B> {
             BundleKind::Bundle(bundle_handle.clone()),
             bundle_root_shape(&bundle_handle),
             options,
-            |scene, root| scene.expand_bundle(root, bundle_handle, transform),
+            false,
+            |scene, root| scene.place_bundle_members(root, bundle_handle, transform, false),
         )
     }
 
@@ -212,13 +276,14 @@ impl<B: RenderBackend> Scene<B> {
         kind: BundleKind,
         shape: CachedShapeHandle,
         options: BundleDrawOptions,
+        preserve_effects: bool,
         populate: impl FnOnce(&mut Self, NodeId) -> Result<(), DrawCommandError<B::Error>>,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let (node, fill) = self.prepare_bundle_root(kind, shape, options)?;
         let root = match target {
             NodeTarget::Insert { parent } => self.insert_bundle_contents(parent, node, populate),
             NodeTarget::Replace { node_id } => {
-                self.replace_bundle_contents(node_id, node, populate)
+                self.replace_bundle_contents(node_id, node, preserve_effects, populate)
             }
         }?;
         self.state.set_bundle_fill(root.0, fill);
@@ -265,14 +330,20 @@ impl<B: RenderBackend> Scene<B> {
         &mut self,
         root: NodeId,
         node: CachedShapeDrawData,
+        preserve_effects: bool,
         populate: impl FnOnce(&mut Self, NodeId) -> Result<(), DrawCommandError<B::Error>>,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
+        let node = DrawTreeNode::CachedShape(node);
+        let mut mask_bounds = None;
         self.replace_bundle_children(root, |scene, root| {
             populate(scene, root)?;
-            scene.register_shape(root, &node.instance)
+            mask_bounds = scene.register_replacement(root, &node, preserve_effects)?;
+            Ok(())
         })?;
-        self.remove_root_shape_effects(root);
-        self.replace_node(root.0, DrawTreeNode::CachedShape(node), None);
+        if !preserve_effects {
+            self.remove_root_shape_effects(root);
+        }
+        self.replace_node(root.0, node, mask_bounds);
         Ok(root)
     }
 

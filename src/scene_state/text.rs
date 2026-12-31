@@ -126,6 +126,10 @@ impl SceneState {
         !self.text_glyphs.is_empty()
     }
 
+    pub(crate) fn glyph_position(&self, node_id: usize) -> (f32, f32) {
+        self.text_glyphs[&node_id].position
+    }
+
     pub(crate) fn register_text_glyph(&mut self, node_id: usize, glyph: PositionedGlyph<u64>) {
         self.text_glyphs.insert(node_id, glyph);
     }

@@ -155,15 +155,11 @@ fn only_perspective_draws_need_path_control_point_bounds() {
         panic!("expected a cached path");
     };
     let mut transform = TransformInstance::scale(8.0, 8.0);
-    cached_shape
-        .select_tessellation(DrawMode::Fill, Some(transform), 1.0, &mut resources)
-        .unwrap();
+    cached_shape.lod_for_draw(DrawMode::Fill, Some(transform), 1.0);
     assert!(path.control_point_bounds.get().is_none());
 
     transform.col0[3] = -0.25;
-    cached_shape
-        .select_tessellation(DrawMode::Fill, Some(transform), 1.0, &mut resources)
-        .unwrap();
+    cached_shape.lod_for_draw(DrawMode::Fill, Some(transform), 1.0);
     assert!(path.control_point_bounds.get().is_some());
 }
 

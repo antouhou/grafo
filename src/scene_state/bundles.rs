@@ -131,6 +131,8 @@ impl SceneState {
     pub(crate) fn set_bundle_fill(&mut self, root: usize, fill: Option<BundleFill>) {
         if let Some(fill) = fill {
             self.bundle_fills.insert(root, fill);
+        } else {
+            self.remove_bundle_fill(root);
         }
     }
 

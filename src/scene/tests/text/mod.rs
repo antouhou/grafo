@@ -302,3 +302,52 @@ fn failed_text_insertion_removes_partial_glyphs_and_the_root() {
     assert_eq!(scene.backend.registered_shapes, [root]);
     assert!(scene.state.draw_tree.children(root.0).is_empty());
 }
+
+#[test]
+fn text_handle_preserves_effects_across_placement_and_source_edits() {
+    let mut scene = scene();
+    let mut source = Glyphs::new(&[10, 11]);
+    source.bounds = Some(MathRect::new((0.0, 0.0).into(), (12.0, 10.0).into()));
+    let text = scene.add_text(source, None, options()).unwrap();
+    attach_effects(&mut scene, text);
+    let mut target = surface();
+    scene.render(&mut target).unwrap();
+    let glyphs = glyph_ids(&scene, text);
+    let registrations = scene.backend.registrations;
+    let mut handle = scene.get_node(text).unwrap().text().unwrap();
+    handle.options().compositing.transform = Some(TransformInstance::translation(3.0, 1.0));
+    handle.apply().unwrap();
+    assert_eq!(scene.backend.registrations, registrations);
+    assert_eq!(glyph_ids(&scene, text), glyphs);
+    assert_eq!(
+        scene
+            .state
+            .shape_draw(glyphs[1].0)
+            .logical_screen_bounds
+            .min,
+        (9.0, 3.0).into()
+    );
+    let mut replacement = Glyphs::new(&[12]);
+    replacement.bounds = Some(MathRect::new((0.0, 0.0).into(), (6.0, 8.0).into()));
+    let mut handle = scene.get_node(text).unwrap().text().unwrap();
+    handle.options().default_fill = Some(Color::WHITE.into());
+    handle.update_source_and_apply(&mut replacement).unwrap();
+    assert!(replacement.visible_bounds.is_some());
+    scene.render(&mut target).unwrap();
+    let updated = glyph_ids(&scene, text);
+    assert_eq!(updated.len(), 1);
+    assert_eq!(
+        scene.state.shape(text.0).unwrap().local_bounds()[1],
+        (6.0, 8.0)
+    );
+    assert_eq!(
+        scene
+            .state
+            .draw_tree
+            .get_unchecked(updated[0].0)
+            .solid_fill_color(),
+        Some(Color::WHITE)
+    );
+    assert_eq!(target.resource().shape_masks, 1);
+    assert_eq!(target.resource().effects.len(), 3);
+}

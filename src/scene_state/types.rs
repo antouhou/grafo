@@ -8,7 +8,7 @@ use crate::core::{
 use std::fmt;
 use std::sync::Arc;
 
-pub(crate) fn logical_screen_bounds(
+fn logical_screen_bounds(
     bounds: [(f32, f32); 2],
     transform: Option<InstanceTransform>,
 ) -> MathRect {
@@ -16,6 +16,30 @@ pub(crate) fn logical_screen_bounds(
         MathRect::new(bounds[0].into(), bounds[1].into()),
         transform,
     )
+}
+
+pub(crate) fn shape_screen_bounds(instance: &ShapeInstance) -> MathRect {
+    logical_screen_bounds(instance.local_bounds(), instance.transform)
+}
+
+pub(crate) struct CompositingUpdate {
+    pub(crate) options: CompositingOptions,
+    pub(crate) transform_changed: bool,
+    pub(crate) blend_changed: bool,
+    clip_changed: bool,
+}
+
+impl CompositingUpdate {
+    pub(crate) fn has_changes(&self) -> bool {
+        self.transform_changed || self.blend_changed || self.clip_changed
+    }
+}
+
+pub(crate) fn transforms_match(
+    left: Option<InstanceTransform>,
+    right: Option<InstanceTransform>,
+) -> bool {
+    left.as_ref().map(bytemuck::bytes_of) == right.as_ref().map(bytemuck::bytes_of)
 }
 
 pub(crate) enum BundleKind {
@@ -36,6 +60,7 @@ impl fmt::Debug for BundleKind {
 pub(crate) struct CachedShapeDrawData {
     pub(crate) geometry_key: Option<GeometryKey>,
     pub(crate) instance: ShapeInstance,
+    pub(crate) lod: usize,
     pub(crate) blend_mode: BlendMode,
     pub(crate) clips_children: bool,
     pub(crate) logical_screen_bounds: MathRect,
@@ -47,6 +72,7 @@ impl CachedShapeDrawData {
     pub(crate) fn from_tessellation(
         shape: CachedShapeHandle,
         options: ShapeDrawOptions,
+        lod: usize,
         tessellation: Option<Arc<Tessellation>>,
     ) -> Self {
         let blend_mode = options.compositing.blend_mode;
@@ -54,10 +80,8 @@ impl CachedShapeDrawData {
         let instance = ShapeInstance::new(shape, options, tessellation);
         Self {
             geometry_key: None,
-            logical_screen_bounds: logical_screen_bounds(
-                instance.local_bounds(),
-                instance.transform,
-            ),
+            lod,
+            logical_screen_bounds: shape_screen_bounds(&instance),
             inherits_fill: instance.fill.is_none(),
             instance,
             blend_mode,
@@ -71,6 +95,15 @@ impl CachedShapeDrawData {
             blend_mode: self.blend_mode,
             clips_children: self.clips_children,
             transform: self.instance.transform,
+        }
+    }
+
+    pub(crate) fn compositing_update(&self, options: CompositingOptions) -> CompositingUpdate {
+        CompositingUpdate {
+            transform_changed: !transforms_match(self.instance.transform, options.transform),
+            blend_changed: self.blend_mode != options.blend_mode,
+            clip_changed: self.clips_children != options.clips_children,
+            options,
         }
     }
 
@@ -103,7 +136,6 @@ pub(crate) enum DrawTreeNode {
 
 #[derive(Debug)]
 pub(crate) struct ClipRectDrawData {
-    #[cfg_attr(not(test), expect(dead_code, reason = "Retained for clip edits"))]
     pub(crate) local_bounds: [(f32, f32); 2],
     pub(crate) options: ClipRectOptions,
     pub(crate) logical_screen_bounds: MathRect,

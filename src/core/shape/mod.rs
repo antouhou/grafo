@@ -140,17 +140,15 @@ impl CachedShapeHandle {
         }
     }
 
-    pub(crate) fn select_tessellation(
+    pub(crate) fn tessellation_at_lod(
         &self,
         draw_mode: DrawMode,
-        transform: Option<InstanceTransform>,
-        scale_factor: f64,
+        lod: usize,
         shape_resources: &mut ShapeResources,
     ) -> Result<Option<Arc<Tessellation>>, ShapeTessellationError> {
         let Some(tessellations) = self.tessellations(draw_mode) else {
             return Ok(None);
         };
-        let lod = tessellations.lod_for_draw(draw_mode, transform, scale_factor);
         let tessellation = tessellations.get_or_create(lod, draw_mode, shape_resources)?;
         if draw_mode == DrawMode::Stroke && tessellation.vertex_buffers.indices.is_empty() {
             return Ok(None);

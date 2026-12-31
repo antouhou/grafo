@@ -87,15 +87,27 @@ fn text_gradients_share_coordinates_and_cached_geometry_across_replacements() {
             .cached_shape
             .fill_vertex_buffers(),
     );
-    for (index, &id) in original.iter().enumerate() {
-        let shape = instance(&scene, id);
-        assert_fill(shape, &fill);
-        assert_paint_position(shape, (1.0, 1.0), (index as f32 * 6.0 + 1.0, 3.0));
-        assert!(Arc::ptr_eq(
-            &geometry,
-            shape.cached_shape.fill_vertex_buffers()
-        ));
-    }
+    let zoomed_fill = gradient(GradientUnits::Local);
+    let check_glyphs = |scene: &Scene<TestBackend>, expected: &Fill| {
+        for (index, &id) in original.iter().enumerate() {
+            let shape = instance(scene, id);
+            assert_fill(shape, expected);
+            assert_paint_position(shape, (1.0, 1.0), (index as f32 * 6.0 + 1.0, 3.0));
+            assert!(Arc::ptr_eq(
+                &geometry,
+                shape.cached_shape.fill_vertex_buffers()
+            ));
+        }
+    };
+    check_glyphs(&scene, &fill);
+
+    let mut handle = scene.get_node(text).unwrap().text().unwrap();
+    handle.options().compositing.transform = Some(TransformInstance::scale(8.0, 8.0));
+    handle.options().default_fill = Some(zoomed_fill.clone());
+    handle.apply().unwrap();
+    scene.render(&mut target).unwrap();
+    assert_eq!(glyph_ids(&scene, text), original);
+    check_glyphs(&scene, &zoomed_fill);
 
     let mut culled = Glyphs::new(&[10, 10, 10, 10]);
     culled.cursor = 2;
