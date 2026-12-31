@@ -19,14 +19,35 @@ impl RenderBackend for WgpuBackend {
         id: ShapeDrawId,
         shape: &ShapeInstance,
     ) -> Result<(), Self::Error> {
-        let resources = self.resources.shape_execution.prepare_draw(
+        let shapes = &mut self.resources.shape_execution;
+        let (coverage, range) = shapes.prepare_draw_geometry(shape, self.viewport)?;
+        shapes.register_draw(id, Default::default());
+        shapes.set_transform(id, shape.transform, coverage, range);
+        if shape.tessellation().is_some() {
+            self.refresh_paint(id, shape);
+            self.refresh_textures(id, shape);
+        }
+        Ok(())
+    }
+
+    fn refresh_transform(
+        &mut self,
+        id: ShapeDrawId,
+        shape: &ShapeInstance,
+    ) -> Result<(), Self::Error> {
+        let shapes = &mut self.resources.shape_execution;
+        let (coverage, range) = shapes.prepare_draw_geometry(shape, self.viewport)?;
+        shapes.set_transform(id, shape.transform, coverage, range);
+        Ok(())
+    }
+
+    fn refresh_textures(&mut self, id: ShapeDrawId, shape: &ShapeInstance) {
+        self.resources.shape_execution.refresh_textures(
+            id,
             shape,
             &self.pipeline_resources.shapes.texture_manager,
             self.viewport.scale_factor,
-            self.viewport.physical_size,
-        )?;
-        self.resources.shape_execution.register_draw(id, resources);
-        Ok(())
+        );
     }
 
     fn refresh_uv(&mut self, id: ShapeDrawId, shape: &ShapeInstance) {

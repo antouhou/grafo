@@ -1,11 +1,9 @@
 use super::coverage::{supports_projection, PathCoverage};
-use super::{
-    ShapeBufferLocation, ShapeDrawResources, ShapeExecutionResources, TessellationIdentity,
-};
+use super::{ShapeBufferLocation, ShapeExecutionResources, TessellationIdentity};
 use crate::commands::ShapeDrawId;
 use crate::core::shape::ShapeInstance;
 use crate::core::vertex::{InstanceTransform, TextureUvTransform, Vertex};
-use crate::core::{Fill, ShapeTextureOptions, Tessellation, TextureId, Viewport};
+use crate::core::{Fill, ShapeTextureOptions, TextureId, Viewport};
 use crate::wgpu_backend::texture_manager::WgpuTextureManager;
 use crate::wgpu_backend::texture_sampling;
 use crate::wgpu_backend::types::GeometryBufferError;
@@ -14,6 +12,7 @@ use crate::wgpu_backend::vertex::{
 };
 use crate::ShapeTextureFitMode;
 use ahash::HashMap;
+use std::mem;
 use std::sync::Arc;
 
 /// Prepares linear premultiplied RGBA for instance color uploads.
@@ -76,26 +75,6 @@ pub(super) fn append_aggregated_geometry_for_shape(
         geometry_dedup_map.insert(key, range);
     }
     Ok(range)
-}
-
-pub(crate) fn append_instance_data(
-    temp_instance_transforms: &mut Vec<InstanceTransform>,
-    temp_instance_colors: &mut Vec<InstanceColor>,
-    temp_instance_metadata: &mut Vec<InstanceMetadata>,
-    transform: Option<InstanceTransform>,
-    color: [f32; 4],
-    texture_uv_transforms: [TextureUvTransform; 2],
-) -> usize {
-    let instance_index = temp_instance_transforms.len();
-    temp_instance_transforms.push(transform.unwrap_or_else(InstanceTransform::identity));
-    temp_instance_colors.push(InstanceColor { color });
-    temp_instance_metadata.push(InstanceMetadata {
-        coverage_translation: [0.0; 2],
-        texture_uv_transform_layer0: texture_uv_transforms[0],
-        texture_uv_transform_layer1: texture_uv_transforms[1],
-        ..Default::default()
-    });
-    instance_index
 }
 
 fn compute_texture_uv_transform_for_layer(
@@ -169,16 +148,26 @@ impl ShapeExecutionResources {
         }
     }
 
-    pub(in crate::wgpu_backend) fn refresh_uv(
+    pub(in crate::wgpu_backend) fn refresh_textures(
         &mut self,
         id: ShapeDrawId,
         shape: &ShapeInstance,
         texture_manager: &WgpuTextureManager,
         scale_factor: f64,
     ) {
-        let Some(location) = self.draw_resources(id).geometry_buffer_location else {
-            return;
-        };
+        if let Some(metadata) = self.refresh_uv(id, shape, texture_manager, scale_factor) {
+            metadata.texture_cubic_coefficients = texture_cubic_coefficients(&shape.textures);
+        }
+    }
+
+    pub(in crate::wgpu_backend) fn refresh_uv(
+        &mut self,
+        id: ShapeDrawId,
+        shape: &ShapeInstance,
+        texture_manager: &WgpuTextureManager,
+        scale_factor: f64,
+    ) -> Option<&mut InstanceMetadata> {
+        let location = self.draw_resources(id).geometry_buffer_location?;
         let [background, foreground] = compute_texture_uv_transforms(
             shape.texture_mapping_size(),
             &shape.textures,
@@ -188,71 +177,22 @@ impl ShapeExecutionResources {
         let metadata = &mut self.instance_metadata[location.instance_index];
         metadata.texture_uv_transform_layer0 = background;
         metadata.texture_uv_transform_layer1 = foreground;
+        Some(metadata)
     }
 
-    fn prepare_path_coverage(
+    pub(in crate::wgpu_backend) fn prepare_draw_geometry(
         &mut self,
-        tessellation: &Arc<Tessellation>,
-        transform: Option<InstanceTransform>,
+        shape: &ShapeInstance,
         viewport: Viewport,
-    ) -> Option<PathCoverage> {
-        supports_projection(transform, tessellation.local_bounds).then(|| {
-            self.coverage_cache
-                .prepare(tessellation, transform, viewport)
-        })
-    }
-
-    fn append_draw_instance(
-        &mut self,
-        shape: &ShapeInstance,
-        coverage: Option<&PathCoverage>,
-        texture_manager: &WgpuTextureManager,
-        scale_factor: f64,
-    ) -> usize {
-        let texture_uv_transforms = compute_texture_uv_transforms(
-            shape.texture_mapping_size(),
-            &shape.textures,
-            texture_manager,
-            scale_factor,
-        );
-        let color = prepare_solid_fill_color(shape.fill.as_ref());
-        let index = append_instance_data(
-            &mut self.instance_transforms,
-            &mut self.instance_colors,
-            &mut self.instance_metadata,
-            shape.transform,
-            color,
-            texture_uv_transforms,
-        );
-        let metadata = &mut self.instance_metadata[index];
-        metadata.texture_cubic_coefficients = texture_cubic_coefficients(&shape.textures);
-        if let Some(coverage) = coverage {
-            metadata.coverage_translation = coverage.translation;
-        }
-        metadata.paint_transform = encode_paint_transform(shape.paint_transform);
-        index
-    }
-
-    /// Appends shape data to shared buffers and records its paint.
-    pub(in crate::wgpu_backend) fn prepare_draw(
-        &mut self,
-        shape: &ShapeInstance,
-        texture_manager: &WgpuTextureManager,
-        scale_factor: f64,
-        physical_size: (u32, u32),
-    ) -> Result<ShapeDrawResources, GeometryBufferError> {
-        let mut resources = ShapeDrawResources::default();
+    ) -> Result<(Option<PathCoverage>, Option<GeometryBufferRange>), GeometryBufferError> {
         let Some(tessellation) = shape.tessellation() else {
-            return Ok(resources);
+            return Ok((None, None));
         };
-        let viewport = Viewport {
-            physical_size,
-            scale_factor,
-        };
-        resources.path_coverage =
-            self.prepare_path_coverage(tessellation, shape.transform, viewport);
-        resources.refresh_gradient(shape.fill.as_ref());
-        let geometry_range = if resources.path_coverage.is_some() {
+        let coverage = supports_projection(shape.transform, tessellation.local_bounds).then(|| {
+            self.coverage_cache
+                .prepare(tessellation, shape.transform, viewport)
+        });
+        let geometry_range = if coverage.is_some() {
             (!tessellation.vertex_buffers.indices.is_empty())
                 .then_some(GeometryBufferRange::default())
         } else {
@@ -263,18 +203,41 @@ impl ShapeExecutionResources {
                 &mut self.geometry_ranges,
             )?
         };
-        if let Some(geometry_range) = geometry_range {
-            let instance_index = self.append_draw_instance(
-                shape,
-                resources.path_coverage.as_ref(),
-                texture_manager,
-                scale_factor,
-            );
-            resources.geometry_buffer_location = Some(ShapeBufferLocation {
+        Ok((coverage, geometry_range))
+    }
+
+    pub(in crate::wgpu_backend) fn set_transform(
+        &mut self,
+        id: ShapeDrawId,
+        transform: Option<InstanceTransform>,
+        coverage: Option<PathCoverage>,
+        geometry_range: Option<GeometryBufferRange>,
+    ) {
+        let draw = self.draws.get_mut(&id.0).expect("registered shape");
+        if let Some(previous) = mem::replace(&mut draw.path_coverage, coverage) {
+            self.coverage_cache.release_draw(previous);
+        }
+        let Some(geometry_range) = geometry_range else {
+            return;
+        };
+        let location = draw.geometry_buffer_location.get_or_insert_with(|| {
+            let instance_index = self.instance_transforms.len();
+            self.instance_transforms.push(InstanceTransform::identity());
+            self.instance_colors.push(InstanceColor { color: [0.0; 4] });
+            self.instance_metadata.push(InstanceMetadata::default());
+            ShapeBufferLocation {
                 geometry_range,
                 instance_index,
-            });
-        }
-        Ok(resources)
+            }
+        });
+        self.has_unused_draw_buffers |=
+            location.geometry_range.index_count != 0 && draw.path_coverage.is_some();
+        location.geometry_range = geometry_range;
+        let index = location.instance_index;
+        self.instance_transforms[index] = transform.unwrap_or_else(InstanceTransform::identity);
+        self.instance_metadata[index].coverage_translation = draw
+            .path_coverage
+            .as_ref()
+            .map_or([0.0; 2], |coverage| coverage.translation);
     }
 }

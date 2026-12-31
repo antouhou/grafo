@@ -286,6 +286,19 @@ impl RenderBackend for TestBackend {
         Ok(())
     }
 
+    fn refresh_transform(
+        &mut self,
+        id: ShapeDrawId,
+        shape: &ShapeInstance,
+    ) -> Result<(), TestBackendError> {
+        assert!(self.registered_shapes.contains(&NodeId(id.0)));
+        self.register_shape(id, shape)
+    }
+
+    fn refresh_textures(&mut self, id: ShapeDrawId, _: &ShapeInstance) {
+        assert!(self.registered_shapes.contains(&NodeId(id.0)));
+    }
+
     fn refresh_uv(&mut self, id: ShapeDrawId, shape: &ShapeInstance) {
         assert!(self.registered_shapes.contains(&NodeId(id.0)));
         assert!(shape
