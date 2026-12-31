@@ -30,6 +30,38 @@ fn sloped_stripes_with_solid_span(stripe_count: u32, height: f32) -> Shape {
 }
 
 #[test]
+fn pan_before_render_rasterizes_only_surviving_placements() {
+    let viewport = Viewport {
+        physical_size: (256, 128),
+        scale_factor: 2.0,
+    };
+    let mut scene = SceneState::new(SceneStateContext::default(), viewport);
+    let shape = scene
+        .tessellate(&Shape::rect([(1.0, 1.0), (5.0, 5.0)]), None)
+        .unwrap();
+    let mut cache = CoverageCache::new();
+    let prepare = |cache: &mut CoverageCache, x| {
+        cache.prepare(
+            &shape.fill_tessellation.base_lod_tessellation,
+            Some(TransformInstance::translation(x, 0.0)),
+            viewport,
+        )
+    };
+    let retained = prepare(&mut cache, 0.0);
+    let mut moving = prepare(&mut cache, 1.0);
+    for step in 1..=32 {
+        let next = prepare(&mut cache, step as f32 / 128.0);
+        cache.release_draw(moving);
+        moving = next;
+    }
+    cache.seal_pending(viewport);
+    let storage = &moving.allocation.raster().storage;
+    assert!(Arc::ptr_eq(storage, &retained.allocation.raster().storage));
+    assert_eq!(storage.geometry.get().unwrap().projections.len(), 2);
+    assert!(moving.allocation.raster().range.tile_count > 0);
+}
+
+#[test]
 fn discarded_draws_release_only_unreferenced_pending_uploads() {
     let viewport = Viewport {
         physical_size: (32, 16),
@@ -48,21 +80,21 @@ fn discarded_draws_release_only_unreferenced_pending_uploads() {
         )
     };
     let first = prepare(&mut cache, 0.0);
-    let first_upload = Arc::downgrade(&first.allocation.storage);
-    cache.seal_pending();
+    cache.seal_pending(viewport);
+    let first_upload = Arc::downgrade(&first.allocation.raster().storage);
     let second = prepare(&mut cache, 0.25);
     let shared = prepare(&mut cache, 0.5);
+    cache.seal_pending(viewport);
     assert!(Arc::ptr_eq(
-        &second.allocation.storage,
-        &shared.allocation.storage
+        &second.allocation.raster().storage,
+        &shared.allocation.raster().storage
     ));
 
     cache.release_draw(first);
     cache.release_draw(second);
     cache.discard_unused();
     assert!(first_upload.upgrade().is_none());
-    cache.seal_pending();
-    assert!(shared.allocation.storage.geometry.get().is_some());
+    assert!(shared.allocation.raster().storage.geometry.get().is_some());
 }
 
 #[test]

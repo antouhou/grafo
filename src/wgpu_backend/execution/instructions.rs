@@ -220,6 +220,7 @@ fn prepare_shape_draw(
                 .is_some_and(|source| {
                     let bounds = source
                         .allocation
+                        .raster()
                         .bounds
                         .to_i32()
                         .translate(source.translation.map(|value| value as i32).into());

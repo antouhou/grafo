@@ -71,6 +71,7 @@ struct TigerWindow {
     scene: Scene,
     surface: Surface,
     camera: Camera,
+    camera_changed: bool,
     tiger_id: NodeId,
     background_id: NodeId,
     stats: FrameStatistics,
@@ -97,11 +98,13 @@ impl TigerWindow {
     }
 
     fn update_camera(&mut self) -> Result<(), ExampleError> {
-        self.scene.replace_with_cached_bundle(
-            self.tiger_id,
-            TIGER_CACHE_KEY,
-            BundleDrawOptions::new().transform(self.camera.transform()),
-        )?;
+        let mut tiger = self
+            .scene
+            .get_node(self.tiger_id)
+            .and_then(|node| node.bundle())
+            .expect("the tiger is a placed bundle");
+        tiger.options().compositing.transform = Some(self.camera.transform());
+        tiger.apply()?;
         Ok(())
     }
 
@@ -117,7 +120,7 @@ impl TigerWindow {
             BACKGROUND_CACHE_KEY,
             background_options(self.viewport()),
         )?;
-        self.update_camera()?;
+        self.camera_changed = true;
         self.refresh_overlay()?;
         self.stats = FrameStatistics::default();
         self.window.request_redraw();
@@ -143,8 +146,12 @@ impl TigerWindow {
             self.overlay.queue(&mut self.scene, viewport)?;
             started.elapsed()
         } else {
+            if self.camera_changed {
+                self.update_camera()?;
+            }
             Duration::ZERO
         };
+        self.camera_changed = false;
         let started = Instant::now();
         let result = match self.scene.render(&mut self.surface) {
             Err(WgpuBackendError::Surface(SurfaceError::Outdated)) => {
@@ -213,6 +220,7 @@ impl TigerWindow {
             scene,
             surface,
             camera,
+            camera_changed: false,
             tiger_id,
             background_id,
             stats,
@@ -255,7 +263,7 @@ impl TigerWindow {
                 if let Some(previous) = self.cursor.filter(|_| self.is_dragging) {
                     self.camera
                         .pan((cursor.0 - previous.0, cursor.1 - previous.1));
-                    self.update_camera()?;
+                    self.camera_changed = true;
                 }
                 self.cursor = Some(cursor);
             }
@@ -273,7 +281,7 @@ impl TigerWindow {
                         }
                     };
                     self.camera.zoom(cursor, lines);
-                    self.update_camera()?;
+                    self.camera_changed = true;
                     self.refresh_overlay()?;
                 }
             }

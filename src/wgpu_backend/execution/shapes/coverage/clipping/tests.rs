@@ -98,12 +98,12 @@ fn clips_read_only_their_shape_from_shared_uploads() {
         None,
         viewport,
     );
+    paths.seal_pending(viewport);
     assert!(Arc::ptr_eq(
-        &first.allocation.storage,
-        &second.allocation.storage
+        &first.allocation.raster().storage,
+        &second.allocation.raster().storage
     ));
-    assert!(second.allocation.range.tile_start > 0);
-    paths.seal_pending();
+    assert!(second.allocation.raster().range.tile_start > 0);
     let actual = ClipCoverageCache::new().shape(&second, viewport);
     for y in 0..32 {
         for x in 0..32 {
@@ -153,7 +153,7 @@ fn live_paths_keep_coverage_and_expired_masks_reuse_their_storage() {
         None,
         viewport,
     );
-    paths.seal_pending();
+    paths.seal_pending(viewport);
     let mut cache = ClipCoverageCache::new();
     let original = cache.shape(&path, viewport);
     cache.finish_render();

@@ -194,6 +194,7 @@ impl WgpuBackend {
             &self.device,
             &self.queue,
             &self.pipeline_resources.shapes,
+            self.viewport,
         );
         self.resources.shape_execution.upload(
             &self.device,

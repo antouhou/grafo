@@ -7,6 +7,7 @@ use crate::core::Viewport;
 use crate::wgpu_backend::resources::ShapePipelines;
 use ahash::HashSet;
 use std::hash::{Hash, Hasher};
+use std::mem;
 use std::sync::{Arc, OnceLock};
 use wgpu::{Device, Queue};
 
@@ -52,6 +53,7 @@ impl Hash for CoverageKey {
 
 pub(in crate::wgpu_backend) struct CoverageCache {
     entries: FrameCache<CoverageKey, Arc<CoverageAllocation>>,
+    pending: Vec<CoverageKey>,
     builder: CoverageBuilder,
     uploads: CoverageUploads,
     buffers: Vec<CoverageBuffers>,
@@ -61,7 +63,17 @@ pub(in crate::wgpu_backend) struct CoverageCache {
 
 impl CoverageCache {
     pub(in crate::wgpu_backend) fn clear_caches(&mut self) {
-        self.entries.clear_caches();
+        // Live draws still need their pending rasters after a cache clear.
+        let mut previous = mem::replace(&mut self.entries, FrameCache::new());
+        self.pending.retain(|key| {
+            let allocation = previous.remove(key).expect("pending coverage is cached");
+            if Arc::strong_count(&allocation) == 1 {
+                return false;
+            }
+            self.entries.insert(key.clone(), allocation);
+            true
+        });
+        self.pending.shrink_to_fit();
         self.builder.clear_caches();
         self.uploads.clear_caches();
         self.buffers = Vec::new();
@@ -72,6 +84,7 @@ impl CoverageCache {
     pub(in crate::wgpu_backend) fn new() -> Self {
         Self {
             entries: FrameCache::new(),
+            pending: Vec::new(),
             builder: CoverageBuilder::default(),
             uploads: CoverageUploads::default(),
             buffers: Vec::new(),
@@ -89,12 +102,8 @@ impl CoverageCache {
         let placement = CoveragePlacement::new(transform, tessellation.local_bounds, viewport);
         let key = CoverageKey::new(tessellation, placement.transform);
         let (allocation, _) = self.entries.get_or_insert_with(key.clone(), || {
-            self.uploads.prepare(
-                &mut self.builder,
-                tessellation,
-                placement.transform,
-                viewport,
-            )
+            self.pending.push(key.clone());
+            Arc::default()
         });
         PathCoverage {
             key,
@@ -129,18 +138,42 @@ impl CoverageCache {
                 self.entries.insert(key, allocation);
             }
         }
+        self.pending
+            .retain(|key| self.entries.get_mut(key).is_some());
         self.uploads.discard_unused();
     }
 
     pub(in crate::wgpu_backend) fn reset_for_viewport(&mut self, viewport: Viewport) {
         self.entries.clear();
+        self.pending.clear();
         self.released_keys.clear();
         self.uploads.clear();
         self.buffers.clear();
         self.builder.trim_row_buckets(viewport.physical_size.1);
     }
 
-    pub(in crate::wgpu_backend) fn seal_pending(&mut self) {
+    pub(in crate::wgpu_backend) fn seal_pending(&mut self, viewport: Viewport) {
+        // Several placements can replace one another before the next render.
+        for key in self.pending.drain(..) {
+            let allocation = self
+                .entries
+                .get_mut(&key)
+                .expect("pending coverage is cached");
+            if Arc::strong_count(allocation) == 1 {
+                self.entries.remove(&key);
+                continue;
+            }
+            let raster = self.uploads.prepare(
+                &mut self.builder,
+                &key.tessellation,
+                Some(bytemuck::cast(key.transform)),
+                viewport,
+            );
+            allocation
+                .raster
+                .set(raster)
+                .expect("coverage is rasterized once");
+        }
         self.uploads.seal_pending();
     }
 
@@ -149,8 +182,9 @@ impl CoverageCache {
         device: &Device,
         queue: &Queue,
         pipelines: &ShapePipelines,
+        viewport: Viewport,
     ) {
-        self.seal_pending();
+        self.seal_pending(viewport);
         self.uploads
             .upload(device, queue, pipelines, &mut self.buffers);
     }
@@ -161,7 +195,11 @@ impl CoverageCache {
         for (key, coverage) in self.entries.end_frame() {
             match Arc::try_unwrap(coverage) {
                 Ok(allocation) => {
-                    if let Ok(shared) = Arc::try_unwrap(allocation.storage) {
+                    let raster = allocation
+                        .raster
+                        .into_inner()
+                        .expect("coverage was prepared");
+                    if let Ok(shared) = Arc::try_unwrap(raster.storage) {
                         if let Some(buffers) = shared.buffers.into_inner() {
                             self.buffers.push(buffers);
                         }
