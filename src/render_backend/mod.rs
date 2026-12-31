@@ -43,6 +43,7 @@ pub trait RenderBackend {
     /// An error must preserve the previous registration, if any.
     fn register_shape(&mut self, id: ShapeDrawId, shape: &ShapeInstance)
         -> Result<(), Self::Error>;
+
     /// Updates the transform and coverage without changing the selected tessellation or effects.
     /// An error must preserve the previous registration.
     fn refresh_transform(
@@ -50,16 +51,21 @@ pub trait RenderBackend {
         id: ShapeDrawId,
         shape: &ShapeInstance,
     ) -> Result<(), Self::Error>;
+
     /// Updates both texture layers' coordinates and sampling, preserving geometry and effects.
     fn refresh_textures(&mut self, id: ShapeDrawId, shape: &ShapeInstance);
+
     /// Updates texture coordinates using current texture dimensions and viewport scale.
     /// `shape` must describe the registered instance. Preserves geometry and attached effects.
     fn refresh_uv(&mut self, id: ShapeDrawId, shape: &ShapeInstance);
+
     /// Updates the resolved fill and its coordinates, preserving geometry and attached effects.
     fn refresh_paint(&mut self, id: ShapeDrawId, shape: &ShapeInstance);
+
     /// Releases the given instances and their effect bindings.
     /// Preserve other instances and resource caches.
     fn unregister_shapes(&mut self, ids: &[ShapeDrawId]);
+
     /// Releases queued references, retaining reusable storage and resource caches.
     fn clear(&mut self);
 
