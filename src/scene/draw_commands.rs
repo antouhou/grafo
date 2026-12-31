@@ -1,12 +1,17 @@
-use super::damage::{mark_dirty, mark_physical_dirty, mark_shape_mask_effect_dirty};
+use super::damage::{mark_dirty, mark_node_damage, mark_physical_dirty};
 use super::{DrawCommandError, Scene};
 use crate::commands::ShapeDrawId;
 use crate::core::effect::ShapeMaskEffectBounds;
 use crate::core::shape::{CachedShapeHandle, ShapeDrawOptions};
-use crate::core::{ClipRectOptions, GeometryKey, NodeId};
+use crate::core::{
+    ClipRectOptions, DrawMode, GeometryKey, NodeId, PaintOptions, ShapeInstance, TransformInstance,
+    UnsignedPhysicalRect,
+};
 use crate::render_backend::RenderBackend;
-use crate::scene_state::types::DrawTreeNode;
+use crate::scene_state::paint;
+use crate::scene_state::types::{self, CompositingUpdate, DrawTreeNode};
 use crate::scene_state::{SceneError, SceneState};
+use std::mem;
 use std::sync::Arc;
 
 #[derive(Debug)]
@@ -26,8 +31,18 @@ pub(super) enum NodeTarget {
     Replace { node_id: NodeId },
 }
 
+struct NodeDamage {
+    node_id: usize,
+    bounds: Option<UnsignedPhysicalRect>,
+    had_clip: bool,
+    had_capture: bool,
+}
+
 impl<B: RenderBackend> Scene<B> {
-    fn prepare_draw_command(&mut self, command: DrawCommand) -> Result<DrawTreeNode, SceneError> {
+    pub(super) fn prepare_draw_command(
+        &mut self,
+        command: DrawCommand,
+    ) -> Result<DrawTreeNode, SceneError> {
         let (shape, options) = match command {
             DrawCommand::CachedShape { shape, options } => (shape, options),
             DrawCommand::ClippingRect {
@@ -42,24 +57,72 @@ impl<B: RenderBackend> Scene<B> {
             .map(DrawTreeNode::CachedShape)
     }
 
-    fn validate_replacement_shape_mask(
+    pub(super) fn validate_stroke_leaf(
         &self,
-        node_id: usize,
-        node: &DrawTreeNode,
+        id: NodeId,
+        mode: DrawMode,
+    ) -> Result<(), SceneError> {
+        if mode == DrawMode::Stroke
+            && !self.state.draw_tree.get_unchecked(id.0).is_bundle_root()
+            && !self.state.draw_tree.children(id.0).is_empty()
+        {
+            return Err(SceneError::StrokeDrawMustBeLeaf(id));
+        }
+        Ok(())
+    }
+
+    pub(super) fn prepare_shape_mask_bounds(
+        &self,
+        id: NodeId,
+        local_bounds: [(f32, f32); 2],
+        transform: Option<TransformInstance>,
     ) -> Result<Option<ShapeMaskEffectBounds>, SceneError> {
-        let (DrawTreeNode::CachedShape(shape), Some(effect)) =
-            (node, self.state.shape_mask_effects.get(&node_id))
-        else {
+        let Some(effect) = self.state.shape_mask_effects.get(&id.0) else {
             return Ok(None);
         };
         let bounds = ShapeMaskEffectBounds::new(
-            shape.instance.local_bounds(),
+            local_bounds,
             effect.config,
-            shape.instance.transform,
+            transform,
             self.state.viewport().scale_factor,
         )
-        .ok_or(SceneError::InvalidShapeMaskEffectBounds(NodeId(node_id)))?;
+        .ok_or(SceneError::InvalidShapeMaskEffectBounds(id))?;
         Ok(Some(bounds))
+    }
+
+    pub(super) fn mark_node_bounds_dirty(&mut self, node_id: usize) {
+        let node = self.state.draw_tree.get_unchecked(node_id);
+        mark_dirty(
+            &mut self.dirty_bounds,
+            node.logical_screen_bounds(),
+            self.state.viewport(),
+        );
+    }
+
+    pub(super) fn mark_clip_transition(&mut self, node_id: usize, had_clip: bool) {
+        if had_clip != self.state.draw_tree.get_unchecked(node_id).has_child_clip()
+            && !self.state.draw_tree.children(node_id).is_empty()
+        {
+            self.pending_damage.insert(node_id);
+        }
+    }
+
+    fn capture_node_damage(&self, node_id: usize) -> NodeDamage {
+        let mut bounds = None;
+        mark_node_damage(&mut bounds, &self.state, node_id);
+        NodeDamage {
+            node_id,
+            bounds,
+            had_clip: self.state.draw_tree.get_unchecked(node_id).has_child_clip(),
+            had_capture: self.has_content_capture(node_id),
+        }
+    }
+
+    fn apply_node_damage(&mut self, previous: NodeDamage) {
+        mark_physical_dirty(&mut self.dirty_bounds, previous.bounds);
+        mark_node_damage(&mut self.dirty_bounds, &self.state, previous.node_id);
+        self.mark_clip_transition(previous.node_id, previous.had_clip);
+        self.mark_content_capture_transition(previous.node_id, previous.had_capture);
     }
 
     pub(super) fn replace_node(
@@ -68,56 +131,190 @@ impl<B: RenderBackend> Scene<B> {
         node: DrawTreeNode,
         shape_mask_effect_bounds: Option<ShapeMaskEffectBounds>,
     ) {
-        let had_capture = self.has_content_capture(node_id);
-        let previous_capture_output = self.state.content_capture_output(node_id);
-        let old_effect_bounds = self
-            .state
-            .shape_mask_effects
-            .get(&node_id)
-            .map(|effect| effect.bounds);
-        let new_bounds = node.logical_screen_bounds();
-        let has_child_clip = node.has_child_clip();
-        let previous = self.state.replace_node(
+        let damage = self.capture_node_damage(node_id);
+        self.state.replace_node(
             node_id,
             node,
             shape_mask_effect_bounds,
             self.backend.maximum_texture_dimension(),
         );
-        for bounds in [previous.logical_screen_bounds(), new_bounds] {
-            mark_dirty(&mut self.dirty_bounds, bounds, self.state.viewport());
-        }
-        for bounds in old_effect_bounds
-            .into_iter()
-            .chain(shape_mask_effect_bounds)
-        {
-            mark_shape_mask_effect_dirty(&mut self.dirty_bounds, bounds, self.state.viewport());
-        }
-        mark_physical_dirty(&mut self.dirty_bounds, previous_capture_output);
-        mark_physical_dirty(
-            &mut self.dirty_bounds,
-            self.state.content_capture_output(node_id),
-        );
-        if previous.has_child_clip() != has_child_clip
-            && !self.state.draw_tree.children(node_id).is_empty()
-        {
-            self.pending_damage.insert(node_id);
-        }
-        self.mark_content_capture_transition(node_id, had_capture);
+        self.apply_node_damage(damage);
     }
 
-    pub(super) fn validate_draw_target(&self, target: &NodeTarget) -> Result<usize, SceneError> {
-        match *target {
-            NodeTarget::Insert { parent } => {
-                self.state.validate_parent(parent.map(|id| id.0))?;
-                Ok(self.state.next_node_id())
+    pub(super) fn update_clipping_rect(
+        &mut self,
+        id: NodeId,
+        bounds: [(f32, f32); 2],
+        options: ClipRectOptions,
+    ) -> Result<(), DrawCommandError<B::Error>> {
+        let Some(DrawTreeNode::ClipRect(clip)) = self.state.draw_tree.get_mut(id.0) else {
+            unreachable!("expected a clipping rectangle");
+        };
+        if clip.local_bounds == bounds
+            && types::transforms_match(clip.options.transform, options.transform)
+        {
+            let had_clip = clip.options.clips_children;
+            if had_clip != options.clips_children {
+                clip.options.clips_children = options.clips_children;
+                self.mark_clip_transition(id.0, had_clip);
             }
+            return Ok(());
+        }
+        let node = SceneState::prepare_clipping_rect(bounds, options)?;
+        let damage = self.capture_node_damage(id.0);
+        *self.state.draw_tree.get_mut(id.0).expect("existing clip") = node;
+        self.apply_node_damage(damage);
+        Ok(())
+    }
+
+    pub(super) fn update_shape(
+        &mut self,
+        id: NodeId,
+        key: GeometryKey,
+        options: ShapeDrawOptions,
+    ) -> Result<(), DrawCommandError<B::Error>> {
+        let draw = self.state.shape_draw(id.0);
+        if draw.geometry_key != Some(key) || draw.instance.draw_mode != options.draw_mode {
+            return self.replace_with_shape(id, key, options);
+        }
+
+        let update = draw.compositing_update(options.compositing);
+        self.update_draw_options(id, update, Some(options.paint))
+    }
+
+    pub(super) fn update_draw_options(
+        &mut self,
+        id: NodeId,
+        update: CompositingUpdate,
+        mut paint: Option<PaintOptions>,
+    ) -> Result<(), DrawCommandError<B::Error>> {
+        let (fill_changed, textures_changed) = if let Some(paint) = &paint {
+            let instance = &self.state.shape_draw(id.0).instance;
+            let textures_changed = paint.textures() != instance.textures;
+            if textures_changed {
+                paint.validate_textures()?;
+            }
+            (
+                !paint::fills_match(instance.fill.as_ref(), paint.fill.as_ref()),
+                textures_changed,
+            )
+        } else {
+            (false, false)
+        };
+        if update.has_changes() {
+            self.update_compositing(id, update, &mut paint)?;
+        } else if fill_changed || textures_changed {
+            self.mark_node_bounds_dirty(id.0);
+        }
+
+        // Registering a different mesh consumes the pending paint.
+        if let Some(paint) = paint.filter(|_| fill_changed || textures_changed) {
+            let draw = self.state.shape_draw_mut(id.0);
+            if textures_changed {
+                draw.instance.textures = paint.textures();
+                self.backend
+                    .refresh_textures(ShapeDrawId(id.0), &draw.instance);
+            }
+            if fill_changed {
+                draw.instance.fill = paint.fill;
+                self.backend
+                    .refresh_paint(ShapeDrawId(id.0), &draw.instance);
+            }
+        }
+        if fill_changed {
+            let draw = self.state.shape_draw_mut(id.0);
+            draw.inherits_fill = draw.instance.fill.is_none();
+        }
+        if textures_changed {
+            self.state.update_texture_index(id.0);
+        }
+        Ok(())
+    }
+
+    fn update_compositing(
+        &mut self,
+        id: NodeId,
+        update: CompositingUpdate,
+        paint: &mut Option<PaintOptions>,
+    ) -> Result<(), DrawCommandError<B::Error>> {
+        let damage = self.capture_node_damage(id.0);
+        let mask = if update.transform_changed {
+            self.update_transform(id, update.options.transform, paint)?
+        } else {
+            None
+        };
+        let draw = self.state.shape_draw_mut(id.0);
+        draw.blend_mode = update.options.blend_mode;
+        draw.clips_children = update.options.clips_children;
+        let maximum_texture_dimension = self.backend.maximum_texture_dimension();
+        if update.transform_changed {
+            self.state
+                .refresh_effect_bounds(id.0, mask, maximum_texture_dimension);
+        } else if update.blend_changed {
+            self.state
+                .refresh_content_capture_bounds(id.0, maximum_texture_dimension);
+        }
+        self.apply_node_damage(damage);
+        Ok(())
+    }
+
+    fn update_transform(
+        &mut self,
+        id: NodeId,
+        transform: Option<TransformInstance>,
+        paint: &mut Option<PaintOptions>,
+    ) -> Result<Option<ShapeMaskEffectBounds>, DrawCommandError<B::Error>> {
+        let draw = self.state.shape_draw(id.0);
+        let shape = &draw.instance.cached_shape;
+        let lod = shape.lod_for_draw(
+            draw.instance.draw_mode,
+            transform,
+            self.state.viewport().scale_factor,
+        );
+        if lod == draw.lod {
+            let mask =
+                self.prepare_shape_mask_bounds(id, draw.instance.local_bounds(), transform)?;
+            let draw = self.state.shape_draw_mut(id.0);
+            let previous = mem::replace(&mut draw.instance.transform, transform);
+            if let Err(error) = self
+                .backend
+                .refresh_transform(ShapeDrawId(id.0), &draw.instance)
+            {
+                draw.instance.transform = previous;
+                return Err(DrawCommandError::Backend(error));
+            }
+            draw.logical_screen_bounds = types::shape_screen_bounds(&draw.instance);
+            return Ok(mask);
+        }
+
+        let mut options = draw.draw_options();
+        options.compositing.transform = transform;
+        if let Some(paint) = paint.take() {
+            options.paint = paint;
+        }
+        let paint_transform = draw.instance.paint_transform;
+        let mut replacement = self
+            .state
+            .prepare_shape_draw_at_lod(shape.clone(), options, lod)?;
+        replacement.instance.paint_transform = paint_transform;
+        let mask = self.register_shape(id, &replacement.instance, true)?;
+        let draw = self.state.shape_draw_mut(id.0);
+        draw.lod = replacement.lod;
+        draw.instance = replacement.instance;
+        draw.logical_screen_bounds = replacement.logical_screen_bounds;
+        Ok(mask)
+    }
+
+    pub(super) fn validate_draw_target(&self, target: &NodeTarget) -> Result<(), SceneError> {
+        match *target {
+            NodeTarget::Insert { parent } => self.state.validate_parent(parent.map(|id| id.0)),
             NodeTarget::Replace { node_id } => {
                 SceneState::validate_user_node_id(node_id.0)?;
                 self.state
                     .draw_tree
                     .get(node_id.0)
                     .ok_or(SceneError::NodeNotFound(node_id))?;
-                Ok(node_id.0)
+                Ok(())
             }
         }
     }
@@ -128,27 +325,25 @@ impl<B: RenderBackend> Scene<B> {
         geometry_key: GeometryKey,
         options: ShapeDrawOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
-        let node_id = self.validate_draw_target(&target)?;
-        options.paint.background_texture.validate()?;
-        options.paint.foreground_texture.validate()?;
+        self.validate_draw_target(&target)?;
+        options.paint.validate_textures()?;
         // Keep lookup and user registration together with respect to concurrent uploads.
         let cache = self.state.geometry_cache();
         let cache = cache.read().expect("geometry cache lock poisoned");
         let shape = cache.get(geometry_key)?;
-        self.queue_geometry(target, node_id, geometry_key, shape, options)
+        self.queue_geometry(target, geometry_key, shape, options)
     }
 
-    fn queue_geometry(
+    pub(super) fn queue_geometry(
         &mut self,
         target: NodeTarget,
-        node_id: usize,
         key: GeometryKey,
         shape: CachedShapeHandle,
         options: ShapeDrawOptions,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
         let mut draw = self.state.prepare_shape_draw(shape, options)?;
         draw.geometry_key = Some(key);
-        self.queue_prepared_node(target, node_id, DrawTreeNode::CachedShape(draw))
+        self.queue_prepared_node(target, DrawTreeNode::CachedShape(draw))
     }
 
     pub(super) fn process_geometry_updates(&mut self) -> Result<(), B::Error> {
@@ -169,7 +364,7 @@ impl<B: RenderBackend> Scene<B> {
             let target = NodeTarget::Replace {
                 node_id: NodeId(id),
             };
-            match self.queue_geometry(target, id, key, shape.clone(), previous.draw_options()) {
+            match self.queue_geometry(target, key, shape.clone(), previous.draw_options()) {
                 Ok(_) => {}
                 Err(DrawCommandError::Backend(error)) => {
                     self.geometry_updates.push((id, shape));
@@ -190,9 +385,9 @@ impl<B: RenderBackend> Scene<B> {
         target: NodeTarget,
         command: DrawCommand,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
-        let node_id = self.validate_draw_target(&target)?;
+        self.validate_draw_target(&target)?;
         let node = self.prepare_draw_command(command)?;
-        self.queue_prepared_node(target, node_id, node)
+        self.queue_prepared_node(target, node)
     }
 
     pub(super) fn insert_bundle_member(
@@ -204,68 +399,90 @@ impl<B: RenderBackend> Scene<B> {
         self.insert_draw_node(Some(parent), node)
     }
 
+    fn register_shape(
+        &mut self,
+        id: NodeId,
+        instance: &ShapeInstance,
+        preserve_effects: bool,
+    ) -> Result<Option<ShapeMaskEffectBounds>, DrawCommandError<B::Error>> {
+        let mask = if preserve_effects {
+            self.prepare_shape_mask_bounds(id, instance.local_bounds(), instance.transform)?
+        } else {
+            None
+        };
+        let draw_id = ShapeDrawId(id.0);
+        self.backend
+            .register_shape(draw_id, instance)
+            .map_err(DrawCommandError::Backend)?;
+        if mask.is_some() {
+            self.backend
+                .set_shape_mask_effect_geometry(draw_id, instance);
+        }
+        Ok(mask)
+    }
+
     pub(super) fn insert_draw_node(
         &mut self,
         parent: Option<NodeId>,
         node: DrawTreeNode,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
-        self.queue_prepared_node(
-            NodeTarget::Insert { parent },
-            self.state.next_node_id(),
+        let id = NodeId(self.state.next_node_id());
+        if let DrawTreeNode::CachedShape(shape) = &node {
+            self.register_shape(id, &shape.instance, false)?;
+        }
+        let inserted_id = self.state.insert_node(
             node,
-        )
+            parent.map(|id| id.0),
+            self.backend.maximum_texture_dimension(),
+        );
+        debug_assert_eq!(inserted_id, id.0);
+        if matches!(
+            self.state.draw_tree.get_unchecked(inserted_id),
+            DrawTreeNode::CachedShape(_)
+        ) {
+            self.mark_node_bounds_dirty(inserted_id);
+        }
+        Ok(id)
+    }
+
+    pub(super) fn register_replacement(
+        &mut self,
+        id: NodeId,
+        node: &DrawTreeNode,
+        preserve_effects: bool,
+    ) -> Result<Option<ShapeMaskEffectBounds>, DrawCommandError<B::Error>> {
+        let DrawTreeNode::CachedShape(shape) = node else {
+            self.backend.unregister_shapes(&[ShapeDrawId(id.0)]);
+            return Ok(None);
+        };
+        self.validate_stroke_leaf(id, shape.instance.draw_mode)?;
+        self.register_shape(id, &shape.instance, preserve_effects)
+    }
+
+    fn replace_draw_node(
+        &mut self,
+        id: NodeId,
+        node: DrawTreeNode,
+    ) -> Result<(), DrawCommandError<B::Error>> {
+        let mask_bounds = self.register_replacement(id, &node, true)?;
+        if self.state.draw_tree.get_unchecked(id.0).is_bundle_root() {
+            self.remove_bundle_children(id, 0..self.state.draw_tree.children(id.0).len());
+        }
+        self.replace_node(id.0, node, mask_bounds);
+        Ok(())
     }
 
     fn queue_prepared_node(
         &mut self,
         target: NodeTarget,
-        node_id: usize,
         node: DrawTreeNode,
     ) -> Result<NodeId, DrawCommandError<B::Error>> {
-        let replaces_bundle = matches!(target, NodeTarget::Replace { .. })
-            && self.state.draw_tree.get_unchecked(node_id).is_bundle_root();
-        if matches!(target, NodeTarget::Replace { .. })
-            && node.is_stroke_draw()
-            && !replaces_bundle
-            && !self.state.draw_tree.children(node_id).is_empty()
-        {
-            return Err(SceneError::StrokeDrawMustBeLeaf(NodeId(node_id)).into());
-        }
-        let shape_mask_effect_bounds = self.validate_replacement_shape_mask(node_id, &node)?;
-        if let DrawTreeNode::CachedShape(shape) = &node {
-            self.backend
-                .register_shape(ShapeDrawId(node_id), &shape.instance)
-                .map_err(DrawCommandError::Backend)?;
-            if shape_mask_effect_bounds.is_some() {
-                self.backend
-                    .set_shape_mask_effect_geometry(ShapeDrawId(node_id), &shape.instance);
-            }
-        } else if matches!(target, NodeTarget::Replace { .. }) {
-            self.backend.unregister_shapes(&[ShapeDrawId(node_id)]);
-        }
         match target {
-            NodeTarget::Insert { parent } => {
-                let shape_bounds = match &node {
-                    DrawTreeNode::CachedShape(shape) => Some(shape.logical_screen_bounds),
-                    DrawTreeNode::Root | DrawTreeNode::ClipRect(_) => None,
-                };
-                let inserted_id = self.state.insert_node(
-                    node,
-                    parent.map(|id| id.0),
-                    self.backend.maximum_texture_dimension(),
-                );
-                debug_assert_eq!(inserted_id, node_id);
-                if let Some(bounds) = shape_bounds {
-                    mark_dirty(&mut self.dirty_bounds, bounds, self.state.viewport());
-                }
-            }
-            NodeTarget::Replace { .. } => {
-                if replaces_bundle {
-                    self.remove_bundle_contents(node_id);
-                }
-                self.replace_node(node_id, node, shape_mask_effect_bounds);
+            NodeTarget::Insert { parent } => self.insert_draw_node(parent, node),
+            NodeTarget::Replace { node_id } => {
+                self.replace_draw_node(node_id, node)?;
+                Ok(node_id)
             }
         }
-        Ok(NodeId(node_id))
     }
 }

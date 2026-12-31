@@ -99,8 +99,7 @@ fn validate_bundle_sources(sources: &[&Bundle]) -> Result<(), SceneError> {
     for (_, node) in sources.iter().flat_map(|source| source.tree.iter()) {
         match node {
             BundleNode::Shape { options, .. } => {
-                options.paint.background_texture.validate()?;
-                options.paint.foreground_texture.validate()?;
+                options.paint.validate_textures()?;
             }
             BundleNode::ClipRect { options, .. }
                 if !geometry::is_axis_aligned_rect_transform(options.transform) =>
@@ -125,9 +124,15 @@ impl SceneStateContext {
 }
 
 impl SceneState {
+    pub(crate) fn remove_bundle_fill(&mut self, root: usize) {
+        self.bundle_fills.remove(&root);
+    }
+
     pub(crate) fn set_bundle_fill(&mut self, root: usize, fill: Option<BundleFill>) {
         if let Some(fill) = fill {
             self.bundle_fills.insert(root, fill);
+        } else {
+            self.remove_bundle_fill(root);
         }
     }
 

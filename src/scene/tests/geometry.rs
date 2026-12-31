@@ -4,7 +4,7 @@ use super::{
 };
 use crate::core::{
     ClipRectOptions, Color, DrawMode, Fill, GeometryKey, Shape, ShapeDrawOptions,
-    StrokeGeometryOptions, TransformInstance,
+    StrokeGeometryOptions, TextureId, TransformInstance,
 };
 use crate::scene_state::{SceneError, SceneStateContext};
 use std::sync::Arc;
@@ -128,4 +128,76 @@ fn reload_retries_failed_uploads_and_skips_replaced_and_reused_nodes() {
     scene.load_geometry(square(18.0), key).unwrap();
     scene.render(&mut surface()).unwrap();
     assert!(scene.state.is_empty());
+}
+
+#[test]
+fn handle_edits_refresh_only_changed_resources_and_follow_the_new_key() {
+    let mut scene = super::scene();
+    let key = GeometryKey(1);
+    let other = GeometryKey(2);
+    scene.load_geometry(square(4.0), key).unwrap();
+    scene.load_geometry(square(8.0), other).unwrap();
+    let id = scene.add_shape(key, None, ShapeDrawOptions::new()).unwrap();
+    attach_effects(&mut scene, id);
+    scene.render(&mut surface()).unwrap();
+    scene.unload_geometry(key);
+    scene
+        .get_node(id)
+        .unwrap()
+        .shape()
+        .unwrap()
+        .apply()
+        .unwrap();
+    assert!(scene.dirty_bounds.is_none());
+
+    let mut shape = scene.get_node(id).unwrap().shape().unwrap();
+    shape.options().paint.fill = Some(Fill::Solid(Color::WHITE));
+    shape.apply().unwrap();
+    assert_eq!(scene.backend.refreshed_paints, [id]);
+    assert!(scene.backend.refreshed_textures.is_empty());
+    assert!(scene.backend.refreshed_transforms.is_empty());
+
+    let mut shape = scene.get_node(id).unwrap().shape().unwrap();
+    shape.options().paint.background_texture.texture_id = Some(TextureId(9));
+    shape.apply().unwrap();
+    assert_eq!(scene.backend.refreshed_textures, [id]);
+    assert!(scene.backend.refreshed_transforms.is_empty());
+
+    let mut shape = scene.get_node(id).unwrap().shape().unwrap();
+    shape.options().compositing.transform = Some(TransformInstance::translation(8.0, 2.0));
+    shape.apply().unwrap();
+    assert_eq!(scene.backend.refreshed_transforms, [id]);
+    assert_eq!(scene.backend.refreshed_paints, [id]);
+    assert_eq!(scene.backend.refreshed_textures, [id]);
+    assert_eq!(scene.backend.registrations, 1);
+    assert_eq!(
+        scene.state.shape_draw(id.0).logical_screen_bounds.min,
+        (8.0, 2.0).into()
+    );
+    assert_eq!(
+        scene
+            .state
+            .shape_mask_effect(id.0)
+            .unwrap()
+            .bounds
+            .logical_screen_bounds
+            .min,
+        (7.0, 1.0).into()
+    );
+
+    let mut shape = scene
+        .get_node(id)
+        .unwrap()
+        .shape()
+        .unwrap()
+        .set_geometry(other);
+    shape.options().draw_mode = DrawMode::Stroke;
+    shape.apply().unwrap();
+    assert_eq!(scene.backend.registrations, 2);
+    scene.load_geometry(square(12.0), other).unwrap();
+    scene.render(&mut surface()).unwrap();
+    let instance = scene.state.shape(id.0).unwrap();
+    assert_eq!(instance.local_bounds()[1], (13.0, 13.0));
+    assert!(matches!(instance.fill, Some(Fill::Solid(Color::WHITE))));
+    assert_eq!(instance.textures[0].texture_id, Some(TextureId(9)));
 }

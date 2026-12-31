@@ -140,6 +140,22 @@ impl CachedShapeHandle {
         }
     }
 
+    pub(crate) fn tessellation_at_lod(
+        &self,
+        draw_mode: DrawMode,
+        lod: usize,
+        shape_resources: &mut ShapeResources,
+    ) -> Result<Option<Arc<Tessellation>>, ShapeTessellationError> {
+        let Some(tessellations) = self.tessellations(draw_mode) else {
+            return Ok(None);
+        };
+        let tessellation = tessellations.get_or_create(lod, draw_mode, shape_resources)?;
+        if draw_mode == DrawMode::Stroke && tessellation.vertex_buffers.indices.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(tessellation))
+    }
+
     pub(crate) fn source(&self) -> &Shape {
         &self.fill_tessellation.source
     }
@@ -199,31 +215,17 @@ impl ShapeInstance {
     pub(crate) fn new(
         cached_shape: CachedShapeHandle,
         options: ShapeDrawOptions,
-        scale_factor: f64,
-        shape_resources: &mut ShapeResources,
-    ) -> Result<Self, ShapeTessellationError> {
-        let tessellation = match cached_shape.tessellations(options.draw_mode) {
-            Some(tessellations) => {
-                let lod = tessellations.lod_for_draw(&options, scale_factor);
-                Some(tessellations.get_or_create(lod, options.draw_mode, shape_resources)?)
-            }
-            None => None,
-        };
-        let tessellation = tessellation.filter(|tessellation| {
-            options.draw_mode == DrawMode::Fill || !tessellation.vertex_buffers.indices.is_empty()
-        });
-        Ok(Self {
+        tessellation: Option<Arc<Tessellation>>,
+    ) -> Self {
+        Self {
             cached_shape,
             tessellation,
             draw_mode: options.draw_mode,
             transform: options.compositing.transform,
-            textures: [
-                options.paint.background_texture,
-                options.paint.foreground_texture,
-            ],
+            textures: options.paint.textures(),
             fill: options.paint.fill,
             paint_transform: Transform3D::identity(),
-        })
+        }
     }
 
     pub fn cached_shape(&self) -> &CachedShapeHandle {
@@ -791,6 +793,15 @@ pub struct PaintOptions {
 }
 
 impl PaintOptions {
+    pub(crate) fn textures(&self) -> [ShapeTextureOptions; 2] {
+        [self.background_texture, self.foreground_texture]
+    }
+
+    pub(crate) fn validate_textures(&self) -> Result<(), TextureSamplingError> {
+        self.background_texture.validate()?;
+        self.foreground_texture.validate()
+    }
+
     pub fn new() -> Self {
         Self::default()
     }

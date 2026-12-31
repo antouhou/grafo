@@ -1,48 +1,110 @@
-use super::SceneError;
-use crate::core::shape::{
-    CachedShapeHandle, DrawMode, ShapeDrawOptions, ShapeInstance, ShapeResources,
-};
+use super::bundles::CachedBundleHandle;
+use crate::core::shape::{CachedShapeHandle, DrawMode, ShapeDrawOptions, ShapeInstance};
 use crate::core::vertex::InstanceTransform;
 use crate::core::{
-    geometry, BlendMode, Color, CompositingOptions, Fill, GeometryKey, MathRect, PaintOptions,
+    geometry, BlendMode, ClipRectOptions, Color, CompositingOptions, Fill, GeometryKey, MathRect,
+    PaintOptions, Tessellation,
 };
+use std::fmt;
+use std::sync::Arc;
+
+fn logical_screen_bounds(
+    bounds: [(f32, f32); 2],
+    transform: Option<InstanceTransform>,
+) -> MathRect {
+    geometry::transformed_bounds_to_logical_screen_rect(
+        MathRect::new(bounds[0].into(), bounds[1].into()),
+        transform,
+    )
+}
+
+pub(crate) fn shape_screen_bounds(instance: &ShapeInstance) -> MathRect {
+    logical_screen_bounds(instance.local_bounds(), instance.transform)
+}
+
+pub(crate) struct CompositingUpdate {
+    pub(crate) options: CompositingOptions,
+    pub(crate) transform_changed: bool,
+    pub(crate) blend_changed: bool,
+    clip_changed: bool,
+}
+
+impl CompositingUpdate {
+    pub(crate) fn has_changes(&self) -> bool {
+        self.transform_changed || self.blend_changed || self.clip_changed
+    }
+}
+
+pub(crate) fn transforms_match(
+    left: Option<InstanceTransform>,
+    right: Option<InstanceTransform>,
+) -> bool {
+    left.as_ref().map(bytemuck::bytes_of) == right.as_ref().map(bytemuck::bytes_of)
+}
+
+pub(crate) enum BundleKind {
+    Bundle(CachedBundleHandle),
+    Text,
+}
+
+impl fmt::Debug for BundleKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Bundle(bundle) => write!(f, "Bundle({} nodes)", bundle.tree.len()),
+            Self::Text => f.write_str("Text"),
+        }
+    }
+}
 
 #[derive(Debug)]
 pub(crate) struct CachedShapeDrawData {
     pub(crate) geometry_key: Option<GeometryKey>,
     pub(crate) instance: ShapeInstance,
+    pub(crate) lod: usize,
     pub(crate) blend_mode: BlendMode,
     pub(crate) clips_children: bool,
     pub(crate) logical_screen_bounds: MathRect,
     pub(crate) inherits_fill: bool,
-    pub(crate) is_bundle_root: bool,
+    pub(crate) bundle_kind: Option<BundleKind>,
 }
 
 impl CachedShapeDrawData {
-    pub(crate) fn prepare(
-        cached_shape: CachedShapeHandle,
+    pub(crate) fn from_tessellation(
+        shape: CachedShapeHandle,
         options: ShapeDrawOptions,
-        scale_factor: f64,
-        shape_resources: &mut ShapeResources,
-    ) -> Result<Self, SceneError> {
+        lod: usize,
+        tessellation: Option<Arc<Tessellation>>,
+    ) -> Self {
         let blend_mode = options.compositing.blend_mode;
         let clips_children = options.compositing.clips_children;
-        let inherits_fill = options.paint.fill.is_none();
-        let instance = ShapeInstance::new(cached_shape, options, scale_factor, shape_resources)?;
-        let bounds = instance.local_bounds();
-        let logical_screen_bounds = geometry::transformed_bounds_to_logical_screen_rect(
-            MathRect::new(bounds[0].into(), bounds[1].into()),
-            instance.transform,
-        );
-        Ok(Self {
+        let instance = ShapeInstance::new(shape, options, tessellation);
+        Self {
             geometry_key: None,
+            lod,
+            logical_screen_bounds: shape_screen_bounds(&instance),
+            inherits_fill: instance.fill.is_none(),
             instance,
             blend_mode,
             clips_children,
-            logical_screen_bounds,
-            inherits_fill,
-            is_bundle_root: false,
-        })
+            bundle_kind: None,
+        }
+    }
+
+    pub(crate) fn compositing_options(&self) -> CompositingOptions {
+        CompositingOptions {
+            blend_mode: self.blend_mode,
+            clips_children: self.clips_children,
+            transform: self.instance.transform,
+        }
+    }
+
+    pub(crate) fn compositing_update(&self, options: CompositingOptions) -> CompositingUpdate {
+        CompositingUpdate {
+            transform_changed: !transforms_match(self.instance.transform, options.transform),
+            blend_changed: self.blend_mode != options.blend_mode,
+            clip_changed: self.clips_children != options.clips_children,
+            options,
+        }
     }
 
     pub(crate) fn draw_options(&self) -> ShapeDrawOptions {
@@ -53,11 +115,7 @@ impl CachedShapeDrawData {
                 foreground_texture: self.instance.textures[1],
                 fill: self.instance.fill.clone(),
             },
-            compositing: CompositingOptions {
-                blend_mode: self.blend_mode,
-                clips_children: self.clips_children,
-                transform: self.instance.transform,
-            },
+            compositing: self.compositing_options(),
         }
     }
 
@@ -78,7 +136,8 @@ pub(crate) enum DrawTreeNode {
 
 #[derive(Debug)]
 pub(crate) struct ClipRectDrawData {
-    pub(crate) clips_children: bool,
+    pub(crate) local_bounds: [(f32, f32); 2],
+    pub(crate) options: ClipRectOptions,
     pub(crate) logical_screen_bounds: MathRect,
 }
 
@@ -89,25 +148,30 @@ impl ClipRectDrawData {
         clips_children: bool,
     ) -> Self {
         Self {
-            clips_children,
-            logical_screen_bounds: geometry::transformed_bounds_to_logical_screen_rect(
-                MathRect::new(rect_bounds[0].into(), rect_bounds[1].into()),
+            local_bounds: rect_bounds,
+            options: ClipRectOptions {
                 transform,
-            ),
+                clips_children,
+            },
+            logical_screen_bounds: logical_screen_bounds(rect_bounds, transform),
         }
     }
 }
 
 impl DrawTreeNode {
+    pub(crate) fn keyed_geometry(&self) -> Option<(GeometryKey, DrawMode)> {
+        let Self::CachedShape(shape) = self else {
+            return None;
+        };
+        Some((shape.geometry_key?, shape.instance.draw_mode))
+    }
+
     pub(crate) fn geometry_key(&self) -> Option<GeometryKey> {
-        match self {
-            Self::CachedShape(shape) => shape.geometry_key,
-            _ => None,
-        }
+        self.keyed_geometry().map(|(key, _)| key)
     }
 
     pub(crate) fn is_bundle_root(&self) -> bool {
-        matches!(self, Self::CachedShape(shape) if shape.is_bundle_root)
+        matches!(self, Self::CachedShape(shape) if shape.bundle_kind.is_some())
     }
 
     pub(crate) fn is_stroke_draw(&self) -> bool {
@@ -139,7 +203,7 @@ impl DrawTreeNode {
             DrawTreeNode::CachedShape(cached_shape) => {
                 !self.is_stroke_draw() && cached_shape.clips_children
             }
-            DrawTreeNode::ClipRect(clip_rect) => clip_rect.clips_children,
+            DrawTreeNode::ClipRect(clip_rect) => clip_rect.options.clips_children,
         }
     }
 

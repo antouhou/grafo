@@ -7,6 +7,7 @@ use crate::core::{
     EffectInputSource, EffectPass, GeometryKey, MathRect, NodeId, PhysicalRect, Shape,
     ShapeDrawOptions, UnsignedPhysicalRect,
 };
+use crate::scene_state::types::DrawTreeNode;
 
 #[test]
 fn negative_w_shape_addition_dirties_shader_footprint_after_empty_render() {
@@ -186,6 +187,10 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
             ClipRectOptions::new().transform(InstanceTransform::translation(5.0, 4.0)),
         )
         .unwrap();
+    let DrawTreeNode::ClipRect(clip) = scene.state.draw_tree.get_unchecked(branch.0) else {
+        panic!("expected a clipping rectangle");
+    };
+    assert_eq!(clip.local_bounds, [(0.0, 0.0), (20.0, 20.0)]);
     scene
         .load_geometry(Shape::rect([(0.0, 0.0), (4.0, 3.0)]), GeometryKey(17))
         .unwrap();
@@ -319,4 +324,39 @@ fn retained_node_bounds_follow_viewport_changes_and_removal() {
         scene.backend.root_scissor,
         Some(UnsignedPhysicalRect::new((32, 22).into(), (42, 32).into()))
     );
+}
+
+#[test]
+fn clip_handle_edits_damage_old_and_new_bounds_without_moving_children() {
+    let mut scene = scene();
+    let mut target = surface();
+    let root = scene
+        .add_clipping_rect([(1.0, 2.0), (4.0, 6.0)], None, ClipRectOptions::new())
+        .unwrap();
+    let child = scene
+        .add_test_shape(
+            Shape::rect([(0.0, 0.0), (24.0, 20.0)]),
+            Some(root),
+            ShapeDrawOptions::new().color(Color::WHITE),
+        )
+        .unwrap();
+    scene.render(&mut target).unwrap();
+    let mut clip = scene.get_node(root).unwrap().clipping_rect().unwrap();
+    clip.options().transform = Some(InstanceTransform::translation(6.0, 0.0));
+    clip.set_bounds([(0.0, 3.0), (8.0, 9.0)]).apply().unwrap();
+    scene.render(&mut target).unwrap();
+    assert_eq!(
+        scene.backend.root_scissor,
+        Some(UnsignedPhysicalRect::new((1, 2).into(), (14, 9).into()))
+    );
+    let mut clip = scene.get_node(root).unwrap().clipping_rect().unwrap();
+    clip.options().clips_children = false;
+    clip.apply().unwrap();
+    scene.render(&mut target).unwrap();
+    assert_eq!(
+        scene.backend.root_scissor,
+        Some(UnsignedPhysicalRect::new((0, 0).into(), (24, 20).into()))
+    );
+    assert_eq!(scene.state.draw_tree.children(root.0), [child.0]);
+    assert!(scene.backend.refreshed_transforms.is_empty());
 }

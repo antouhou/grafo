@@ -6,7 +6,7 @@ use easy_tree::Tree;
 use lyon::geom::euclid::default::Transform3D;
 use std::ptr;
 
-fn fills_match(left: Option<&Fill>, right: Option<&Fill>) -> bool {
+pub(crate) fn fills_match(left: Option<&Fill>, right: Option<&Fill>) -> bool {
     match (left, right) {
         (None, None) => true,
         (Some(Fill::Solid(left)), Some(Fill::Solid(right))) => left == right,
@@ -88,6 +88,21 @@ fn resolve_inherited_fill<'tree>(
 }
 
 impl SceneState {
+    pub(crate) fn bundle_default_fill(&self, root: usize) -> Option<&Fill> {
+        self.bundle_fills.get(&root).map(|paint| &paint.fill)
+    }
+
+    pub(crate) fn bundle_fill_needs_update(
+        &self,
+        root: usize,
+        fill: Option<&Fill>,
+        moved: bool,
+    ) -> bool {
+        let previous = self.bundle_fills.get(&root);
+        !fills_match(previous.map(|paint| &paint.fill), fill)
+            || (moved && previous.is_some_and(|paint| paint.scene_to_paint_transform.is_some()))
+    }
+
     pub(crate) fn prepare_inherited_fills(
         &mut self,
         mut updated: impl FnMut(usize, &CachedShapeDrawData),

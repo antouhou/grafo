@@ -109,7 +109,7 @@ impl SceneState {
         self.content_captures.insert(node_id, capture);
     }
 
-    pub(super) fn refresh_content_capture_bounds(
+    pub(crate) fn refresh_content_capture_bounds(
         &mut self,
         node_id: usize,
         maximum_texture_dimension: u32,

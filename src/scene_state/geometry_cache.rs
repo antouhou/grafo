@@ -73,19 +73,21 @@ impl GeometryIndex {
         self.0.lock().expect("geometry index lock poisoned")
     }
 
-    pub(super) fn update(&self, id: usize, previous: Option<&DrawTreeNode>, node: &DrawTreeNode) {
-        let old = previous.and_then(DrawTreeNode::geometry_key);
-        let new = node.geometry_key();
-        let was_stroke = previous.is_some_and(DrawTreeNode::is_stroke_draw);
-        if old == new && (new.is_none() || was_stroke == node.is_stroke_draw()) {
+    pub(super) fn update(
+        &self,
+        id: usize,
+        previous: Option<(GeometryKey, DrawMode)>,
+        current: Option<(GeometryKey, DrawMode)>,
+    ) {
+        if previous == current {
             return;
         }
         let mut index = self.lock();
-        if let Some(key) = old {
-            index.remove(key, id, was_stroke);
+        if let Some((key, mode)) = previous {
+            index.remove(key, id, mode == DrawMode::Stroke);
         }
-        if let Some(key) = new {
-            index.insert(key, id, node.is_stroke_draw());
+        if let Some((key, mode)) = current {
+            index.insert(key, id, mode == DrawMode::Stroke);
         }
     }
 

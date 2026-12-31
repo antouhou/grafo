@@ -1,8 +1,9 @@
 use super::{attach_effects, scene, surface, DrawCommandError};
 use crate::commands::{RenderOperation, ShapeDrawId};
 use crate::core::{
-    Bundle, BundleKey, ClipRectOptions, Color, DrawMode, EffectId, Fill, GeometryKey, GlyphContent,
-    PaintOptions, PositionedGlyph, Shape, ShapeDrawOptions, StrokeGeometryOptions, TextSource,
+    BlendMode, Bundle, BundleDrawOptions, BundleKey, ClipRectOptions, Color, DrawMode, EffectId,
+    Fill, GeometryKey, GlyphContent, PaintOptions, PositionedGlyph, Shape, ShapeDrawOptions,
+    StrokeGeometryOptions, TextSource, TextureId, TransformInstance,
 };
 use crate::scene_state::SceneError;
 use std::sync::Arc;
@@ -25,6 +26,108 @@ fn stroke_options() -> ShapeDrawOptions {
     ShapeDrawOptions::new()
         .draw_mode(DrawMode::Stroke)
         .color(Color::BLACK)
+}
+
+#[test]
+fn node_handles_follow_replacements_and_their_options_under_the_same_id() {
+    let mut scene = scene();
+    let bounds = [(0.0, 0.0), (16.0, 16.0)];
+    let shape = Shape::rect(bounds).with_stroke(StrokeGeometryOptions::new(2.0));
+    let key = GeometryKey(1);
+    scene.load_geometry(shape, key).unwrap();
+    let id = scene.add_shape(key, None, ShapeDrawOptions::new()).unwrap();
+    assert!(scene.get_node(id).unwrap().shape().is_some());
+    assert!(scene.get_node(id).unwrap().bundle().is_none());
+    assert!(scene.get_node(id).unwrap().text().is_none());
+    assert!(scene.get_node(id).unwrap().clipping_rect().is_none());
+
+    let transform = TransformInstance::translation(5.0, 3.0);
+    scene
+        .replace_with_text(
+            id,
+            EmptyText,
+            BundleDrawOptions::new()
+                .default_color(Color::WHITE)
+                .transform(transform),
+        )
+        .unwrap();
+    assert!(scene.get_node(id).unwrap().shape().is_none());
+    let mut text = scene.get_node(id).unwrap().text().unwrap();
+    assert!(matches!(
+        text.options().default_fill,
+        Some(Fill::Solid(Color::WHITE))
+    ));
+    assert_eq!(
+        text.options().compositing.transform.unwrap().col3,
+        transform.col3
+    );
+    assert!(scene.get_node(id).unwrap().bundle().is_none());
+    scene
+        .load_bundle(Bundle::new((16.0, 16.0)), BundleKey(1))
+        .unwrap();
+    scene
+        .replace_with_cached_bundle(
+            id,
+            BundleKey(1),
+            BundleDrawOptions::new()
+                .blend_mode(BlendMode::Multiply)
+                .clips_children(true),
+        )
+        .unwrap();
+    assert!(scene.get_node(id).unwrap().shape().is_none());
+    let mut bundle = scene.get_node(id).unwrap().bundle().unwrap();
+    assert!(bundle.options().default_fill.is_none());
+    assert_eq!(bundle.options().compositing.blend_mode, BlendMode::Multiply);
+    assert!(bundle.options().compositing.clips_children);
+    assert!(scene.get_node(id).unwrap().text().is_none());
+    scene
+        .replace_with_clipping_rect(
+            id,
+            bounds,
+            ClipRectOptions::new()
+                .transform(transform)
+                .clips_children(false),
+        )
+        .unwrap();
+    assert!(scene.get_node(id).unwrap().shape().is_none());
+    assert!(scene.get_node(id).unwrap().bundle().is_none());
+    let mut clip = scene.get_node(id).unwrap().clipping_rect().unwrap();
+    assert_eq!(clip.options().transform.unwrap().col3, transform.col3);
+    assert!(!clip.options().clips_children);
+
+    scene
+        .replace_with_shape(
+            id,
+            key,
+            stroke_options().foreground_texture_id(TextureId(7)),
+        )
+        .unwrap();
+    scene.unload_geometry(key);
+    let mut shape = scene.get_node(id).unwrap().shape().unwrap();
+    let options = shape.options();
+    assert_eq!(options.draw_mode, DrawMode::Stroke);
+    assert!(matches!(
+        options.paint.fill,
+        Some(Fill::Solid(Color::BLACK))
+    ));
+    assert_eq!(
+        options.paint.foreground_texture.texture_id,
+        Some(TextureId(7))
+    );
+    options.compositing.clips_children = false;
+    options.paint = PaintOptions::new().color(Color::WHITE);
+    options.compositing.transform = Some(TransformInstance::translation(5.0, 0.0));
+    shape.apply().unwrap();
+    let draw = scene.state.shape_draw(id.0);
+    assert!(matches!(
+        draw.instance.fill,
+        Some(Fill::Solid(Color::WHITE))
+    ));
+    assert!(!draw.clips_children);
+    assert_eq!(draw.instance.transform.unwrap().col3[0], 5.0);
+    assert_eq!(draw.instance.textures[1].texture_id, None);
+    scene.clear();
+    assert!(scene.get_node(id).is_none());
 }
 
 #[test]

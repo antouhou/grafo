@@ -254,6 +254,9 @@ struct TestBackend {
     is_dirty_region_overlay_enabled: bool,
     next_geometry: u64,
     registered_shapes: Vec<NodeId>,
+    registrations: usize,
+    refreshed_transforms: Vec<NodeId>,
+    refreshed_textures: Vec<NodeId>,
     refreshed_uvs: Vec<NodeId>,
     refreshed_paints: Vec<NodeId>,
     mask_invalidation_calls: usize,
@@ -265,12 +268,9 @@ struct TestBackend {
     texture_upload_during_render: Option<TextureId>,
 }
 
-impl RenderBackend for TestBackend {
-    type Target<'target> = TestTarget<'target>;
-    type Error = TestBackendError;
-    type TextureManager = TestTextureManager;
-    fn register_shape(
-        &mut self,
+impl TestBackend {
+    fn validate_upload(
+        &self,
         id: ShapeDrawId,
         shape: &ShapeInstance,
     ) -> Result<(), TestBackendError> {
@@ -280,10 +280,41 @@ impl RenderBackend for TestBackend {
         if let Some(geometry) = shape.vertex_buffers() {
             assert_eq!(geometry.vertices.is_empty(), geometry.indices.is_empty());
         }
+        Ok(())
+    }
+}
+
+impl RenderBackend for TestBackend {
+    type Target<'target> = TestTarget<'target>;
+    type Error = TestBackendError;
+    type TextureManager = TestTextureManager;
+    fn register_shape(
+        &mut self,
+        id: ShapeDrawId,
+        shape: &ShapeInstance,
+    ) -> Result<(), TestBackendError> {
+        self.validate_upload(id, shape)?;
+        self.registrations += 1;
         if !self.registered_shapes.contains(&NodeId(id.0)) {
             self.registered_shapes.push(NodeId(id.0));
         }
         Ok(())
+    }
+
+    fn refresh_transform(
+        &mut self,
+        id: ShapeDrawId,
+        shape: &ShapeInstance,
+    ) -> Result<(), TestBackendError> {
+        assert!(self.registered_shapes.contains(&NodeId(id.0)));
+        self.validate_upload(id, shape)?;
+        self.refreshed_transforms.push(NodeId(id.0));
+        Ok(())
+    }
+
+    fn refresh_textures(&mut self, id: ShapeDrawId, _: &ShapeInstance) {
+        self.refreshed_textures.push(NodeId(id.0));
+        assert!(self.registered_shapes.contains(&NodeId(id.0)));
     }
 
     fn refresh_uv(&mut self, id: ShapeDrawId, shape: &ShapeInstance) {

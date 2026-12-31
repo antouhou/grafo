@@ -1,14 +1,12 @@
 use super::preparation;
-use super::{
-    ShapeBufferLocation, ShapeDrawResources, ShapeExecutionResources, TessellationIdentity,
-};
+use super::{ShapeExecutionResources, TessellationIdentity};
 use crate::commands::ShapeDrawId;
 use crate::core::gradient::types::GradientRamp;
 use crate::core::shape::{CachedShapeHandle, ShapeResources};
-use crate::core::vertex::{InstanceTransform, TextureUvTransform};
+use crate::core::vertex::InstanceTransform;
 use crate::core::{
     BorderRadii, Color, DrawMode, Fill, GeometryId, Gradient, GradientStop, LinearGradientDesc,
-    LinearGradientLine, Shape, ShapeDrawOptions, ShapeInstance, StrokeGeometryOptions,
+    LinearGradientLine, Shape, ShapeDrawOptions, ShapeInstance, StrokeGeometryOptions, Viewport,
 };
 
 #[test]
@@ -51,13 +49,28 @@ fn transparent_hdr_solids_prepare_finite_black_for_upload() {
     );
 }
 
+fn shape_instance(
+    cached_shape: CachedShapeHandle,
+    draw_mode: DrawMode,
+    shape_resources: &mut ShapeResources,
+) -> ShapeInstance {
+    let tessellation = cached_shape
+        .tessellation_at_lod(draw_mode, 0, shape_resources)
+        .unwrap();
+    ShapeInstance::new(
+        cached_shape,
+        ShapeDrawOptions::new().draw_mode(draw_mode),
+        tessellation,
+    )
+}
+
 fn fill_instance(
     shape: Shape,
     geometry_id: Option<GeometryId>,
     shape_resources: &mut ShapeResources,
 ) -> ShapeInstance {
     let cached_shape = CachedShapeHandle::new(&shape, shape_resources, geometry_id).unwrap();
-    ShapeInstance::new(cached_shape, ShapeDrawOptions::new(), 1.0, shape_resources).unwrap()
+    shape_instance(cached_shape, DrawMode::Fill, shape_resources)
 }
 
 fn insert_draw(resources: &mut ShapeExecutionResources, id: usize, shape: &ShapeInstance) {
@@ -68,32 +81,21 @@ fn insert_draw(resources: &mut ShapeExecutionResources, id: usize, shape: &Shape
         &mut resources.geometry_ranges,
     )
     .unwrap();
-    let location = geometry_range.map(|geometry_range| {
-        let instance_index = preparation::append_instance_data(
-            &mut resources.instance_transforms,
-            &mut resources.instance_colors,
-            &mut resources.instance_metadata,
-            Some(InstanceTransform::translation(id as f32, 0.0)),
-            [id as f32; 4],
-            [TextureUvTransform {
-                scale: [id as f32; 2],
-                offset: [0.0; 2],
-            }; 2],
-        );
-        resources.instance_metadata[instance_index].texture_cubic_coefficients =
-            [id as f32 * 0.01; 4];
-        ShapeBufferLocation {
-            geometry_range,
-            instance_index,
-        }
-    });
-    resources.register_draw(
-        ShapeDrawId(id),
-        ShapeDrawResources {
-            geometry_buffer_location: location,
-            ..Default::default()
-        },
+    let draw = ShapeDrawId(id);
+    resources.register_draw(draw, Default::default());
+    resources.set_transform(
+        draw,
+        Some(InstanceTransform::translation(id as f32, 0.0)),
+        None,
+        geometry_range,
     );
+    if let Some(location) = resources.draw_resources(draw).geometry_buffer_location {
+        resources.instance_colors[location.instance_index].color = [id as f32; 4];
+        let metadata = &mut resources.instance_metadata[location.instance_index];
+        metadata.texture_uv_transform_layer0.scale = [id as f32; 2];
+        metadata.texture_uv_transform_layer1.scale = [id as f32; 2];
+        metadata.texture_cubic_coefficients = [id as f32 * 0.01; 4];
+    }
 }
 
 fn assert_draw_data(resources: &ShapeExecutionResources, id: usize, shape: &ShapeInstance) {
@@ -135,6 +137,46 @@ fn identity(shape: &ShapeInstance) -> TessellationIdentity {
 }
 
 #[test]
+fn transform_refresh_reuses_the_instance_across_projection_changes() {
+    let mut shape = fill_instance(
+        Shape::rect([(0.0, 0.0), (8.0, 8.0)]),
+        None,
+        &mut ShapeResources::new(),
+    );
+    let mut resources = ShapeExecutionResources::new();
+    let viewport = Viewport {
+        physical_size: (64, 64),
+        scale_factor: 2.0,
+    };
+    let id = ShapeDrawId(1);
+    insert_draw(&mut resources, id.0, &shape);
+
+    shape.transform = Some(InstanceTransform::translation(2.0, 1.0));
+    let (coverage, range) = resources.prepare_draw_geometry(&shape, viewport).unwrap();
+    resources.set_transform(id, shape.transform, coverage, range);
+    resources.compact_draw_buffers();
+    assert!(resources.indices.is_empty());
+    assert_eq!(
+        resources.instance_metadata[0].coverage_translation,
+        [4.0, 2.0]
+    );
+
+    let mut perspective = InstanceTransform::identity();
+    perspective.col0[3] = -0.25;
+    shape.transform = Some(perspective);
+    let (coverage, range) = resources.prepare_draw_geometry(&shape, viewport).unwrap();
+    resources.set_transform(id, shape.transform, coverage, range);
+    assert!(resources.draw_resources(id).path_coverage.is_none());
+    assert_eq!(resources.indices, shape.vertex_buffers().unwrap().indices);
+    assert_eq!(
+        resources.instance_metadata[0].coverage_translation,
+        [0.0; 2]
+    );
+    assert_eq!(resources.instance_colors[0].color, [1.0; 4]);
+    assert_eq!(resources.instance_transforms.len(), 1);
+}
+
+#[test]
 fn fill_and_stroke_ranges_remain_distinct_through_reuse_and_compaction() {
     let mut shape_resources = ShapeResources::new();
     let cached_shape = CachedShapeHandle::new(
@@ -143,20 +185,8 @@ fn fill_and_stroke_ranges_remain_distinct_through_reuse_and_compaction() {
         Some(GeometryId(1)),
     )
     .unwrap();
-    let fill = ShapeInstance::new(
-        cached_shape.clone(),
-        ShapeDrawOptions::new(),
-        1.0,
-        &mut shape_resources,
-    )
-    .unwrap();
-    let stroke = ShapeInstance::new(
-        cached_shape,
-        ShapeDrawOptions::new().draw_mode(DrawMode::Stroke),
-        1.0,
-        &mut shape_resources,
-    )
-    .unwrap();
+    let fill = shape_instance(cached_shape.clone(), DrawMode::Fill, &mut shape_resources);
+    let stroke = shape_instance(cached_shape, DrawMode::Stroke, &mut shape_resources);
     let mut resources = ShapeExecutionResources::new();
     for (id, shape) in [(1, &fill), (2, &stroke), (3, &stroke)] {
         insert_draw(&mut resources, id, shape);

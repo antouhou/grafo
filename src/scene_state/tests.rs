@@ -5,7 +5,11 @@ use crate::core::GeometryKey;
 
 impl CachedShapeDrawData {
     pub(crate) fn new(shape: CachedShapeHandle, options: ShapeDrawOptions) -> Self {
-        Self::prepare(shape, options, 1.0, &mut ShapeResources::new()).unwrap()
+        let lod = shape.lod_for_draw(options.draw_mode, options.compositing.transform, 1.0);
+        let tessellation = shape
+            .tessellation_at_lod(options.draw_mode, lod, &mut ShapeResources::new())
+            .unwrap();
+        Self::from_tessellation(shape, options, lod, tessellation)
     }
 }
 

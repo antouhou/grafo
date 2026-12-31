@@ -584,6 +584,8 @@ fn failed_replacements_preserve_the_bundle_root_and_its_effects() {
         let mut scene = scene();
         scene.load_bundle(two_squares(), BundleKey(1)).unwrap();
         let bundle_root = place_bundle(&mut scene, BundleKey(1));
+        let original = Arc::downgrade(&scene.state.loaded_bundle(BundleKey(1)).unwrap());
+        scene.load_bundle(two_squares(), BundleKey(1)).unwrap();
         let children = scene.state.draw_tree.children(bundle_root.0).to_vec();
         set_effect(&mut scene, bundle_root, EffectId(7));
         let mut target = surface();
@@ -598,6 +600,7 @@ fn failed_replacements_preserve_the_bundle_root_and_its_effects() {
             Err(DrawCommandError::Backend(_))
         ));
         assert_eq!(scene.state.draw_tree.children(bundle_root.0), children);
+        assert!(original.upgrade().is_some());
         assert_eq!(scene.backend.registered_shapes, registrations);
         assert!(scene.dirty_bounds.is_none());
         scene.backend.registration_failure = None;
@@ -614,6 +617,7 @@ fn failed_replacements_preserve_the_bundle_root_and_its_effects() {
             .unwrap();
         scene.render(&mut target).unwrap();
         assert!(scene.state.shape(bundle_root.0).unwrap().fill.is_none());
+        assert!(original.upgrade().is_none());
         let child = add_square(&mut scene, Some(bundle_root));
         assert_eq!(scene.state.draw_tree.children(bundle_root.0), [child.0]);
     }
@@ -714,6 +718,18 @@ fn failed_placements_restore_scene_and_registration_state() {
     scene.render(&mut target).unwrap();
     assert_eq!(target.resource().effects, [EffectId(8), EffectId(7)]);
     assert_eq!(target.resource().draws, [root, child]);
+
+    let placement = place_bundle(&mut scene, BundleKey(1));
+    for _ in 0..2 {
+        let mut handle = scene.get_node(placement).unwrap().bundle().unwrap();
+        handle.options().compositing.transform = Some(TransformInstance::rotation_z_deg(30.0));
+        assert!(matches!(
+            handle.apply(),
+            Err(DrawCommandError::Scene(
+                SceneError::UnsupportedClipRectTransform
+            ))
+        ));
+    }
 }
 
 #[test]
@@ -778,5 +794,53 @@ fn bundle_replacement_clears_effects_on_the_root_and_its_old_children() {
         assert_eq!(target.resource().draws.len(), 2);
         assert!(target.resource().effects.is_empty());
         assert_eq!(target.resource().shape_masks, 0);
+    }
+}
+
+#[test]
+fn editing_a_placement_keeps_nested_artwork_and_attached_children_in_order() {
+    let mut scene = scene();
+    let mut row = Bundle::new((24.0, 8.0));
+    let nested = row
+        .add_bundle(
+            two_squares(),
+            row.root(),
+            BundleDrawOptions::new().transform(TransformInstance::translation(1.0, 0.0)),
+        )
+        .unwrap();
+    row.add_shape(
+        square(),
+        nested,
+        None,
+        ShapeDrawOptions::new()
+            .transform(TransformInstance::translation(12.0, 0.0))
+            .color(Color::BLACK),
+    )
+    .unwrap();
+    scene.load_bundle(row, BundleKey(1)).unwrap();
+    let root = place_bundle(&mut scene, BundleKey(1));
+    scene.unload_bundle(BundleKey(1));
+    let draws = render_draws::<3>(&mut scene);
+    let registrations = scene.backend.registrations;
+    let mut bundle = scene.get_node(root).unwrap().bundle().unwrap();
+    bundle.options().default_fill = Some(Color::WHITE.into());
+    bundle.apply().unwrap();
+    assert_eq!(render_draws::<2>(&mut scene), draws[..2]);
+    assert!(scene.backend.refreshed_transforms.is_empty());
+    assert_eq!(
+        draws.map(|id| fill_color(&scene, id)),
+        [Color::WHITE, Color::WHITE, Color::BLACK]
+    );
+
+    let mut bundle = scene.get_node(root).unwrap().bundle().unwrap();
+    bundle.options().compositing.transform = Some(TransformInstance::translation(2.0, 3.0));
+    bundle.apply().unwrap();
+    assert_eq!(render_draws::<3>(&mut scene), draws);
+    assert_eq!(scene.backend.registrations, registrations);
+    for (id, x) in draws.into_iter().zip([3.0, 8.0, 15.0]) {
+        assert_eq!(
+            scene.state.shape_draw(id.0).logical_screen_bounds.min,
+            (x, 3.0).into()
+        );
     }
 }

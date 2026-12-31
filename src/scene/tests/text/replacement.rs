@@ -119,6 +119,8 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
 
         if should_fail {
             assert!(matches!(result, Err(DrawCommandError::Backend(_))));
+            assert!(scene.get_node(stroke).unwrap().shape().is_some());
+            assert!(scene.get_node(stroke).unwrap().text().is_none());
             assert_eq!(
                 scene.state.shape(stroke.0).unwrap().draw_mode,
                 DrawMode::Stroke
@@ -149,6 +151,8 @@ fn stroke_to_text_replacement_commits_glyphs_or_preserves_the_stroke() {
             ));
             let glyphs = glyph_ids(&scene, stroke);
             assert_eq!(glyphs.len(), 2);
+            assert!(scene.get_node(stroke).unwrap().bundle().is_none());
+            assert!(scene.get_node(stroke).unwrap().text().is_some());
             scene.render(&mut surface).unwrap();
             assert_eq!(surface.resource().draws, glyphs);
             assert!(scene.backend.registered_shapes.contains(&stroke));
