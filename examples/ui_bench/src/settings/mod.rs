@@ -7,7 +7,8 @@ use crate::interface::{self, Layer, LayerBuilder, MUTED, TEXT};
 use crate::{font, shadow, BenchmarkError};
 use grafo::cosmic_text::FontSystem;
 use grafo::{
-    BorderRadii, ClipRectOptions, Color, NodeId, Scene, Shape, ShapeDrawOptions, TransformInstance,
+    BorderRadii, ClipRectOptions, Color, NodeId, Scene, SceneError, Shape, ShapeDrawOptions,
+    TransformInstance,
 };
 
 const X: f32 = 858.0;
@@ -195,14 +196,15 @@ impl MainMenu {
         is_switching: bool,
     ) -> Result<(), BenchmarkError> {
         if self.offset != Some(offset) {
-            scene.replace_with_clipping_rect(
-                self.viewport,
-                [
+            scene
+                .get_node(self.viewport)
+                .and_then(|node| node.clipping_rect())
+                .ok_or(SceneError::InvalidNodeId(self.viewport))?
+                .set_bounds([
                     (X + offset, SCROLL_TOP),
                     (X + WIDTH + offset, SCROLL_BOTTOM),
-                ],
-                ClipRectOptions::new(),
-            )?;
+                ])
+                .apply()?;
             self.offset = Some(offset);
         }
         self.controls.translate(scene, fonts, [offset, 0.0])?;
@@ -351,16 +353,21 @@ impl Settings {
         if self.pose.is_none_or(|previous| {
             previous.settings != pose.settings || previous.power != pose.power
         }) {
-            scene.replace_with_shape(
-                self.panel,
-                self.assets.panel,
-                interface::shape_options([X + offset, Y], Color::rgb(37, 45, 59)),
-            )?;
-            scene.replace_with_clipping_rect(
-                self.viewport,
-                [(X + offset, Y), (X + WIDTH + offset, Y + height)],
-                ClipRectOptions::new().clips_children(is_switching),
-            )?;
+            let mut panel = scene
+                .get_node(self.panel)
+                .and_then(|node| node.shape())
+                .ok_or(SceneError::InvalidNodeId(self.panel))?;
+            panel.options().compositing.transform =
+                Some(TransformInstance::translation(X + offset, Y));
+            panel.apply()?;
+            let mut viewport = scene
+                .get_node(self.viewport)
+                .and_then(|node| node.clipping_rect())
+                .ok_or(SceneError::InvalidNodeId(self.viewport))?;
+            viewport.options().clips_children = is_switching;
+            viewport
+                .set_bounds([(X + offset, Y), (X + WIDTH + offset, Y + height)])
+                .apply()?;
         }
         // Keep both menus during a slide; remove the outgoing menu at the endpoint.
         if pose.power < 1.0 && self.main.is_none() {

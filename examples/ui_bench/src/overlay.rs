@@ -5,7 +5,7 @@ use crate::interface::{self, APPS_PER_PAGE, MARGIN};
 use crate::statistics::Statistics;
 use crate::BenchmarkError;
 use grafo::cosmic_text::{Align, Buffer, FontSystem};
-use grafo::{BundleDrawOptions, Color, CosmicText, NodeId, Scene};
+use grafo::{Color, CosmicText, NodeId, Scene, SceneError};
 use std::fmt::Write;
 use std::time::Duration;
 
@@ -17,7 +17,6 @@ struct OverlayText {
     buffer: Buffer,
     node: NodeId,
     text: String,
-    options: BundleDrawOptions,
     alignment: Option<Align>,
 }
 
@@ -69,11 +68,10 @@ impl Overlay {
                 node: scene.add_text(
                     CosmicText::new(&buffer, fonts, None),
                     Some(background),
-                    options.clone(),
+                    options,
                 )?,
                 buffer,
                 text: String::with_capacity(128),
-                options,
                 alignment: (!is_hint && column != 0).then_some(Align::Right),
             });
         }
@@ -153,11 +151,11 @@ impl Overlay {
         );
         for label in &mut self.labels {
             font::set_text(fonts, &mut label.buffer, &label.text, label.alignment);
-            scene.replace_with_text(
-                label.node,
-                CosmicText::new(&label.buffer, fonts, None),
-                label.options.clone(),
-            )?;
+            scene
+                .get_node(label.node)
+                .and_then(|node| node.text())
+                .ok_or(SceneError::InvalidNodeId(label.node))?
+                .update_source_and_apply(CosmicText::new(&label.buffer, fonts, None))?;
         }
         Ok(())
     }

@@ -57,13 +57,14 @@ fn logical_size(size: PhysicalSize<u32>, scale_factor: f64) -> (f64, f64) {
     (size.width, size.height)
 }
 
+fn background_transform(viewport: (f64, f64)) -> TransformInstance {
+    TransformInstance::scale(viewport.0 as f32, viewport.1 as f32)
+}
+
 fn background_options(viewport: (f64, f64)) -> ShapeDrawOptions {
     ShapeDrawOptions::new()
         .color(Color::rgb(204, 204, 204))
-        .transform(TransformInstance::scale(
-            viewport.0 as f32,
-            viewport.1 as f32,
-        ))
+        .transform(background_transform(viewport))
 }
 
 struct TigerWindow {
@@ -115,11 +116,14 @@ impl TigerWindow {
         }
         self.camera
             .resize(logical_size(size, self.window.scale_factor()));
-        self.scene.replace_with_shape(
-            self.background_id,
-            BACKGROUND_CACHE_KEY,
-            background_options(self.viewport()),
-        )?;
+        let transform = background_transform(self.viewport());
+        let mut background = self
+            .scene
+            .get_node(self.background_id)
+            .and_then(|node| node.shape())
+            .ok_or(SceneError::InvalidNodeId(self.background_id))?;
+        background.options().compositing.transform = Some(transform);
+        background.apply()?;
         self.camera_changed = true;
         self.refresh_overlay()?;
         self.stats = FrameStatistics::default();

@@ -7,8 +7,8 @@ use crate::BenchmarkError;
 use grafo::cosmic_text::{Buffer, FontSystem};
 use grafo::{
     BundleDrawOptions, Color, CosmicText, Fill, GeometryKey, Gradient, GradientCommonDesc,
-    GradientStop, LinearGradientDesc, LinearGradientLine, NodeId, Scene, Shape, ShapeDrawOptions,
-    TransformInstance,
+    GradientStop, LinearGradientDesc, LinearGradientLine, NodeId, Scene, SceneError, Shape,
+    ShapeDrawOptions, TransformInstance,
 };
 
 pub const WIDTH: f32 = 1280.0;
@@ -48,14 +48,13 @@ pub fn shape_options([x, y]: [f32; 2], color: Color) -> ShapeDrawOptions {
 
 struct MovingShape {
     id: NodeId,
-    key: GeometryKey,
-    options: ShapeDrawOptions,
+    base_transform: Option<TransformInstance>,
 }
 
 struct MovingLabel {
     id: NodeId,
     buffer: Buffer,
-    options: BundleDrawOptions,
+    base_transform: Option<TransformInstance>,
 }
 
 #[derive(Default)]
@@ -79,24 +78,20 @@ impl Layer {
         let translate =
             |base: Option<TransformInstance>| base.map_or(offset, |base| base.then(&offset));
         for shape in &self.shapes {
-            scene.replace_with_shape(
-                shape.id,
-                shape.key,
-                shape
-                    .options
-                    .clone()
-                    .transform(translate(shape.options.compositing.transform)),
-            )?;
+            let mut handle = scene
+                .get_node(shape.id)
+                .and_then(|node| node.shape())
+                .ok_or(SceneError::InvalidNodeId(shape.id))?;
+            handle.options().compositing.transform = Some(translate(shape.base_transform));
+            handle.apply()?;
         }
         for label in &self.labels {
-            scene.replace_with_text(
-                label.id,
-                CosmicText::new(&label.buffer, fonts, None),
-                label
-                    .options
-                    .clone()
-                    .transform(translate(label.options.compositing.transform)),
-            )?;
+            let mut handle = scene
+                .get_node(label.id)
+                .and_then(|node| node.text())
+                .ok_or(SceneError::InvalidNodeId(label.id))?;
+            handle.options().compositing.transform = Some(translate(label.base_transform));
+            handle.update_source_and_apply(CosmicText::new(&label.buffer, fonts, None))?;
         }
         self.translation = translation;
         Ok(())
@@ -124,8 +119,9 @@ impl<'a> LayerBuilder<'a> {
         parent: Option<NodeId>,
         options: ShapeDrawOptions,
     ) -> Result<NodeId, BenchmarkError> {
-        let id = self.scene.add_shape(key, parent, options.clone())?;
-        self.layer.shapes.push(MovingShape { id, key, options });
+        let base_transform = options.compositing.transform;
+        let id = self.scene.add_shape(key, parent, options)?;
+        self.layer.shapes.push(MovingShape { id, base_transform });
         Ok(id)
     }
 
@@ -147,15 +143,14 @@ impl<'a> LayerBuilder<'a> {
         color: Color,
     ) -> Result<(), BenchmarkError> {
         let options = text_options(position, color);
-        let id = self.scene.add_text(
-            CosmicText::new(&buffer, self.fonts, None),
-            parent,
-            options.clone(),
-        )?;
+        let base_transform = options.compositing.transform;
+        let id =
+            self.scene
+                .add_text(CosmicText::new(&buffer, self.fonts, None), parent, options)?;
         self.layer.labels.push(MovingLabel {
             id,
             buffer,
-            options,
+            base_transform,
         });
         Ok(())
     }
