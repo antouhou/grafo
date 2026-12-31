@@ -144,7 +144,7 @@ impl DrawPass<'_, '_> {
             return;
         };
         if let Some(coverage) = &resources.path_coverage {
-            let allocation = &coverage.allocation;
+            let allocation = coverage.allocation.raster();
             let buffers = allocation.buffers();
             let mask = self.prepared_clip_mask.clone();
             self.bind_shape_uniforms(Some(buffers), mask.as_ref());
@@ -225,7 +225,7 @@ impl DrawPass<'_, '_> {
             return;
         };
         if let Some(coverage) = &resources.path_coverage {
-            let allocation = &coverage.allocation;
+            let allocation = coverage.allocation.raster();
             let buffers = allocation.buffers();
             self.render_pass
                 .set_bind_group(0, &buffers.decrement_bind_group, &[]);

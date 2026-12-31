@@ -96,7 +96,7 @@ impl ClipCoverageCache {
                 coverage.translation[1].to_bits(),
             ],
         );
-        let allocation = &coverage.allocation;
+        let allocation = coverage.allocation.raster();
         let geometry = allocation
             .storage
             .geometry
@@ -110,7 +110,7 @@ impl ClipCoverageCache {
         let mut source = ClipCoverage::from_raster(
             tiles,
             &geometry.coverage,
-            coverage.allocation.bounds,
+            allocation.bounds,
             coverage.translation,
             &mut self.storage,
             &mut self.solid_samples,

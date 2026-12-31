@@ -51,14 +51,27 @@ pub(super) struct CoverageStorage {
     pub geometry: OnceLock<CoverageGeometry>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(in crate::wgpu_backend) struct CoverageAllocation {
+    pub(super) raster: OnceLock<CoverageRaster>,
+}
+
+impl CoverageAllocation {
+    pub(in crate::wgpu_backend) fn raster(&self) -> &CoverageRaster {
+        self.raster
+            .get()
+            .expect("coverage is prepared before drawing")
+    }
+}
+
+#[derive(Debug)]
+pub(in crate::wgpu_backend) struct CoverageRaster {
     pub(super) storage: Arc<CoverageStorage>,
     pub(super) range: CoverageDrawRange,
     pub bounds: UnsignedPhysicalRect,
 }
 
-impl CoverageAllocation {
+impl CoverageRaster {
     pub(in crate::wgpu_backend) fn buffers(&self) -> &CoverageBuffers {
         self.storage
             .buffers
@@ -110,7 +123,7 @@ impl CoverageUploads {
         tessellation: &Tessellation,
         transform: Option<InstanceTransform>,
         viewport: Viewport,
-    ) -> Arc<CoverageAllocation> {
+    ) -> CoverageRaster {
         let should_start_group = self.pending.last().is_none_or(|pending| {
             pending.geometry.byte_len() >= SHARED_BUFFER_BYTES
                 || pending.storage.geometry.get().is_some()
@@ -159,11 +172,11 @@ impl CoverageUploads {
             });
         }
         let pending = self.pending.last().expect("coverage upload was added");
-        Arc::new(CoverageAllocation {
+        CoverageRaster {
             storage: Arc::clone(&pending.storage),
             range: coverage_draw.range,
             bounds: coverage_draw.bounds,
-        })
+        }
     }
 
     pub(super) fn seal_pending(&mut self) {

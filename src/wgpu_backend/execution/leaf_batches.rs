@@ -91,7 +91,7 @@ impl DrawPass<'_, '_> {
             ShapeShaderType::Textured(sampling_modes)
         };
         if let Some(coverage) = &batch.coverage {
-            let buffers = coverage.allocation.buffers();
+            let buffers = coverage.allocation.raster().buffers();
             buffers.bind(self.render_pass);
             self.bind_shape_uniforms(Some(buffers), batch.clip_mask.as_ref());
         } else {
@@ -126,7 +126,7 @@ impl DrawPass<'_, '_> {
         let instances =
             batch.first_instance_index..batch.first_instance_index + batch.instance_count;
         if let Some(coverage) = &batch.coverage {
-            coverage.allocation.draw(
+            coverage.allocation.raster().draw(
                 self.render_pass,
                 |boundary| {
                     pipelines.get(
@@ -171,7 +171,7 @@ impl DrawPass<'_, '_> {
         };
         batch.clip_mask = self.prepared_clip_mask.clone();
         if let Some(coverage) = &resources.path_coverage {
-            let bounds = coverage.allocation.bounds;
+            let bounds = coverage.allocation.raster().bounds;
             let [x, y] = coverage.translation.map(|value| value as u32);
             batch.coverage = Some(CoverageBatch {
                 allocation: Arc::clone(&coverage.allocation),
